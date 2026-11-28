@@ -223,7 +223,11 @@ namespace TallySyncApp.Services
                     .FirstOrDefault();
 
                 if (informational is not null && !string.IsNullOrWhiteSpace(informational.InformationalVersion))
-                    return informational.InformationalVersion;
+                {
+                    var ver = informational.InformationalVersion.Trim();
+                    var plus = ver.IndexOf('+');
+                    return plus >= 0 ? ver[..plus] : ver;
+                }
 
                 return assembly.GetName().Version?.ToString() ?? "0.0.0.0";
             }

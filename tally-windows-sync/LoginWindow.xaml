@@ -117,9 +117,9 @@
 
                     <!-- LOGO AREA -->
                     <StackPanel Margin="0,36,0,16" HorizontalAlignment="Center">
-                        <Border Width="80" Height="80"
-                                Background="#050A17"
-                                CornerRadius="24"
+                        <Border Width="76" Height="76"
+                                Background="Transparent"
+                                CornerRadius="18"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <TranslateTransform/>
@@ -129,15 +129,19 @@
                                     <BeginStoryboard Storyboard="{StaticResource FloatingAnimation}"/>
                                 </EventTrigger>
                             </Border.Triggers>
-                            <Image Source="syncora-connector.png" Stretch="UniformToFill"/>
+                            <Image Source="syncora-connector.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                         </Border>
 
-                        <TextBlock Text="SYNCORA" Foreground="#1F2937" FontSize="28"
-                                   FontWeight="Bold" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                        <Image Source="syncora-wordmark.png"
+                               Height="32"
+                               HorizontalAlignment="Center"
+                               Margin="0,14,0,0"
+                               Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock Text="Tally sync for your business"
                                    Foreground="#6B7280" FontSize="12"
                                    HorizontalAlignment="Center" Margin="0,6,0,0"/>
-                        <TextBlock x:Name="VersionText" Text="v3.1.6"
+                        <TextBlock x:Name="VersionText" Text="v3.2.30"
                                    Foreground="#9CA3AF" FontSize="11"
                                    HorizontalAlignment="Center" Margin="0,4,0,0"/>
                     </StackPanel>

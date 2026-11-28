@@ -131,6 +131,12 @@ namespace TallySyncApp
             // 8. System tray + toasts (always visible so Close X -> Tray works anytime like Livekeeping)
             try
             {
+                var rawVer = DeviceIdentityService.Cached?.DesktopVersion ?? string.Empty;
+                var plusIdx = rawVer.IndexOf('+');
+                if (plusIdx >= 0) rawVer = rawVer[..plusIdx];
+                var cleanVer = rawVer.Trim().TrimStart('v', 'V');
+                var verSuffix = string.IsNullOrWhiteSpace(cleanVer) ? string.Empty : $" v{cleanVer}";
+
                 _tray = new TrayService();
                 _tray.Initialize(new TrayOptions
                 {
@@ -145,10 +151,10 @@ namespace TallySyncApp
                         try { Process.Start(new ProcessStartInfo(LoggingService.LogDirectory) { UseShellExecute = true }); } catch (Exception ex) { _logger?.LogWarning(ex, "OpenLogFolder failed"); }
                     },
                     Exit = () => Dispatcher.BeginInvoke(() => RequestTrayExit(confirm: true)),
-                    #if DEBUG
-                    Tooltip = $"SYNCORA Debug {DeviceIdentityService.Cached?.DesktopVersion ?? ""}",
+#if DEBUG
+                    Tooltip = $"SYNCORA Debug{verSuffix}",
 #else
-                    Tooltip = $"SYNCORA {DeviceIdentityService.Cached?.DesktopVersion ?? ""}",
+                    Tooltip = $"SYNCORA{verSuffix}",
 #endif
                     StartHidden = false
                 });

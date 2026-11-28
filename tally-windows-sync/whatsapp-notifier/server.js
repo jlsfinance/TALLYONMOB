@@ -100,12 +100,12 @@ const sentMessageIds = new Set();
 process.on('unhandledRejection', (err) => {
     const msg = err?.message || String(err);
     writeLog('ERROR', `Unhandled rejection in whatsapp-notifier: ${msg}`);
-    if (!/EBUSY|EPERM|EPIPE/i.test(msg)) lastError = msg;
+    if (!/EBUSY|EPERM|EPIPE|Execution context was destroyed/i.test(msg)) lastError = msg;
 });
 process.on('uncaughtException', (err) => {
     const msg = err?.message || String(err);
     writeLog('ERROR', `Uncaught exception in whatsapp-notifier: ${msg}`);
-    if (/EBUSY|EPERM|EPIPE/i.test(msg)) return;
+    if (/EBUSY|EPERM|EPIPE|Execution context was destroyed/i.test(msg)) return;
     lastError = msg;
 });
 
@@ -377,8 +377,13 @@ function wireClientEvents(c) {
     c.on('disconnected', (reason) => {
         isReady = false;
         connectedPhone = null;
-        lastError = reason ? `Disconnected: ${reason}` : 'Disconnected';
         writeLog('WARN', `WhatsApp client disconnected: ${reason}`);
+        if (!isResetting && /LOGOUT/i.test(String(reason || ''))) {
+            lastError = null;
+            setTimeout(() => void resetSession(), 1500);
+        } else {
+            lastError = reason ? `Disconnected: ${reason}` : 'Disconnected';
+        }
     });
 
     c.on('message_create', async (msg) => {

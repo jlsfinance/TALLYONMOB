@@ -313,19 +313,20 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Width="40" Height="40" Background="#0F172A" CornerRadius="11" ClipToBounds="True">
-                            <Image Source="syncora-connector.png" Stretch="UniformToFill"/>
+                        <Border Width="40" Height="40" Background="Transparent" CornerRadius="10">
+                            <Image Source="syncora-connector.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                         </Border>
-                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="SYNCORA"
-                                       Foreground="#0F172A"
-                                       FontSize="15.5"
-                                       FontWeight="Bold"/>
+                        <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center">
+                            <Image Source="syncora-wordmark.png"
+                                   Height="21"
+                                   HorizontalAlignment="Left"
+                                   Stretch="Uniform"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
                             <TextBlock Text="TALLY CONNECTOR"
                                        Foreground="#059669"
-                                       FontSize="10"
+                                       FontSize="9.5"
                                        FontWeight="Bold"
-                                       Margin="0,1,0,0"/>
+                                       Margin="0,3,0,0"/>
                         </StackPanel>
                     </Grid>
                 </Border>

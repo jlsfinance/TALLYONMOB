@@ -54,6 +54,7 @@ namespace TallySyncApp.Services
     public sealed class TrayService : IDisposable
     {
         private TaskbarIcon? _icon;
+        private System.Drawing.Icon? _nativeIcon;
         private MenuItem? _headerItem;
         private TrayOptions? _options;
         private string _statusText = "Starting";
@@ -128,9 +129,23 @@ namespace TallySyncApp.Services
             icon.ToolTipText = TooltipText;
             icon.ContextMenu = BuildMenu();
 
-            var iconSource = LoadIconSource();
-            if (iconSource is not null)
-                icon.IconSource = iconSource;
+            _nativeIcon = LoadNativeIcon();
+            if (_nativeIcon is not null)
+            {
+                icon.Icon = _nativeIcon;
+            }
+            else
+            {
+                var iconSource = LoadIconSource();
+                if (iconSource is not null)
+                {
+                    icon.IconSource = iconSource;
+                }
+                else
+                {
+                    try { LoggingService.AppLogger.Warn("TrayService: failed to load tray icon from resource, disk, or process."); } catch { }
+                }
+            }
 
             icon.TrayMouseDoubleClick += OnTrayDoubleClick;
             icon.TrayLeftMouseDown += OnTrayLeftMouseDown;
@@ -360,6 +375,13 @@ namespace TallySyncApp.Services
             var icon = _icon;
             _icon = null;
 
+            var nativeIcon = _nativeIcon;
+            _nativeIcon = null;
+            if (nativeIcon is not null)
+            {
+                try { nativeIcon.Dispose(); } catch { /* Ignore. */ }
+            }
+
             if (icon is null)
                 return;
 
@@ -410,21 +432,21 @@ namespace TallySyncApp.Services
         /// <summary>Finds app_icon.ico next to the executable, falling back to the project folder (dev layout).</summary>
         private static string? LocateIconFile()
         {
-            var roots = new[]
+            var candidates = new System.Collections.Generic.List<string>
             {
-                AppContext.BaseDirectory,
-                AppDomain.CurrentDomain.BaseDirectory,
-                Environment.CurrentDirectory,
+                Path.Combine(AppContext.BaseDirectory, "app_icon.ico"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app_icon.ico"),
+                Path.Combine(Environment.CurrentDirectory, "app_icon.ico"),
             };
 
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
             for (var depth = 0; depth < 8 && directory is not null; depth++)
             {
-                roots = roots.Append(Path.Combine(directory.FullName, "app_icon.ico")).ToArray();
+                candidates.Add(Path.Combine(directory.FullName, "app_icon.ico"));
                 directory = directory.Parent;
             }
 
-            foreach (var candidate in roots)
+            foreach (var candidate in candidates)
             {
                 try
                 {
@@ -441,8 +463,53 @@ namespace TallySyncApp.Services
         }
 
         /// <summary>
-        /// Builds a WPF ImageSource for the tray icon from app_icon.ico. Falls back to the
-        /// executable's own associated icon, then to a WPF decode of the .ico file.
+        /// Loads a crisp native System.Drawing.Icon for Hardcodet TaskbarIcon.Icon.
+        /// Tries WPF packed resource first, then on-disk app_icon.ico, then exe resource.
+        /// </summary>
+        private static System.Drawing.Icon? LoadNativeIcon()
+        {
+            try
+            {
+                var resourceInfo = Application.GetResourceStream(new Uri("pack://application:,,,/app_icon.ico"));
+                if (resourceInfo?.Stream is not null)
+                {
+                    using var stream = resourceInfo.Stream;
+                    using var baseIcon = new System.Drawing.Icon(stream);
+                    return new System.Drawing.Icon(baseIcon, new System.Drawing.Size(32, 32));
+                }
+            }
+            catch
+            {
+                // Fall through to disk / exe lookup.
+            }
+
+            try
+            {
+                var iconPath = LocateIconFile();
+                if (iconPath is not null)
+                    return new System.Drawing.Icon(iconPath, new System.Drawing.Size(32, 32));
+            }
+            catch
+            {
+                // Fall through to exe icon extraction.
+            }
+
+            try
+            {
+                var exePath = Environment.ProcessPath;
+                if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath))
+                    return System.Drawing.Icon.ExtractAssociatedIcon(exePath);
+            }
+            catch
+            {
+                // Best effort.
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Builds a WPF ImageSource fallback for the tray icon.
         /// </summary>
         private static ImageSource? LoadIconSource()
         {
@@ -455,8 +522,8 @@ namespace TallySyncApp.Services
 
                 if (hIcon == IntPtr.Zero)
                 {
-                    // The exe's associated icon IS app_icon.ico (ApplicationIcon in the csproj).
-                    hIcon = LoadImageFromResource(GetModuleHandle(null), new IntPtr(1), IMAGE_ICON, 32, 32, 0);
+                    // .NET Windows executables embed ApplicationIcon as IDI_APPLICATION (32512).
+                    hIcon = LoadImageFromResource(GetModuleHandle(null), new IntPtr(32512), IMAGE_ICON, 32, 32, 0);
                 }
 
                 if (hIcon != IntPtr.Zero)

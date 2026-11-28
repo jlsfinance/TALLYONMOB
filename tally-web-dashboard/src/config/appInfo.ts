@@ -1,4 +1,4 @@
-const pcVersion = '3.2.29';
+const pcVersion = '3.2.30';
 
 export const APP_INFO = {
     name: 'Syncora',
