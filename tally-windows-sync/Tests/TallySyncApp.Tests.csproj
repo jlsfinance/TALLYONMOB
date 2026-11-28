@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <Compile Include="..\Models\CompanyIdentityMap.cs" />
+    <Compile Include="..\Services\CompanyDataPathPolicy.cs" />
     <Compile Include="..\Services\CompanyMappingStore.cs" />
     <Compile Include="..\Services\VoucherBatchJournal.cs" />
     <Compile Include="..\Services\VoucherBatchPayloadCodec.cs" />

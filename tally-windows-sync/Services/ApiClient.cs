@@ -255,6 +255,8 @@ namespace TallySyncApp.Services
         {
             try
             {
+                AddAuthHeader();
+
                 var requestBody = new Dictionary<string, object?>
                 {
                     ["company_id"] = companyId,
@@ -288,7 +290,7 @@ namespace TallySyncApp.Services
                 }
 
                 var result = JsonConvert.DeserializeObject<ApiResponse<object>>(responseBody);
-                return result;
+                return result ?? new ApiResponse<object> { Success = true, Message = responseBody };
             }
             catch (Exception ex)
             {
@@ -298,6 +300,84 @@ namespace TallySyncApp.Services
                     Error = "network_error",
                     Message = ex.Message
                 };
+            }
+        }
+
+        /// <summary>
+        /// Fetch the latest synced voucher_date for a company from Supabase.
+        /// Used before switching active DataPath to warn if an older backup copy is open.
+        /// Returns null when the company has no cloud vouchers yet or on lookup error.
+        /// </summary>
+        public async Task<DateTime?> GetMaxVoucherDateAsync(string companyId)
+        {
+            try
+            {
+                if (!Guid.TryParse(companyId, out _)) return null;
+                AddAuthHeader();
+                var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{Uri.EscapeDataString(companyId)}&is_deleted=eq.false&select=voucher_date&order=voucher_date.desc&limit=1";
+                using var response = await _httpClient.GetAsync(url);
+                if (!response.IsSuccessStatusCode) return null;
+
+                var body = await response.Content.ReadAsStringAsync();
+                var rows = JsonConvert.DeserializeObject<List<Dictionary<string, object?>>>(body);
+                var raw = rows != null && rows.Count > 0 && rows[0].TryGetValue("voucher_date", out var val)
+                    ? val?.ToString()
+                    : null;
+                return DateTime.TryParse(raw, out var dt) ? dt.Date : null;
+            }
+            catch (Exception ex)
+            {
+                SyncLogger.Log($"⚠️ GetMaxVoucherDateAsync error: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Verify which candidate cloud company IDs actually exist under ownerId.
+        /// Returns null on network/HTTP error so callers never purge local cache offline.
+        /// </summary>
+        public async Task<List<(string Id, DateTimeOffset? LastSyncAt)>?> GetExistingCloudCompaniesByIdsAsync(
+            string ownerId,
+            IReadOnlyList<string> candidateIds)
+        {
+            var validIds = candidateIds
+                .Where(id => Guid.TryParse(id, out _))
+                .Select(id => Guid.Parse(id).ToString())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (validIds.Count == 0)
+                return new List<(string Id, DateTimeOffset? LastSyncAt)>();
+
+            try
+            {
+                AddAuthHeader();
+                var url = $"{_supabaseUrl}/rest/v1/companies?owner_id=eq.{Uri.EscapeDataString(ownerId)}&id=in.({string.Join(",", validIds)})&select=id,last_sync_at";
+                using var response = await _httpClient.GetAsync(url);
+                if (!response.IsSuccessStatusCode)
+                    return null;
+
+                var body = await response.Content.ReadAsStringAsync();
+                var rows = JsonConvert.DeserializeObject<List<Newtonsoft.Json.Linq.JObject>>(body);
+                if (rows == null) return null;
+
+                var list = new List<(string Id, DateTimeOffset? LastSyncAt)>(rows.Count);
+                foreach (var row in rows)
+                {
+                    var id = row["id"]?.ToString();
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    DateTimeOffset? lastSync = null;
+                    var rawSync = row["last_sync_at"]?.ToString();
+                    if (!string.IsNullOrWhiteSpace(rawSync) && DateTimeOffset.TryParse(rawSync, out var dto))
+                        lastSync = dto;
+                    list.Add((id, lastSync));
+                }
+                return list;
+            }
+            catch (Exception ex)
+            {
+                SyncLogger.Log($"⚠️ GetExistingCloudCompaniesByIdsAsync error: {ex.Message}");
+                return null;
             }
         }
 

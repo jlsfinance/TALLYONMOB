@@ -607,6 +607,12 @@ namespace TallySyncApp.Models
         [JsonProperty("data_path")]
         public string? DataPath { get; set; }
 
+        [JsonIgnore]
+        public string? CompanyNumber { get; set; }
+
+        [JsonIgnore]
+        public DateTime? LastVoucherDate { get; set; }
+
         [JsonProperty("financial_year_start")]
         public DateTime? FinancialYearStart { get; set; }
 

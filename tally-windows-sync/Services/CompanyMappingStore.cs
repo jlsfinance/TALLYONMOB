@@ -382,6 +382,246 @@ namespace TallySyncApp.Services
         }
 
         /// <summary>
+        /// Upgrade a legacy row whose data_path was empty ('') in place to the detected folder path
+        /// without duplicating the mapping or resetting sync state. If a row for the target path
+        /// already exists, remove the obsolete empty-path row and activate the real-path row.
+        /// </summary>
+        public bool AdoptLegacyEmptyPath(
+            string ownerId,
+            string supabaseCompanyId,
+            string tallyGuid,
+            string newDataPath,
+            string newSourceId)
+        {
+            if (string.IsNullOrWhiteSpace(newDataPath)) return false;
+
+            try
+            {
+                using var transaction = _connection!.BeginTransaction();
+                var now = DateTime.UtcNow.ToString("o");
+
+                var existingTargetCmd = _connection.CreateCommand();
+                existingTargetCmd.Transaction = transaction;
+                existingTargetCmd.CommandText = @"
+                    SELECT COUNT(*) FROM company_identity_map
+                    WHERE owner_id = @ownerId
+                      AND tally_guid = @tallyGuid
+                      AND data_path = @newDataPath
+                      AND source_id = @newSourceId";
+                existingTargetCmd.Parameters.AddWithValue("@ownerId", ownerId);
+                existingTargetCmd.Parameters.AddWithValue("@tallyGuid", tallyGuid);
+                existingTargetCmd.Parameters.AddWithValue("@newDataPath", newDataPath);
+                existingTargetCmd.Parameters.AddWithValue("@newSourceId", newSourceId);
+                bool targetExists = Convert.ToInt32(existingTargetCmd.ExecuteScalar()) > 0;
+
+                if (targetExists)
+                {
+                    var delCmd = _connection.CreateCommand();
+                    delCmd.Transaction = transaction;
+                    delCmd.CommandText = @"
+                        DELETE FROM company_identity_map
+                        WHERE owner_id = @ownerId
+                          AND lower(supabase_company_id) = lower(@supabaseCompanyId)
+                          AND tally_guid = @tallyGuid
+                          AND trim(data_path) = ''";
+                    delCmd.Parameters.AddWithValue("@ownerId", ownerId);
+                    delCmd.Parameters.AddWithValue("@supabaseCompanyId", supabaseCompanyId);
+                    delCmd.Parameters.AddWithValue("@tallyGuid", tallyGuid);
+                    delCmd.ExecuteNonQuery();
+
+                    var actCmd = _connection.CreateCommand();
+                    actCmd.Transaction = transaction;
+                    actCmd.CommandText = @"
+                        UPDATE company_identity_map
+                        SET supabase_company_id = @supabaseCompanyId,
+                            is_active = 1,
+                            last_seen_at = @now
+                        WHERE owner_id = @ownerId
+                          AND tally_guid = @tallyGuid
+                          AND data_path = @newDataPath
+                          AND source_id = @newSourceId";
+                    actCmd.Parameters.AddWithValue("@supabaseCompanyId", supabaseCompanyId);
+                    actCmd.Parameters.AddWithValue("@now", now);
+                    actCmd.Parameters.AddWithValue("@ownerId", ownerId);
+                    actCmd.Parameters.AddWithValue("@tallyGuid", tallyGuid);
+                    actCmd.Parameters.AddWithValue("@newDataPath", newDataPath);
+                    actCmd.Parameters.AddWithValue("@newSourceId", newSourceId);
+                    var updated = actCmd.ExecuteNonQuery();
+                    transaction.Commit();
+                    return updated > 0;
+                }
+
+                var adoptCmd = _connection.CreateCommand();
+                adoptCmd.Transaction = transaction;
+                adoptCmd.CommandText = @"
+                    UPDATE company_identity_map
+                    SET data_path = @newDataPath,
+                        source_id = @newSourceId,
+                        last_seen_at = @now,
+                        is_active = 1
+                    WHERE owner_id = @ownerId
+                      AND lower(supabase_company_id) = lower(@supabaseCompanyId)
+                      AND tally_guid = @tallyGuid
+                      AND trim(data_path) = ''";
+                adoptCmd.Parameters.AddWithValue("@newDataPath", newDataPath);
+                adoptCmd.Parameters.AddWithValue("@newSourceId", newSourceId);
+                adoptCmd.Parameters.AddWithValue("@now", now);
+                adoptCmd.Parameters.AddWithValue("@ownerId", ownerId);
+                adoptCmd.Parameters.AddWithValue("@supabaseCompanyId", supabaseCompanyId);
+                adoptCmd.Parameters.AddWithValue("@tallyGuid", tallyGuid);
+
+                var rows = adoptCmd.ExecuteNonQuery();
+                transaction.Commit();
+                return rows > 0;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Company mapping adopt legacy path failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Switch active Main Path atomically for an owner + Tally GUID: deactivates prior paths
+        /// and inserts or reactivates the target path.
+        /// </summary>
+        public bool SwitchActivePath(
+            string ownerId,
+            string supabaseCompanyId,
+            string tallyGuid,
+            string newDataPath,
+            string newSourceId,
+            bool confirmed)
+        {
+            if (string.IsNullOrWhiteSpace(newDataPath)) return false;
+
+            try
+            {
+                using var transaction = _connection!.BeginTransaction();
+                var now = DateTime.UtcNow.ToString("o");
+
+                var deactivateCmd = _connection.CreateCommand();
+                deactivateCmd.Transaction = transaction;
+                deactivateCmd.CommandText = @"
+                    UPDATE company_identity_map
+                    SET is_active = 0
+                    WHERE owner_id = @ownerId AND tally_guid = @tallyGuid";
+                deactivateCmd.Parameters.AddWithValue("@ownerId", ownerId);
+                deactivateCmd.Parameters.AddWithValue("@tallyGuid", tallyGuid);
+                deactivateCmd.ExecuteNonQuery();
+
+                var updateCmd = _connection.CreateCommand();
+                updateCmd.Transaction = transaction;
+                updateCmd.CommandText = @"
+                    UPDATE company_identity_map
+                    SET supabase_company_id = @supabaseCompanyId,
+                        is_active = 1,
+                        last_seen_at = @now,
+                        confirmation_state = CASE WHEN @confirmed = 1 THEN 'confirmed' ELSE confirmation_state END
+                    WHERE owner_id = @ownerId
+                      AND tally_guid = @tallyGuid
+                      AND data_path = @newDataPath
+                      AND source_id = @newSourceId";
+                updateCmd.Parameters.AddWithValue("@supabaseCompanyId", supabaseCompanyId);
+                updateCmd.Parameters.AddWithValue("@now", now);
+                updateCmd.Parameters.AddWithValue("@confirmed", confirmed ? 1 : 0);
+                updateCmd.Parameters.AddWithValue("@ownerId", ownerId);
+                updateCmd.Parameters.AddWithValue("@tallyGuid", tallyGuid);
+                updateCmd.Parameters.AddWithValue("@newDataPath", newDataPath);
+                updateCmd.Parameters.AddWithValue("@newSourceId", newSourceId);
+
+                int updated = updateCmd.ExecuteNonQuery();
+                if (updated == 0)
+                {
+                    var insertCmd = _connection.CreateCommand();
+                    insertCmd.Transaction = transaction;
+                    insertCmd.CommandText = @"
+                        INSERT INTO company_identity_map
+                        (supabase_company_id, tally_guid, data_path, source_id, owner_id,
+                         registered_at, last_seen_at, is_verified, is_active, confirmation_state)
+                        VALUES (@supabaseCompanyId, @tallyGuid, @newDataPath, @newSourceId, @ownerId,
+                                @now, @now, 0, 1, @confirmationState)";
+                    insertCmd.Parameters.AddWithValue("@supabaseCompanyId", supabaseCompanyId);
+                    insertCmd.Parameters.AddWithValue("@tallyGuid", tallyGuid);
+                    insertCmd.Parameters.AddWithValue("@newDataPath", newDataPath);
+                    insertCmd.Parameters.AddWithValue("@newSourceId", newSourceId);
+                    insertCmd.Parameters.AddWithValue("@ownerId", ownerId);
+                    insertCmd.Parameters.AddWithValue("@now", now);
+                    insertCmd.Parameters.AddWithValue("@confirmationState", confirmed ? "confirmed" : "pending");
+                    insertCmd.ExecuteNonQuery();
+                }
+
+                transaction.Commit();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Company mapping switch active path failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Remove stale duplicate local rows for a Tally GUID whose supabase_company_id does not
+        /// match the verified canonical cloud company ID.
+        /// </summary>
+        public int PruneStaleMappingsForGuid(
+            string ownerId,
+            string tallyGuid,
+            string canonicalSupabaseCompanyId)
+        {
+            try
+            {
+                using var transaction = _connection!.BeginTransaction();
+                var command = _connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = @"
+                    DELETE FROM company_identity_map
+                    WHERE owner_id = @ownerId
+                      AND tally_guid = @tallyGuid
+                      AND lower(supabase_company_id) != lower(@canonicalId)";
+                command.Parameters.AddWithValue("@ownerId", ownerId);
+                command.Parameters.AddWithValue("@tallyGuid", tallyGuid);
+                command.Parameters.AddWithValue("@canonicalId", canonicalSupabaseCompanyId);
+                int deleted = command.ExecuteNonQuery();
+                transaction.Commit();
+                return deleted;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Company mapping prune stale failed: {ex.Message}");
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// Remove orphan local rows for an owner + Tally GUID when none of the locally cached
+        /// cloud company IDs exist on Supabase anymore.
+        /// </summary>
+        public int DeleteAllForGuid(string ownerId, string tallyGuid)
+        {
+            try
+            {
+                using var transaction = _connection!.BeginTransaction();
+                var command = _connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = @"
+                    DELETE FROM company_identity_map
+                    WHERE owner_id = @ownerId AND tally_guid = @tallyGuid";
+                command.Parameters.AddWithValue("@ownerId", ownerId);
+                command.Parameters.AddWithValue("@tallyGuid", tallyGuid);
+                int deleted = command.ExecuteNonQuery();
+                transaction.Commit();
+                return deleted;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Company mapping delete by GUID failed: {ex.Message}");
+                return 0;
+            }
+        }
+
+        /// <summary>
         /// Get all pending mappings for a given owner (cloud activation not yet confirmed).
         /// Used for retry after network interruption.
         /// </summary>

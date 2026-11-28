@@ -563,8 +563,54 @@ private async Task CheckForUpdates()
 
         public static SyncManager GetSyncManager()
         {
-            _syncManager ??= new SyncManager();
+            if (_syncManager == null)
+            {
+                _syncManager = new SyncManager();
+                _syncManager.ConfirmDataPathSwitchAsync = ConfirmDataPathSwitchOnUiAsync;
+            }
             return _syncManager;
+        }
+
+        private static async Task<bool> ConfirmDataPathSwitchOnUiAsync(DataPathSwitchPrompt prompt)
+        {
+            try
+            {
+                var dispatcher = Current?.Dispatcher;
+                if (dispatcher == null) return false;
+
+                return await dispatcher.InvokeAsync(() =>
+                {
+                    var cloudDate = prompt.CloudLatestVoucherDate?.ToString("dd-MMM-yyyy") ?? "Existing cloud data";
+                    var tallyDate = prompt.TallyLatestVoucherDate?.ToString("dd-MMM-yyyy") ?? "No recent voucher date";
+                    var newDisplay = CompanyDataPathPolicy.FormatPathForDisplay(prompt.NewPath);
+                    var prevDisplay = string.IsNullOrWhiteSpace(prompt.PreviousPath)
+                        ? "Previously synced folder"
+                        : CompanyDataPathPolicy.FormatPathForDisplay(prompt.PreviousPath);
+
+                    var msg =
+                        $"Company '{prompt.CompanyName}' is currently open from an older or backup folder:\n\n" +
+                        $"• Previous Folder: {prevDisplay}\n" +
+                        $"  (Cloud synced up to: {cloudDate})\n\n" +
+                        $"• Currently Open Folder: {newDisplay}\n" +
+                        $"  (Open folder latest voucher: {tallyDate})\n\n" +
+                        $"Switch SYNCORA to sync from this currently open folder?\n\n" +
+                        $"• Click YES to switch active folder & sync from this copy.\n" +
+                        $"• Click NO to skip syncing this older folder and keep your existing cloud data untouched.";
+
+                    var answer = MessageBox.Show(
+                        msg,
+                        "Older Company Folder Detected — SYNCORA",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning,
+                        MessageBoxResult.No);
+
+                    return answer == MessageBoxResult.Yes;
+                });
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void TriggerImmediateSync()

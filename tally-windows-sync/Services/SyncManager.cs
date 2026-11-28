@@ -44,6 +44,14 @@ namespace TallySyncApp.Services
         // Lazy-initialized on first use with the logged-in user's owner_id.
         private CompanyMappingStore? _mappingStore;
         private readonly object _mappingStoreLock = new object();
+        private readonly HashSet<string> _declinedDataPathsThisSession = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// UI prompt callback invoked when an open Tally company comes from a different folder
+        /// whose latest voucher date is older than cloud data (protects live cloud data from old backups).
+        /// Returns true to switch active folder & resync, false to skip cleanly.
+        /// </summary>
+        public Func<DataPathSwitchPrompt, Task<bool>>? ConfirmDataPathSwitchAsync { get; set; }
 
         // Vouchers per Tally request. Small batches keep Tally (and low-end PCs) alive.
         private const int TALLY_BATCH_SIZE = 100;
@@ -623,13 +631,26 @@ namespace TallySyncApp.Services
                 }
 
                 // 1. Get ALL Open Companies from Tally
+                try
+                {
+                    var tallyProcCount = Process.GetProcessesByName("tally").Length;
+                    if (tallyProcCount > 1)
+                    {
+                        AddLog($"⚠️ {tallyProcCount} Tally instances detected. Syncing the active company responding on port {_settings.TallySettings.Port}.");
+                    }
+                }
+                catch { }
+
                 AddLog("🔍 Fetching open companies from Tally...");
                 var companies = await _tallyConnector!.GetOpenCompaniesAsync();
                 
                 AddLog($"🔍 Found {companies.Count} companies in Tally.");
                 foreach (var c in companies)
                 {
-                     AddLog($"   🏢 Discovered: {c.Name} (ID: {c.Id})");
+                    var pathHint = string.IsNullOrWhiteSpace(c.DataPath)
+                        ? ""
+                        : $", Folder: {CompanyDataPathPolicy.FormatPathForDisplay(c.DataPath)}";
+                    AddLog($"   🏢 Discovered: {c.Name} (ID: {c.Id}{pathHint})");
                 }
 
                 // LK parity: notification retry ledger re-announce - prune closed companies first,
@@ -776,6 +797,14 @@ namespace TallySyncApp.Services
                         // Sync company info first
                         // Declare ownerId here so it's in scope for the entire company processing block
                         string ownerId = CurrentCompany.OwnerId ?? App.AuthService.CurrentSession?.UserId ?? string.Empty;
+                        CurrentCompany.DataPath = CompanyDataPathPolicy.NormalizeDataPath(CurrentCompany.DataPath);
+                        if (!string.IsNullOrWhiteSpace(CurrentCompany.DataPath))
+                        {
+                            AddLog($"📂 Active folder: {CompanyDataPathPolicy.FormatPathForDisplay(CurrentCompany.DataPath)}");
+                        }
+
+                        bool companyForceResync = forceResync;
+                        bool switchedDataPath = false;
 
                         if (serverOk)
                         {
@@ -790,12 +819,49 @@ namespace TallySyncApp.Services
                                 AddLog($"⚠️ Warning: No Owner ID assigned. Company might not be visible on website if RLS is enabled.");
                             }
 
-                            // Keep previously synced rows/checkpoints when the folder moves.
-                            // A local GUID mapping is independent of its recorded data path.
+                            // Keep previously synced rows/checkpoints when the folder moves, and heal
+                            // any stale duplicate local GUID rows against Supabase before resolving ID.
                             await EnsureMappingStoreInitializedAsync(VoucherOwnerId);
                             if (!string.IsNullOrWhiteSpace(CurrentCompany.TallyGuid))
                             {
-                                var known = _mappingStore!.GetByGuid(VoucherOwnerId, CurrentCompany.TallyGuid)
+                                var knownMaps = _mappingStore!.GetByGuid(VoucherOwnerId, CurrentCompany.TallyGuid);
+                                var distinctIds = knownMaps
+                                    .Select(m => m.SupabaseCompanyId)
+                                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                                    .ToList();
+
+                                if (distinctIds.Count > 1)
+                                {
+                                    var cloudMatches = await _apiClient!.GetExistingCloudCompaniesByIdsAsync(VoucherOwnerId, distinctIds);
+                                    if (cloudMatches != null)
+                                    {
+                                        if (cloudMatches.Count == 1)
+                                        {
+                                            int pruned = _mappingStore.PruneStaleMappingsForGuid(VoucherOwnerId, CurrentCompany.TallyGuid, cloudMatches[0].Id);
+                                            if (pruned > 0) AddLog($"🧹 Cleaned {pruned} stale local identity mapping(s) for '{CurrentCompany.Name}'.");
+                                            knownMaps = _mappingStore.GetByGuid(VoucherOwnerId, CurrentCompany.TallyGuid);
+                                        }
+                                        else if (cloudMatches.Count == 0)
+                                        {
+                                            int cleared = _mappingStore.DeleteAllForGuid(VoucherOwnerId, CurrentCompany.TallyGuid);
+                                            if (cleared > 0) AddLog($"🧹 Cleared {cleared} orphan local identity mapping(s) for '{CurrentCompany.Name}'.");
+                                            knownMaps = _mappingStore.GetByGuid(VoucherOwnerId, CurrentCompany.TallyGuid);
+                                        }
+                                        else
+                                        {
+                                            var syncedOnes = cloudMatches.Where(c => c.LastSyncAt.HasValue).ToList();
+                                            if (syncedOnes.Count == 1)
+                                            {
+                                                int pruned = _mappingStore.PruneStaleMappingsForGuid(VoucherOwnerId, CurrentCompany.TallyGuid, syncedOnes[0].Id);
+                                                if (pruned > 0) AddLog($"🧹 Reconciled {pruned} duplicate local mapping(s) to synced cloud company for '{CurrentCompany.Name}'.");
+                                                knownMaps = _mappingStore.GetByGuid(VoucherOwnerId, CurrentCompany.TallyGuid);
+                                            }
+                                        }
+                                    }
+                                }
+
+                                var known = knownMaps
                                     .Select(map => new ExistingCompanyIdentity(map.SupabaseCompanyId, map.TallyGuid)).ToList();
                                 if (known.Count > 0)
                                 {
@@ -804,26 +870,144 @@ namespace TallySyncApp.Services
                                     CurrentCompany.Id = resolved;
                                 }
                             }
+
                             var compResult = await _apiClient!.SyncCompanyAsync(CurrentCompany);
                             if (compResult.Success)
                             {
                                 SyncLogger.Log($"✅ Company metadata synced: {company.Name}");
                                 AddLog($"✅ Company registered in Cloud: {company.Name} (ID: {company.Id})");
 
-                                // Record identity in every extractor mode, including FastExtractor.
-                                // The existing retry flow confirms new mappings with the cloud.
+                                // Livekeeping-parity folder path handling & older-backup guard
                                 if (!string.IsNullOrWhiteSpace(company.TallyGuid))
                                 {
-                                    var identity = new CompanyIdentityMap
+                                    var activeMap = _mappingStore!.GetActiveMappingByGuid(VoucherOwnerId, company.TallyGuid);
+                                    string currentPath = CompanyDataPathPolicy.NormalizeDataPath(company.DataPath);
+
+                                    DateTime? cloudMaxVoucherDate = null;
+                                    if (activeMap != null &&
+                                        !string.IsNullOrWhiteSpace(activeMap.DataPath) &&
+                                        !string.IsNullOrWhiteSpace(currentPath) &&
+                                        !string.Equals(CompanyDataPathPolicy.NormalizeDataPath(activeMap.DataPath), currentPath, StringComparison.OrdinalIgnoreCase))
                                     {
-                                        SupabaseCompanyId = company.Id, TallyGuid = company.TallyGuid,
-                                        DataPath = company.DataPath ?? "", SourceId = GenerateSourceId(company.DataPath ?? ""),
-                                        OwnerId = VoucherOwnerId, RegisteredAt = DateTime.UtcNow, LastSeenAt = DateTime.UtcNow,
-                                        IsActive = true, IsVerified = false, ConfirmationState = "pending"
-                                    };
-                                    if (_mappingStore!.GetByGuidAndPath(VoucherOwnerId, company.TallyGuid, identity.DataPath) == null &&
-                                        !_mappingStore.SaveWithPendingState(identity))
-                                        throw new IOException("Could not persist company identity; stopped before data sync.");
+                                        cloudMaxVoucherDate = await _apiClient.GetMaxVoucherDateAsync(company.Id);
+                                    }
+
+                                    var pathEval = CompanyDataPathPolicy.EvaluatePathChange(
+                                        activeMap?.DataPath,
+                                        currentPath,
+                                        cloudMaxVoucherDate,
+                                        company.LastVoucherDate);
+
+                                    if (pathEval.Decision == DataPathDecision.SamePath)
+                                    {
+                                        if (activeMap == null && !string.IsNullOrWhiteSpace(currentPath))
+                                        {
+                                            var sid = GenerateSourceId(currentPath);
+                                            var identity = new CompanyIdentityMap
+                                            {
+                                                SupabaseCompanyId = company.Id, TallyGuid = company.TallyGuid,
+                                                DataPath = currentPath, SourceId = sid,
+                                                OwnerId = VoucherOwnerId, RegisteredAt = DateTime.UtcNow, LastSeenAt = DateTime.UtcNow,
+                                                IsActive = true, IsVerified = false, ConfirmationState = "pending"
+                                            };
+                                            if (_mappingStore.GetByGuidAndPath(VoucherOwnerId, company.TallyGuid, currentPath) == null &&
+                                                !_mappingStore.SaveWithPendingState(identity))
+                                                throw new IOException("Could not persist company identity; stopped before data sync.");
+
+                                            var reg = await _apiClient.RegisterCompanyIdentityAsync(company.Id, company.TallyGuid, currentPath, sid, switchMainPath: false);
+                                            if (reg.Success)
+                                                _mappingStore.ConfirmCloudActivation(VoucherOwnerId, company.Id, company.TallyGuid, currentPath, sid);
+                                        }
+                                        else if (activeMap != null)
+                                        {
+                                            _mappingStore.UpdateLastSeen(VoucherOwnerId, activeMap.SupabaseCompanyId, activeMap.TallyGuid, activeMap.DataPath, activeMap.SourceId, DateTime.UtcNow);
+                                            if (activeMap.ConfirmationState == "pending" && !string.IsNullOrWhiteSpace(activeMap.DataPath))
+                                            {
+                                                var reg = await _apiClient.RegisterCompanyIdentityAsync(company.Id, company.TallyGuid, activeMap.DataPath, activeMap.SourceId, switchMainPath: false);
+                                                if (reg.Success)
+                                                    _mappingStore.ConfirmCloudActivation(VoucherOwnerId, company.Id, company.TallyGuid, activeMap.DataPath, activeMap.SourceId);
+                                            }
+                                        }
+                                    }
+                                    else if (pathEval.Decision == DataPathDecision.AdoptInitialOrLegacyPath)
+                                    {
+                                        var sid = GenerateSourceId(pathEval.NormalizedCurrentPath);
+                                        bool adopted = _mappingStore.AdoptLegacyEmptyPath(VoucherOwnerId, company.Id, company.TallyGuid, pathEval.NormalizedCurrentPath, sid);
+                                        if (!adopted && _mappingStore.GetByGuidAndPath(VoucherOwnerId, company.TallyGuid, pathEval.NormalizedCurrentPath) == null)
+                                        {
+                                            var identity = new CompanyIdentityMap
+                                            {
+                                                SupabaseCompanyId = company.Id, TallyGuid = company.TallyGuid,
+                                                DataPath = pathEval.NormalizedCurrentPath, SourceId = sid,
+                                                OwnerId = VoucherOwnerId, RegisteredAt = DateTime.UtcNow, LastSeenAt = DateTime.UtcNow,
+                                                IsActive = true, IsVerified = false, ConfirmationState = "pending"
+                                            };
+                                            if (!_mappingStore.SaveWithPendingState(identity))
+                                                throw new IOException("Could not persist initial folder identity; stopped before data sync.");
+                                        }
+
+                                        var reg = await _apiClient.RegisterCompanyIdentityAsync(company.Id, company.TallyGuid, pathEval.NormalizedCurrentPath, sid, switchMainPath: false);
+                                        if (reg.Success)
+                                            _mappingStore.ConfirmCloudActivation(VoucherOwnerId, company.Id, company.TallyGuid, pathEval.NormalizedCurrentPath, sid);
+
+                                        AddLog($"📂 Linked active folder for '{company.Name}': {CompanyDataPathPolicy.FormatPathForDisplay(pathEval.NormalizedCurrentPath)} (existing data preserved)");
+                                    }
+                                    else if (pathEval.Decision == DataPathDecision.AutoSwitchNewerOrEqualPath || pathEval.Decision == DataPathDecision.PromptOlderDataPath)
+                                    {
+                                        string declineKey = $"{VoucherOwnerId}|{company.TallyGuid}|{pathEval.NormalizedCurrentPath}";
+                                        bool allowSwitch = true;
+
+                                        if (pathEval.Decision == DataPathDecision.PromptOlderDataPath)
+                                        {
+                                            if (!isManual && _declinedDataPathsThisSession.Contains(declineKey))
+                                            {
+                                                AddLog($"⏭ Skipped older folder copy for '{company.Name}' ({CompanyDataPathPolicy.FormatPathForDisplay(pathEval.NormalizedCurrentPath)}) — already skipped this session.");
+                                                NotifyCompanyProgress(company, false, 100, "Skipped (older folder open)", success: true);
+                                                continue;
+                                            }
+
+                                            var promptInfo = new DataPathSwitchPrompt(
+                                                company.Name,
+                                                company.TallyGuid,
+                                                pathEval.PreviousPath ?? "",
+                                                pathEval.NormalizedCurrentPath,
+                                                pathEval.DriveKind,
+                                                pathEval.CloudLatestVoucherDate,
+                                                pathEval.TallyLatestVoucherDate);
+
+                                            allowSwitch = ConfirmDataPathSwitchAsync != null && await ConfirmDataPathSwitchAsync(promptInfo);
+                                            if (!allowSwitch)
+                                            {
+                                                _declinedDataPathsThisSession.Add(declineKey);
+                                                AddLog($"⏭ Cancelled switch to older folder for '{company.Name}'. Existing cloud data preserved.");
+                                                NotifyCompanyProgress(company, false, 0, "Skipped older folder", success: false,
+                                                    error: $"Older folder copy open ({CompanyDataPathPolicy.FormatPathForDisplay(pathEval.NormalizedCurrentPath)}). Open your latest folder or click Sync to switch.");
+                                                continue;
+                                            }
+                                        }
+
+                                        AddLog($"📂 Active folder changed for '{company.Name}': '{pathEval.PreviousPath}' → '{CompanyDataPathPolicy.FormatPathForDisplay(pathEval.NormalizedCurrentPath)}'. Switching active path and resyncing cleanly...");
+                                        var newSid = GenerateSourceId(pathEval.NormalizedCurrentPath);
+                                        var switchRes = await _apiClient.RegisterCompanyIdentityAsync(
+                                            company.Id, company.TallyGuid, pathEval.NormalizedCurrentPath, newSid, switchMainPath: true);
+
+                                        if (!switchRes.Success)
+                                        {
+                                            string errMsg = switchRes.Message ?? switchRes.Error ?? "Failed to switch active folder on cloud.";
+                                            AddLog($"❌ Folder switch rejected by cloud for '{company.Name}': {errMsg}");
+                                            failedCompanies.Add(company.Name);
+                                            lastCompanyError = errMsg;
+                                            NotifyCompanyProgress(company, false, 0, "Folder switch failed", success: false, error: errMsg);
+                                            continue;
+                                        }
+
+                                        _mappingStore.SwitchActivePath(
+                                            VoucherOwnerId, company.Id, company.TallyGuid, pathEval.NormalizedCurrentPath, newSid, confirmed: true);
+                                        _voucherJournal!.ResetCheckpoint(VoucherOwnerId, company.Id);
+                                        _declinedDataPathsThisSession.Remove(declineKey);
+                                        companyForceResync = true;
+                                        switchedDataPath = true;
+                                    }
                                 }
 
                                 if (company.FinancialYearStart != null)
@@ -875,9 +1059,9 @@ namespace TallySyncApp.Services
                         if (repairLedgerMasters)
                             AddLog("📒 Incomplete ledger masters detected; refreshing all masters without resetting vouchers.");
 
-                        bool isFirstSync = lastVoucherAlterId == 0 || forceResync;
+                        bool isFirstSync = lastVoucherAlterId == 0 || companyForceResync;
 
-                        if (forceResync) syncType = "force";
+                        if (companyForceResync) syncType = "force";
                         else if (isFirstSync) syncType = "full";
                         else syncType = "incremental";
 
@@ -912,7 +1096,7 @@ namespace TallySyncApp.Services
                         totalSalesAmountFetched += resumed.SalesAmount;
                         await ProcessQueueAsync();
                         lastVoucherAlterId = _voucherJournal.GetCheckpoint(VoucherOwnerId, company.Id) ?? lastVoucherAlterId;
-                        isFirstSync = lastVoucherAlterId == 0 || forceResync;
+                        isFirstSync = lastVoucherAlterId == 0 || companyForceResync;
 
                         // ===========================================
                         // TWO-WAY SYNC: Push Cloud entries TO Tally
@@ -956,7 +1140,7 @@ namespace TallySyncApp.Services
                         // MASTER DATA SYNC (All 8 collection types)
                         // Runs on first sync, force resync, or manual sync
                         // ===========================================
-                        if (isFirstSync || forceResync || isManual)
+                        if (isFirstSync || companyForceResync || isManual)
                         {
                             AddLog($"📋 Syncing Master Data...");
                             UpdateStatus(SyncState.FetchingData, "Fetching master data...");
@@ -1073,7 +1257,7 @@ namespace TallySyncApp.Services
                         // Moved to top of loop
                         // lastVoucherAlterId/lastLedgerAlterId already fetched
                         
-                        if (forceResync) AddLog("⚠️ FORCE RESYNC ENABLED: Ignoring tracking IDs");
+                        if (companyForceResync) AddLog("⚠️ FORCE RESYNC ENABLED: Ignoring tracking IDs");
                         
                         if (isFirstSync)
                         {
@@ -1093,7 +1277,7 @@ namespace TallySyncApp.Services
                             }
 
                             // FIX 3: Voucher sync protected by EnableVoucherSync flag
-                            if (!_settings.SyncSettings.EnableVoucherSync && !forceResync)
+                            if (!_settings.SyncSettings.EnableVoucherSync && !companyForceResync)
                             {
                                 AddLog("⏭ Historical voucher sync skipped (Flag disabled)");
                                 continue;
@@ -1119,69 +1303,29 @@ namespace TallySyncApp.Services
                             // Windowed ALTERID index (bounded windows - no single heavy Tally request).
                             var (alterIds, completeness) = await _tallyConnector!.GetVoucherAlterIdsWindowedAsync(company.Name);
 
-                            // Register company identity with cloud (GUID + Data Path + Source ID)
-                            // Source ID is stable per (PC, data path) — prevents duplicate mappings on re-sync.
-                            // Mapping is saved locally as PENDING until cloud confirms activation.
-                            string registerSourceId = GenerateSourceId(company.DataPath ?? "");
-                            var registerResult = await _apiClient!.RegisterCompanyIdentityAsync(
-                                company.Id,
-                                company.TallyGuid ?? "",  // Tally GUID from GetOpenCompaniesAsync
-                                company.DataPath ?? "", // Data path from Tally company info
-                                registerSourceId,  // Source ID - stable per PC + directory
-                                false  // switch_main_path = false for new registration
-                            );
-
-                            if (!registerResult.Success)
+                            if (!string.IsNullOrWhiteSpace(company.TallyGuid) && !string.IsNullOrWhiteSpace(company.DataPath))
                             {
-                                // Try to extract a user-friendly message from the response body
-                                string userMsg = registerResult.Message ?? registerResult.Error ?? "unknown error";
-                                try
+                                var existingLegacy = _mappingStore!.GetByGuidAndPath(VoucherOwnerId, company.TallyGuid, company.DataPath);
+                                if (existingLegacy == null || existingLegacy.ConfirmationState != "confirmed")
                                 {
-                                    var errorBody = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, object?>>(registerResult.Message ?? "{}");
-                                    if (errorBody != null && errorBody.TryGetValue("message", out var innerMsg) && innerMsg != null)
-                                        userMsg = innerMsg.ToString()!;
-                                }
-                                catch { }
-
-                                string logMsg = $"❌ Company identity registration FAILED: {userMsg}. Cannot sync without confirmed cloud identity.";
-                                AddLog(logMsg);
-                                SyncLogger.Log($"[CompanyIdentity] {company.Name}: {userMsg}");
-                                failedCompanies.Add(company.Name);
-                                lastCompanyError = "Company identity registration failed: " + userMsg;
-                                NotifyCompanyProgress(company, false, 0, "Sync failed", success: false, error: userMsg);
-                                continue; // Skip this company - cannot sync without identity mapping
-                            }
-
-                            // Save mapping locally as PENDING (cloud activation not yet confirmed)
-                            var pendingMap = new CompanyIdentityMap
-                            {
-                                SupabaseCompanyId = company.Id,
-                                TallyGuid = company.TallyGuid ?? "",
-                                DataPath = company.DataPath ?? "",
-                                SourceId = registerSourceId,
-                                OwnerId = ownerId,
-                                RegisteredAt = DateTime.UtcNow,
-                                LastSeenAt = DateTime.UtcNow,
-                                IsVerified = false,
-                                IsActive = true,
-                                ConfirmationState = "pending",
-                            };
-                            bool pendingSaved = _mappingStore!.SaveWithPendingState(pendingMap);
-                            if (!pendingSaved)
-                            {
-                                // Duplicate already exists locally — check if it's pending and needs confirmation
-                                var existing = _mappingStore.GetByGuidAndPath(ownerId, company.TallyGuid ?? "", company.DataPath ?? "");
-                                if (existing != null && existing.ConfirmationState == "pending")
-                                {
-                                    AddLog($"⚠️ Local mapping already pending for '{company.Name}'. Will retry cloud confirmation.");
-                                }
-                                else
-                                {
-                                    AddLog($"⚠️ Could not save pending mapping locally for '{company.Name}'.");
+                                    string registerSourceId = GenerateSourceId(company.DataPath);
+                                    var registerResult = await _apiClient!.RegisterCompanyIdentityAsync(
+                                        company.Id,
+                                        company.TallyGuid,
+                                        company.DataPath,
+                                        registerSourceId,
+                                        false
+                                    );
+                                    if (registerResult.Success)
+                                    {
+                                        _mappingStore.ConfirmCloudActivation(VoucherOwnerId, company.Id, company.TallyGuid, company.DataPath, registerSourceId);
+                                    }
+                                    else
+                                    {
+                                        SyncLogger.Log($"[CompanyIdentity] Non-fatal deferred confirmation for {company.Name}: {registerResult.Error}");
+                                    }
                                 }
                             }
-
-                            SyncLogger.Log($"✅ Company identity registered (pending cloud confirm): {company.Name} (ALTERID: {alterIds.Count} vouchers)");
 
                             if (alterIds.Count == 0)
                             {
@@ -1382,9 +1526,11 @@ namespace TallySyncApp.Services
 
                         // ===========================================
                         // P1/P3 RECONCILIATION (light: index-only fetch)
-                        // First sync uploads everything fresh - nothing to purge/repair.
+                        // First sync uploads everything fresh - nothing to purge/repair,
+                        // EXCEPT after an active-folder switch so stale vouchers from the
+                        // previous folder that are absent in the active folder are soft-deleted.
                         // ===========================================
-                        if (!isFirstSync && serverOk && _settings.SyncSettings.UseSafeVoucherReconciliation)
+                        if ((!isFirstSync || switchedDataPath) && serverOk && _settings.SyncSettings.UseSafeVoucherReconciliation)
                         {
                             var (repairVouchers, repairSales, repairSalesAmount, repairPurchases) = await ReconcileVoucherIdentitiesAsync(company, hsnCache, highValueAlerts, runToken);
                             vouchersSynced += repairVouchers;
@@ -2716,6 +2862,12 @@ namespace TallySyncApp.Services
 
                 foreach (var map in pending)
                 {
+                    if (string.IsNullOrWhiteSpace(map.DataPath) || string.IsNullOrWhiteSpace(map.TallyGuid))
+                    {
+                        SyncLogger.Log($"[PendingMappings] Skipping legacy row without DataPath for {map.TallyGuid} (will auto-upgrade on open-company sync).");
+                        continue;
+                    }
+
                     var registerResult = await _apiClient!.RegisterCompanyIdentityAsync(
                         map.SupabaseCompanyId,
                         map.TallyGuid,

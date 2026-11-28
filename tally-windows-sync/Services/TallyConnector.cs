@@ -254,7 +254,9 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""CompanyCollection"">
             <TYPE>Company</TYPE>
-            <FETCH>NAME, GUID, ADDRESS.LIST, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, LEDGERPHONE, LEDGERMOBILE, EMAIL, LEDGEREMAIL, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH</FETCH>
+            <COMPUTE>SysCurPath:$$SysInfo:CurrentPath</COMPUTE>
+            <COMPUTE>VarCurPath:##SVCurrentPath</COMPUTE>
+            <FETCH>NAME, GUID, COMPANYNUMBER, STARTINGFROM, BOOKSFROM, LASTVOUCHERDATE, ADDRESS.LIST, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, LEDGERPHONE, LEDGERMOBILE, EMAIL, LEDGEREMAIL, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -365,23 +367,50 @@ namespace TallySyncApp.Services
                         // Extract email
                         var compEmail = GetElementValue(comp, "EMAIL") ?? GetElementValue(comp, "LEDGEREMAIL");
 
+                        var companyNumber = GetElementValue(comp, "COMPANYNUMBER")?.Trim();
+                        var explicitDataPath = GetElementValue(comp, "DATA_PATH")?.Trim();
+                        var sysCurPath = GetElementValue(comp, "SYSCURPATH")?.Trim();
+                        var varCurPath = GetElementValue(comp, "VARCURPATH")?.Trim();
+                        var resolvedDataPath = CompanyDataPathPolicy.BuildCompanyFolderPath(
+                            explicitDataPath, sysCurPath, varCurPath, companyNumber);
+
+                        var startingFrom = ParseTallyYyyyMmDd(GetElementValue(comp, "STARTINGFROM"))
+                            ?? ParseTallyYyyyMmDd(GetElementValue(comp, "BOOKSFROM"));
+                        var lastVoucherDate = ParseTallyYyyyMmDd(GetElementValue(comp, "LASTVOUCHERDATE"));
+
                         companies.Add(new Company
                         {
                             Id = sanitizedId,
                             Name = name,
                             TallyGuid = tallyGuid,
-                            DataPath = GetElementValue(comp, "DATA_PATH"),
+                            DataPath = resolvedDataPath,
+                            CompanyNumber = companyNumber,
+                            LastVoucherDate = lastVoucherDate,
+                            FinancialYearStart = startingFrom,
+                            FinancialYearEnd = startingFrom.HasValue ? startingFrom.Value.AddYears(1).AddDays(-1) : null,
                             Gstin = compGstin,
                             Address = string.Join(", ", addressParts),
                             State = compState,
                             Phone = compPhone,
                             Email = compEmail
                         });
-                        Log($"   Added Company: '{name}' (ID: {sanitizedId})");
+                        Log($"   Added Company: '{name}' (ID: {sanitizedId}, Path: {(string.IsNullOrWhiteSpace(resolvedDataPath) ? "<unknown>" : CompanyDataPathPolicy.FormatPathForDisplay(resolvedDataPath))})");
                     }
                     else
                     {
                          Log($"   ⚠️ Skipping duplicate: '{name}'");
+                    }
+                }
+
+                // When multiple companies are open simultaneously in Tally, resolve each
+                // company's individual active folder using its own SVCURRENTCOMPANY context.
+                if (companies.Count > 1)
+                {
+                    foreach (var company in companies)
+                    {
+                        var perCompanyPath = await FetchCompanyCurrentPathAsync(company.Name, company.CompanyNumber);
+                        if (!string.IsNullOrWhiteSpace(perCompanyPath))
+                            company.DataPath = perCompanyPath;
                     }
                 }
 
@@ -537,6 +566,73 @@ namespace TallySyncApp.Services
                 var sanitizedId = System.Text.RegularExpressions.Regex.Replace(name, @"[^a-zA-Z0-9]", "").ToUpperInvariant();
                 
                 return new Company { Id = sanitizedId, Name = name };
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        internal static DateTime? ParseTallyYyyyMmDd(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var trimmed = raw.Trim();
+            if (DateTime.TryParseExact(
+                    trimmed,
+                    "yyyyMMdd",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None,
+                    out var exact))
+            {
+                return exact.Date;
+            }
+            return DateTime.TryParse(trimmed, out var parsed) ? parsed.Date : null;
+        }
+
+        private async Task<string?> FetchCompanyCurrentPathAsync(string companyName, string? companyNumber)
+        {
+            try
+            {
+                var request = $@"
+<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>Export</TALLYREQUEST>
+    <TYPE>Collection</TYPE>
+    <ID>SingleCompanyPathCollection</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+        <SVCURRENTCOMPANY>{EscapeXml(companyName)}</SVCURRENTCOMPANY>
+      </STATICVARIABLES>
+      <TDL>
+        <TDLMESSAGE>
+          <COLLECTION NAME=""SingleCompanyPathCollection"">
+            <TYPE>Company</TYPE>
+            <COMPUTE>SysCurPath:$$SysInfo:CurrentPath</COMPUTE>
+            <COMPUTE>VarCurPath:##SVCurrentPath</COMPUTE>
+            <FETCH>NAME, COMPANYNUMBER, DATA_PATH</FETCH>
+            <FILTERS>ExactTargetCompanyPath</FILTERS>
+          </COLLECTION>
+          <SYSTEM TYPE=""Formulae"" NAME=""ExactTargetCompanyPath"">$Name = ""{EscapeXml(companyName)}""</SYSTEM>
+        </TDLMESSAGE>
+      </TDL>
+    </DESC>
+  </BODY>
+</ENVELOPE>";
+
+                var doc = await SendRequestAsync(request, companyName, 8);
+                var comp = doc?.Descendants().FirstOrDefault(x => x.Name.LocalName.Equals("COMPANY", StringComparison.OrdinalIgnoreCase));
+                if (comp == null) return null;
+
+                var number = GetElementValue(comp, "COMPANYNUMBER")?.Trim() ?? companyNumber;
+                return CompanyDataPathPolicy.BuildCompanyFolderPath(
+                    GetElementValue(comp, "DATA_PATH")?.Trim(),
+                    GetElementValue(comp, "SYSCURPATH")?.Trim(),
+                    GetElementValue(comp, "VARCURPATH")?.Trim(),
+                    number);
             }
             catch
             {

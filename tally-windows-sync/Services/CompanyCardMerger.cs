@@ -125,7 +125,9 @@ namespace TallySyncApp.Services
                     CompanyId = companyId,
                     Name = name,
                     TallyGuid = tally?.TallyGuid,
-                    DataPath = !string.IsNullOrWhiteSpace(tally?.DataPath) ? tally!.DataPath : prev?.DataPath,
+                    DataPath = !string.IsNullOrWhiteSpace(tally?.DataPath)
+                        ? CompanyDataPathPolicy.FormatPathForDisplay(tally!.DataPath)
+                        : prev?.DataPath,
                     FinancialYearText = FormatFinancialYear(tally?.FinancialYearStart, tally?.FinancialYearEnd) is { Length: > 0 } fy
                         ? fy
                         : (prev?.FinancialYearText ?? string.Empty),

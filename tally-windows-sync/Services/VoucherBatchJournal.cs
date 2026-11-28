@@ -156,5 +156,20 @@ public sealed class VoucherBatchJournal : IDisposable
         transaction.Commit();
     }
 
+    public void ResetCheckpoint(string ownerId, string companyId)
+    {
+        ValidateScope(ownerId, companyId);
+        using var transaction = _connection.BeginTransaction();
+        using var command = _connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = @"
+            DELETE FROM voucher_batches WHERE owner_id=@owner AND company_id=@company;
+            DELETE FROM voucher_checkpoints WHERE owner_id=@owner AND company_id=@company;";
+        command.Parameters.AddWithValue("@owner", ownerId);
+        command.Parameters.AddWithValue("@company", companyId);
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
     public void Dispose() => _connection.Dispose();
 }
