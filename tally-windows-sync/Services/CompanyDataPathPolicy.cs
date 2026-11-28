@@ -79,10 +79,12 @@ namespace TallySyncApp.Services
             string? varCurrentPath,
             string? companyNumber)
         {
+            // ##SVCurrentPath reflects the active opened company folder whereas
+            // $$SysInfo:CurrentPath often returns the static tally.ini default path.
             string? baseCandidate =
                 !string.IsNullOrWhiteSpace(explicitDataPath) ? explicitDataPath :
-                !string.IsNullOrWhiteSpace(sysCurrentPath) ? sysCurrentPath :
                 !string.IsNullOrWhiteSpace(varCurrentPath) ? varCurrentPath :
+                !string.IsNullOrWhiteSpace(sysCurrentPath) ? sysCurrentPath :
                 null;
 
             if (string.IsNullOrWhiteSpace(baseCandidate))
@@ -109,6 +111,19 @@ namespace TallySyncApp.Services
                 : normalizedBase + @"\" + cleanSegment;
 
             return NormalizeDataPath(combined);
+        }
+
+        public static string ResolveBestCompanyFolderPath(
+            string? osHandleFolderPath,
+            string? explicitTdlPath,
+            string? svCurrentPath,
+            string? sysInfoCurrentPath,
+            string? companyNumber)
+        {
+            if (!string.IsNullOrWhiteSpace(osHandleFolderPath))
+                return NormalizeDataPath(osHandleFolderPath);
+
+            return BuildCompanyFolderPath(explicitTdlPath, sysInfoCurrentPath, svCurrentPath, companyNumber);
         }
 
         public static DataPathDriveKind DetectDriveKind(

@@ -20,6 +20,7 @@ namespace TallySyncApp.Services
     public class TallyConnector : IDisposable
     {
         private readonly HttpClient _httpClient;
+        private readonly string _tallyHost;
         private readonly string _tallyUrl;
         private readonly int _timeout;
         private readonly TallyHistoryPeriod _historyPeriod = new();
@@ -28,7 +29,8 @@ namespace TallySyncApp.Services
 
         public TallyConnector(string host = "127.0.0.1", int port = 9000, int timeoutSeconds = 300)
         {
-            _tallyUrl = $"http://{host}:{port}";
+            _tallyHost = string.IsNullOrWhiteSpace(host) ? "127.0.0.1" : host.Trim();
+            _tallyUrl = $"http://{_tallyHost}:{port}";
             _timeout = timeoutSeconds;
 
             _httpClient = new HttpClient
@@ -254,9 +256,12 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""CompanyCollection"">
             <TYPE>Company</TYPE>
-            <COMPUTE>SysCurPath:$$SysInfo:CurrentPath</COMPUTE>
+            <COMPUTE>CmpDir:$Directory</COMPUTE>
+            <COMPUTE>CmpPath:$Path</COMPUTE>
+            <COMPUTE>CmpDest:$Destination</COMPUTE>
             <COMPUTE>VarCurPath:##SVCurrentPath</COMPUTE>
-            <FETCH>NAME, GUID, COMPANYNUMBER, STARTINGFROM, BOOKSFROM, LASTVOUCHERDATE, ADDRESS.LIST, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, LEDGERPHONE, LEDGERMOBILE, EMAIL, LEDGEREMAIL, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH</FETCH>
+            <COMPUTE>SysCurPath:$$SysInfo:CurrentPath</COMPUTE>
+            <FETCH>NAME, GUID, COMPANYNUMBER, STARTINGFROM, BOOKSFROM, LASTVOUCHERDATE, DIRECTORY, PATH, DESTINATION, ADDRESS.LIST, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, LEDGERPHONE, LEDGERMOBILE, EMAIL, LEDGEREMAIL, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -368,7 +373,9 @@ namespace TallySyncApp.Services
                         var compEmail = GetElementValue(comp, "EMAIL") ?? GetElementValue(comp, "LEDGEREMAIL");
 
                         var companyNumber = GetElementValue(comp, "COMPANYNUMBER")?.Trim();
-                        var explicitDataPath = GetElementValue(comp, "DATA_PATH")?.Trim();
+                        var explicitDataPath = new[] { "CMPDIR", "DIRECTORY", "CMPPATH", "PATH", "CMPDEST", "DESTINATION", "DATA_PATH" }
+                            .Select(tag => GetElementValue(comp, tag)?.Trim())
+                            .FirstOrDefault(val => !string.IsNullOrWhiteSpace(val));
                         var sysCurPath = GetElementValue(comp, "SYSCURPATH")?.Trim();
                         var varCurPath = GetElementValue(comp, "VARCURPATH")?.Trim();
                         var resolvedDataPath = CompanyDataPathPolicy.BuildCompanyFolderPath(
@@ -394,7 +401,6 @@ namespace TallySyncApp.Services
                             Phone = compPhone,
                             Email = compEmail
                         });
-                        Log($"   Added Company: '{name}' (ID: {sanitizedId}, Path: {(string.IsNullOrWhiteSpace(resolvedDataPath) ? "<unknown>" : CompanyDataPathPolicy.FormatPathForDisplay(resolvedDataPath))})");
                     }
                     else
                     {
@@ -402,15 +408,44 @@ namespace TallySyncApp.Services
                     }
                 }
 
-                // When multiple companies are open simultaneously in Tally, resolve each
-                // company's individual active folder using its own SVCURRENTCOMPANY context.
-                if (companies.Count > 1)
+                // Always verify every open company's folder (whether 1 company or multiple are open):
+                // 1) OS kernel disk handles for local Tally (.900/.tsf files)
+                // 2) Per-company TDL Report with SVCURRENTCOMPANY (##SVCurrentPath & $Directory)
+                // 3) Fallback to collection fields if both above are unavailable.
+                if (companies.Count > 0)
                 {
+                    var osFolders = TallyProcessHandleResolver.DiscoverOpenCompanyFoldersByNumber(_tallyHost);
                     foreach (var company in companies)
                     {
-                        var perCompanyPath = await FetchCompanyCurrentPathAsync(company.Name, company.CompanyNumber);
-                        if (!string.IsNullOrWhiteSpace(perCompanyPath))
-                            company.DataPath = perCompanyPath;
+                        var cmpNum = company.CompanyNumber?.Trim();
+                        string? osHandlePath = !string.IsNullOrWhiteSpace(cmpNum) && osFolders.TryGetValue(cmpNum, out var foundOsPath)
+                            ? foundOsPath
+                            : null;
+
+                        var (reportExplicit, reportSvCur, reportSysCur) = await FetchCompanyCurrentPathAsync(company.Name, cmpNum);
+                        var bestPath = CompanyDataPathPolicy.ResolveBestCompanyFolderPath(
+                            osHandlePath,
+                            reportExplicit,
+                            reportSvCur,
+                            reportSysCur,
+                            cmpNum);
+
+                        if (!string.IsNullOrWhiteSpace(bestPath))
+                            company.DataPath = bestPath;
+
+                        var pathSource = !string.IsNullOrWhiteSpace(osHandlePath)
+                            ? "OS-verified"
+                            : !string.IsNullOrWhiteSpace(reportExplicit) || !string.IsNullOrWhiteSpace(reportSvCur)
+                                ? "SVCurrentPath"
+                                : !string.IsNullOrWhiteSpace(company.DataPath)
+                                    ? "CollectionFallback"
+                                    : "unverified";
+
+                        var pathDisplay = string.IsNullOrWhiteSpace(company.DataPath)
+                            ? "<unverified>"
+                            : CompanyDataPathPolicy.FormatPathForDisplay(company.DataPath);
+                        Log($"   Company '{company.Name}' (ID: {company.Id}) → Path: {pathDisplay} [{pathSource}]");
+                        SyncLogger.Log($"[CompanyPath] '{company.Name}' (#{cmpNum ?? "?"}) -> '{company.DataPath}' [{pathSource}]");
                     }
                 }
 
@@ -589,34 +624,63 @@ namespace TallySyncApp.Services
             return DateTime.TryParse(trimmed, out var parsed) ? parsed.Date : null;
         }
 
-        private async Task<string?> FetchCompanyCurrentPathAsync(string companyName, string? companyNumber)
+        private async Task<(string? ExplicitPath, string? SvCurrentPath, string? SysInfoCurrentPath)> FetchCompanyCurrentPathAsync(
+            string companyName,
+            string? companyNumber)
         {
             try
             {
+                var escapedName = EscapeXml(companyName);
                 var request = $@"
 <ENVELOPE>
   <HEADER>
     <VERSION>1</VERSION>
-    <TALLYREQUEST>Export</TALLYREQUEST>
-    <TYPE>Collection</TYPE>
-    <ID>SingleCompanyPathCollection</ID>
+    <TALLYREQUEST>EXPORT</TALLYREQUEST>
+    <TYPE>DATA</TYPE>
+    <ID>CompanyPathProbe</ID>
   </HEADER>
   <BODY>
     <DESC>
       <STATICVARIABLES>
         <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
-        <SVCURRENTCOMPANY>{EscapeXml(companyName)}</SVCURRENTCOMPANY>
+        <SVCURRENTCOMPANY>{escapedName}</SVCURRENTCOMPANY>
       </STATICVARIABLES>
       <TDL>
         <TDLMESSAGE>
-          <COLLECTION NAME=""SingleCompanyPathCollection"">
-            <TYPE>Company</TYPE>
-            <COMPUTE>SysCurPath:$$SysInfo:CurrentPath</COMPUTE>
-            <COMPUTE>VarCurPath:##SVCurrentPath</COMPUTE>
-            <FETCH>NAME, COMPANYNUMBER, DATA_PATH</FETCH>
-            <FILTERS>ExactTargetCompanyPath</FILTERS>
-          </COLLECTION>
-          <SYSTEM TYPE=""Formulae"" NAME=""ExactTargetCompanyPath"">$Name = ""{EscapeXml(companyName)}""</SYSTEM>
+          <REPORT ISMODIFY=""No"" ISFIXED=""No"" ISINITIALIZE=""No"" ISOPTION=""No"" ISINTERNAL=""No"" NAME=""CompanyPathProbe"">
+            <FORMS>CompanyPathProbeForm</FORMS>
+          </REPORT>
+          <FORM ISMODIFY=""No"" ISFIXED=""No"" ISINITIALIZE=""No"" ISOPTION=""No"" ISINTERNAL=""No"" NAME=""CompanyPathProbeForm"">
+            <TOPPARTS>CompanyPathProbePart</TOPPARTS>
+            <XMLTAG>COMPANYPATHPROBE</XMLTAG>
+          </FORM>
+          <PART ISMODIFY=""No"" ISFIXED=""No"" ISINITIALIZE=""No"" ISOPTION=""No"" ISINTERNAL=""No"" NAME=""CompanyPathProbePart"">
+            <TOPLINES>CompanyPathProbeLine</TOPLINES>
+            <SCROLLED>Vertical</SCROLLED>
+          </PART>
+          <LINE ISMODIFY=""No"" ISFIXED=""No"" ISINITIALIZE=""No"" ISOPTION=""No"" ISINTERNAL=""No"" NAME=""CompanyPathProbeLine"">
+            <FIELDS>DATAPATH, SYSCURPATH, CMPDIR, CMPDEST, CMPNUM</FIELDS>
+          </LINE>
+          <FIELD ISMODIFY=""No"" ISFIXED=""No"" ISINITIALIZE=""No"" ISOPTION=""No"" ISINTERNAL=""No"" NAME=""DATAPATH"">
+            <SET>##SVCurrentPath</SET>
+            <XMLTAG>DATAPATH</XMLTAG>
+          </FIELD>
+          <FIELD ISMODIFY=""No"" ISFIXED=""No"" ISINITIALIZE=""No"" ISOPTION=""No"" ISINTERNAL=""No"" NAME=""SYSCURPATH"">
+            <SET>$$SysInfo:CurrentPath</SET>
+            <XMLTAG>SYSCURPATH</XMLTAG>
+          </FIELD>
+          <FIELD ISMODIFY=""No"" ISFIXED=""No"" ISINITIALIZE=""No"" ISOPTION=""No"" ISINTERNAL=""No"" NAME=""CMPDIR"">
+            <SET>$Directory:Company:""{escapedName}""</SET>
+            <XMLTAG>CMPDIR</XMLTAG>
+          </FIELD>
+          <FIELD ISMODIFY=""No"" ISFIXED=""No"" ISINITIALIZE=""No"" ISOPTION=""No"" ISINTERNAL=""No"" NAME=""CMPDEST"">
+            <SET>$Destination:Company:""{escapedName}""</SET>
+            <XMLTAG>CMPDEST</XMLTAG>
+          </FIELD>
+          <FIELD ISMODIFY=""No"" ISFIXED=""No"" ISINITIALIZE=""No"" ISOPTION=""No"" ISINTERNAL=""No"" NAME=""CMPNUM"">
+            <SET>$CompanyNumber:Company:""{escapedName}""</SET>
+            <XMLTAG>CMPNUM</XMLTAG>
+          </FIELD>
         </TDLMESSAGE>
       </TDL>
     </DESC>
@@ -624,19 +688,19 @@ namespace TallySyncApp.Services
 </ENVELOPE>";
 
                 var doc = await SendRequestAsync(request, companyName, 8);
-                var comp = doc?.Descendants().FirstOrDefault(x => x.Name.LocalName.Equals("COMPANY", StringComparison.OrdinalIgnoreCase));
-                if (comp == null) return null;
+                if (doc == null) return (null, null, null);
 
-                var number = GetElementValue(comp, "COMPANYNUMBER")?.Trim() ?? companyNumber;
-                return CompanyDataPathPolicy.BuildCompanyFolderPath(
-                    GetElementValue(comp, "DATA_PATH")?.Trim(),
-                    GetElementValue(comp, "SYSCURPATH")?.Trim(),
-                    GetElementValue(comp, "VARCURPATH")?.Trim(),
-                    number);
+                var explicitPath = new[] { "CMPDIR", "CMPDEST" }
+                    .Select(t => doc.Descendants().FirstOrDefault(e => e.Name.LocalName.Equals(t, StringComparison.OrdinalIgnoreCase))?.Value?.Trim())
+                    .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+                var svCurPath = doc.Descendants().FirstOrDefault(e => e.Name.LocalName.Equals("DATAPATH", StringComparison.OrdinalIgnoreCase))?.Value?.Trim();
+                var sysCurPath = doc.Descendants().FirstOrDefault(e => e.Name.LocalName.Equals("SYSCURPATH", StringComparison.OrdinalIgnoreCase))?.Value?.Trim();
+
+                return (explicitPath, svCurPath, sysCurPath);
             }
             catch
             {
-                return null;
+                return (null, null, null);
             }
         }
 

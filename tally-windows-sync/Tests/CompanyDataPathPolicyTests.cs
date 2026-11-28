@@ -213,4 +213,93 @@ public class CompanyDataPathPolicyTests : IDisposable
         Assert.Null(_journal.GetNext(owner, compA));
         Assert.Equal(900, _journal.GetCheckpoint(owner, compB));
     }
+
+    [Fact]
+    public void BuildCompanyFolderPath_PrefersVarCurrentPathOverSysInfoCurrentPath()
+    {
+        // Even when $$SysInfo:CurrentPath returns tally.ini's D:\Tally.ERP9\Data,
+        // ##SVCurrentPath (G:\MyCompany) must win.
+        var path = CompanyDataPathPolicy.BuildCompanyFolderPath(
+            null,
+            @"D:\Tally.ERP9\Data",
+            @"G:\MyCompany",
+            "10000");
+
+        Assert.Equal(@"G:\MyCompany\10000", path);
+    }
+
+    [Fact]
+    public void ResolveBestCompanyFolderPath_PrefersOsHandleOverTdlDefaults()
+    {
+        var path = CompanyDataPathPolicy.ResolveBestCompanyFolderPath(
+            @"G:\Live\10000",
+            null,
+            @"D:\Tally.ERP9\Data",
+            @"D:\Tally.ERP9\Data",
+            "10000");
+
+        Assert.Equal(@"G:\Live\10000", path);
+    }
+
+    [Fact]
+    public void TallyProcessHandleResolver_ExtractsUniqueCompanyFoldersAndSkipsAmbiguous()
+    {
+        var paths = new[]
+        {
+            @"\\?\G:\TallyG\10000\Manager.900",
+            @"\\?\G:\TallyG\10000\CmpSave.900",
+            @"E:\Backup\10001\Company.900",
+            @"\\?\UNC\SERVER\Share\10002\Manager.tsf",
+            // Ambiguous: 10003 open in two folders simultaneously -> omitted cleanly
+            @"D:\Copy1\10003\Manager.900",
+            @"G:\Copy2\10003\Manager.900",
+            // Non-Tally or non-numeric folder ignored
+            @"C:\Program Files\TallyPrime\tallyapp.dat",
+            @"C:\Temp\logs\debug.900",
+        };
+
+        var map = TallyProcessHandleResolver.ExtractCompanyFoldersFromFilePaths(paths);
+
+        Assert.Equal(@"G:\TallyG\10000", map["10000"]);
+        Assert.Equal(@"E:\Backup\10001", map["10001"]);
+        Assert.Equal(@"\\SERVER\Share\10002", map["10002"]);
+        Assert.False(map.ContainsKey("10003"));
+        Assert.Equal(3, map.Count);
+    }
+
+    [Fact]
+    public void CompanyCardMerger_OpenCompanyWithoutVerifiedPathDoesNotReuseStalePath()
+    {
+        var prevCards = new[]
+        {
+            new CompanyCardItem
+            {
+                CompanyId = "cid-mgs",
+                Name = "Mgs",
+                DataPath = @"D:\Tally.ERP9\Data\10000",
+                IsOpenInTally = false,
+            }
+        };
+        var openCompanies = new[]
+        {
+            new Company
+            {
+                Id = "cid-mgs",
+                Name = "Mgs",
+                TallyGuid = "guid-mgs",
+                DataPath = "",
+            }
+        };
+
+        var cards = CompanyCardMerger.BuildCards(
+            openCompanies,
+            Array.Empty<CloudCompanySummary>(),
+            Array.Empty<CloudSyncHistoryEntry>(),
+            Array.Empty<(string, string, string, int)>(),
+            prevCards);
+
+        var card = Assert.Single(cards);
+        Assert.True(card.IsOpenInTally);
+        Assert.Equal("Folder path unverified", card.DataPath);
+    }
 }

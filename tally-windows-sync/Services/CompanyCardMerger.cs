@@ -120,14 +120,20 @@ namespace TallySyncApp.Services
                     ? prev!.ProgressMessage
                     : (hasWarning ? "Needs attention" : (lastSyncAt.HasValue ? "Up to date" : (tally != null ? "Ready to sync" : "Closed in Tally")));
 
+                string resolvedCardDataPath = tally != null
+                    ? (!string.IsNullOrWhiteSpace(tally.DataPath)
+                        ? CompanyDataPathPolicy.FormatPathForDisplay(tally.DataPath)
+                        : "Folder path unverified")
+                    : (string.Equals(prev?.DataPath, "Folder path unverified", StringComparison.OrdinalIgnoreCase)
+                        ? string.Empty
+                        : (prev?.DataPath ?? string.Empty));
+
                 result.Add(new CompanyCardItem
                 {
                     CompanyId = companyId,
                     Name = name,
                     TallyGuid = tally?.TallyGuid,
-                    DataPath = !string.IsNullOrWhiteSpace(tally?.DataPath)
-                        ? CompanyDataPathPolicy.FormatPathForDisplay(tally!.DataPath)
-                        : prev?.DataPath,
+                    DataPath = string.IsNullOrWhiteSpace(resolvedCardDataPath) ? null : resolvedCardDataPath,
                     FinancialYearText = FormatFinancialYear(tally?.FinancialYearStart, tally?.FinancialYearEnd) is { Length: > 0 } fy
                         ? fy
                         : (prev?.FinancialYearText ?? string.Empty),
