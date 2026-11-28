@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="818" height="196" viewBox="0 0 818 196"><g fill="none" stroke="#181A31" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M119 55 C109 43 96 39 83 39 C61 39 45 53 45 70 C45 87 58 94 83 99 C107 104 119 113 119 132 C119 151 103 163 80 163 C61 163 48 157 37 145"/>
+  <path d="M145 42 L186 99 L229 42 M186 99 V162"/>
+  <path d="M260 161 V43 L337 161 V43"/>
+  <path d="M592 161 V43 H632 C653 43 666 56 666 77 C666 97 653 109 632 109 H592 M631 109 L673 161"/>
+  <path d="M694 161 L740 43 L780 161 M708 126 H769"/>
+</g><defs>
+  <linearGradient id="word-dark-flow" gradientUnits="userSpaceOnUse" x1="366" y1="155" x2="563" y2="47"><stop stop-color="#6546BF"/><stop offset="1" stop-color="#295DB8"/></linearGradient>
+  <mask id="word-dark-pass" maskUnits="userSpaceOnUse" x="346" y="26" width="236" height="150"><rect x="346" y="26" width="236" height="150" fill="white"/><path d="M442 136 L489 67" stroke="black" stroke-width="25"/></mask>
+</defs><g fill="none" stroke="url(#word-dark-flow)" stroke-width="15" stroke-linejoin="round"><path d="M464 102 L440 64 C429 47 418 39 405 39 C382 39 366 66 366 101 C366 138 382 163 405 163 C419 163 431 153 442 136 L489 67 C502 49 512 40 526 40 C548 40 563 66 563 101 C563 136 548 162 525 162 C511 162 499 150 487 135 Z" mask="url(#word-dark-pass)"/><path d="M442 136 L489 67"/></g></svg>

@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import SafeLink from '../common/SafeLink';
+import SyncoraBrand from '../common/SyncoraBrand';
 import { hasAdminAccess, isAdminConsoleEnabled } from '@/lib/adminAccess';
 import { getPendingCount } from '@/lib/offlineQueue';
 import { APP_INFO } from '@/config/appInfo';
@@ -341,14 +342,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                         >
                             {/* Header — Branding + Close */}
                             <div className="sidebar-brand flex items-center justify-between px-4 h-14 border-b border-[var(--border)]">
-                                <div className="flex items-center gap-2">
-                                    <div className="w-8 h-8 rounded-xl bg-[var(--primary)] flex items-center justify-center text-white">
-                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9m-9 9a9 9 0 019-9" />
-                                        </svg>
-                                    </div>
-                                    <span className="font-bold text-base text-[var(--on-surface)]">TallyLink</span>
-                                </div>
+                                <SyncoraBrand theme="auto" subtitle="Cloud" iconSize={32} wordmarkHeight={15} />
                                 <button onClick={() => setShowMobileMenu(false)} className="p-2 rounded-xl hover:bg-[var(--surface-container)] text-[var(--on-surface-variant)] transition-colors">
                                     <X size={18} />
                                 </button>
@@ -451,32 +445,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             >
                 {/* Logo */}
                 <div className="sidebar-brand h-14 flex items-center justify-between px-4 border-b border-[var(--border)]">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-[var(--radius-md)] bg-[var(--primary)] flex items-center justify-center text-white flex-shrink-0">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9m-9 9a9 9 0 019-9" />
-                            </svg>
-                        </div>
-                        {sidebarOpen && (
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <SyncoraBrand theme="auto" subtitle="Cloud" iconSize={32} wordmarkHeight={14} iconOnly={!sidebarOpen} />
+                        {sidebarOpen && user && (
                             <>
-                                <div>
-                                    <h1 className="font-bold text-sm text-[var(--on-surface)] leading-none">TallyLink</h1>
-                                    <p className="text-[9px] font-bold text-[var(--primary)] uppercase tracking-wider mt-0.5">Cloud</p>
+                                <div className="w-px h-6 bg-[var(--border)] mx-1" />
+                                <div className="flex items-center gap-2 ml-auto min-w-0">
+                                    <div className="w-7 h-7 rounded-full bg-[var(--primary)] text-white flex items-center justify-center font-bold text-[10px] flex-shrink-0">
+                                        {user.email?.charAt(0).toUpperCase()}
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-[10px] font-semibold text-[var(--on-surface)] truncate leading-none">{user.email?.split('@')[0]}</p>
+                                        <button onClick={() => signOut()} className="text-[8px] font-medium text-red-500 hover:underline leading-none mt-0.5">Sign Out</button>
+                                    </div>
                                 </div>
-                                {user && (
-                                    <>
-                                        <div className="w-px h-6 bg-[var(--border)] mx-1" />
-                                        <div className="flex items-center gap-2 ml-auto">
-                                            <div className="w-7 h-7 rounded-full bg-[var(--primary)] text-white flex items-center justify-center font-bold text-[10px] flex-shrink-0">
-                                                {user.email?.charAt(0).toUpperCase()}
-                                            </div>
-                                            <div className="min-w-0">
-                                                <p className="text-[10px] font-semibold text-[var(--on-surface)] truncate leading-none">{user.email?.split('@')[0]}</p>
-                                                <button onClick={() => signOut()} className="text-[8px] font-medium text-red-500 hover:underline leading-none mt-0.5">Sign Out</button>
-                                            </div>
-                                        </div>
-                                    </>
-                                )}
                             </>
                         )}
                     </div>

@@ -85,18 +85,18 @@ fun LoginScreen(
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .background(Color(0xFF0D162A), RoundedCornerShape(20.dp)),
+                    .background(Color(0xFF10122D), RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.syncora_mark),
                     contentDescription = "Syncora",
-                    modifier = Modifier.size(54.dp)
+                    modifier = Modifier.size(58.dp)
                 )
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "SYNCORA Native",
+                text = "SYNCORA",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Mail } from 'lucide-react';
 import SEO from '../components/common/SEO';
+import SyncoraBrand from '../components/common/SyncoraBrand';
 import './PrivacyPages.css';
 
 const email = import.meta.env.VITE_SUPPORT_EMAIL || 'lovneetrathi@gmail.com';
@@ -9,7 +10,7 @@ const body = encodeURIComponent('Hello,\n\nI would like to request deletion of m
 
 export default function AccountDeletionPage() {
     return <div className="privacy-page"><SEO title="Account Deletion | SYNCORA TallyOnMobile" description="Request deletion of your SYNCORA TallyOnMobile account and associated data." canonical="https://tallyonmob.vercel.app/account-deletion" ogUrl="https://tallyonmob.vercel.app/account-deletion"/>
-        <header className="privacy-header"><Link to="/" className="privacy-brand"><span><ShieldCheck size={19}/></span> SYNCORA <small>TALLY ON MOBILE</small></Link><Link to="/privacy" className="privacy-header-link"><ArrowLeft size={15}/> Privacy policy</Link></header>
+        <header className="privacy-header"><Link to="/" className="privacy-brand"><SyncoraBrand theme="light" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={17} /></Link><Link to="/privacy" className="privacy-header-link"><ArrowLeft size={15}/> Privacy policy</Link></header>
         <main className="privacy-main"><div className="privacy-hero"><div><span className="privacy-kicker">YOUR ACCOUNT, YOUR CHOICE</span><h1>Request account deletion</h1><p>You can ask us to delete your SYNCORA TallyOnMobile account and associated data by email. You do not need to sign in to make a request.</p><div className="privacy-meta">Last updated: 29 October 2026</div></div><div className="privacy-hero-icon"><Mail size={36}/></div></div>
             <section className="privacy-delete"><div><span className="privacy-kicker">START A REQUEST</span><h2>Email our support team</h2><p>Send your request from your registered email address. Include your company name if useful, and tell us that you want to delete your account and associated data. Never include your password.</p></div><a className="privacy-button" href={`mailto:${email}?subject=${subject}&body=${body}`}><Mail size={17}/> Email deletion request <ArrowRight size={16}/></a></section>
             <section className="privacy-section"><div className="privacy-section-title"><span>1</span><div><small>HOW IT WORKS</small><h2>Verification and deletion</h2></div></div><p>Our support team will contact you to verify account ownership and clarify any shared company access. After verification, the request covers your account and associated user data, including profile and contact details and removable synced or entered business data. We will explain the expected processing time and any exceptions when responding.</p><p>Deleting your SYNCORA account does not delete the original books in your local Tally installation. Uninstalling the app alone does not delete your cloud account.</p></section>

@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import toast from 'react-hot-toast';
 import { Lock, ArrowRight, Mail, CheckCircle2, Building2 } from 'lucide-react';
 import SEO from '../components/common/SEO';
+import SyncoraBrand from '../components/common/SyncoraBrand';
 
 export default function ResetPassword() {
     const [searchParams] = useSearchParams();
@@ -54,7 +55,7 @@ export default function ResetPassword() {
         return (
             <main className="entry-screen login-screen">
                 <SEO title="Password Reset Complete | SYNCORA" />
-                <div className="entry-topbar"><div className="entry-brand"><span className="entry-brand-mark"><Building2 size={20}/></span><span><strong>SYNCORA</strong><small>TALLY ON MOBILE</small></span></div></div>
+                <div className="entry-topbar"><div className="entry-brand"><SyncoraBrand theme="auto" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={16} /></div></div>
                 <div className="login-layout">
                     <section className="login-intro"><span className="entry-eyebrow">SYNCORA ACCOUNT</span><h1>Password Reset Complete</h1><p>Your password has been successfully reset. You can now sign in with your new password.</p></section>
                     <section className="login-card">
@@ -79,7 +80,7 @@ export default function ResetPassword() {
     return (
         <main className="entry-screen login-screen">
             <SEO title="Reset Password | SYNCORA — Free Tally Community & Cloud" />
-            <div className="entry-topbar"><div className="entry-brand"><span className="entry-brand-mark"><Building2 size={20}/></span><span><strong>SYNCORA</strong><small>TALLY ON MOBILE</small></span></div></div>
+            <div className="entry-topbar"><div className="entry-brand"><SyncoraBrand theme="auto" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={16} /></div></div>
             <div className="login-layout">
                 <section className="login-intro"><span className="entry-eyebrow">SYNCORA ACCOUNT</span><h1>Reset Password</h1><h2>Set a new password</h2><p>Enter your new password below to regain access to your account.</p></section>
                 <section className="login-card">

@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useEffect, useState, useRef } from 'react';
 import { LEGAL_CONTENT } from '../data/legalContent';
 import SEO from '../components/common/SEO';
+import SyncoraBrand from '../components/common/SyncoraBrand';
 
 export default function LegalTemplatePage() {
     const { slug } = useParams<{ slug: string }>();
@@ -43,14 +44,8 @@ export default function LegalTemplatePage() {
             {/* Ultra-Premium Navbar */}
             <nav className="fixed top-0 left-0 right-0 z-[100] border-b border-white/5 bg-black/40 backdrop-blur-2xl">
                 <div className="max-w-[1400px] mx-auto px-6 h-20 flex items-center justify-between">
-                    <div className="flex items-center gap-4 cursor-pointer group" onClick={() => navigate('/')}>
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 group-hover:scale-110 transition-transform duration-500">
-                            <div className="text-white transform group-hover:rotate-12 transition-transform">{page.icon}</div>
-                        </div>
-                        <div className="flex flex-col">
-                            <span className="font-black text-xl tracking-tighter uppercase italic text-white leading-none">SYNCORA</span>
-                            <span className="text-[10px] uppercase tracking-[0.2em] font-bold text-cyan-500/80">Legal Portal</span>
-                        </div>
+                    <div className="flex items-center gap-3 cursor-pointer group" onClick={() => navigate('/')}>
+                        <SyncoraBrand theme="dark" subtitle="Legal Portal" iconSize={38} wordmarkHeight={18} />
                     </div>
 
                     <div className="hidden md:flex items-center gap-3">

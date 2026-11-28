@@ -72,13 +72,15 @@ function articleShell({ path, title, description, body }) {
         '<meta property="og:description" content="' + escapeHtml(description) + '">' +
         '<meta property="og:url" content="' + canonical + '">' +
         '<meta property="og:image" content="' + siteOrigin + '/syncora-social.png">' +
-        '<link rel="icon" href="/app_icon.svg"><style>' +
+        '<link rel="icon" type="image/svg+xml" href="/app_icon.svg">' +
+        '<link rel="icon" href="/favicon.ico" sizes="any">' +
+        '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><style>' +
         ':root{color-scheme:light;font:100%/1.65 system-ui,sans-serif;background:#f4f8fb;color:#132d3b}' +
         'body{margin:0}header{background:#fff;border-bottom:1px solid #d6e4ec}nav,main{max-width:720px;margin:auto;padding:1rem 1.25rem}' +
-        'nav{display:flex;gap:1.25rem;flex-wrap:wrap}a{color:#075c78;text-underline-offset:.2em}main{padding-block:2.5rem 4rem}' +
+        'nav{display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap}a{color:#075c78;text-underline-offset:.2em}.brand-link{display:inline-flex;align-items:center;gap:.55rem;text-decoration:none}main{padding-block:2.5rem 4rem}' +
         'h1{font-size:clamp(2rem,7vw,3.25rem);line-height:1.08;letter-spacing:-.035em;margin:.5rem 0 1rem}' +
         'h2{line-height:1.25;margin:1.75rem 0 .5rem}p,li{overflow-wrap:anywhere}li+li{margin-top:.65rem}.intro{font-size:1.15rem}.topics ul{list-style:none;display:flex;flex-wrap:wrap;gap:.6rem;padding:0}.topics li{margin:0}.topics a{display:block;background:#e1eff6;border-radius:2rem;padding:.35rem .8rem}h2[id]{scroll-margin-top:1rem}' +
-        '</style></head><body><header><nav><a href="/">Syncora</a><a href="/resources">Resources</a><a href="/support">Support</a></nav></header>' +
+        '</style></head><body><header><nav><a href="/" class="brand-link" aria-label="Syncora home"><img src="/app_icon.svg" alt="" width="26" height="26" style="border-radius:7px"><img src="/syncora-wordmark.svg" alt="Syncora" height="17"></a><a href="/resources">Resources</a><a href="/support">Support</a></nav></header>' +
         '<main><h1>' + escapeHtml(title) + '</h1><p class="intro">' + escapeHtml(description) + '</p>' +
         body + '</main></body></html>';
 }

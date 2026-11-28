@@ -18,7 +18,7 @@ export default function NativeIntroPage() {
     const finish = () => { localStorage.setItem('syncora.native.intro.v1', 'done'); navigate('/login', { replace: true }); };
     return <main className="native-intro" onTouchStart={(event) => { const touch = event.touches[0]; touchStart.current = { x: touch.clientX, y: touch.clientY }; }} onTouchEnd={(event) => { const start = touchStart.current; touchStart.current = null; if (!start) return; const dx = event.changedTouches[0].clientX - start.x; const dy = event.changedTouches[0].clientY - start.y; if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.3) return; setIndex(current => Math.max(0, Math.min(slides.length - 1, current + (dx < 0 ? 1 : -1)))); }}>
         <header className="native-intro__header">
-            <div className="native-intro__brand"><img src="/syncora-mark.svg" alt="" /><span>SYNCORA<small>TALLY ON MOBILE</small></span></div>
+            <div className="native-intro__brand"><img src="/app_icon.svg" alt="" /><span><img src="/syncora-wordmark.svg" alt="SYNCORA" style={{ height: 15, width: 'auto', display: 'block' }} /><small>TALLY ON MOBILE</small></span></div>
             <button className="native-intro__skip" onClick={finish}>Skip</button>
         </header>
         <div className="native-intro__visual" aria-hidden="true">

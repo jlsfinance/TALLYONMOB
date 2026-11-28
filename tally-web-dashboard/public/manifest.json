@@ -5,8 +5,8 @@
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
-    "background_color": "#030712",
-    "theme_color": "#030712",
+    "background_color": "#10122D",
+    "theme_color": "#10122D",
     "orientation": "portrait-primary",
     "categories": [
         "business",
@@ -24,9 +24,15 @@
             "purpose": "any"
         },
         {
-            "src": "/app_icon.svg",
-            "sizes": "any",
-            "type": "image/svg+xml",
+            "src": "/syncora-icon.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/syncora-android-icon.png",
+            "sizes": "512x512",
+            "type": "image/png",
             "purpose": "maskable"
         }
     ]

@@ -1,6 +1,7 @@
 import { useSafeNavigate } from '@/hooks/useSafeNavigate';
 import { useAuth } from '../contexts/AuthContext';
-import { Smartphone, Receipt, ArrowRight, LogOut, Building2 } from 'lucide-react';
+import { Smartphone, Receipt, ArrowRight, LogOut } from 'lucide-react';
+import SyncoraBrand from '../components/common/SyncoraBrand';
 import './EntryScreens.css';
 
 export default function ModuleSelectionPage() {
@@ -9,7 +10,7 @@ export default function ModuleSelectionPage() {
     const handleSelect = (mode: 'tally' | 'billing') => { setAppMode(mode); navigate('/select-company'); };
     return (
         <main className="entry-screen mode-screen">
-            <div className="entry-topbar"><div className="entry-brand"><span className="entry-brand-mark"><Building2 size={20}/></span><span><strong>SYNCORA</strong><small>TALLY ON MOBILE</small></span></div><button type="button" className="mode-signout" onClick={() => { signOut(); navigate('/login'); }}><LogOut size={16}/><span>Sign Out</span></button></div>
+            <div className="entry-topbar"><div className="entry-brand"><SyncoraBrand theme="auto" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={16} /></div><button type="button" className="mode-signout" onClick={() => { signOut(); navigate('/login'); }}><LogOut size={16}/><span>Sign Out</span></button></div>
             <div className="mode-content">
                 <div className="mode-heading"><span className="entry-eyebrow">YOUR WORKSPACE</span><h1>Choose how you work</h1><p>Choose a module that fits your workflow. You can switch anytime.</p></div>
                 <div className="mode-options">

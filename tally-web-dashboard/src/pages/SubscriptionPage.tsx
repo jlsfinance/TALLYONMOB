@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/insforge';
 import { useAuth } from '@/contexts/AuthContext';
 import PublicPricingIntro from '../components/common/PublicPricingIntro';
+import SyncoraBrand from '../components/common/SyncoraBrand';
 import './SubscriptionPage.css';
 
 export default function SubscriptionPage() {
@@ -110,7 +111,7 @@ export default function SubscriptionPage() {
             <div className="subscription-wrap">
                 <header className="subscription-nav">
                     <button type="button" onClick={() => navigate('/dashboard')} className="subscription-back"><ArrowLeft size={18} /> Back to app</button>
-                    <span className="subscription-brand">SYNCORA<span> / PLANS</span></span>
+                    <span className="subscription-brand inline-flex items-center gap-2"><SyncoraBrand theme="auto" iconSize={28} wordmarkHeight={14} /><span> / PLANS</span></span>
                 </header>
 
                 <section aria-label="My subscription" className={`subscription-status ${active ? 'has-active-plan' : ''}`}>

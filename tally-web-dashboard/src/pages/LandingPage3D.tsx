@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useSafeNavigate } from '@/hooks/useSafeNavigate';
 import { useAuth } from '../contexts/AuthContext';
 import SEO from '../components/common/SEO';
+import SyncoraBrand from '../components/common/SyncoraBrand';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     ArrowRight,
@@ -174,10 +175,7 @@ export default function LandingPage3D() {
             <header className="fixed top-0 w-full bg-[#111318]/60 backdrop-blur-xl border-b border-white/10 z-50 transition-colors">
                 <div className="flex justify-between items-center h-20 px-6 sm:px-12 max-w-7xl mx-auto">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-400 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
-                            <span className="text-xl font-black italic tracking-tighter text-white">TL</span>
-                        </div>
-                        <span className="text-lg font-black uppercase tracking-widest hidden sm:block">SYNCORA TallyOnMobile</span>
+                        <SyncoraBrand theme="dark" subtitle="TALLY ON MOBILE" iconSize={38} wordmarkHeight={18} />
                     </div>
 
                     <div className="hidden md:flex items-center gap-2 p-1 bg-white/[0.03] backdrop-blur-2xl rounded-2xl border border-white/5">
@@ -518,9 +516,8 @@ export default function LandingPage3D() {
             <footer className="bg-slate-950/80 border-t border-white/10 w-full pt-16 pb-8 relative z-10">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-12 px-6 sm:px-12 max-w-7xl mx-auto">
                     <div className="space-y-4">
-                        <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg bg-cyan-500 flex items-center justify-center text-sm font-black italic text-[#00363e]">TL</div>
-                            <span className="text-lg font-black uppercase tracking-widest text-white">SYNCORA TallyOnMobile</span>
+                        <div>
+                            <SyncoraBrand theme="dark" subtitle="TALLY ON MOBILE" iconSize={34} wordmarkHeight={16} />
                         </div>
                         <p className="text-xs text-slate-500 font-bold">© 2026 SYNCORA Technologies. Precision Wealth Systems.</p>
                     </div>

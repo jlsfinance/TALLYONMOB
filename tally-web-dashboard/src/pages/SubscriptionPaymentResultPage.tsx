@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLicenseGate } from '@/contexts/LicenseGateContext';
 import { supabase } from '@/lib/insforge';
+import SyncoraBrand from '../components/common/SyncoraBrand';
 import './SubscriptionPage.css';
 import './SubscriptionPaymentResultPage.css';
 
@@ -66,7 +67,7 @@ export default function SubscriptionPaymentResultPage() {
     const Icon = paid ? CheckCircle2 : failed ? XCircle : Clock;
     return <main className="subscription-page payment-result-page">
         <section className={`payment-result-card ${paid ? 'is-success' : failed ? 'is-failed' : ''}`} aria-labelledby="payment-result-title">
-            <span className="subscription-brand">SYNCORA<span> / PAYMENT</span></span>
+            <span className="subscription-brand inline-flex items-center gap-2"><SyncoraBrand theme="auto" iconSize={28} wordmarkHeight={14} /><span> / PAYMENT</span></span>
             <div className="payment-result-icon"><Icon size={48} aria-hidden="true" /></div>
             <div aria-live="polite" role="status">
                 <h1 id="payment-result-title">{title}</h1>

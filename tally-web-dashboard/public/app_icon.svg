@@ -1,48 +1,26 @@
-<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="primaryGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#2563EB" />
-      <stop offset="100%" stop-color="#7C3AED" />
+    <clipPath id="syncoraSquircle">
+      <rect x="20" y="20" width="984" height="984" rx="228" ry="228"/>
+    </clipPath>
+    <linearGradient id="syncoraRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
     </linearGradient>
-    <linearGradient id="glowGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#60A5FA" />
-      <stop offset="100%" stop-color="#C084FC" />
-    </linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="20" />
-      <feOffset dx="0" dy="10" result="offsetblur" />
-      <feComponentTransfer>
-        <feFuncA type="linear" slope="0.5" />
-      </feComponentTransfer>
-      <feMerge>
-        <feMergeNode />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
   </defs>
-  
-  <!-- Background -->
-  <rect width="1024" height="1024" rx="200" fill="#030712" />
-  
-  <!-- Decorative Ring -->
-  <circle cx="512" cy="512" r="400" stroke="url(#primaryGradient)" stroke-width="20" opacity="0.1" />
-  
-  <!-- Main Symbol (Intertwined T and L for TallyLink) -->
-  <g filter="url(#shadow)">
-    <!-- Vertical bar for T -->
-    <rect x="440" y="260" width="144" height="504" rx="72" fill="url(#primaryGradient)" />
-    <!-- Horizontal bar for T -->
-    <rect x="260" y="260" width="504" height="144" rx="72" fill="url(#primaryGradient)" />
-    
-    <!-- L shape that links into T -->
-    <path d="M440 680C440 719.766 472.234 752 512 752H764C783.882 752 800 735.882 800 716V716C800 696.118 783.882 680 764 680H512C472.234 680 440 680 440 680Z" fill="url(#glowGradient)" />
+  <g clip-path="url(#syncoraSquircle)">
+    <defs>
+  <linearGradient id="night" x2=".85" y2="1"><stop stop-color="#191B42"/><stop offset=".57" stop-color="#10122D"/><stop offset="1" stop-color="#0B0C20"/></linearGradient>
+  <radialGradient id="light" cx=".25" cy=".16" r=".83"><stop stop-color="#5B63D5" stop-opacity=".35"/><stop offset=".68" stop-color="#34386C" stop-opacity=".04"/><stop offset="1" stop-color="#34386C" stop-opacity="0"/></radialGradient>
+</defs><path d="M0 0h1024v1024H0z" fill="url(#night)"/><path d="M0 0h1024v1024H0z" fill="url(#light)"/><defs><linearGradient id="glass" gradientUnits="userSpaceOnUse" x1="90" y1="251" x2="531" y2="101"><stop stop-color="#C3ACFF"/><stop offset=".5" stop-color="#A0B4FF"/><stop offset="1" stop-color="#83E8FF"/></linearGradient>
+  <filter id="depth" x="-15%" y="-40%" width="130%" height="180%"><feDropShadow dx="0" dy="13" stdDeviation="13" flood-color="#080B29" flood-opacity=".55"/></filter></defs>
+  <g transform="translate(172 317) scale(1.097)" filter="url(#depth)"><defs>
+    <linearGradient id="ios-flow" gradientUnits="userSpaceOnUse" x1="54" y1="252" x2="564" y2="103"><stop stop-color="#B6AAFF"/><stop offset="1" stop-color="#A6D8FF"/></linearGradient>
+    <mask id="ios-pass" maskUnits="userSpaceOnUse" x="0" y="0" width="620" height="354"><path fill="white" d="M0 0h620v354H0z"/><path d="M255 234 L365 125" stroke="black" stroke-width="80"/></mask>
+  </defs>
+  <path d="M309 179 L243 109 C214 79 184 64 148 64 C87 64 43 112 43 177 C43 243 87 289 149 289 C187 289 219 270 249 240 L376 115 C410 81 437 66 476 66 C535 66 577 113 577 176 C577 239 534 285 474 285 C433 285 402 266 371 238 Z" fill="none" stroke="url(#glass)" stroke-width="54" stroke-linejoin="round" mask="url(#ios-pass)"/>
+  <path d="M255 234 L365 125" fill="none" stroke="url(#glass)" stroke-width="54"/></g>
   </g>
-  
-  <!-- Sync Arrows -->
-  <g opacity="0.8">
-    <path d="M850 512C850 698.67 698.67 850 512 850" stroke="url(#glowGradient)" stroke-width="40" stroke-linecap="round" />
-    <path d="M174 512C174 325.33 325.33 174 512 174" stroke="url(#primaryGradient)" stroke-width="40" stroke-linecap="round" />
-    <path d="M850 480L820 520L880 520Z" fill="url(#glowGradient)" />
-    <path d="M174 544L204 504L144 504Z" fill="url(#primaryGradient)" />
-  </g>
+  <rect x="25" y="25" width="974" height="974" rx="223" ry="223" fill="none" stroke="url(#syncoraRim)" stroke-width="10"/>
 </svg>
