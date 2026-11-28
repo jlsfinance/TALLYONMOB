@@ -1,6 +1,9 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
 using TallySyncApp.Services;
 
 namespace TallySyncApp
@@ -9,54 +12,142 @@ namespace TallySyncApp
     {
         private readonly AuthService _authService;
         private bool _isLoginMode = true;
+        private bool _isPasswordVisible;
+        private bool _syncingPassword;
 
         public bool LoginSuccessful { get; private set; }
 
         public LoginWindow(AuthService authService)
         {
             InitializeComponent();
+            WindowIconHelper.Apply(this);
             _authService = authService;
 
-            // Show running version on the login screen (from assembly version)
-            VersionText.Text = "v" + (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?");
+            var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?";
+            VersionText.Text = $"v{ver}";
 
-            // Focus on email box
-            Loaded += (s, e) => EmailBox.Focus();
-
-            // Allow Enter key to submit
-            KeyDown += (s, e) =>
+            Loaded += (_, _) =>
             {
-                if (e.Key == Key.Enter)
-                    LoginButton_Click(s, e);
+                UpdatePlaceholders();
+                EmailBox.Focus();
             };
+
+            KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter && LoginButton.IsEnabled)
+                    LoginButton_Click(this, new RoutedEventArgs());
+            };
+        }
+
+        private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton == MouseButton.Left)
+            {
+                try { DragMove(); } catch { }
+            }
+        }
+
+        private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+        {
+            WindowState = WindowState.Minimized;
+        }
+
+        private void CloseButton_Click(object sender, RoutedEventArgs e)
+        {
+            LoginSuccessful = false;
+            DialogResult = false;
+            Close();
+        }
+
+        private void SignInTabButton_Click(object sender, RoutedEventArgs e) => SetMode(isLogin: true);
+
+        private void SignUpTabButton_Click(object sender, RoutedEventArgs e) => SetMode(isLogin: false);
+
+        private void InputField_Changed(object sender, TextChangedEventArgs e) => UpdatePlaceholders();
+
+        private void PasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+        {
+            if (!_syncingPassword && _isPasswordVisible)
+            {
+                _syncingPassword = true;
+                VisiblePasswordBox.Text = PasswordBox.Password;
+                _syncingPassword = false;
+            }
+            UpdatePlaceholders();
+        }
+
+        private void VisiblePasswordBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_syncingPassword && _isPasswordVisible)
+            {
+                _syncingPassword = true;
+                PasswordBox.Password = VisiblePasswordBox.Text;
+                _syncingPassword = false;
+            }
+            UpdatePlaceholders();
+        }
+
+        private void TogglePasswordButton_Click(object sender, RoutedEventArgs e)
+        {
+            _isPasswordVisible = !_isPasswordVisible;
+            _syncingPassword = true;
+            if (_isPasswordVisible)
+            {
+                VisiblePasswordBox.Text = PasswordBox.Password;
+                PasswordBox.Visibility = Visibility.Collapsed;
+                VisiblePasswordBox.Visibility = Visibility.Visible;
+                TogglePasswordButton.Content = "Hide";
+                VisiblePasswordBox.Focus();
+                VisiblePasswordBox.CaretIndex = VisiblePasswordBox.Text.Length;
+            }
+            else
+            {
+                PasswordBox.Password = VisiblePasswordBox.Text;
+                VisiblePasswordBox.Visibility = Visibility.Collapsed;
+                PasswordBox.Visibility = Visibility.Visible;
+                TogglePasswordButton.Content = "Show";
+                PasswordBox.Focus();
+            }
+            _syncingPassword = false;
+            UpdatePlaceholders();
+        }
+
+        private void UpdatePlaceholders()
+        {
+            FullNamePlaceholder.Visibility = string.IsNullOrEmpty(FullNameBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+            EmailPlaceholder.Visibility = string.IsNullOrEmpty(EmailBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+            var currentPassword = _isPasswordVisible ? VisiblePasswordBox.Text : PasswordBox.Password;
+            PasswordPlaceholder.Visibility = string.IsNullOrEmpty(currentPassword) ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private async void LoginButton_Click(object sender, RoutedEventArgs e)
         {
-            // Validate inputs
             var email = EmailBox.Text.Trim();
-            var password = PasswordBox.Password;
+            var password = _isPasswordVisible ? VisiblePasswordBox.Text : PasswordBox.Password;
             var fullName = FullNameBox.Text.Trim();
 
             if (string.IsNullOrEmpty(email))
             {
-                ShowError("Please enter your email");
+                ShowError("Please enter your email address.");
+                EmailBox.Focus();
                 return;
             }
 
             if (string.IsNullOrEmpty(password))
             {
-                ShowError("Please enter your password");
+                ShowError("Please enter your password.");
+                if (_isPasswordVisible) VisiblePasswordBox.Focus();
+                else PasswordBox.Focus();
                 return;
             }
 
             if (!_isLoginMode && string.IsNullOrEmpty(fullName))
             {
-                ShowError("Please enter your full name");
+                ShowError("Please enter your full name.");
+                FullNameBox.Focus();
                 return;
             }
 
-            // Show loading
             SetLoading(true);
             HideError();
 
@@ -65,54 +156,46 @@ namespace TallySyncApp
                 Log($"Login attempt: {email}");
                 if (_isLoginMode)
                 {
-                    // Login
                     var (success, error) = await _authService.SignInAsync(email, password);
 
                     if (success)
                     {
-                        // ADMIN ACCESS CHECK: PC Connector is restricted to admin users only
-                        // Regular users should use the mobile app
                         var currentUserId = _authService.CurrentSession?.UserId;
-                        var currentUserEmail = _authService.CurrentSession?.Email;
-
                         var apiClient = App.GetSyncManager().GetApiClient();
                         apiClient.SetUserToken(_authService.CurrentSession?.AccessToken ?? "", currentUserId);
 
                         Log("Login successful!");
                         LoginSuccessful = true;
                         DialogResult = true;
-
-                        Log("Login successful!");
-                        LoginSuccessful = true;
-                        DialogResult = true;   // closes the modal window and returns true to ShowDialog()
                     }
                     else
                     {
                         Log($"Login failed: {error}");
-                        ShowError(error ?? "Login failed. Please check your credentials.");
+                        ShowError(error ?? "Sign in failed. Please check your email and password.");
                     }
                 }
                 else
                 {
-                    // Signup
                     var (success, error) = await _authService.SignUpAsync(email, password, fullName);
 
                     if (success)
                     {
                         MessageBox.Show(
                             "Account created successfully!\n\nPlease check your email to verify your account, then sign in.",
-                            "Success",
+                            "Account Created — SYNCORA",
                             MessageBoxButton.OK,
-                            MessageBoxImage.Information
-                        );
+                            MessageBoxImage.Information);
 
-                        // Switch to login mode
-                        ToggleMode();
-                        PasswordBox.Password = "";
+                        SetMode(isLogin: true);
+                        _syncingPassword = true;
+                        PasswordBox.Password = string.Empty;
+                        VisiblePasswordBox.Text = string.Empty;
+                        _syncingPassword = false;
+                        UpdatePlaceholders();
                     }
                     else
                     {
-                        ShowError(error ?? "Signup failed. Please try again.");
+                        ShowError(error ?? "Could not create account. Please try again.");
                     }
                 }
             }
@@ -125,11 +208,6 @@ namespace TallySyncApp
             {
                 SetLoading(false);
             }
-        }
-
-        private void ToggleMode_Click(object sender, MouseButtonEventArgs e)
-        {
-            ToggleMode();
         }
 
         private async void GoogleLoginButton_Click(object sender, RoutedEventArgs e)
@@ -165,58 +243,79 @@ namespace TallySyncApp
             }
         }
 
-        private void ToggleMode()
+        private void SetMode(bool isLogin)
         {
-            _isLoginMode = !_isLoginMode;
+            _isLoginMode = isLogin;
+            var activeShadow = new DropShadowEffect
+            {
+                BlurRadius = 4,
+                ShadowDepth = 1,
+                Direction = 270,
+                Color = Color.FromRgb(0x0F, 0x17, 0x2A),
+                Opacity = 0.06
+            };
 
             if (_isLoginMode)
             {
-                HeaderText.Text = "Welcome Back";
-                SubHeaderText.Text = "Sign in to your account";
+                HeaderText.Text = "Sign in to SYNCORA";
+                SubHeaderText.Text = "Sync TallyPrime seamlessly across your devices";
                 ButtonText.Text = "Sign In";
-                TogglePrompt.Text = "Don't have an account? ";
-                ToggleLink.Text = "Sign Up";
                 FullNamePanel.Visibility = Visibility.Collapsed;
+
+                SignInTabButton.Background = Brushes.White;
+                SignInTabButton.Foreground = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
+                SignInTabButton.Effect = activeShadow;
+
+                SignUpTabButton.Background = Brushes.Transparent;
+                SignUpTabButton.Foreground = new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
+                SignUpTabButton.Effect = null;
             }
             else
             {
-                HeaderText.Text = "Create Account";
-                SubHeaderText.Text = "Sign up to get started";
+                HeaderText.Text = "Create your SYNCORA ID";
+                SubHeaderText.Text = "Get started with real-time Tally cloud sync";
                 ButtonText.Text = "Create Account";
-                TogglePrompt.Text = "Already have an account? ";
-                ToggleLink.Text = "Sign In";
                 FullNamePanel.Visibility = Visibility.Visible;
+
+                SignUpTabButton.Background = Brushes.White;
+                SignUpTabButton.Foreground = new SolidColorBrush(Color.FromRgb(0x0F, 0x17, 0x2A));
+                SignUpTabButton.Effect = activeShadow;
+
+                SignInTabButton.Background = Brushes.Transparent;
+                SignInTabButton.Foreground = new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
+                SignInTabButton.Effect = null;
             }
 
             HideError();
         }
 
-        private void Log(string message)
+        private static void Log(string message)
         {
-            Dispatcher.Invoke(() =>
-            {
-                LogPanel.Visibility = Visibility.Visible;
-                LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}\n");
-                LogTextBox.ScrollToEnd();
-            });
+            try { SyncLogger.Log($"[Login] {message}"); } catch { }
         }
 
         private void ShowError(string message)
         {
             ErrorText.Text = message;
-            ErrorText.Visibility = Visibility.Visible;
+            ErrorBorder.Visibility = Visibility.Visible;
         }
 
         private void HideError()
         {
-            ErrorText.Visibility = Visibility.Collapsed;
+            ErrorText.Text = string.Empty;
+            ErrorBorder.Visibility = Visibility.Collapsed;
         }
 
         private void SetLoading(bool isLoading)
         {
             LoginButton.IsEnabled = !isLoading;
-            LoadingPanel.Visibility = isLoading ? Visibility.Visible : Visibility.Collapsed;
-            LoadingText.Text = _isLoginMode ? "Signing in..." : "Creating account...";
+            GoogleLoginButton.IsEnabled = !isLoading;
+            SignInTabButton.IsEnabled = !isLoading;
+            SignUpTabButton.IsEnabled = !isLoading;
+            LoadingSpinner.Visibility = isLoading ? Visibility.Visible : Visibility.Collapsed;
+            ButtonText.Text = isLoading
+                ? (_isLoginMode ? "Signing in..." : "Creating account...")
+                : (_isLoginMode ? "Sign In" : "Create Account");
         }
     }
 }

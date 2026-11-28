@@ -28,6 +28,7 @@ namespace TallySyncApp
         public MainWindow()
         {
             InitializeComponent();
+            WindowIconHelper.Apply(this);
             GitHubAutoUpdater.StatusChanged += OnAutoUpdaterStatusChanged;
             Closing += MainWindow_Closing;
             Closed += (_, _) =>
