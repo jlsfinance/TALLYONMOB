@@ -37,7 +37,8 @@ namespace TallySyncApp
 
         private static MainWindow? _mainWindow;
         private static bool _hasShownTrayMinimizeHint;
-        private static bool _isExiting;
+        private static volatile bool _isExiting;
+        internal static bool IsExiting => _isExiting;
 
         public static AuthService AuthService => _authService!;
         public static AppSettings Settings => _settings!;
@@ -150,7 +151,7 @@ namespace TallySyncApp
                     {
                         try { Process.Start(new ProcessStartInfo(LoggingService.LogDirectory) { UseShellExecute = true }); } catch (Exception ex) { _logger?.LogWarning(ex, "OpenLogFolder failed"); }
                     },
-                    Exit = () => Dispatcher.BeginInvoke(() => RequestTrayExit(confirm: true)),
+                    Exit = () => Dispatcher.BeginInvoke(() => RequestTrayExit(confirm: false)),
 #if DEBUG
                     Tooltip = $"SYNCORA Debug{verSuffix}",
 #else
@@ -373,7 +374,7 @@ private async Task CheckForUpdates()
             else
             {
                 // User closed login window without logging in
-                Shutdown();
+                RequestTrayExit(confirm: false);
             }
         }
 
@@ -423,7 +424,7 @@ private async Task CheckForUpdates()
             }
         }
 
-        internal void RequestTrayExit(bool confirm = true)
+        internal void RequestTrayExit(bool confirm = false)
         {
             if (_isExiting) return;
             if (confirm)
@@ -437,9 +438,30 @@ private async Task CheckForUpdates()
             }
 
             _isExiting = true;
+            try { _tray?.Dispose(); _tray = null; } catch { }
+
             if (_mainWindow != null)
                 _mainWindow.AllowRealClose = true;
-            Shutdown();
+
+            try
+            {
+                foreach (Window win in Windows)
+                {
+                    if (win is MainWindow mw)
+                        mw.AllowRealClose = true;
+                }
+            }
+            catch { }
+
+            // Failsafe so background timers, SignalR, or WebView2 handles can never leave an invisible process alive.
+            _ = System.Threading.Tasks.Task.Run(async () =>
+            {
+                await System.Threading.Tasks.Task.Delay(1500);
+                try { _singleInstance?.Dispose(); } catch { }
+                Environment.Exit(0);
+            });
+
+            Shutdown(0);
         }
 
         public void ApplyStartWithWindows(bool enabled)
@@ -485,17 +507,18 @@ private async Task CheckForUpdates()
 
         protected override void OnExit(ExitEventArgs e)
         {
+            _isExiting = true;
             _logger?.LogInformation("Application shutting down...");
             try { Microsoft.Win32.SystemEvents.SessionSwitch -= OnSystemSessionSwitch; } catch { }
             try { if (_syncManager != null) _syncManager.StatusChanged -= OnSyncManagerStatusChangedForTray; } catch { }
             try { WhatsAppHelperManager.StopOwnedHelper(); } catch { }
             try { _syncManager?.StopSync(); } catch { }
-            try { _realtime?.Stop(); } catch { }
-            try { _tray?.Dispose(); } catch { }
+            try { _syncManager?.Dispose(); } catch { }
+            try { System.Threading.Tasks.Task.Run(() => _realtime?.Stop()).Wait(500); } catch { }
+            try { _tray?.Dispose(); _tray = null; } catch { }
             try { _singleInstance?.Release(); } catch { }
+            try { _singleInstance?.Dispose(); } catch { }
             try { _startupService?.Dispose(); } catch { }
-            try { _loggerFactory?.Dispose(); } catch { }
-            try { LoggingService.Shutdown(); } catch { }
             try
             {
                 if (GitHubAutoUpdater.TryGetReadyPendingUpdate(out var nextVer, out _))
@@ -505,7 +528,10 @@ private async Task CheckForUpdates()
                 }
             }
             catch { }
+            try { _loggerFactory?.Dispose(); } catch { }
+            try { LoggingService.Shutdown(); } catch { }
             base.OnExit(e);
+            Environment.Exit(0);
         }
 
         private void InitializeLogging()

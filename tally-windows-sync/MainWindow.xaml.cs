@@ -467,7 +467,7 @@ namespace TallySyncApp
 
         private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
-            if (!AllowRealClose)
+            if (!AllowRealClose && !App.IsExiting)
             {
                 e.Cancel = true;
                 (Application.Current as App)?.HideMainWindow(showHintToast: true);
@@ -480,7 +480,10 @@ namespace TallySyncApp
             if (GitHubAutoUpdater.LaunchPendingUpdate(relaunchAfterInstall: true))
             {
                 AllowRealClose = true;
-                Application.Current.Shutdown();
+                if (Application.Current is App app)
+                    app.RequestTrayExit(confirm: false);
+                else
+                    Application.Current.Shutdown();
             }
             else
             {

@@ -220,8 +220,7 @@ namespace TallySyncApp.ViewModels
             // Subscribe to status updates
             _syncManager.StatusChanged += (s, status) =>
             {
-                if (_disposed) return;
-                Application.Current.Dispatcher.Invoke(() =>
+                SafeUi(() =>
                 {
                     Status = status;
                     // Force UI update for progress
@@ -250,7 +249,7 @@ namespace TallySyncApp.ViewModels
 
             _syncManager.ItemSynced += (s, item) =>
             {
-                Application.Current.Dispatcher.Invoke(() =>
+                SafeUi(() =>
                 {
                     // Add to beginning of list
                     SyncItems.Insert(0, item);
@@ -415,8 +414,8 @@ namespace TallySyncApp.ViewModels
             try
             {
                 var overview = await _syncManager.GetApiClient().GetCloudSyncOverviewAsync(_windowLifetime.Token);
-                if (_disposed || App.AuthService?.CurrentSession?.UserId != userId) return;
-                Application.Current.Dispatcher.Invoke(() =>
+                if (_disposed || App.IsExiting || App.AuthService?.CurrentSession?.UserId != userId) return;
+                SafeUi(() =>
                 {
                     _latestCloudCompanies = overview.Companies ?? new List<CloudCompanySummary>();
                     CloudRecordsText = overview.RecordsSynced.ToString("N0");
@@ -432,8 +431,8 @@ namespace TallySyncApp.ViewModels
             catch (OperationCanceledException) when (_windowLifetime.IsCancellationRequested) { }
             catch (Exception error)
             {
-                if (!_disposed) Application.Current.Dispatcher.Invoke(() => CloudDataStatus = "Could not refresh Supabase history. Please retry; previous cloud values are retained.");
-                if (!_disposed) Log($"Cloud sync history refresh failed: {error.Message}");
+                SafeUi(() => CloudDataStatus = "Could not refresh Supabase history. Please retry; previous cloud values are retained.");
+                if (!_disposed && !App.IsExiting) Log($"Cloud sync history refresh failed: {error.Message}");
             }
             finally { System.Threading.Interlocked.Exchange(ref _cloudLoading, 0); }
         }
@@ -738,7 +737,7 @@ namespace TallySyncApp.ViewModels
                 if (string.IsNullOrEmpty(userId)) return;
 
                 var history = await _syncManager.GetApiClient().GetLicenseHistoryAsync(userId);
-                Application.Current.Dispatcher.Invoke(() =>
+                SafeUi(() =>
                 {
                     LicenseHistory.Clear();
                     foreach (var h in history) LicenseHistory.Add(h);
@@ -947,15 +946,32 @@ namespace TallySyncApp.ViewModels
 
         public void Log(string message)
         {
-            if (_disposed) return;
+            if (_disposed || App.IsExiting) return;
             string logMsg = $"[{DateTime.Now:HH:mm:ss}] {message}";
-            Application.Current.Dispatcher.Invoke(() =>
+            SafeUi(() =>
             {
                 ConsoleOutput = logMsg + Environment.NewLine + ConsoleOutput;
                 // Keep only last 100 lines
                 if (ConsoleOutput.Length > 10000) 
                     ConsoleOutput = ConsoleOutput.Substring(0, 10000);
             });
+        }
+
+        private void SafeUi(Action action)
+        {
+            if (_disposed || App.IsExiting) return;
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
+            if (dispatcher.CheckAccess())
+            {
+                if (!_disposed && !App.IsExiting) action();
+                return;
+            }
+            dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_disposed || App.IsExiting || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
+                action();
+            }));
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
