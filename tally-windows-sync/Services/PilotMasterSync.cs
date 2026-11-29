@@ -6,11 +6,18 @@ namespace TallySyncApp.Services;
 
 public partial class TallyConnector
 {
-    internal async Task<int> CountPilotMastersAsync(PilotMasterCollection master, string company) =>
-        PilotMasterCollection.ReadCount(await SendRequestAsync(master.Request(company, count: true), company));
+    internal async Task<HashSet<string>> ReadPilotMasterNamesAsync(PilotMasterCollection master, string company)
+    {
+        var response = await SendRequestAsync(master.Request(company, namesOnly: true), company);
+        return master.ReadNames(response);
+    }
 
-    internal async Task<List<Dictionary<string, object>>> ReadPilotMastersAsync(PilotMasterCollection master, string company, int count) =>
-        master.ReadRows(await SendRequestAsync(master.Request(company, count: false), company), count);
+    internal async Task<List<Dictionary<string, object>>> ReadPilotMastersAsync(
+        PilotMasterCollection master, string company, IReadOnlySet<string> names)
+    {
+        var response = await SendRequestAsync(master.Request(company, namesOnly: false), company);
+        return master.ReadRows(response, names);
+    }
 }
 
 public partial class ApiClient
@@ -100,15 +107,18 @@ public partial class SyncManager
             if (current == null || !string.Equals(current.TallyGuid, company.TallyGuid, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The open Tally company changed.");
             await _apiClient!.VerifyPilotSourceAsync(current);
-            var count = await _tallyConnector!.CountPilotMastersAsync(master, company.Name);
-            var rows = await _tallyConnector.ReadPilotMastersAsync(master, company.Name, count);
+            var names = await _tallyConnector!.ReadPilotMasterNamesAsync(master, company.Name);
+            var count = names.Count;
+            var rows = await _tallyConnector.ReadPilotMastersAsync(master, company.Name, names);
             AddLog($"{master.Type}: Tally {count}, read {rows.Count}. Verifying cloud...");
             // Verify the source again after the export and before uploading it.
             current = (await GetOpenCompaniesAsync()).SingleOrDefault(c => c.Name.Equals(company.Name, StringComparison.OrdinalIgnoreCase));
             if (current == null) throw new InvalidOperationException("Mgs closed during export.");
             await _apiClient.VerifyPilotSourceAsync(current);
             var saved = await _apiClient.SavePilotMastersAsync(master, rows, token);
-            AddLog($"{master.Type}: Tally {count}, read {rows.Count}, cloud verified {saved}.");
+            string summary = $"{master.Type}: Tally {count}, read {rows.Count}, cloud verified {saved}.";
+            SyncLogger.Log(summary);
+            AddLog(summary);
             verified += saved;
         }
         return verified;
@@ -123,7 +133,7 @@ public partial class SyncManager
         foreach (var type in new[] { new PilotMasterCollection("ledgers", "Ledger", ""), new PilotMasterCollection("stock_items", "Stock Item", "") })
         {
             token.ThrowIfCancellationRequested();
-            var tally = await _tallyConnector!.CountPilotMastersAsync(type, company.Name);
+            var tally = (await _tallyConnector!.ReadPilotMasterNamesAsync(type, company.Name)).Count;
             var cloud = await _apiClient!.CountActivePilotRowsAsync(type.Table, token);
             AddLog($"{type.Type} count audit: Tally {tally}, active cloud {cloud}.");
             if (tally != cloud) differences.Add($"{type.Type} (Tally {tally}, cloud {cloud})");

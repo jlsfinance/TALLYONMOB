@@ -24,59 +24,58 @@ internal sealed record PilotMasterCollection(string Table, string Type, string F
     private string Collection => $"SyncoraPilot{Tag}";
     private IEnumerable<string[]> Mappings => Fields.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(f => f.Split('='));
 
-    internal string Request(string company, bool count)
+    internal string Request(string company, bool namesOnly)
     {
-        var collection = new XElement("COLLECTION", new XAttribute("NAME", Collection),
-            new XElement("TYPE", Type), new XElement("FETCH", count ? "NAME" : string.Join(",", Mappings.Select(m => m[0]).Prepend("NAME"))));
-        var definitions = new XElement("TDLMESSAGE", collection);
-        const string report = "SyncoraPilotCount";
-        if (count)
-        {
-            XElement Def(string type, params XElement[] children) => new(type, new XAttribute("NAME", report), children);
-            definitions.Add(Def("REPORT", new XElement("FORMS", report)),
-                Def("FORM", new XElement("TOPPARTS", report)),
-                Def("PART", new XElement("TOPLINES", report)),
-                Def("LINE", new XElement("FIELDS", report)),
-                Def("FIELD", new XElement("SET", $"$$NumItems:{Collection}"), new XElement("XMLTAG", "SYNCORACOUNT")));
-        }
+        var id = namesOnly ? Collection + "Names" : Collection;
+        var methods = namesOnly ? new[] { "NAME" } : Mappings.Select(m => m[0]).Prepend("NAME");
+        var collection = new XElement("COLLECTION", new XAttribute("NAME", id), new XAttribute("ISINITIALIZE", "Yes"),
+            new XElement("TYPE", Type), methods.Select(m => new XElement("NATIVEMETHOD", m)));
         return new XElement("ENVELOPE", new XElement("HEADER", new XElement("VERSION", 1),
-            new XElement("TALLYREQUEST", "Export"), new XElement("TYPE", count ? "Data" : "Collection"),
-            new XElement("ID", count ? report : Collection)),
+            new XElement("TALLYREQUEST", "Export"), new XElement("TYPE", "Collection"), new XElement("ID", id)),
             new XElement("BODY", new XElement("DESC", new XElement("STATICVARIABLES",
                 new XElement("SVCURRENTCOMPANY", company), new XElement("SVEXPORTFORMAT", "$$SysName:XML")),
-                new XElement("TDL", definitions)))).ToString();
+                new XElement("TDL", new XElement("TDLMESSAGE", collection))))).ToString();
     }
 
-    private static XElement Response(XDocument? doc)
+    private Dictionary<string, XElement> ReadObjects(XDocument? doc)
     {
-        var root = doc?.Root ?? throw new InvalidDataException("Missing Tally response.");
-        if (root.DescendantsAndSelf().Any(e => e.Name.LocalName == "LINEERROR" ||
-            (e.Name.LocalName == "STATUS" && e.Value.Trim() == "0")))
-            throw new InvalidDataException("Tally rejected the master export.");
-        return root;
-    }
-
-    internal static int ReadCount(XDocument? doc)
-    {
-        var count = Response(doc).DescendantsAndSelf().SingleOrDefault(e => e.Name.LocalName == "SYNCORACOUNT");
-        if (!int.TryParse(count?.Value.Trim(), NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out int result) || result < 0)
-            throw new InvalidDataException("Tally did not return a valid master count.");
+        var root = doc?.Root ?? throw new InvalidDataException($"{Type}: missing Tally export response.");
+        XElement? Child(XElement? parent, string name) => parent?.Elements().SingleOrDefault(e => e.Name.LocalName == name);
+        var status = Child(Child(root, "HEADER"), "STATUS")?.Value.Trim();
+        if (root.DescendantsAndSelf().Any(e => e.Name.LocalName == "LINEERROR") || (status != null && status != "1"))
+            throw new InvalidDataException($"{Type}: Tally rejected the collection export.");
+        var data = Child(Child(root, "BODY"), "DATA");
+        var collection = Child(data, "COLLECTION");
+        // Some exports put the objects directly in DATA. A bare empty DATA or a
+        // TDL definition echoed under DESC cannot establish an empty collection.
+        var objects = collection ?? (data?.Elements().Any() == true ? data : null)
+            ?? throw new InvalidDataException($"{Type}: expected a Tally collection in BODY/DATA (root {root.Name.LocalName}).");
+        var result = new Dictionary<string, XElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in objects.Elements())
+        {
+            if (item.Name.LocalName != Tag)
+                throw new InvalidDataException($"{Type}: unexpected object {item.Name.LocalName}.");
+            var name = ((string?)item.Attribute("NAME") ?? Child(item, "NAME")?.Value)?.Trim();
+            if (string.IsNullOrWhiteSpace(name) || !result.TryAdd(name, item))
+                throw new InvalidDataException($"{Type}: empty or duplicate master name.");
+        }
+        if (result.Count == 0 && status != "1")
+            throw new InvalidDataException($"{Type}: Tally did not confirm an empty collection.");
         return result;
     }
 
-    internal List<Dictionary<string, object>> ReadRows(XDocument? doc, int expected)
+    internal HashSet<string> ReadNames(XDocument? doc) =>
+        ReadObjects(doc).Keys.ToHashSet(StringComparer.Ordinal);
+
+    internal List<Dictionary<string, object>> ReadRows(XDocument? doc, IReadOnlySet<string> expected)
     {
-        var collection = Response(doc).DescendantsAndSelf().SingleOrDefault(e => e.Name.LocalName == "COLLECTION")
-            ?? throw new InvalidDataException($"{Type}: missing Tally collection.");
-        var rows = new List<Dictionary<string, object>>();
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in collection.Elements())
+        var objects = ReadObjects(doc);
+        if (!expected.SetEquals(objects.Keys))
+            throw new InvalidDataException($"{Type}: name index and detail export differ (index {expected.Count}, detail {objects.Count}). Retry after Tally changes finish.");
+        var rows = new List<Dictionary<string, object>>(objects.Count);
+        foreach (var (name, item) in objects)
         {
-            if (item.Name.LocalName != Tag) throw new InvalidDataException($"{Type}: unexpected object {item.Name.LocalName}.");
             string? Value(string field) => item.Elements().FirstOrDefault(e => e.Name.LocalName == field)?.Value.Trim();
-            var name = ((string?)item.Attribute("NAME") ?? Value("NAME"))?.Trim();
-            if (string.IsNullOrWhiteSpace(name) || !names.Add(name))
-                throw new InvalidDataException($"{Type}: empty or duplicate master name.");
             var row = new Dictionary<string, object> { ["name"] = name };
             foreach (var map in Mappings)
             {
@@ -93,7 +92,6 @@ internal sealed record PilotMasterCollection(string Table, string Type, string F
             if (Table is "units" or "currencies") row.TryAdd("symbol", name);
             rows.Add(row);
         }
-        if (rows.Count != expected) throw new InvalidDataException($"{Type}: Tally count {expected}, parsed {rows.Count}.");
         return rows;
     }
 }

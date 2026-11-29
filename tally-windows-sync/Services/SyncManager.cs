@@ -601,6 +601,7 @@ namespace TallySyncApp.Services
                     }
                     catch (Exception ex) when (!runToken.IsCancellationRequested)
                     {
+                        SyncLogger.Log($"Mgs master verification stopped: {ex.Message}");
                         AddLog($"Mgs master verification stopped: {ex.Message}");
                         UpdateStatus(SyncState.Error, "Mgs master verification incomplete", ex.Message);
                     }

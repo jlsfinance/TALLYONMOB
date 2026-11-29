@@ -7,48 +7,80 @@ public class PilotMasterCollectionTests
 {
     private static PilotMasterCollection Units => PilotMasterCollection.Masters.Single(m => m.Table == "units");
 
+    private static XDocument Export(params XElement[] objects) => new(new XElement("ENVELOPE",
+        new XElement("HEADER", new XElement("STATUS", "1")),
+        new XElement("BODY", new XElement("DATA", new XElement("COLLECTION", objects)))));
+
+    private static XElement Unit(string name, params XElement[] fields) =>
+        new("UNIT", new XAttribute("NAME", name), fields);
+
     [Fact]
-    public void UnitCollectionMatchesIndependentCountAndKeepsDecimalPlaces()
+    public void IndependentNameExportValidates22DetailedUnits()
     {
-        var xml = new XDocument(new XElement("ENVELOPE", new XElement("COLLECTION",
-            Enumerable.Range(1, 22).Select(i => new XElement("UNIT", new XAttribute("NAME", $"Unit {i}"),
-                new XElement("DECIMALPLACES", 2), new XElement("ISSIMPLEUNIT", "Yes"))))));
-        var count = PilotMasterCollection.ReadCount(XDocument.Parse("<ENVELOPE><SYNCORACOUNT>22</SYNCORACOUNT></ENVELOPE>"));
-        var rows = Units.ReadRows(xml, count);
+        var names = Enumerable.Range(1, 22).Select(i => $"Unit {i}").ToArray();
+        var index = Units.ReadNames(Export(names.Select(n => Unit(n)).ToArray()));
+        var detail = Export(names.Reverse().Select(n => Unit(n, new XElement("DECIMALPLACES", 2),
+            new XElement("ISSIMPLEUNIT", "Yes"))).ToArray());
+        var rows = Units.ReadRows(detail, index);
         Assert.Equal(22, rows.Count);
         Assert.Equal(2m, rows[0]["number_of_decimal_places"]);
         Assert.Equal(true, rows[0]["is_simple_unit"]);
-        Assert.Equal("Unit 22", rows[^1]["symbol"]);
+        Assert.Equal("Unit 22", rows[0]["symbol"]);
     }
 
     [Theory]
-    [InlineData("<ENVELOPE/>", 0)]
-    [InlineData("<ENVELOPE><COLLECTION/></ENVELOPE>", 22)]
-    [InlineData("<ENVELOPE><LINEERROR>Missing report</LINEERROR><COLLECTION/></ENVELOPE>", 0)]
-    [InlineData("<ENVELOPE><COLLECTION><GROUP NAME='x'/></COLLECTION></ENVELOPE>", 0)]
-    [InlineData("<ENVELOPE><COLLECTION><UNIT NAME='Nos'/><UNIT NAME='nos'/></COLLECTION></ENVELOPE>", 2)]
-    public void IncompleteOrAmbiguousExportStopsWrites(string xml, int count) =>
-        Assert.Throws<InvalidDataException>(() => Units.ReadRows(XDocument.Parse(xml), count));
+    [InlineData("<ENVELOPE/>")]
+    [InlineData("<ENVELOPE><HEADER><STATUS>1</STATUS></HEADER><BODY><DATA/></BODY></ENVELOPE>")]
+    [InlineData("<ENVELOPE><BODY><DESC><TDL><COLLECTION/></TDL></DESC></BODY></ENVELOPE>")]
+    [InlineData("<ENVELOPE><BODY><DATA><COLLECTION/></DATA></BODY></ENVELOPE>")]
+    [InlineData("<ENVELOPE><BODY><DATA><COLLECTION><GROUP NAME='x'/></COLLECTION></DATA></BODY></ENVELOPE>")]
+    [InlineData("<ENVELOPE><HEADER><STATUS>0</STATUS></HEADER><BODY><DATA><COLLECTION/></DATA></BODY></ENVELOPE>")]
+    [InlineData("<ENVELOPE><BODY><DATA><COLLECTION><UNIT NAME='Nos'/><UNIT NAME='nos'/></COLLECTION></DATA></BODY></ENVELOPE>")]
+    public void AmbiguousOrIncompleteExportsCannotSupplyCount(string xml) =>
+        Assert.Throws<InvalidDataException>(() => Units.ReadNames(XDocument.Parse(xml)));
 
-    [Fact]
-    public void EmptyStockGroupCollectionCanMatchZero()
+    [Theory]
+    [InlineData("Kg")]
+    [InlineData("nos")]
+    public void EqualCountsWithDifferentNamesStopWrites(string changed)
     {
-        var groups = PilotMasterCollection.Masters.Single(m => m.Table == "stock_groups");
-        Assert.Empty(groups.ReadRows(XDocument.Parse("<ENVELOPE><COLLECTION/></ENVELOPE>"), 0));
-        Assert.Throws<InvalidDataException>(() => PilotMasterCollection.ReadCount(XDocument.Parse("<ENVELOPE/>")));
+        var names = Units.ReadNames(Export(Unit("Nos")));
+        Assert.Throws<InvalidDataException>(() => Units.ReadRows(Export(Unit(changed)), names));
     }
 
     [Fact]
-    public void ExportAndCountExplicitlyTargetSelectedCompanyAndSameType()
+    public void EmptyStockGroupsRequireTwoExplicitMatchingExports()
+    {
+        var groups = PilotMasterCollection.Masters.Single(m => m.Table == "stock_groups");
+        Assert.Empty(groups.ReadRows(Export(), groups.ReadNames(Export())));
+        Assert.Throws<InvalidDataException>(() => groups.ReadRows(null, groups.ReadNames(Export())));
+    }
+
+    [Fact]
+    public void DirectDataObjectsAndNestedAliasesDoNotInflateCount()
+    {
+        var xml = XDocument.Parse("<ENVELOPE><BODY><DATA><UNIT NAME='Nos'><NAME.LIST><NAME>alias</NAME></NAME.LIST></UNIT></DATA></BODY></ENVELOPE>");
+        Assert.Equal(new[] { "Nos" }, Units.ReadNames(xml).ToArray());
+    }
+
+    [Fact]
+    public void NameAndDetailRequestsUseSeparateNativeExportsForSameCompanyAndType()
     {
         foreach (var type in PilotMasterCollection.Masters)
         {
-            var read = XDocument.Parse(type.Request("A & B", false));
-            var count = XDocument.Parse(type.Request("A & B", true));
-            Assert.Equal("A & B", read.Descendants("SVCURRENTCOMPANY").Single().Value);
-            Assert.Equal("A & B", count.Descendants("SVCURRENTCOMPANY").Single().Value);
-            Assert.Equal(type.Type, read.Descendants("COLLECTION").Single().Element("TYPE")!.Value);
-            Assert.Equal("$$NumItems:" + read.Descendants("ID").Single().Value, count.Descendants("SET").Single().Value);
+            var index = XDocument.Parse(type.Request("A & B", true));
+            var detail = XDocument.Parse(type.Request("A & B", false));
+            foreach (var xml in new[] { index, detail })
+            {
+                Assert.Equal("A & B", xml.Descendants("SVCURRENTCOMPANY").Single().Value);
+                Assert.Equal("Collection", xml.Descendants("HEADER").Single().Element("TYPE")!.Value);
+                var collection = xml.Descendants("COLLECTION").Single();
+                Assert.Equal(type.Type, collection.Element("TYPE")!.Value);
+                Assert.Equal(xml.Descendants("ID").Single().Value, (string?)collection.Attribute("NAME"));
+            }
+            Assert.NotEqual(index.Descendants("ID").Single().Value, detail.Descendants("ID").Single().Value);
+            Assert.Equal("NAME", index.Descendants("NATIVEMETHOD").Single().Value);
+            Assert.True(detail.Descendants("NATIVEMETHOD").Count() > 1);
         }
     }
 }
