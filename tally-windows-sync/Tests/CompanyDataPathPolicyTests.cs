@@ -229,6 +229,20 @@ public class CompanyDataPathPolicyTests : IDisposable
     }
 
     [Fact]
+    public void MgsUsbDestinationPreservesBothPaddedDirectoryNames()
+    {
+        var path = CompanyDataPathPolicy.ResolveBestCompanyFolderPath(
+            null, @"G:\010000\010000", @"G:\010000", @"D:\Tally.ERP9\Data", "10000");
+        Assert.Equal(@"G:\010000\010000", path);
+
+        var paths = new[] { @"G:\010000\010000\Manager.900" };
+        var handles = TallyProcessHandleResolver.ExtractCompanyFoldersFromFilePaths(paths);
+        Assert.Equal(path, handles["10000"]);
+        Assert.Empty(TallyProcessHandleResolver.ExtractCompanyFoldersFromFilePaths(
+            new[] { paths[0], @"D:\Tally.ERP9\Data\10000\Manager.900" }));
+    }
+
+    [Fact]
     public void ResolveBestCompanyFolderPath_PrefersOsHandleOverTdlDefaults()
     {
         var path = CompanyDataPathPolicy.ResolveBestCompanyFolderPath(

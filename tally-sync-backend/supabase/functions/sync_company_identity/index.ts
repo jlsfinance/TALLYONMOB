@@ -40,7 +40,7 @@ interface IndexEntry {
   registered_at: string;
 }
 
-serve(async (req: Request) => {
+Deno.serve(async (req: Request) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     return new Response('ok', {
@@ -71,15 +71,11 @@ serve(async (req: Request) => {
 
     const token = authHeader.substring(7);
 
-    // Create Supabase client with user's JWT for RLS enforcement
+    // Authenticate the caller before performing owner-checked identity writes.
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-    const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    const supabase = createClient(supabaseUrl, supabaseServiceRoleKey);
 
     // Verify user authentication
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
@@ -137,7 +133,7 @@ serve(async (req: Request) => {
       .eq('source_id', source_id)
       .maybeSingle();
 
-    if (existingExact) {
+    if (existingExact && (!switch_main_path || (existingExact.is_active && existingExact.confirmation_state === 'confirmed'))) {
       // Same company_id + same tally_guid + same data_path + same source_id → return existing (idempotent)
       return new Response(JSON.stringify({
         success: true,
@@ -154,7 +150,7 @@ serve(async (req: Request) => {
           confirmation_state: existingExact.confirmation_state,
           registered_at: existingExact.registered_at,
         },
-      }, { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
 
     // 6. Check if same tally_guid is registered to a DIFFERENT company (cross-company conflict)
@@ -178,7 +174,7 @@ serve(async (req: Request) => {
           is_active: existingByGuidDiffCompany.is_active,
           confirmation_state: existingByGuidDiffCompany.confirmation_state,
         },
-      }, { status: 409, headers: { 'Content-Type': 'application/json' } }));
+      }), { status: 409, headers: { 'Content-Type': 'application/json' } });
     }
 
     // 7. Path switching logic
@@ -249,7 +245,7 @@ serve(async (req: Request) => {
             confirmation_state: updatedRow.confirmation_state,
             registered_at: updatedRow.registered_at,
           },
-        }, { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
 
       // 8. Insert new mapping as the active confirmed path
@@ -295,7 +291,7 @@ serve(async (req: Request) => {
                 is_active: existingRow.is_active,
                 confirmation_state: existingRow.confirmation_state,
               },
-            }, { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            }), { status: 200, headers: { 'Content-Type': 'application/json' } });
           }
         }
 
@@ -317,7 +313,7 @@ serve(async (req: Request) => {
           confirmation_state: newIndex.confirmation_state,
           registered_at: newIndex.registered_at,
         },
-      }, { status: 201, headers: { 'Content-Type': 'application/json' } }));
+      }), { status: 201, headers: { 'Content-Type': 'application/json' } });
     }
 
     // 9. Non-switch registration (new company registration, no path switching)
@@ -363,7 +359,7 @@ serve(async (req: Request) => {
               is_active: existingRow.is_active,
               confirmation_state: existingRow.confirmation_state,
             },
-          }, { status: 200, headers: { 'Content-Type': 'application/json' } }));
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } });
         }
       }
 
@@ -386,7 +382,7 @@ serve(async (req: Request) => {
         confirmation_state: newIndex.confirmation_state,
         registered_at: newIndex.registered_at,
       },
-    }, { status: 201, headers: { 'Content-Type': 'application/json' } }));
+    }), { status: 201, headers: { 'Content-Type': 'application/json' } });
   } catch (ex) {
     console.error('Identity registration error:', ex);
     return new Response(

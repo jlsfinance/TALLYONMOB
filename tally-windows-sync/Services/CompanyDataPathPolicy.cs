@@ -73,6 +73,16 @@ namespace TallySyncApp.Services
             return normalized;
         }
 
+        // Tally can report 10000 for a directory physically named 010000.
+        // Use the numeric key only for comparison; keep the original spelling on disk.
+        public static string CompanyNumberKey(string segment)
+        {
+            if (segment.Length == 0 || !System.Linq.Enumerable.All(segment, c => c >= '0' && c <= '9'))
+                return segment;
+            var key = segment.TrimStart('0');
+            return key.Length == 0 ? "0" : key;
+        }
+
         public static string BuildCompanyFolderPath(
             string? explicitDataPath,
             string? sysCurrentPath,
@@ -103,7 +113,7 @@ namespace TallySyncApp.Services
             var lastSlash = lastSegment.LastIndexOf('\\');
             var tail = lastSlash >= 0 ? lastSegment.Substring(lastSlash + 1) : lastSegment;
 
-            if (string.Equals(tail, cleanSegment, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(CompanyNumberKey(tail), CompanyNumberKey(cleanSegment), StringComparison.OrdinalIgnoreCase))
                 return normalizedBase;
 
             var combined = normalizedBase.EndsWith(@"\", StringComparison.Ordinal)

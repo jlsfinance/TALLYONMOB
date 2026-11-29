@@ -994,6 +994,7 @@ namespace TallySyncApp.Services
                                         if (!switchRes.Success)
                                         {
                                             string errMsg = switchRes.Message ?? switchRes.Error ?? "Failed to switch active folder on cloud.";
+                                            SyncLogger.Log($"[CompanyPath] Folder switch rejected for '{company.Name}': {errMsg}");
                                             AddLog($"❌ Folder switch rejected by cloud for '{company.Name}': {errMsg}");
                                             failedCompanies.Add(company.Name);
                                             lastCompanyError = errMsg;

@@ -157,6 +157,7 @@ namespace TallySyncApp.Services
                 var folderName = Path.GetFileName(normalizedDir);
                 if (!IsCompanyNumberSegment(folderName)) continue;
 
+                folderName = CompanyDataPathPolicy.CompanyNumberKey(folderName);
                 if (ambiguous.Contains(folderName))
                     continue;
 

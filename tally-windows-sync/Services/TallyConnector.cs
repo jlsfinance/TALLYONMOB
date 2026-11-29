@@ -418,7 +418,7 @@ namespace TallySyncApp.Services
                     foreach (var company in companies)
                     {
                         var cmpNum = company.CompanyNumber?.Trim();
-                        string? osHandlePath = !string.IsNullOrWhiteSpace(cmpNum) && osFolders.TryGetValue(cmpNum, out var foundOsPath)
+                        string? osHandlePath = !string.IsNullOrWhiteSpace(cmpNum) && osFolders.TryGetValue(CompanyDataPathPolicy.CompanyNumberKey(cmpNum), out var foundOsPath)
                             ? foundOsPath
                             : null;
 
@@ -435,8 +435,9 @@ namespace TallySyncApp.Services
 
                         var pathSource = !string.IsNullOrWhiteSpace(osHandlePath)
                             ? "OS-verified"
-                            : !string.IsNullOrWhiteSpace(reportExplicit) || !string.IsNullOrWhiteSpace(reportSvCur)
-                                ? "SVCurrentPath"
+                            : !string.IsNullOrWhiteSpace(reportExplicit) ? "CompanyDirectory/Destination"
+                            : !string.IsNullOrWhiteSpace(reportSvCur) ? "SVCurrentPath"
+                            : !string.IsNullOrWhiteSpace(reportSysCur) ? "SysCurrentPath"
                                 : !string.IsNullOrWhiteSpace(company.DataPath)
                                     ? "CollectionFallback"
                                     : "unverified";
