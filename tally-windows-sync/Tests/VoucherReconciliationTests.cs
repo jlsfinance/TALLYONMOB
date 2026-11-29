@@ -75,4 +75,90 @@ public class VoucherReconciliationTests
         Assert.Empty(VoucherReconciliation.SafeDeleteCandidates(index, index, alters, cloud, diff, out reason, Company));
         Assert.Contains("Independent Tally ALTERID", reason);
     }
+
+    [Fact]
+    public void LiveVouchersSoftDeletedInCloudBecomeRestoreCandidates()
+    {
+        var index = Index();
+        var cloud = index.Select((v, i) => new CloudVoucherIdentity
+        {
+            Id = Id($"{Company}|{v.Guid}"),
+            Guid = v.Guid,
+            AlterId = v.AlterId,
+            IsDeleted = i < 3
+        }).ToList();
+        var diff = VoucherReconciliation.Compare(index, cloud);
+        Assert.Equal(0, diff.AmbiguousRows);
+        Assert.Empty(diff.PossibleDeletedIds);
+        Assert.Equal(3, diff.RestoreCandidates.Count);
+        var safe = VoucherReconciliation.SafeRestoreCandidates(index, cloud, diff, Company);
+        Assert.Equal(3, safe.Count);
+
+        // Arbitrary ID or duplicate GUID must remain blocked from auto-restore.
+        cloud[0].Id = Guid.NewGuid().ToString();
+        cloud.Add(new CloudVoucherIdentity { Id = Guid.NewGuid().ToString(), Guid = index[1].Guid, AlterId = "999", IsDeleted = false });
+        var unsafeDiff = VoucherReconciliation.Compare(index, cloud);
+        var unsafeSafe = VoucherReconciliation.SafeRestoreCandidates(index, cloud, unsafeDiff, Company);
+        Assert.Single(unsafeSafe);
+        Assert.Equal(index[2].Guid, unsafeSafe[0].Guid);
+    }
+
+    [Fact]
+    public void SoftDeletedLiveVoucherWithNewerAlterIdSchedulesRestoreAndRepair()
+    {
+        var index = Index();
+        var cloud = index.Select(v => new CloudVoucherIdentity
+        {
+            Id = Id($"{Company}|{v.Guid}"),
+            Guid = v.Guid,
+            AlterId = v.AlterId,
+            IsDeleted = false
+        }).ToList();
+        cloud[0].IsDeleted = true;
+        index[0].AlterId = "900";
+        var diff = VoucherReconciliation.Compare(index, cloud);
+        Assert.Equal(0, diff.AmbiguousRows);
+        Assert.Single(diff.RestoreCandidates);
+        Assert.Equal(cloud[0].Id, diff.RestoreCandidates[0].Id);
+        Assert.Equal(new long[] { 900 }, diff.MissingAlterIds);
+    }
+
+    [Fact]
+    public void SafeDeleteCandidatesAllowsUnsyncedLiveVouchersAndBlocksZeroOverlap()
+    {
+        var index = Index();
+        var cloud = index.Select(v => new CloudVoucherIdentity
+        {
+            Id = Id($"{Company}|{v.Guid}"),
+            Guid = v.Guid,
+            AlterId = v.AlterId,
+            IsDeleted = false
+        }).Append(new CloudVoucherIdentity
+        {
+            Id = Id($"{Company}|{DeletedGuid}"),
+            Guid = DeletedGuid,
+            AlterId = "105629",
+            IsDeleted = false
+        }).ToList();
+        // Add extra live Tally vouchers not yet in cloud (e.g. just created/repaired).
+        index.Add(new VoucherIndexEntry { Guid = "extra-live-1", AlterId = "200" });
+        index.Add(new VoucherIndexEntry { Guid = "extra-live-2", AlterId = "201" });
+        var diff = VoucherReconciliation.Compare(index, cloud);
+        var alters = index.Select(v => long.Parse(v.AlterId!)).ToList();
+        var candidates = VoucherReconciliation.SafeDeleteCandidates(index, index, alters, cloud, diff, out var reason, Company);
+        Assert.Equal("", reason);
+        Assert.Equal(DeletedGuid, Assert.Single(candidates).Guid);
+
+        // Zero GUID overlap (wrong company) must remain blocked.
+        var disjointCloud = Enumerable.Range(1, 25).Select(n => new CloudVoucherIdentity
+        {
+            Id = Id($"{Company}|other-{n}"),
+            Guid = $"other-{n}",
+            AlterId = (500 + n).ToString(),
+            IsDeleted = false
+        }).ToList();
+        var disjointDiff = VoucherReconciliation.Compare(index, disjointCloud);
+        Assert.Empty(VoucherReconciliation.SafeDeleteCandidates(index, index, alters, disjointCloud, disjointDiff, out var disjointReason, Company));
+        Assert.Contains("insufficient", disjointReason);
+    }
 }

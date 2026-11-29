@@ -19,5 +19,43 @@ var second = Task.Run(async () => { var c = await server.GetContextAsync(); var 
 if (await api.SoftDeleteReconciledVoucherAsync("company-one", new CloudVoucherIdentity { Id = id, Guid = "tally-guid", AlterId = "123", IsDeleted = false })) throw new Exception("Empty update must not count as delete");
 await second;
 if (await api.SoftDeleteReconciledVoucherAsync("company-one", new CloudVoucherIdentity { Id = id, Guid = "tally-guid", AlterId = "123", IsDeleted = null })) throw new Exception("Unknown state must fail closed");
-Console.WriteLine("Scoped soft-delete HTTP checks passed.");
+
+var restoreId1 = Guid.NewGuid().ToString();
+var restoreId2 = Guid.NewGuid().ToString();
+var restoreCandidates = new[]
+{
+    new CloudVoucherIdentity { Id = restoreId1, Guid = "g-1", AlterId = "10", IsDeleted = true },
+    new CloudVoucherIdentity { Id = restoreId2, Guid = "g-2", AlterId = "11", IsDeleted = true }
+};
+var restoreOk = Task.Run(async () => {
+    var ctx = await server.GetContextAsync();
+    var body = await new StreamReader(ctx.Request.InputStream).ReadToEndAsync();
+    var idParam = ctx.Request.QueryString["id"] ?? "";
+    if (ctx.Request.HttpMethod != "PATCH" || !ctx.Request.QueryString["company_id"]!.StartsWith("eq.")
+        || !idParam.StartsWith("in.(") || !idParam.Contains(restoreId1) || !idParam.Contains(restoreId2)
+        || ctx.Request.QueryString["is_deleted"] != "eq.true" || !body.Contains("\"is_deleted\":false"))
+        throw new Exception("Unsafe restore request");
+    var bytes = Encoding.UTF8.GetBytes($"[{{\"id\":\"{restoreId1}\",\"is_deleted\":false}},{{\"id\":\"{restoreId2}\",\"is_deleted\":false}}]");
+    ctx.Response.ContentType = "application/json"; ctx.Response.ContentLength64 = bytes.Length; await ctx.Response.OutputStream.WriteAsync(bytes); ctx.Response.Close();
+});
+if (await api.RestoreReconciledVouchersAsync("company-one", restoreCandidates) != 2) throw new Exception("Expected 2 restored vouchers");
+await restoreOk;
+
+var restoreShort = Task.Run(async () => {
+    var ctx = await server.GetContextAsync();
+    var bytes = Encoding.UTF8.GetBytes($"[{{\"id\":\"{restoreId1}\",\"is_deleted\":false}}]");
+    ctx.Response.ContentType = "application/json"; ctx.Response.ContentLength64 = bytes.Length; await ctx.Response.OutputStream.WriteAsync(bytes); ctx.Response.Close();
+});
+if (await api.RestoreReconciledVouchersAsync("company-one", restoreCandidates) != 1) throw new Exception("Short restore response must report exact confirmed count");
+await restoreShort;
+
+var restoreEmpty = Task.Run(async () => {
+    var ctx = await server.GetContextAsync();
+    var bytes = Encoding.UTF8.GetBytes("[]");
+    ctx.Response.ContentType = "application/json"; ctx.Response.ContentLength64 = bytes.Length; await ctx.Response.OutputStream.WriteAsync(bytes); ctx.Response.Close();
+});
+if (await api.RestoreReconciledVouchersAsync("company-one", restoreCandidates) != 0) throw new Exception("Empty restore response must return 0");
+await restoreEmpty;
+
+Console.WriteLine("Scoped soft-delete and restore HTTP checks passed.");
 

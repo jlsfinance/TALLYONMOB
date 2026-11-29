@@ -1202,7 +1202,7 @@ namespace TallySyncApp.Services
 
             SyncLogger.Log($"Fetching voucher ALTERID index for {companyName}");
 
-            var doc = await SendRequestAsync(request, companyName);
+            var doc = await SendRequestAsync(request, companyName, 90);
             if (doc == null) return new List<long>();
 
             var ids = doc.Descendants()
@@ -1381,7 +1381,7 @@ namespace TallySyncApp.Services
 
             SyncLogger.Log($"Fetching full voucher index for {companyName} (company books start, including future-dated vouchers)");
 
-            var doc = await SendRequestAsync(request, companyName, 60);
+            var doc = await SendRequestAsync(request, companyName, 90);
             var result = new List<VoucherIndexEntry>();
             if (doc == null) return result;
 

@@ -464,6 +464,9 @@ namespace TallySyncApp.Services
                         // Remove nested data - will be synced separately to voucher_ledger_entries/voucher_stock_entries
                         dict.Remove("ledger_entries");
                         dict.Remove("inventory_entries");
+
+                        // Live vouchers uploaded from Tally must clear any stale soft-delete flag.
+                        dict["is_deleted"] = false;
                         
                         // Generate deterministic UUID from voucher_id string
                         // This allows upsert to work correctly while maintaining UUID type in Supabase
@@ -1546,6 +1549,58 @@ namespace TallySyncApp.Services
             }
             catch (Exception ex) { SyncLogger.Log($"[Reconcile] Soft-delete failed for {voucher.Id}: {ex.Message}"); }
             return false;
+        }
+
+        /// <summary>Restore wrongly soft-deleted, company-scoped vouchers and verify the returned count.</summary>
+        public async Task<int> RestoreReconciledVouchersAsync(string companyId, IReadOnlyList<CloudVoucherIdentity> vouchers)
+        {
+            var valid = vouchers
+                .Where(v => Guid.TryParse(v.Id, out _) && !string.IsNullOrWhiteSpace(v.Guid) && v.IsDeleted == true)
+                .ToList();
+            if (valid.Count == 0) return 0;
+
+            int restoredCount = 0;
+            foreach (var chunk in valid.Chunk(50))
+            {
+                var chunkIds = chunk.Select(v => v.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                int chunkRestored = 0;
+                try
+                {
+                    for (var attempt = 0; attempt < 2; attempt++)
+                    {
+                        AddAuthHeader();
+                        var idList = string.Join(",", chunk.Select(v => Uri.EscapeDataString(v.Id)));
+                        var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{Uri.EscapeDataString(companyId)}&id=in.({idList})&is_deleted=eq.true&select=id,is_deleted";
+                        using var request = new HttpRequestMessage(HttpMethod.Patch, url);
+                        request.Headers.Add("Prefer", "return=representation");
+                        request.Content = new StringContent("{\"is_deleted\":false}", Encoding.UTF8, "application/json");
+                        using var response = await _httpClient.SendAsync(request);
+                        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized && attempt == 0 && TokenRefresher != null)
+                        {
+                            var token = await TokenRefresher();
+                            if (!string.IsNullOrEmpty(token)) { SetUserToken(token); continue; }
+                        }
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            SyncLogger.Log($"[Reconcile] Restore chunk failed ({chunk.Length} rows): HTTP {(int)response.StatusCode}");
+                            break;
+                        }
+                        var rows = Newtonsoft.Json.Linq.JArray.Parse(await response.Content.ReadAsStringAsync());
+                        chunkRestored = rows.Count(r =>
+                            chunkIds.Contains(r?["id"]?.ToString() ?? "")
+                            && r?["is_deleted"]?.ToObject<bool>() == false);
+                        if (chunkRestored != chunk.Length)
+                            SyncLogger.Log($"[Reconcile] Restore chunk mismatch: expected {chunk.Length}, confirmed {chunkRestored}");
+                        break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SyncLogger.Log($"[Reconcile] Restore chunk failed ({chunk.Length} rows): {ex.Message}");
+                }
+                restoredCount += chunkRestored;
+            }
+            return restoredCount;
         }
 
         public async Task<int> PurgeDeletedVouchersAsync(string companyId, List<VoucherIndexEntry> tallyIndex)

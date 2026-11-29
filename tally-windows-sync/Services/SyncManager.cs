@@ -2360,17 +2360,69 @@ namespace TallySyncApp.Services
                 if (ct.IsCancellationRequested) ct.ThrowIfCancellationRequested();
                 if (cloud == null) { _historicalCoverageError = "Cloud identity snapshot incomplete; deletion could not be verified."; AddLog("⚠️ Reconciliation skipped: cloud identity snapshot incomplete."); return (0, 0, 0, 0); }
                 var diff = VoucherReconciliation.Compare(tally, cloud);
-                SyncLogger.Log($"[Reconcile] Tally={tally.Count}, cloud={cloud.Count}, repair={diff.MissingAlterIds.Count}, possible_deleted={diff.PossibleDeletedIds.Count}, ambiguous={diff.AmbiguousRows}.");
-                AddLog($"🔎 Reconcile: {diff.MissingAlterIds.Count} missing/changed, {diff.PossibleDeletedIds.Count} possible deleted, {diff.AmbiguousRows} ambiguous.");
+                SyncLogger.Log($"[Reconcile] Tally={tally.Count}, cloud={cloud.Count}, restore={diff.RestoreCandidates.Count}, repair={diff.MissingAlterIds.Count}, possible_deleted={diff.PossibleDeletedIds.Count}, ambiguous={diff.AmbiguousRows}.");
+                AddLog($"🔎 Reconcile: {diff.RestoreCandidates.Count} to restore, {diff.MissingAlterIds.Count} missing/changed, {diff.PossibleDeletedIds.Count} possible deleted, {diff.AmbiguousRows} ambiguous.");
                 foreach (var suspect in cloud.Where(v => diff.PossibleDeletedIds.Contains(v.Id)).Take(20))
                 {
                     var description = $"{suspect.PartyName ?? "Unknown party"} | {suspect.VoucherType ?? "Voucher"} #{suspect.VoucherNumber ?? "?"} | id {suspect.Id}".Replace("\r", " ").Replace("\n", " ");
                     SyncLogger.Log($"[Reconcile] Possible deleted (not yet confirmed): {description}");
                 }
+
+                // Phase 1: Restore any live Tally vouchers that were wrongly soft-deleted in cloud.
+                if (diff.RestoreCandidates.Count > 0 && _settings.SyncSettings.UseSafeVoucherReconciliation && !ct.IsCancellationRequested)
+                {
+                    var toRestore = VoucherReconciliation.SafeRestoreCandidates(tally, cloud, diff, company.Id);
+                    if (toRestore.Count > 0)
+                    {
+                        var restored = await _apiClient!.RestoreReconciledVouchersAsync(company.Id, toRestore);
+                        AddLog($"♻️ Restored {restored}/{toRestore.Count} live Tally voucher(s) on web.");
+                        SyncLogger.Log($"[Reconcile] Restored {restored}/{toRestore.Count} live vouchers.");
+                        if (restored != toRestore.Count)
+                        {
+                            _historicalCoverageError = $"Voucher restore incomplete ({restored}/{toRestore.Count}); deletion skipped.";
+                            AddLog("⚠️ Voucher restore incomplete; deletion checks skipped this cycle.");
+                        }
+                        else
+                        {
+                            cloud = await _apiClient!.GetVoucherIdentitySnapshotAsync(company.Id);
+                            if (ct.IsCancellationRequested) ct.ThrowIfCancellationRequested();
+                            if (cloud == null)
+                            {
+                                _historicalCoverageError = "Cloud identity snapshot incomplete after restore; deletion could not be verified.";
+                                AddLog("⚠️ Reconciliation skipped: cloud identity snapshot incomplete after restore.");
+                                return (0, 0, 0, 0);
+                            }
+                            diff = VoucherReconciliation.Compare(tally, cloud);
+                        }
+                    }
+                }
+
+                // Phase 2: Repair missing/edited vouchers before evaluating deletions.
+                var repairResult = (0, 0, 0m, 0);
+                if (diff.MissingAlterIds.Count > 0 && _settings.SyncSettings.UseSafeVoucherReconciliation && !ct.IsCancellationRequested)
+                {
+                    AddLog($"🧩 Repairing {diff.MissingAlterIds.Count} identified voucher(s) by ALTERID.");
+                    repairResult = await SyncHistoricalVouchersFastAsync(company, hsnCache, highValueAlerts, ct,
+                        diff.MissingAlterIds, pdfForEachVoucher: true, phaseLabel: "Reconciliation repair");
+                    if (repairResult.Item1 > 0 && diff.PossibleDeletedIds.Count > 0 && _historicalCoverageError == null)
+                    {
+                        cloud = await _apiClient!.GetVoucherIdentitySnapshotAsync(company.Id);
+                        if (ct.IsCancellationRequested) ct.ThrowIfCancellationRequested();
+                        if (cloud == null)
+                        {
+                            _historicalCoverageError = "Cloud identity snapshot incomplete after repair; deletion could not be verified.";
+                            AddLog("⚠️ Deletion verification skipped: cloud identity snapshot incomplete after repair.");
+                            return repairResult;
+                        }
+                        diff = VoucherReconciliation.Compare(tally, cloud);
+                    }
+                }
+
+                // Phase 3: Verified soft-deletions.
                 // A smaller index is expected after deletions. Prove completeness using
                 // two stable identity snapshots and the independent ALTERID export instead
                 // of comparing counts with stale cloud records.
-                if (diff.PossibleDeletedIds.Count > 0 && _settings.SyncSettings.UseSafeVoucherReconciliation && !ct.IsCancellationRequested)
+                if (diff.PossibleDeletedIds.Count > 0 && _historicalCoverageError == null && _settings.SyncSettings.UseSafeVoucherReconciliation && !ct.IsCancellationRequested)
                 {
                     var secondIndex = await _tallyConnector!.GetVoucherIndexFullAsync(company.Name);
                     var tallyAlterIds = await _tallyConnector!.GetVoucherAlterIdsAsync(company.Name);
@@ -2398,10 +2450,7 @@ namespace TallySyncApp.Services
                         }
                     }
                 }
-                if (diff.MissingAlterIds.Count == 0 || !_settings.SyncSettings.UseSafeVoucherReconciliation) return (0, 0, 0, 0);
-                AddLog($"🧩 Repairing {diff.MissingAlterIds.Count} identified voucher(s) by ALTERID.");
-                return await SyncHistoricalVouchersFastAsync(company, hsnCache, highValueAlerts, ct,
-                    diff.MissingAlterIds, pdfForEachVoucher: true, phaseLabel: "Reconciliation repair");
+                return repairResult;
             }
             catch (Exception ex)
             {

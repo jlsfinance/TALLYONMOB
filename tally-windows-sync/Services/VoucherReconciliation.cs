@@ -23,6 +23,7 @@ namespace TallySyncApp.Services
     {
         public List<long> MissingAlterIds { get; } = new();
         public List<string> PossibleDeletedIds { get; } = new();
+        public List<CloudVoucherIdentity> RestoreCandidates { get; } = new();
         public int AmbiguousRows { get; set; }
     }
 
@@ -60,6 +61,9 @@ namespace TallySyncApp.Services
             // Duplicates remain ineligible for deletion via the candidate check below.
             var activeKnown = cloud.Where(v => v.IsDeleted == false && !string.IsNullOrWhiteSpace(v.Guid))
                 .Select(v => v.Guid!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            var firstGuids = new HashSet<string>(first.Select(v => v.Guid.Trim()), StringComparer.OrdinalIgnoreCase);
+            var matchedActiveGuids = cloud.Where(v => v.IsDeleted == false && !string.IsNullOrWhiteSpace(v.Guid) && firstGuids.Contains(v.Guid.Trim()))
+                .Select(v => v.Guid!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             if (first.Count < 20)
             {
                 // Small companies: losing one row can exceed any percentage threshold, so
@@ -73,7 +77,7 @@ namespace TallySyncApp.Services
                     cloud.Count(v => v.IsDeleted == false) != activeKnown)
                 { reason = "Small-company identity coverage is incomplete or ambiguous"; return new(); }
             }
-            else if (activeKnown == 0 || activeKnown != first.Count + diff.PossibleDeletedIds.Count) { reason = $"Tally index coverage is insufficient (Tally={first.Count}, cloud active GUIDs={activeKnown}, possible deleted={diff.PossibleDeletedIds.Count})"; return new(); }
+            else if (activeKnown == 0 || matchedActiveGuids == 0 || matchedActiveGuids + diff.PossibleDeletedIds.Count != activeKnown) { reason = $"Tally index coverage is insufficient (Tally={first.Count}, matched={matchedActiveGuids}, cloud active GUIDs={activeKnown}, possible deleted={diff.PossibleDeletedIds.Count})"; return new(); }
             var ids = new HashSet<string>(diff.PossibleDeletedIds, StringComparer.OrdinalIgnoreCase);
             var grouped = cloud.Where(v => v.IsDeleted == false && !string.IsNullOrWhiteSpace(v.Guid))
                 .GroupBy(v => v.Guid!.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -95,6 +99,28 @@ namespace TallySyncApp.Services
                 || (Guid.TryParse(companyId, out _) && string.Equals(voucher.Id, RowId($"{companyId}|{raw}"), StringComparison.OrdinalIgnoreCase));
         }
 
+        public static List<CloudVoucherIdentity> SafeRestoreCandidates(
+            IReadOnlyList<VoucherIndexEntry> tally,
+            IReadOnlyList<CloudVoucherIdentity> cloud,
+            VoucherReconciliationResult diff,
+            string? companyId = null)
+        {
+            if (diff.RestoreCandidates.Count == 0 || tally.Count == 0) return new();
+            var tallyGuids = new HashSet<string>(
+                tally.Where(v => !string.IsNullOrWhiteSpace(v.Guid)).Select(v => v.Guid.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+            var allByGuid = cloud.Where(v => !string.IsNullOrWhiteSpace(v.Guid))
+                .GroupBy(v => v.Guid!.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+            return diff.RestoreCandidates.Where(v =>
+                v.IsDeleted == true
+                && Guid.TryParse(v.Id, out _)
+                && !string.IsNullOrWhiteSpace(v.Guid)
+                && tallyGuids.Contains(v.Guid.Trim())
+                && allByGuid.TryGetValue(v.Guid.Trim(), out var count) && count == 1
+                && MatchesStoredVoucherId(v, companyId)).ToList();
+        }
+
         public static VoucherReconciliationResult Compare(IReadOnlyList<VoucherIndexEntry> tally, IReadOnlyList<CloudVoucherIdentity> cloud)
         {
             var result = new VoucherReconciliationResult();
@@ -105,7 +131,9 @@ namespace TallySyncApp.Services
             // ALTERID can change on edit, so a GUID-less legacy record matching by ALTERID
             // is treated as present but not as a reliable deletion candidate.
             var hasUnresolvedLegacy = cloud.Any(v => v.IsDeleted != true && string.IsNullOrWhiteSpace(v.Guid));
-            var softDeletedGuids = new HashSet<string>(cloud.Where(v => v.IsDeleted == true && !string.IsNullOrWhiteSpace(v.Guid)).Select(v => v.Guid!.Trim()), StringComparer.OrdinalIgnoreCase);
+            var softDeletedByGuid = cloud.Where(v => v.IsDeleted == true && !string.IsNullOrWhiteSpace(v.Guid))
+                .GroupBy(v => v.Guid!.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
             var allCloudAlterIds = new HashSet<string>(cloud.Where(v => !string.IsNullOrWhiteSpace(v.AlterId)).Select(v => v.AlterId!.Trim()), StringComparer.Ordinal);
             var legacyAlterIds = new HashSet<string>(cloud.Where(v => v.IsDeleted != true && string.IsNullOrWhiteSpace(v.Guid) && !string.IsNullOrWhiteSpace(v.AlterId)).Select(v => v.AlterId!.Trim()), StringComparer.Ordinal);
             var knownByGuid = cloud.Where(v => v.IsDeleted != true && !string.IsNullOrWhiteSpace(v.Guid))
@@ -123,7 +151,22 @@ namespace TallySyncApp.Services
                     continue;
                 }
                 if (cloudIds.Contains(deterministicId) || (!string.IsNullOrWhiteSpace(v.AlterId) && legacyAlterIds.Contains(v.AlterId.Trim()))) continue;
-                if (hasUnresolvedLegacy || softDeletedGuids.Contains(guid) || (!string.IsNullOrWhiteSpace(v.AlterId) && allCloudAlterIds.Contains(v.AlterId.Trim()))) { result.AmbiguousRows++; continue; }
+                if (!hasUnresolvedLegacy && softDeletedByGuid.TryGetValue(guid, out var softMatches))
+                {
+                    if (softMatches.Count == 1)
+                    {
+                        result.RestoreCandidates.Add(softMatches[0]);
+                        if (long.TryParse(v.AlterId, out var tallyAlter) && tallyAlter > 0
+                            && (!long.TryParse(softMatches[0].AlterId, out var cloudAlter) || tallyAlter > cloudAlter))
+                            result.MissingAlterIds.Add(tallyAlter);
+                    }
+                    else
+                    {
+                        result.AmbiguousRows++;
+                    }
+                    continue;
+                }
+                if (hasUnresolvedLegacy || softDeletedByGuid.ContainsKey(guid) || (!string.IsNullOrWhiteSpace(v.AlterId) && allCloudAlterIds.Contains(v.AlterId.Trim()))) { result.AmbiguousRows++; continue; }
                 if (long.TryParse(v.AlterId, out var alterId) && alterId > 0) result.MissingAlterIds.Add(alterId);
                 else result.AmbiguousRows++;
             }
