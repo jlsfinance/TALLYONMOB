@@ -83,7 +83,11 @@ internal sealed record PilotMasterCollection(string Table, string Type, string F
                 if (string.IsNullOrEmpty(value)) continue;
                 row[map[1]] = map[1] switch
                 {
-                    "conversion" or "decimal_places" or "number_of_decimal_places" => decimal.Parse(value, CultureInfo.InvariantCulture),
+                    "conversion" => decimal.Parse(value, CultureInfo.InvariantCulture),
+                    "decimal_places" or "number_of_decimal_places" =>
+                        int.TryParse(value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+                            CultureInfo.InvariantCulture, out int places) && places >= 0
+                            ? places : throw new InvalidDataException($"{Type}: invalid DECIMALPLACES '{value}'."),
                     "is_simple_unit" or "in_millions" or "is_revenue" or "is_deemed_positive" or "affects_gross_profit" or "is_active" or "is_tax_invoice" or "is_addable" =>
                         value.ToUpperInvariant() switch { "YES" => true, "NO" => false, _ => throw new InvalidDataException($"{Type}: invalid {map[0]}") },
                     _ => value

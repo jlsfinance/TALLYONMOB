@@ -23,9 +23,36 @@ public class PilotMasterCollectionTests
             new XElement("ISSIMPLEUNIT", "Yes"))).ToArray());
         var rows = Units.ReadRows(detail, index);
         Assert.Equal(22, rows.Count);
-        Assert.Equal(2m, rows[0]["number_of_decimal_places"]);
+        Assert.Equal(2, Assert.IsType<int>(rows[0]["number_of_decimal_places"]));
         Assert.Equal(true, rows[0]["is_simple_unit"]);
         Assert.Equal("Unit 22", rows[0]["symbol"]);
+    }
+
+    [Theory]
+    [InlineData("units", "UNIT", "number_of_decimal_places", "2")]
+    [InlineData("units", "UNIT", "number_of_decimal_places", "2.0")]
+    [InlineData("currencies", "CURRENCY", "decimal_places", "2.00")]
+    public void CloudPayloadWritesPrecisionAsJsonInteger(string table, string tag, string column, string source)
+    {
+        var master = PilotMasterCollection.Masters.Single(m => m.Table == table);
+        var doc = Export(new XElement(tag, new XAttribute("NAME", "Example"),
+            new XElement("DECIMALPLACES", source), new XElement("CONVERSION", "0.125")));
+        var rows = master.ReadRows(doc, master.ReadNames(doc));
+        var json = Newtonsoft.Json.JsonConvert.SerializeObject(rows);
+        using var payload = System.Text.Json.JsonDocument.Parse(json);
+        var record = payload.RootElement[0];
+        Assert.Equal("2", record.GetProperty(column).GetRawText());
+        if (table == "units") Assert.Equal(0.125m, record.GetProperty("conversion").GetDecimal());
+    }
+
+    [Theory]
+    [InlineData("2.5")]
+    [InlineData("-1")]
+    [InlineData("2147483648")]
+    public void InvalidPrecisionStopsBeforeUpload(string source)
+    {
+        var doc = Export(Unit("Nos", new XElement("DECIMALPLACES", source)));
+        Assert.Throws<InvalidDataException>(() => Units.ReadRows(doc, Units.ReadNames(doc)));
     }
 
     [Theory]
