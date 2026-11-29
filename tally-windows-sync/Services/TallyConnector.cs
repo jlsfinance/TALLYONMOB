@@ -17,7 +17,7 @@ namespace TallySyncApp.Services
     /// TallyConnector - Connects to Tally ERP via XML API (ODBC Server)
     /// Fetches data from Tally running on localhost:9000
     /// </summary>
-    public class TallyConnector : IDisposable
+    public partial class TallyConnector : IDisposable
     {
         private readonly HttpClient _httpClient;
         private readonly string _tallyHost;

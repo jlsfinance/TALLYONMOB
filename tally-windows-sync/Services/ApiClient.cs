@@ -15,7 +15,7 @@ namespace TallySyncApp.Services
     /// ApiClient - Handles communication directly with Supabase via REST API (PostgREST)
     /// Uploads data to the cloud database
     /// </summary>
-    public class ApiClient : IDisposable
+    public partial class ApiClient : IDisposable
     {
         private readonly HttpClient _httpClient;
         private readonly string _supabaseUrl;

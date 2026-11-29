@@ -36,6 +36,7 @@ namespace TallySyncApp.ViewModels
         public ICommand RefreshCloudHistoryCommand { get; }
         public ICommand OpenTallyCommand { get; }
         public ICommand RefreshCompaniesCommand { get; }
+        public ICommand SyncMasterPilotCommand { get; }
         public ICommand SyncCompanyCommand { get; }
         public ICommand ResetCompanyCommand { get; }
         public ICommand OpenCompanyWebCommand { get; }
@@ -271,6 +272,7 @@ namespace TallySyncApp.ViewModels
             RefreshCloudHistoryCommand = new RelayCommand(async _ => await LoadCloudSyncOverviewAsync());
             OpenTallyCommand = new RelayCommand(async _ => await OpenTallyAsync());
             RefreshCompaniesCommand = new RelayCommand(async _ => await RefreshCompaniesAsync());
+            SyncMasterPilotCommand = new RelayCommand(async param => await SyncCompanyAsync(param as CompanyCardItem, masterPilot: true));
             SyncCompanyCommand = new RelayCommand(async param => await SyncCompanyAsync(param as CompanyCardItem));
             ResetCompanyCommand = new RelayCommand(async param => await ResetCompanyAsync(param as CompanyCardItem));
             OpenCompanyWebCommand = new RelayCommand(param => OpenCompanyWeb(param as CompanyCardItem));
@@ -595,7 +597,7 @@ namespace TallySyncApp.ViewModels
             }
         }
 
-        private async Task SyncCompanyAsync(CompanyCardItem? card)
+        private async Task SyncCompanyAsync(CompanyCardItem? card, bool masterPilot = false)
         {
             if (card == null) return;
             if (!card.IsOpenInTally)
@@ -611,8 +613,16 @@ namespace TallySyncApp.ViewModels
             try
             {
                 IsSyncing = true;
-                Log($"🔄 Starting incremental sync for {card.Name}...");
-                await _syncManager.RunManualSyncAsync(forceResync: false, targetCompanyName: card.Name);
+                if (masterPilot)
+                {
+                    if (!card.ShowMasterPilot) return;
+                    await _syncManager.RunMasterPilotAsync();
+                }
+                else
+                {
+                    Log($"🔄 Starting incremental sync for {card.Name}...");
+                    await _syncManager.RunManualSyncAsync(forceResync: false, targetCompanyName: card.Name);
+                }
                 await LoadLogs();
                 await RefreshCompaniesAsync();
             }

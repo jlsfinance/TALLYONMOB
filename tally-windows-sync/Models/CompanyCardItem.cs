@@ -25,10 +25,12 @@ namespace TallySyncApp.Models
         private string _warningTitle = string.Empty;
         private string _warningMessage = string.Empty;
 
+        public bool ShowMasterPilot => string.Equals(CompanyId, Services.PilotMasterCollection.CompanyId, StringComparison.OrdinalIgnoreCase);
+
         public string CompanyId
         {
             get => _companyId;
-            set { _companyId = value; OnPropertyChanged(); }
+            set { _companyId = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowMasterPilot)); }
         }
 
         public string Name

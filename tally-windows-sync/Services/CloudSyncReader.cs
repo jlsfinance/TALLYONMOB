@@ -68,7 +68,7 @@ public sealed class CloudSyncReader(HttpClient client, string supabaseUrl, strin
             ?? throw new InvalidOperationException("Cloud sync response was empty or invalid.");
     }
 
-    private async Task<long> CountAsync(string query, CancellationToken ct)
+    internal async Task<long> CountAsync(string query, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Head, $"{supabaseUrl.TrimEnd('/')}/rest/v1/{query}");
         request.Headers.TryAddWithoutValidation("Prefer", "count=exact");

@@ -18,7 +18,7 @@ namespace TallySyncApp.Services
     /// SyncManager - Orchestrates the entire sync process
     /// Manages background sync, retry logic, and status updates
     /// </summary>
-    public class SyncManager : IDisposable
+    public partial class SyncManager : IDisposable
     {
         private readonly AppSettings _settings;
         private TallyConnector? _tallyConnector;
@@ -525,7 +525,7 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Main sync operation
         /// </summary>
-        private async Task RunSyncAsync(bool isManual = false, bool forceResync = false, string? targetCompanyName = null)
+        private async Task RunSyncAsync(bool isManual = false, bool forceResync = false, string? targetCompanyName = null, bool masterPilotOnly = false)
         {
             var scopeLabel = string.IsNullOrWhiteSpace(targetCompanyName) ? "" : $", Company: {targetCompanyName}";
             AddLog($"🚀 Sync requested (Manual: {isManual}, Force: {forceResync}{scopeLabel})");
@@ -550,6 +550,7 @@ namespace TallySyncApp.Services
             NotifySyncFlagsChanged();
             var overallStopwatch = Stopwatch.StartNew();
 
+            bool hasMasterPilotWarning = false;
             try
             {
                 // ===== LICENCE GATE (enforced for every sync entry point) =====
@@ -587,6 +588,23 @@ namespace TallySyncApp.Services
                 else
                 {
                     AddLog("⚠️ Not logged in — token refresh skipped (401s expected)");
+                }
+
+                if (masterPilotOnly)
+                {
+                    try
+                    {
+                        if (App.AuthService?.IsLoggedIn != true || string.IsNullOrEmpty(App.AuthService.CurrentSession?.UserId))
+                            throw new InvalidOperationException("Sign in to run the master pilot.");
+                        UpdateStatus(SyncState.FetchingData, "Checking Mgs masters");
+                        await RunMasterPilotOnlyAsync(runToken);
+                    }
+                    catch (Exception ex) when (!runToken.IsCancellationRequested)
+                    {
+                        AddLog($"Mgs master verification stopped: {ex.Message}");
+                        UpdateStatus(SyncState.Error, "Mgs master verification incomplete", ex.Message);
+                    }
+                    return;
                 }
 
                 // Test connections first
@@ -748,6 +766,7 @@ namespace TallySyncApp.Services
                     string? syncHistoryId = null;
                     int ledgersSynced = 0, vouchersSynced = 0, salesSynced = 0, purchasesSynced = 0, stockSynced = 0;
                     int masterDataSynced = 0;
+                    string? masterPilotError = null;
                     decimal totalSalesAmountFetched = 0;
                     var highValueAlerts = new List<string>();
                     var syncedVoucherIds = new List<string>();
@@ -1148,13 +1167,27 @@ namespace TallySyncApp.Services
 
                             try
                             {
-                                // 1. Ledger Groups
-                                var ledgerGroups = await _tallyConnector!.GetLedgerGroupsAsync(company.Name);
-                                if (ledgerGroups.Count > 0)
+                                bool isPilotCompany = company.Id.Equals(PilotMasterCollection.CompanyId, StringComparison.OrdinalIgnoreCase);
+                                if (isPilotCompany)
                                 {
-                                    await UploadListAsync("ledger_groups", ledgerGroups, "company_id,name");
-                                    masterDataSynced += ledgerGroups.Count;
-                                    AddLog($"   📋 {ledgerGroups.Count} Ledger Groups");
+                                    try { masterDataSynced += await SyncPilotMastersAsync(company, runToken); }
+                                    catch (Exception ex) when (!runToken.IsCancellationRequested)
+                                    {
+                                        hasMasterPilotWarning = true;
+                                        masterPilotError = $"Master verification incomplete: {ex.Message}";
+                                        AddLog(masterPilotError);
+                                    }
+                                }
+                                if (!isPilotCompany)
+                                {
+                                    // 1. Ledger Groups
+                                    var ledgerGroups = await _tallyConnector!.GetLedgerGroupsAsync(company.Name);
+                                    if (ledgerGroups.Count > 0)
+                                    {
+                                        await UploadListAsync("ledger_groups", ledgerGroups, "company_id,name");
+                                        masterDataSynced += ledgerGroups.Count;
+                                        AddLog($"   📋 {ledgerGroups.Count} Ledger Groups");
+                                    }
                                 }
 
                                 // 2. Cost Centres
@@ -1175,13 +1208,16 @@ namespace TallySyncApp.Services
                                     AddLog($"   📦 {godowns.Count} Godowns");
                                 }
 
-                                // 4. Stock Groups
-                                var stockGroups = await _tallyConnector!.GetStockGroupsAsync(company.Name);
-                                if (stockGroups.Count > 0)
+                                if (!isPilotCompany)
                                 {
-                                    await UploadListAsync("stock_groups", stockGroups, "company_id,name");
-                                    masterDataSynced += stockGroups.Count;
-                                    AddLog($"   📊 {stockGroups.Count} Stock Groups");
+                                    // 4. Stock Groups
+                                    var stockGroups = await _tallyConnector!.GetStockGroupsAsync(company.Name);
+                                    if (stockGroups.Count > 0)
+                                    {
+                                        await UploadListAsync("stock_groups", stockGroups, "company_id,name");
+                                        masterDataSynced += stockGroups.Count;
+                                        AddLog($"   📊 {stockGroups.Count} Stock Groups");
+                                    }
                                 }
 
                                 // 5. Stock Categories
@@ -1193,31 +1229,34 @@ namespace TallySyncApp.Services
                                     AddLog($"   📂 {stockCategories.Count} Stock Categories");
                                 }
 
-                                // 6. Currencies
-                                var currencies = await _tallyConnector!.GetCurrenciesAsync(company.Name);
-                                if (currencies.Count > 0)
+                                if (!isPilotCompany)
                                 {
-                                    await UploadListAsync("currencies", currencies, "company_id,name");
-                                    masterDataSynced += currencies.Count;
-                                    AddLog($"   💱 {currencies.Count} Currencies");
-                                }
+                                    // 6. Currencies
+                                    var currencies = await _tallyConnector!.GetCurrenciesAsync(company.Name);
+                                    if (currencies.Count > 0)
+                                    {
+                                        await UploadListAsync("currencies", currencies, "company_id,name");
+                                        masterDataSynced += currencies.Count;
+                                        AddLog($"   💱 {currencies.Count} Currencies");
+                                    }
 
-                                // 7. Voucher Types
-                                var voucherTypes = await _tallyConnector!.GetVoucherTypesAsync(company.Name);
-                                if (voucherTypes.Count > 0)
-                                {
-                                    await UploadListAsync("voucher_types", voucherTypes, "company_id,name");
-                                    masterDataSynced += voucherTypes.Count;
-                                    AddLog($"   📝 {voucherTypes.Count} Voucher Types");
-                                }
+                                    // 7. Voucher Types
+                                    var voucherTypes = await _tallyConnector!.GetVoucherTypesAsync(company.Name);
+                                    if (voucherTypes.Count > 0)
+                                    {
+                                        await UploadListAsync("voucher_types", voucherTypes, "company_id,name");
+                                        masterDataSynced += voucherTypes.Count;
+                                        AddLog($"   📝 {voucherTypes.Count} Voucher Types");
+                                    }
 
-                                // 8. Units of Measure
-                                var units = await _tallyConnector!.GetUnitsAsync(company.Name);
-                                if (units.Count > 0)
-                                {
-                                    await UploadListAsync("units", units, "company_id,name");
-                                    masterDataSynced += units.Count;
-                                    AddLog($"   📐 {units.Count} Units");
+                                    // 8. Units of Measure
+                                    var units = await _tallyConnector!.GetUnitsAsync(company.Name);
+                                    if (units.Count > 0)
+                                    {
+                                        await UploadListAsync("units", units, "company_id,name");
+                                        masterDataSynced += units.Count;
+                                        AddLog($"   📐 {units.Count} Units");
+                                    }
                                 }
 
                                 // 9. Budgets
@@ -1238,9 +1277,9 @@ namespace TallySyncApp.Services
                                     AddLog($"   🏷️ {priceLists.Count} Price Lists (Levels)");
                                 }
 
-                                AddLog($"✅ Master Data Sync Complete: {masterDataSynced} total items");
+                                if (masterPilotError == null) AddLog($"✅ Master Data Sync Complete: {masterDataSynced} total items");
                             }
-                            catch (Exception mdEx)
+                            catch (Exception mdEx) when (!runToken.IsCancellationRequested)
                             {
                                 AddLog($"⚠️ Master data sync partial failure: {mdEx.Message}");
                                 SyncLogger.Log($"Master data error: {mdEx.Message}");
@@ -1566,11 +1605,13 @@ namespace TallySyncApp.Services
                         AddLog($"");
 
                         // ===== UPDATE SYNC HISTORY =====
-                        if (_historicalCoverageError != null)
-                            partialCompanies.Add($"{company.Name}: {_historicalCoverageError}");
+                        var companySyncError = masterPilotError == null ? _historicalCoverageError :
+                            string.Join(" | ", new[] { masterPilotError, _historicalCoverageError }.Where(e => e != null));
+                        if (companySyncError != null)
+                            partialCompanies.Add($"{company.Name}: {companySyncError}");
                         if (!string.IsNullOrEmpty(syncHistoryId))
                         {
-                            string finalStatus = _historicalCoverageError == null ? "completed" : "partial";
+                            string finalStatus = companySyncError == null ? "completed" : "partial";
                             await _apiClient!.UpdateSyncHistoryAsync(
                                 syncHistoryId,
                                 finalStatus,
@@ -1581,20 +1622,20 @@ namespace TallySyncApp.Services
                                 _cloudHistoryProgress?.Stock ?? stockSynced,
                                 Math.Max(Status.TotalRecords, _cloudHistoryProgress?.Total ?? 0),
                                 syncedVoucherIds,
-                                _historicalCoverageError
+                                companySyncError
                             );
                             AddLog($"📜 Sync history saved: {syncType} sync {finalStatus}" +
-                                   (_historicalCoverageError != null ? $" - {_historicalCoverageError}" : ""));
+                                   (companySyncError != null ? $" - {companySyncError}" : ""));
                         }
                         // Web dashboard reads companies.last_sync_at for "last synced N ago".
-                        if (_historicalCoverageError == null)
+                        if (companySyncError == null)
                         {
                             await _apiClient!.MarkCompanySyncedAsync(company.Id);
                             NotifyCompanyProgress(company, false, 100, "Up to date", success: true, completedAt: DateTime.Now);
                         }
                         else
                         {
-                            NotifyCompanyProgress(company, false, 100, "Completed with warnings", success: false, error: _historicalCoverageError, completedAt: DateTime.Now);
+                            NotifyCompanyProgress(company, false, 100, "Completed with warnings", success: false, error: companySyncError, completedAt: DateTime.Now);
                         }
 
                         // ===== PUSH SYNC (Cloud -> Tally) =====
@@ -1845,7 +1886,7 @@ namespace TallySyncApp.Services
                 {
                     var detail = string.Join("; ", partialCompanies);
                     AddLog($"⚠️ Sync incomplete: {detail}");
-                    UpdateStatus(SyncState.Error, "Sync incomplete: voucher reconciliation needs attention", detail);
+                    UpdateStatus(SyncState.Error, hasMasterPilotWarning ? "Sync incomplete: see company details" : "Sync incomplete: voucher reconciliation needs attention", detail);
                     return;
                 }
                 Status.LastSyncTime = DateTime.Now;
