@@ -1,7 +1,7 @@
 export const siteOrigin = 'https://tallyonmob.vercel.app';
 export const socialImage = siteOrigin + '/syncora-social.png';
 export const searchPages = {
-  '/': ['Tally on Mobile & Web | Syncora', 'Connect TallyPrime to Syncora with the Windows connector. View vouchers, party ledgers, outstanding balances, stock and reports on your phone or browser.'],
+  '/': ['Tally on Mobile App for TallyPrime & ERP 9 | Syncora', 'Access TallyPrime and Tally ERP 9 on your mobile phone and web with Syncora. Live read-only sync, party ledgers, outstandings, voucher PDFs, and automatic WhatsApp alerts.'],
   '/product-overview': ['What Is Syncora? | TallyPrime on Android & Web', 'See what Syncora connects, where the Windows connector runs, and how to review synced TallyPrime vouchers, ledgers and stock on Android or web.'],
   '/guides/tally-sync-troubleshooting': ['Troubleshoot TallyPrime Sync | Syncora Guide', 'Diagnose missing companies, stale dashboard figures and missing vouchers by checking the selected company, date range and latest connector run.'],
   '/pricing': ['Syncora Pricing & 90-Day Trial | Tally on Mobile', 'Compare Syncora monthly, six-month and yearly plans. New accounts receive a 90-day trial. View current prices and plan details.'],
@@ -27,6 +27,33 @@ export function getSearchPage(pathname) {
   return { title, description, canonical: new URL(canonicalPath, siteOrigin).href };
 }
 
+export const homepageFaqs = [
+  {
+    question: 'How do I access Tally on my mobile phone?',
+    answer: 'Sign in to Syncora, install the lightweight Windows connector on the computer running Tally, enable Tally ODBC port 9000, and run your first sync. Your sales, purchases, party ledgers, outstandings, and voucher PDFs immediately appear on Android and any mobile browser.',
+  },
+  {
+    question: 'Does Syncora work with both TallyPrime and Tally.ERP 9?',
+    answer: 'Yes. Syncora works alongside both TallyPrime and Tally.ERP 9, including single-user and multi-user setups, without altering your local Tally database.',
+  },
+  {
+    question: 'Is Tally mobile sync read-only and safe for my books?',
+    answer: 'Yes. Syncora reads data over Tally XML/ODBC in read-only mode so your accounting books stay untouched, and all traffic is encrypted in transit over TLS.',
+  },
+  {
+    question: 'Can Syncora send automatic WhatsApp bill PDFs and daily reports?',
+    answer: 'Yes. Whenever new Sales, Receipt, Payment, or Credit Note vouchers sync from Tally, Syncora can automatically send voucher PDFs on WhatsApp to parties and owners plus a daily 8 PM closing business summary.',
+  },
+  {
+    question: 'Does Syncora support Tally data stored on a USB pen drive?',
+    answer: 'Yes. Syncora tracks the active company folder open in Tally and handles USB pen drive data paths safely so vouchers stay accurate when folders switch.',
+  },
+  {
+    question: 'How much does Syncora cost and is there a free trial?',
+    answer: 'New Syncora accounts receive a full 90-day free trial, with transparent monthly, six-month, and yearly plans listed on the Pricing page.',
+  },
+];
+
 export const productSchema = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -38,5 +65,11 @@ export const productSchema = {
       url: siteOrigin + '/', applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web, Android, Windows', description: searchPages['/'][1],
       publisher: { '@id': siteOrigin + '/#organization' } },
+    { '@type': 'FAQPage', '@id': siteOrigin + '/#faq',
+      mainEntity: homepageFaqs.map((faq) => ({
+        '@type': 'Question',
+        name: faq.question,
+        acceptedAnswer: { '@type': 'Answer', text: faq.answer },
+      })) },
   ],
 };
