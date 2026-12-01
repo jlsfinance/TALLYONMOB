@@ -20,6 +20,7 @@ namespace TallySyncApp
         private bool _webViewInitialized;
         private DispatcherTimer? _whatsAppQrTimer;
         private bool _whatsAppReturnToDashboard;
+        private bool _lastWhatsAppNeedsReconnect;
         private string? _dismissedDownloadingVersion;
         private string? _dismissedReadyVersion;
         internal bool AllowRealClose { get; set; }
@@ -180,7 +181,7 @@ namespace TallySyncApp
             var (started, _) = await WhatsAppHelperManager.EnsureStartedAsync();
             if (!started) return;
 
-            for (int attempt = 0; attempt < 10; attempt++)
+            for (int attempt = 0; attempt < 20; attempt++)
             {
                 if (await RefreshWhatsAppStatusAsync()) return;
                 await Task.Delay(2000);
@@ -189,6 +190,7 @@ namespace TallySyncApp
 
         private async Task<bool> RefreshWhatsAppStatusAsync()
         {
+            bool isRunning = false;
             bool isReady = false;
             bool hasQr = false;
             string statusText = "Helper not running — click Open WhatsApp QR to start";
@@ -203,11 +205,13 @@ namespace TallySyncApp
                 using var resp = await http.GetAsync(WhatsAppHelperManager.StatusUrl);
                 if (resp.IsSuccessStatusCode)
                 {
+                    isRunning = true;
                     var json = await resp.Content.ReadAsStringAsync();
                     var data = JsonConvert.DeserializeObject<dynamic>(json);
                     isReady = data?.ready == true;
                     hasQr = data?.hasQr == true;
                     string? phone = data?.connectedPhone?.ToString();
+                    string? errorText = data?.error?.ToString();
 
                     if (isReady)
                     {
@@ -221,6 +225,14 @@ namespace TallySyncApp
                     {
                         statusText = "Waiting for QR scan — scan via WhatsApp Linked Devices";
                         shortText = "QR Ready — Scan";
+                        dotHex = "#F59E0B";
+                        pillBgHex = "#FFFBEB";
+                        pillFgHex = "#B45309";
+                    }
+                    else if (!string.IsNullOrWhiteSpace(errorText))
+                    {
+                        statusText = $"Reconnecting — {errorText}";
+                        shortText = "Reconnecting...";
                         dotHex = "#F59E0B";
                         pillBgHex = "#FFFBEB";
                         pillFgHex = "#B45309";
@@ -239,6 +251,8 @@ namespace TallySyncApp
             {
                 // Helper not listening on 127.0.0.1:3001
             }
+
+            _lastWhatsAppNeedsReconnect = isRunning && !isReady && !hasQr;
 
             var dotBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dotHex));
             var pillBgBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(pillBgHex));
@@ -266,6 +280,12 @@ namespace TallySyncApp
         {
             WhatsAppStatusText.Text = "Checking WhatsApp QR helper...";
             await RefreshWhatsAppStatusAsync();
+            if (_lastWhatsAppNeedsReconnect)
+            {
+                await WhatsAppHelperManager.TryReconnectAsync();
+                await Task.Delay(600);
+                await RefreshWhatsAppStatusAsync();
+            }
         }
 
         private void StartWhatsAppQrTimer()
@@ -476,7 +496,7 @@ namespace TallySyncApp
 
         private void RestartUpdateButton_Click(object sender, RoutedEventArgs e)
         {
-            WhatsAppHelperManager.StopOwnedHelper();
+            WhatsAppHelperManager.StopOwnedHelper(shutdownUnowned: true);
             if (GitHubAutoUpdater.LaunchPendingUpdate(relaunchAfterInstall: true))
             {
                 AllowRealClose = true;

@@ -3,7 +3,7 @@
 ; Needs:  dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o publish\installer-input
 
 #define AppName "SYNCORA Connector"
-#define AppVersion "3.2.39"
+#define AppVersion "3.2.40"
 #ifndef PublishDir
   #define PublishDir "..\publish\installer-input"
 #endif
@@ -16,7 +16,9 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=Shaurya Ltd
-AppPublisherURL=https://tallyonmobile.com
+AppPublisherURL=https://tallyonmob.vercel.app
+AppSupportURL=https://tallyonmob.vercel.app/support
+AppUpdatesURL=https://tallyonmob.vercel.app
 DefaultDirName={localappdata}\SyncoraConnector
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes

@@ -3,19 +3,22 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace TallySyncApp.Services
 {
     /// <summary>
-    /// Manages the bundled local WhatsApp Web QR helper (node server.js) on 127.0.0.1:3001
-    /// without opening external terminal windows or triggering runtime npm installs.
+    /// Manages the bundled local WhatsApp Web QR helper (Baileys Node server.js) on 127.0.0.1:3001
+    /// without external browsers, terminal windows, or runtime npm installs.
     /// </summary>
     public static class WhatsAppHelperManager
     {
         public const string StatusUrl = "http://127.0.0.1:3001/status";
         public const string QrUrl = "http://127.0.0.1:3001/qr";
+        public const string ShutdownUrl = "http://127.0.0.1:3001/shutdown";
+        public const string ReconnectUrl = "http://127.0.0.1:3001/reconnect";
 
         private static readonly SemaphoreSlim _startLock = new(1, 1);
         private static readonly object _logLock = new();
@@ -30,7 +33,7 @@ namespace TallySyncApp.Services
         }
 
         public static string GetAuthDirectory(string? localAppDataOverride = null) =>
-            Path.Combine(GetSyncoraDataDirectory(localAppDataOverride), "whatsapp-auth");
+            Path.Combine(GetSyncoraDataDirectory(localAppDataOverride), "whatsapp-baileys-auth");
 
         public static string GetTempDirectory(string? localAppDataOverride = null) =>
             Path.Combine(GetSyncoraDataDirectory(localAppDataOverride), "whatsapp-tmp");
@@ -66,28 +69,58 @@ namespace TallySyncApp.Services
         public static bool HasBundledDependencies(string helperDir)
         {
             if (string.IsNullOrWhiteSpace(helperDir)) return false;
-            return File.Exists(Path.Combine(helperDir, "node_modules", "whatsapp-web.js", "package.json"));
+            return File.Exists(Path.Combine(helperDir, "node_modules", "@whiskeysockets", "baileys", "package.json"));
         }
 
         public static bool HasSavedSession(string? helperDir = null, string? localAppDataOverride = null)
         {
             var appAuth = GetAuthDirectory(localAppDataOverride);
-            if (DirectoryHasEntries(appAuth)) return true;
+            if (HasLinkedCredsFile(appAuth)) return true;
 
             var resolvedHelper = helperDir ?? FindHelperDirectory();
             if (!string.IsNullOrWhiteSpace(resolvedHelper))
             {
-                var localFallback = Path.Combine(resolvedHelper, ".wwebjs_auth");
-                if (DirectoryHasEntries(localFallback)) return true;
+                var localFallback = Path.Combine(resolvedHelper, ".baileys_auth");
+                if (HasLinkedCredsFile(localFallback)) return true;
             }
             return false;
         }
 
-        private static bool DirectoryHasEntries(string path)
+        private static bool HasLinkedCredsFile(string authDir)
         {
             try
             {
-                return Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
+                if (!Directory.Exists(authDir)) return false;
+
+                foreach (var fileName in new[] { "creds.json", "creds.json.bak" })
+                {
+                    var credsPath = Path.Combine(authDir, fileName);
+                    try
+                    {
+                        if (!File.Exists(credsPath)) continue;
+                        var json = File.ReadAllText(credsPath);
+                        if (string.IsNullOrWhiteSpace(json)) continue;
+
+                        using var doc = JsonDocument.Parse(json);
+                        var root = doc.RootElement;
+                        if (root.ValueKind != JsonValueKind.Object) continue;
+
+                        if (root.TryGetProperty("me", out var me) &&
+                            me.ValueKind == JsonValueKind.Object &&
+                            me.TryGetProperty("id", out var idProp) &&
+                            idProp.ValueKind == JsonValueKind.String &&
+                            !string.IsNullOrWhiteSpace(idProp.GetString()))
+                        {
+                            return true;
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore unreadable/corrupt primary creds so backup creds.json.bak can still be checked.
+                    }
+                }
+
+                return false;
             }
             catch
             {
@@ -101,6 +134,21 @@ namespace TallySyncApp.Services
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
                 using var resp = await http.GetAsync(StatusUrl, ct);
+                return resp.IsSuccessStatusCode;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static async Task<bool> TryReconnectAsync(CancellationToken ct = default)
+        {
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                using var content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                using var resp = await http.PostAsync(ReconnectUrl, content, ct);
                 return resp.IsSuccessStatusCode;
             }
             catch
@@ -168,12 +216,12 @@ namespace TallySyncApp.Services
                     RedirectStandardOutput = false,
                     RedirectStandardError = false,
                 };
-                psi.Environment["PUPPETEER_SKIP_DOWNLOAD"] = "true";
                 psi.Environment["TEMP"] = tmpDir;
                 psi.Environment["TMP"] = tmpDir;
                 psi.Environment["WHATSAPP_TMP_DIR"] = tmpDir;
                 psi.Environment["WHATSAPP_AUTH_DIR"] = authDir;
                 psi.Environment["WHATSAPP_LOG_FILE"] = logPath;
+                psi.Environment["WHATSAPP_NOTIFIER_PORT"] = "3001";
 
                 var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
 
@@ -184,7 +232,8 @@ namespace TallySyncApp.Services
 
                 _ownedProcess = proc;
 
-                for (int attempt = 0; attempt < 30; attempt++)
+                // Allow up to 20s for slow HDD / low-end PCs on boot
+                for (int attempt = 0; attempt < 50; attempt++)
                 {
                     if (await IsRunningAsync(ct)) return (true, null);
                     if (proc.HasExited)
@@ -194,7 +243,7 @@ namespace TallySyncApp.Services
                     await Task.Delay(400, ct);
                 }
 
-                return (false, $"WhatsApp helper did not respond on port 3001 within 12s. Check {logPath}");
+                return (false, $"WhatsApp helper did not respond on port 3001 within 20s. Check {logPath}");
             }
             catch (OperationCanceledException)
             {
@@ -210,24 +259,56 @@ namespace TallySyncApp.Services
             }
         }
 
-        public static void StopOwnedHelper()
+        public static void StopOwnedHelper(bool shutdownUnowned = false)
         {
             var proc = _ownedProcess;
             _ownedProcess = null;
+
+            bool hasLiveOwned = false;
+            if (proc != null)
+            {
+                try { hasLiveOwned = !proc.HasExited; }
+                catch { hasLiveOwned = false; }
+            }
+
+            // Ask Node to flush creds.json and close the WebSocket cleanly BEFORE any process kill.
+            if (hasLiveOwned || shutdownUnowned)
+            {
+                try
+                {
+                    using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(1500) };
+                    using var content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                    using var _ = http.PostAsync(ShutdownUrl, content).GetAwaiter().GetResult();
+                }
+                catch
+                {
+                    // Best-effort graceful signal
+                }
+            }
+
             if (proc == null) return;
 
             try
             {
                 if (!proc.HasExited)
                 {
+                    proc.WaitForExit(3000);
+                }
+                if (!proc.HasExited)
+                {
                     proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(1500);
                 }
             }
             catch
             {
                 try
                 {
-                    if (!proc.HasExited) proc.Kill();
+                    if (!proc.HasExited)
+                    {
+                        proc.Kill();
+                        proc.WaitForExit(1000);
+                    }
                 }
                 catch { }
             }

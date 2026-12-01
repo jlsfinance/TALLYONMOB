@@ -126,6 +126,18 @@ namespace TallySyncApp
             }
             catch { }
 
+            try
+            {
+                SessionEnding += OnAppSessionEnding;
+            }
+            catch { }
+
+            try
+            {
+                System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+            }
+            catch { }
+
             // 7. Auth
             InitializeAuth();
 
@@ -456,7 +468,7 @@ private async Task CheckForUpdates()
             // Failsafe so background timers, SignalR, or WebView2 handles can never leave an invisible process alive.
             _ = System.Threading.Tasks.Task.Run(async () =>
             {
-                await System.Threading.Tasks.Task.Delay(1500);
+                await System.Threading.Tasks.Task.Delay(5000);
                 try { _singleInstance?.Dispose(); } catch { }
                 Environment.Exit(0);
             });
@@ -486,6 +498,34 @@ private async Task CheckForUpdates()
             catch { }
         }
 
+        private void OnAppSessionEnding(object sender, SessionEndingCancelEventArgs e)
+        {
+            _isExiting = true;
+            _logger?.LogInformation($"Windows session ending ({e.ReasonSessionEnding}) — shutting down WhatsApp helper cleanly...");
+            try { WhatsAppHelperManager.StopOwnedHelper(shutdownUnowned: true); } catch { }
+            try { _syncManager?.StopSync(); } catch { }
+            try { _tray?.Dispose(); _tray = null; } catch { }
+        }
+
+        private void OnNetworkAvailabilityChanged(object? sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e)
+        {
+            if (!e.IsAvailable) return;
+            if (_isExiting || _authService?.IsLoggedIn != true) return;
+            if (!WhatsAppHelperManager.HasSavedSession()) return;
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (await WhatsAppHelperManager.IsRunningAsync())
+                        await WhatsAppHelperManager.TryReconnectAsync();
+                    else
+                        await WhatsAppHelperManager.EnsureStartedAsync();
+                }
+                catch { }
+            });
+        }
+
         private void OnSystemSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
         {
             if (e.Reason != Microsoft.Win32.SessionSwitchReason.SessionUnlock) return;
@@ -499,7 +539,12 @@ private async Task CheckForUpdates()
                     if (!mgr.IsAutoSyncRunning)
                         Dispatcher.BeginInvoke(() => { try { mgr.StartSync(); } catch { } });
                     if (WhatsAppHelperManager.HasSavedSession())
-                        await WhatsAppHelperManager.EnsureStartedAsync();
+                    {
+                        if (await WhatsAppHelperManager.IsRunningAsync())
+                            await WhatsAppHelperManager.TryReconnectAsync();
+                        else
+                            await WhatsAppHelperManager.EnsureStartedAsync();
+                    }
                 }
                 catch { }
             });
@@ -509,9 +554,11 @@ private async Task CheckForUpdates()
         {
             _isExiting = true;
             _logger?.LogInformation("Application shutting down...");
+            try { SessionEnding -= OnAppSessionEnding; } catch { }
+            try { System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged; } catch { }
             try { Microsoft.Win32.SystemEvents.SessionSwitch -= OnSystemSessionSwitch; } catch { }
             try { if (_syncManager != null) _syncManager.StatusChanged -= OnSyncManagerStatusChangedForTray; } catch { }
-            try { WhatsAppHelperManager.StopOwnedHelper(); } catch { }
+            try { WhatsAppHelperManager.StopOwnedHelper(shutdownUnowned: true); } catch { }
             try { _syncManager?.StopSync(); } catch { }
             try { _syncManager?.Dispose(); } catch { }
             try { System.Threading.Tasks.Task.Run(() => _realtime?.Stop()).Wait(500); } catch { }

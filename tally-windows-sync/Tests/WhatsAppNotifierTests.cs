@@ -129,9 +129,9 @@ namespace TallySyncApp.Tests
         {
             var tempRoot = Path.Combine(Path.GetTempPath(), "syncora-wa-test-" + Guid.NewGuid().ToString("N"));
             var helperDir = Path.Combine(tempRoot, "whatsapp-notifier");
-            var pkgDir = Path.Combine(helperDir, "node_modules", "whatsapp-web.js");
+            var pkgDir = Path.Combine(helperDir, "node_modules", "@whiskeysockets", "baileys");
             var authBase = Path.Combine(tempRoot, "localappdata");
-            var authDir = Path.Combine(authBase, "Syncora", "whatsapp-auth");
+            var authDir = Path.Combine(authBase, "Syncora", "whatsapp-baileys-auth");
 
             try
             {
@@ -142,10 +142,24 @@ namespace TallySyncApp.Tests
 
                 Assert.Equal(helperDir, WhatsAppHelperManager.FindHelperDirectory(tempRoot));
                 Assert.Equal(Path.Combine(helperDir, "node.exe"), WhatsAppHelperManager.FindNodeExecutable(helperDir));
+                Assert.Equal(authDir, WhatsAppHelperManager.GetAuthDirectory(authBase));
                 Assert.True(WhatsAppHelperManager.HasBundledDependencies(helperDir));
                 Assert.False(WhatsAppHelperManager.HasSavedSession(helperDir, authBase));
 
-                Directory.CreateDirectory(Path.Combine(authDir, "session"));
+                // Empty folder or unlinked creds.json must NOT be treated as a saved linked session
+                Directory.CreateDirectory(authDir);
+                Assert.False(WhatsAppHelperManager.HasSavedSession(helperDir, authBase));
+
+                File.WriteAllText(Path.Combine(authDir, "creds.json"), "{\"registered\":false}");
+                Assert.False(WhatsAppHelperManager.HasSavedSession(helperDir, authBase));
+
+                // Linked creds.json -> true
+                File.WriteAllText(Path.Combine(authDir, "creds.json"), "{\"registered\":true,\"me\":{\"id\":\"919876543210:1@s.whatsapp.net\"}}");
+                Assert.True(WhatsAppHelperManager.HasSavedSession(helperDir, authBase));
+
+                // Corrupt primary creds.json should fall back cleanly to creds.json.bak
+                File.WriteAllText(Path.Combine(authDir, "creds.json"), "{corrupt");
+                File.WriteAllText(Path.Combine(authDir, "creds.json.bak"), "{\"registered\":true,\"me\":{\"id\":\"919876543210:1@s.whatsapp.net\"}}");
                 Assert.True(WhatsAppHelperManager.HasSavedSession(helperDir, authBase));
             }
             finally

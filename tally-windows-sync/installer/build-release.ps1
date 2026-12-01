@@ -49,6 +49,47 @@ $config.SyncSettings.SyncOwnerId = ''
 $config.UpdateSettings.CurrentVersion = $version
 $config.SyncSettings.LicencePurchaseUrl = 'https://tallyonmob.vercel.app/subscription'
 $config | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $configPath -Encoding utf8
+
+# Bundle portable node.exe and clean Baileys node_modules into whatsapp-notifier
+$waSource = Join-Path $projectRoot 'whatsapp-notifier'
+$waTarget = Join-Path $appDir 'whatsapp-notifier'
+if (-not (Test-Path -LiteralPath (Join-Path $waSource 'node_modules\@whiskeysockets\baileys\package.json'))) {
+    Push-Location $waSource
+    try {
+        & npm install --omit=dev --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE" }
+    }
+    finally {
+        Pop-Location
+    }
+}
+New-Item -ItemType Directory -Force -Path $waTarget | Out-Null
+$targetNodeModules = Join-Path $waTarget 'node_modules'
+New-Item -ItemType Directory -Force -Path $targetNodeModules | Out-Null
+$robocopyArgs = @(
+    (Join-Path $waSource 'node_modules'),
+    $targetNodeModules,
+    '/E', '/R:2', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS',
+    '/XD', '.cache', '.baileys_auth', '.wwebjs_auth', '.wwebjs_cache', '.tmp', 'test', 'tests', 'docs',
+    '/XF', '*.map', '*.env'
+)
+& robocopy @robocopyArgs | Out-Null
+$rc = $LASTEXITCODE
+if ($rc -ge 8) { throw "robocopy whatsapp-notifier node_modules failed with exit code $rc" }
+
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+if (-not $nodeCmd) { throw 'node.exe was not found on PATH to bundle into the release.' }
+Copy-Item -LiteralPath $nodeCmd.Source -Destination (Join-Path $waTarget 'node.exe') -Force
+
+foreach ($req in @(
+    (Join-Path $waTarget 'node.exe'),
+    (Join-Path $waTarget 'server.js'),
+    (Join-Path $waTarget 'package.json'),
+    (Join-Path $waTarget 'node_modules\@whiskeysockets\baileys\package.json')
+)) {
+    if (-not (Test-Path -LiteralPath $req)) { throw "Required bundled WhatsApp helper file missing: $req" }
+}
+
 $exe = Join-Path $appDir 'SyncoraConnector.exe'
 if ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -notlike "$version*") { throw 'Executable version does not match release version.' }
 & $IsccPath /Qp "/DPublishDir=$appDir" "/O$OutputDir" "/FSyncoraConnector-Setup-$version" $iss

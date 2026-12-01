@@ -6,7 +6,6 @@ $TmpRoot = Join-Path $RepoRoot "..\.tmp"
 New-Item -ItemType Directory -Force -Path $TmpRoot | Out-Null
 $env:TEMP = (Resolve-Path $TmpRoot).Path
 $env:TMP = $env:TEMP
-$env:PUPPETEER_SKIP_DOWNLOAD = "true"
 
 $PublishInput = Join-Path $ProjectDir "publish\installer-input"
 $WaSource = Join-Path $ProjectDir "whatsapp-notifier"
@@ -28,8 +27,8 @@ finally {
 }
 
 Write-Host "3. Verifying whatsapp-notifier dependencies exist locally..."
-if (-not (Test-Path (Join-Path $WaSource "node_modules\whatsapp-web.js\package.json"))) {
-    Write-Host "   Installing whatsapp-notifier node_modules (PUPPETEER_SKIP_DOWNLOAD=true)..."
+if (-not (Test-Path (Join-Path $WaSource "node_modules\@whiskeysockets\baileys\package.json"))) {
+    Write-Host "   Installing whatsapp-notifier node_modules..."
     Push-Location $WaSource
     try {
         npm install --omit=dev --no-audit --no-fund
@@ -55,7 +54,7 @@ $robocopyArgs = @(
     "/NDL",
     "/NJH",
     "/NJS",
-    "/XD", ".cache", ".wwebjs_auth", ".wwebjs_cache", ".tmp", "test", "tests", "docs",
+    "/XD", ".cache", ".baileys_auth", ".wwebjs_auth", ".wwebjs_cache", ".tmp", "test", "tests", "docs",
     "/XF", "*.map", "*.env"
 )
 & robocopy @robocopyArgs | Out-Null
@@ -75,7 +74,7 @@ foreach ($req in @(
     (Join-Path $WaTarget "node.exe"),
     (Join-Path $WaTarget "server.js"),
     (Join-Path $WaTarget "package.json"),
-    (Join-Path $WaTarget "node_modules\whatsapp-web.js\package.json")
+    (Join-Path $WaTarget "node_modules\@whiskeysockets\baileys\package.json")
 )) {
     if (-not (Test-Path $req)) {
         throw "Required bundled WhatsApp helper file missing: $req"
