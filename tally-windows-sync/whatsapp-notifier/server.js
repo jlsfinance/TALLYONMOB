@@ -565,20 +565,14 @@ async function linkPhoneCommand(digits, emailRaw, keyRaw) {
     return '*Linked!* Ab `/status` bhejo.';
 }
 
-async function resolveChatJid(phone) {
+async function resolveChatJid(phone, ownerCopy) {
     const digits = normalizePhone(phone);
     if (!digits) throw new Error('Valid phone number with country code is required');
-    try {
-        if (sock && isReady) {
-            const results = await sock.onWhatsApp(digits);
-            if (Array.isArray(results) && results[0]?.exists && results[0]?.jid) {
-                return { jid: results[0].jid, digits };
-            }
-        }
-    } catch {
-        // Fallback to direct PN JID below
-    }
-    return { jid: `${digits}@s.whatsapp.net`, digits };
+    if (ownerCopy && digits !== connectedPhone) throw new Error('Linked WhatsApp account changed');
+    if (digits === connectedPhone) return { jid: digits + '@s.whatsapp.net', digits };
+    const [contact] = (await sock.onWhatsApp(digits)) || [];
+    if (!contact?.exists || !contact.jid) throw new Error('Party number could not be verified on WhatsApp');
+    return { jid: contact.jid, digits };
 }
 
 // ============================================================================
@@ -1099,7 +1093,7 @@ app.post('/send', async (req, res) => {
         if (!phone || !message) {
             return res.status(400).json({ error: 'phone and message required' });
         }
-        const { jid, digits } = await resolveChatJid(phone);
+        const { jid, digits } = await resolveChatJid(phone, req.body.ownerCopy === true);
         const sent = await sock.sendMessage(jid, { text: String(message) });
         trackSent(sent);
         return res.json({ ok: true, to: digits });
@@ -1119,7 +1113,7 @@ app.post('/send-document', async (req, res) => {
         if (!phone || !pdfBase64) {
             return res.status(400).json({ error: 'phone and pdfBase64 required' });
         }
-        const { jid, digits } = await resolveChatJid(phone);
+        const { jid, digits } = await resolveChatJid(phone, req.body.ownerCopy === true);
         const buffer = Buffer.from(String(pdfBase64), 'base64');
         const safeFileName = filename || 'voucher.pdf';
         const sent = await sock.sendMessage(jid, {

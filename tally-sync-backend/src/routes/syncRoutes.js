@@ -5,6 +5,10 @@
 
 const express = require('express');
 const router = express.Router();
+const { authenticate, authenticateSync } = require('../middleware/auth');
+const { requireCompany, companyBody, companyParam } = require('../middleware/companyAccess');
+const companyObjectId = req => req.body?.company?.id;
+const syncWrite = getId => [authenticateSync(getId), requireCompany(getId, ['Tally', 'Sync'])];
 const SyncService = require('../services/syncService');
 const CompanyService = require('../services/companyService');
 const logger = require('../utils/logger');
@@ -30,7 +34,7 @@ const validateCompanySync = [
  * POST / - Main sync endpoint for batch data
  * Used by Windows Sync App to upload Tally data
  */
-router.post('/', validateSync, async (req, res) => {
+router.post('/', syncWrite(companyBody), validateSync, async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
         return res.status(400).json({
@@ -81,7 +85,7 @@ router.post('/', validateSync, async (req, res) => {
  * POST /sync/company - Sync company information
  * Called first to ensure company exists before data sync
  */
-router.post('/company', validateCompanySync, async (req, res) => {
+router.post('/company', authenticate, requireCompany(companyObjectId), validateCompanySync, async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
         return res.status(400).json({
@@ -115,7 +119,7 @@ router.post('/company', validateCompanySync, async (req, res) => {
  * POST /sync/batch - Sync multiple data types in one request
  * Efficient for full sync operations
  */
-router.post('/batch', async (req, res) => {
+router.post('/batch', syncWrite(companyBody), async (req, res) => {
     const { companyId, batches } = req.body;
 
     if (!companyId || !Array.isArray(batches)) {
@@ -131,8 +135,8 @@ router.post('/batch', async (req, res) => {
 
     try {
         for (const batch of batches) {
-            if (!SYNC_DATA_TYPES.includes(batch.dataType) || !Array.isArray(batch.data)) {
-                results[batch.dataType] = {
+            if (!SYNC_DATA_TYPES.includes(batch?.dataType) || !Array.isArray(batch.data)) {
+                results[batch?.dataType ?? 'invalid'] = {
                     success: false,
                     error: 'Invalid batch format'
                 };
@@ -145,7 +149,7 @@ router.post('/batch', async (req, res) => {
                 totalSuccess += result.count;
                 totalFailed += result.failed || 0;
             } catch (err) {
-                results[batch.dataType] = {
+                results[batch?.dataType ?? 'invalid'] = {
                     success: false,
                     error: err.message
                 };
@@ -185,10 +189,10 @@ router.post('/batch', async (req, res) => {
  * POST /sync/with-items - Sync records with nested items
  * Used for vouchers with entries, sales with items
  */
-router.post('/sync/with-items', async (req, res) => {
+router.post('/sync/with-items', syncWrite(companyBody), async (req, res) => {
     const { companyId, dataType, records } = req.body;
 
-    if (!companyId || !dataType || !Array.isArray(records)) {
+    if (!companyId || !['vouchers', 'sales'].includes(dataType) || !Array.isArray(records)) {
         return res.status(400).json({
             success: false,
             error: 'Invalid request. Required: companyId, dataType, records[]'
@@ -226,7 +230,7 @@ router.post('/sync/with-items', async (req, res) => {
  * GET /sync/state/:companyId/:dataType - Get sync state for incremental sync
  * Windows app uses this to determine what to sync
  */
-router.get('/sync/state/:companyId/:dataType', async (req, res) => {
+router.get('/sync/state/:companyId/:dataType', syncWrite(companyParam), async (req, res) => {
     const { companyId, dataType } = req.params;
 
     try {
@@ -252,7 +256,7 @@ router.get('/sync/state/:companyId/:dataType', async (req, res) => {
 /**
  * GET /sync/logs/:companyId - Get recent sync logs
  */
-router.get('/sync/logs/:companyId', async (req, res) => {
+router.get('/sync/logs/:companyId', syncWrite(companyParam), async (req, res) => {
     const { companyId } = req.params;
     const { limit } = req.query;
 
@@ -276,7 +280,7 @@ router.get('/sync/logs/:companyId', async (req, res) => {
  * DELETE /sync/data/:companyId/:dataType - Clear data for re-sync
  * Use with caution - clears all data of a type for a company
  */
-router.delete('/sync/data/:companyId/:dataType', async (req, res) => {
+router.delete('/sync/data/:companyId/:dataType', authenticate, requireCompany(companyParam), async (req, res) => {
     const { companyId, dataType } = req.params;
 
     if (!SYNC_DATA_TYPES.includes(dataType)) {

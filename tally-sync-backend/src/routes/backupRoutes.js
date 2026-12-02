@@ -4,16 +4,22 @@
 
 const express = require('express');
 const router = express.Router();
+const { requireCompany, companyParam } = require('../middleware/companyAccess');
+const { saveCompanyRecords } = require('../services/companyRecords');
+const allowedTables = ['ledgers', 'vouchers', 'sales', 'purchases', 'stock'];
 const { supabase } = require('../config/supabase');
 const logger = require('../utils/logger');
 const crypto = require('crypto');
 
 // GET /backup/export/:companyId - Export company data as JSON
-router.get('/export/:companyId', async (req, res) => {
+router.get('/export/:companyId', requireCompany(companyParam), async (req, res) => {
     try {
         const companyId = req.params.companyId;
         const { tables } = req.query;
-        const tablesToExport = tables ? tables.split(',') : ['ledgers', 'vouchers', 'sales', 'purchases', 'stock'];
+        const tablesToExport = typeof tables === 'string' ? [...new Set(tables.split(','))] : allowedTables;
+        if (tablesToExport.some(table => !allowedTables.includes(table))) {
+            return res.status(400).json({ success: false, error: 'Unsupported backup table' });
+        }
 
         const exportData = {
             exportedAt: new Date().toISOString(),
@@ -44,7 +50,7 @@ router.get('/export/:companyId', async (req, res) => {
             tables_exported: tablesToExport,
             status: 'success',
             created_at: new Date().toISOString()
-        }).catch(() => { }); // Non-critical
+        });
 
         res.json({ success: true, data: exportData });
     } catch (error) {
@@ -54,9 +60,12 @@ router.get('/export/:companyId', async (req, res) => {
 });
 
 // GET /backup/export-csv/:companyId/:table - Export single table as CSV
-router.get('/export-csv/:companyId/:table', async (req, res) => {
+router.get('/export-csv/:companyId/:table', requireCompany(companyParam), async (req, res) => {
     try {
         const { companyId, table } = req.params;
+        if (!allowedTables.includes(table)) {
+            return res.status(400).json({ success: false, error: 'Unsupported backup table' });
+        }
 
         const { data, error } = await supabase
             .from(table)
@@ -92,52 +101,51 @@ router.get('/export-csv/:companyId/:table', async (req, res) => {
 });
 
 // POST /backup/restore/:companyId - Restore data from backup
-router.post('/restore/:companyId', async (req, res) => {
+router.post('/restore/:companyId', requireCompany(companyParam), async (req, res) => {
     try {
         const companyId = req.params.companyId;
         const { data: backupData } = req.body;
 
-        if (!backupData || typeof backupData !== 'object') {
+        if (!backupData || typeof backupData !== 'object' || Array.isArray(backupData)) {
             return res.status(400).json({ success: false, error: 'Invalid backup data format' });
         }
 
+        const entries = Object.entries(backupData);
+        if (entries.some(([table, value]) => !allowedTables.includes(table) ||
+            !Array.isArray(value?.records) || value.records.some(row =>
+                typeof row?.id !== 'string' || !row.id || (row.company_id && row.company_id !== companyId)))) {
+            return res.status(400).json({ success: false, error: 'Unsupported table or invalid backup records' });
+        }
         const results = {};
-
-        for (const [table, tableData] of Object.entries(backupData)) {
-            if (!tableData.records || !Array.isArray(tableData.records)) continue;
-
+        for (const table of allowedTables) {
+            if (!Object.hasOwn(backupData, table)) continue;
+            const { records } = backupData[table];
             try {
-                // Ensure all records belong to this company
-                const records = tableData.records.map(r => ({
-                    ...r,
-                    company_id: companyId
-                }));
-
-                const { error } = await supabase
-                    .from(table)
-                    .upsert(records, { onConflict: 'id', ignoreDuplicates: false });
-
-                if (error) {
-                    results[table] = { success: false, error: error.message };
-                } else {
-                    results[table] = { success: true, count: records.length };
+                // Owner identity is never accepted from a backup file.
+                const ownerId = req.companyAccess.companyOwnerId;
+                const safeRecords = records.map(({ owner_id, ...row }) =>
+                    table === 'stock' ? row : { ...row, owner_id: ownerId });
+                for (let start = 0; start < safeRecords.length; start += 100) {
+                    await saveCompanyRecords(table, companyId, safeRecords.slice(start, start + 100));
                 }
+                results[table] = { success: true, count: records.length };
             } catch (err) {
                 results[table] = { success: false, error: err.message };
             }
         }
 
+        const success = Object.values(results).every(result => result.success);
         // Log the restore
         await supabase.from('backup_logs').insert({
             id: crypto.randomUUID(),
             company_id: companyId,
             type: 'restore',
             tables_exported: Object.keys(backupData),
-            status: 'success',
+            status: success ? 'success' : 'partial',
             created_at: new Date().toISOString()
-        }).catch(() => { });
+        });
 
-        res.json({ success: true, results });
+        res.json({ success, results });
     } catch (error) {
         logger.error('POST /backup/restore Error:', error);
         res.status(500).json({ success: false, error: error.message });
@@ -145,7 +153,7 @@ router.post('/restore/:companyId', async (req, res) => {
 });
 
 // GET /backup/history/:companyId - Get backup history
-router.get('/history/:companyId', async (req, res) => {
+router.get('/history/:companyId', requireCompany(companyParam), async (req, res) => {
     try {
         const { data, error } = await supabase
             .from('backup_logs')

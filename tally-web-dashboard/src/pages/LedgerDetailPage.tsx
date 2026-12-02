@@ -1,4 +1,5 @@
 import { loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
+import { cleanPhoneNumber } from '@/lib/whatsappInvoice';
 import { ReminderDialog } from '@/components/reminders/ReminderDialog';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
 import './LedgerDetailPage.css';
@@ -39,7 +40,16 @@ export default function LedgerDetailPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [typeFilter, setTypeFilter] = useState<'all' | 'sales' | 'receipts' | 'purchases' | 'payments'>('all');
     const [openingBalance, setOpeningBalance] = useState(0);
-    const [balanceVerified, setBalanceVerified] = useState(false);
+    const [openingVerified, setOpeningVerified] = useState(false);
+    const [balanceIssue, setBalanceIssue] = useState<string | null>(null);
+    const balanceVerified = openingVerified && !balanceIssue;
+
+    const phone = typeof ledger?.phone === 'string' ? ledger.phone.trim() : '';
+    const dialablePhone = phone.replace(/[().\s-]/g, '');
+    const partyPhone = /^\+?[0-9]{7,15}$/.test(dialablePhone) ? dialablePhone : '';
+    const storedClosing = ledger?.current_balance ?? ledger?.closing_balance;
+    const tallyClosing = storedClosing == null || !Number.isFinite(Number(storedClosing))
+        ? null : Number(storedClosing);
 
     // Custom Date Range State
     const [customDateRange, setCustomDateRange] = useState<{ from: string; to: string }>({ from: '', to: '' });
@@ -115,17 +125,27 @@ export default function LedgerDetailPage() {
                     company_id: selectedCompany.id,
                     parent_group: 'Sundry Debtors',
                     opening_balance: null,
-                    closing_balance: 0
+                    closing_balance: null
                 };
             }
             setLedger(ledgerData);
 
             const statement = await loadLedgerPeriod(supabase, selectedCompany.id, targetPartyName,
-                ledgerData.opening_balance, periodFrom, periodTo, ledgerData.current_balance);
+                ledgerData.opening_balance, periodFrom, periodTo, ledgerData.current_balance ?? ledgerData.closing_balance);
             const allVouchers = [...statement.transactions].reverse();
             setTransactions(allVouchers);
             setOpeningBalance(statement.opening);
-            setBalanceVerified(statement.openingVerified && statement.unknown.length === 0);
+            setOpeningVerified(statement.openingVerified);
+            if (statement.masterMismatch) {
+                setBalanceIssue('Voucher totals differ from the synced Tally balance.');
+            } else if (statement.unknown.length > 0) {
+                const count = statement.unknown.length;
+                setBalanceIssue(count === 1
+                    ? 'One voucher is missing verified debit or credit entries.'
+                    : `${count} vouchers are missing verified debit or credit entries.`);
+            } else {
+                setBalanceIssue(statement.openingVerified ? null : 'The opening balance could not be verified.');
+            }
 
             // Voucher type summary counts
             const summaryMap: Record<string, number> = {};
@@ -387,11 +407,7 @@ export default function LedgerDetailPage() {
 
     // Actions
     const handleCall = () => {
-        if (ledger?.phone) {
-            window.open(`tel:${ledger.phone}`, '_self');
-        } else {
-            toast.error('Phone number not found for this party');
-        }
+        if (partyPhone) window.open(`tel:${partyPhone}`, '_self');
     };
 
     const handleWhatsApp = () => {
@@ -399,9 +415,10 @@ export default function LedgerDetailPage() {
             toast.error('Verify the ledger balance in Tally before sharing it.');
             return;
         }
-        const phone = ledger?.phone?.replace(/[^0-9]/g, '') || '';
+        if (!partyPhone) return;
+        const whatsappNumber = partyPhone.startsWith('+') ? partyPhone.slice(1) : cleanPhoneNumber(partyPhone);
         const msg = `Hello ${ledger?.name || 'Customer'},\nYour closing balance with ${selectedCompany?.name || 'our company'} is ${formatCurrency(closingBalance)} ${closingBalance >= 0 ? '(Dr)' : '(Cr)'}.\nThank you!`;
-        window.open(`https://wa.me/${phone ? `91${phone}` : ''}?text=${encodeURIComponent(msg)}`, '_blank');
+        window.open(`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(msg)}`, '_blank');
     };
 
     const handleShareLedger = () => {
@@ -419,7 +436,7 @@ export default function LedgerDetailPage() {
             const amount = (value: number) => Math.abs(Number(value) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const partyName = ledger?.name || 'Party';
             const statement = await loadLedgerPeriod(supabase, selectedCompany.id, partyName,
-                ledger.opening_balance, exportFrom, exportTo, ledger.current_balance);
+                ledger.opening_balance, exportFrom, exportTo, tallyClosing);
             const debit: string[][] = [], credit: string[][] = [];
             for (const voucher of statement.transactions) {
                 for (const entry of voucher.ledgerEntries) {
@@ -586,7 +603,7 @@ export default function LedgerDetailPage() {
                                     ✓ Customer
                                 </span>
                                 <span className="text-[10px] text-slate-400 font-medium truncate">
-                                    {ledger.phone || '+91 98765 43210'} • {ledger.parent_group?.replace('Sundry ', '') || 'Party'}
+                                    {partyPhone ? phone : 'No phone synced'} • {ledger.parent_group?.replace('Sundry ', '') || 'Party'}
                                 </span>
                             </div>
                         </div>
@@ -594,7 +611,9 @@ export default function LedgerDetailPage() {
                         {/* WhatsApp Chat Button */}
                         <button
                             onClick={handleWhatsApp}
-                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shrink-0 cursor-pointer active:scale-95 transition-transform"
+                            disabled={!partyPhone}
+                            title={partyPhone ? 'WhatsApp' : 'No phone synced from Tally'}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shrink-0 cursor-pointer active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <MessageCircle size={14} />
                             <span>Chat</span>
@@ -608,14 +627,22 @@ export default function LedgerDetailPage() {
                     <div className="border-r border-[#1E2B38]/60 pr-2">
                         <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">CLOSING BALANCE</p>
                         <p className="text-2xl font-black text-[#00E599] mt-0.5 tracking-tight">{balanceVerified ? formatCurrency(closingBalance) : 'Unverified'}</p>
-                        <p className="text-xs font-bold text-[#00E599] flex items-center gap-0.5 mt-0.5">
-                            <ArrowUpRight size={14} /> {closingBalance >= 0 ? 'To Collect (Dr)' : 'To Pay (Cr)'}
-                        </p>
+                        {balanceVerified && (
+                            <p className="text-xs font-bold text-[#00E599] flex items-center gap-0.5 mt-0.5">
+                                <ArrowUpRight size={14} /> {closingBalance >= 0 ? 'To Collect (Dr)' : 'To Pay (Cr)'}
+                            </p>
+                        )}
+                        {balanceIssue && (
+                            <p className="mt-1 text-xs text-slate-400">
+                                {balanceIssue}
+                                {tallyClosing !== null && <span className="block mt-1">Synced Tally closing {formatCurrency(tallyClosing)} {tallyClosing < 0 ? 'Cr' : 'Dr'}</span>}
+                            </p>
+                        )}
                     </div>
                     {/* Opening Balance */}
                     <div className="pl-1">
                         <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">OPENING BALANCE</p>
-                        <p className="text-2xl font-black text-white mt-0.5 tracking-tight">{balanceVerified ? formatCurrency(openingBalance) : 'Unverified'}</p>
+                        <p className="text-2xl font-black text-white mt-0.5 tracking-tight">{openingVerified ? formatCurrency(openingBalance) : 'Unverified'}</p>
                         <div className="mt-1">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#1A2634] text-slate-300">
                                 Credit Limit: {creditLimit > 0 ? formatCurrency(creditLimit) : 'Not Set'}
@@ -629,7 +656,9 @@ export default function LedgerDetailPage() {
                 <div className="ledger-detail-actions grid grid-cols-4 mx-3 mt-3">
                     <button
                         onClick={handleCall}
-                        className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] flex flex-col items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
+                        disabled={!partyPhone}
+                        title={partyPhone ? 'Call' : 'No phone synced from Tally'}
+                        className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] flex flex-col items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                         <div className="w-9 h-9 rounded-full bg-[#1A2634] text-cyan-400 flex items-center justify-center">
                             <Phone size={16} />
@@ -924,7 +953,7 @@ export default function LedgerDetailPage() {
 
                         <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38] space-y-2">
                             <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-400">Master Information</h3>
-                            <div className="flex justify-between py-1"><span className="text-slate-400">Phone:</span><span className="font-bold text-white">{ledger.phone || '-'}</span></div>
+                            <div className="flex justify-between py-1"><span className="text-slate-400">Phone:</span><span className="font-bold text-white">{partyPhone ? phone : 'No phone synced'}</span></div>
                             <div className="flex justify-between py-1"><span className="text-slate-400">GSTIN:</span><span className="font-mono text-white">{ledger.gstin || '-'}</span></div>
                             <div className="flex justify-between py-1"><span className="text-slate-400">Address:</span><span className="text-right text-white max-w-[200px]">{ledger.address || '-'}</span></div>
                         </div>
@@ -1005,13 +1034,10 @@ export default function LedgerDetailPage() {
                         <div className="min-w-0">
                             <div className="flex items-center gap-2">
                                 <h1 className="text-sm font-black text-[var(--on-surface)] tracking-tight truncate max-w-[150px] lg:max-w-[220px] xl:max-w-[300px]">{ledger.name}</h1>
-                                <span className="hidden xl:inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/30">
-                                    ✓ Verified Party
-                                </span>
                             </div>
                             <p className="text-[10px] text-[var(--text-muted)] truncate">
                                 Closing: <span className="font-bold text-[#00A36C] dark:text-[#00E599]">{balanceVerified ? formatCurrency(closingBalance) : 'Unverified'}</span>
-                                <span className="hidden lg:inline"> • {ledger.phone || '+91 98765 43210'}</span>
+                                <span className="hidden lg:inline"> • {partyPhone ? phone : 'No phone synced'}</span>
                             </p>
                         </div>
                     </div>
@@ -1021,8 +1047,9 @@ export default function LedgerDetailPage() {
                     <div className="flex items-center gap-1.5">
                         <button
                             onClick={handleCall}
-                            title="Call"
-                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--on-surface)] text-[11px] font-bold hover:bg-[var(--surface-container)] transition-all cursor-pointer"
+                            disabled={!partyPhone}
+                            title={partyPhone ? 'Call' : 'No phone synced from Tally'}
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--on-surface)] text-[11px] font-bold hover:bg-[var(--surface-container)] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Phone size={14} className="text-rose-400" />
                             <span className="hidden xl:inline">CALL</span>
@@ -1100,7 +1127,7 @@ export default function LedgerDetailPage() {
                             {/* Card 1: OPENING BALANCE */}
                             <div className="p-5 rounded-2xl bg-[#121B24] border border-[#1E2B38] shadow-xs">
                                 <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">OPENING BALANCE</p>
-                                <p className="text-3xl font-black text-white mt-2 tracking-tight">{balanceVerified ? formatCurrency(openingBalance) : 'Unverified'}</p>
+                                <p className="text-3xl font-black text-white mt-2 tracking-tight">{openingVerified ? formatCurrency(openingBalance) : 'Unverified'}</p>
                                 <p className="text-xs text-slate-500 mt-2">Financial Year {selectedFY || '2025-2026'}</p>
                             </div>
 
@@ -1108,15 +1135,24 @@ export default function LedgerDetailPage() {
                             <div className="p-5 rounded-2xl bg-[#121B24] border border-emerald-500/40 shadow-xs relative overflow-hidden">
                                 <div className="flex items-center justify-between">
                                     <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">CLOSING BALANCE</p>
-                                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                                        TO RECEIVE (DR)
-                                    </span>
+                                    {balanceVerified && (
+                                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                            {closingBalance >= 0 ? 'TO RECEIVE (DR)' : 'TO PAY (CR)'}
+                                        </span>
+                                    )}
                                 </div>
                                 <p className="text-3xl font-black text-[#00E599] mt-2 tracking-tight">{balanceVerified ? formatCurrency(closingBalance) : 'Unverified'}</p>
-                                <p className="text-xs text-slate-400 mt-2 flex items-center gap-1.5">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                                    Includes {salesCount} invoices & {receiptsCount} receipts
-                                </p>
+                                {balanceIssue ? (
+                                    <p className="mt-2 text-xs text-slate-400">
+                                        {balanceIssue}
+                                        {tallyClosing !== null && <span className="block mt-1">Synced Tally closing {formatCurrency(tallyClosing)} {tallyClosing < 0 ? 'Cr' : 'Dr'}</span>}
+                                    </p>
+                                ) : (
+                                    <p className="text-xs text-slate-400 mt-2 flex items-center gap-1.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                        Includes {salesCount} invoices & {receiptsCount} receipts
+                                    </p>
+                                )}
                             </div>
 
                             {/* Card 3: Set Credit Limit */}
@@ -1348,7 +1384,7 @@ export default function LedgerDetailPage() {
                         </div>
                         <div className="p-5 rounded-2xl bg-[#121B24] border border-[#1E2B38] space-y-3">
                             <h3 className="text-xs font-black uppercase text-slate-400 tracking-wider">Party Details</h3>
-                            <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">Contact:</span><span className="text-xs font-bold text-white">{ledger.phone || '-'}</span></div>
+                            <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">Contact:</span><span className="text-xs font-bold text-white">{partyPhone ? phone : 'No phone synced'}</span></div>
                             <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">GSTIN:</span><span className="text-xs font-mono text-white">{ledger.gstin || '-'}</span></div>
                             <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">Parent Group:</span><span className="text-xs font-bold text-white">{ledger.parent_group || ledger.parent || '-'}</span></div>
                             <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">Address:</span><span className="text-xs text-white max-w-xs text-right">{ledger.address || '-'}</span></div>

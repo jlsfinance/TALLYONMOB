@@ -39,8 +39,6 @@ async function flush() {
   saveQueue(queue);
 
   try {
-    // The track-activity edge function is not deployed. Write straight to the table;
-    // RLS already allows authenticated users (policy: auth_all_activity_logs).
     const rows = batch.map(e => ({ ...e, user_id: userId }));
     const { error } = await supabase.from('user_activity_logs').insert(rows);
     if (error) throw error;

@@ -48,21 +48,77 @@ window.addEventListener('unhandledrejection', (event) => {
     event.preventDefault()
 })
 
+let bootSplashDismissed = false
+let nativeSplashHidden = false
+
+export function dismissNativeSplash() {
+    if (Capacitor.isNativePlatform() && !nativeSplashHidden) {
+        nativeSplashHidden = true
+        void import('@capacitor/splash-screen')
+            .then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 240 }))
+            .catch(() => {})
+    }
+
+    if (bootSplashDismissed) return
+    bootSplashDismissed = true
+
+    const splashEl = document.getElementById('native-boot-splash')
+    if (!splashEl) return
+    splashEl.classList.add('is-hidden')
+    window.setTimeout(() => {
+        splashEl.remove()
+    }, 280)
+}
+
+const isAndroidExperience = document.documentElement.dataset.platform === 'android'
+if (Capacitor.isNativePlatform() || isAndroidExperience) {
+    let appReady = false
+
+    const finishSplashTransition = () => {
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                dismissNativeSplash()
+            })
+        })
+    }
+
+    window.addEventListener('syncora-app-ready', () => {
+        if (appReady) return
+        appReady = true
+        finishSplashTransition()
+    }, { once: true })
+
+    // Reveal the WebView progress overlay smoothly once the shell has mounted.
+    if (Capacitor.isNativePlatform()) {
+        requestAnimationFrame(() => {
+            if (!nativeSplashHidden) {
+                nativeSplashHidden = true
+                void import('@capacitor/splash-screen')
+                    .then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 240 }))
+                    .catch(() => {})
+            }
+        })
+    }
+
+    // Safety ceiling so the splash can never stall on slow connections.
+    window.setTimeout(() => {
+        if (!appReady) {
+            appReady = true
+            finishSplashTransition()
+        }
+    }, 1400)
+}
+
 if (Capacitor.isNativePlatform()) {
     void (async () => {
         try {
-            const [{ SplashScreen }, { App: CapApp }] = await Promise.all([
-                import('@capacitor/splash-screen'),
-                import('@capacitor/app')
-            ])
+            const { App: CapApp } = await import('@capacitor/app')
 
             if (Capacitor.getPlatform() !== 'android') {
                 const { StatusBar, Style } = await import('@capacitor/status-bar')
                 StatusBar.setStyle({ style: Style.Dark }).catch(() => {})
                 StatusBar.setBackgroundColor({ color: '#030712' }).catch(() => {})
             }
-
-            SplashScreen.hide().catch(() => { })
 
             CapApp.addListener('backButton', ({ canGoBack }) => {
                 if (canGoBack) {

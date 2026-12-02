@@ -1,7 +1,8 @@
 .reminder-bell { position: relative; flex: 0 0 auto; }
 .reminder-bell__button { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-container); color: var(--on-surface-variant); }
-.reminder-bell--mobile .reminder-bell__button { width: 32px; height: 32px; border-color: #37515a; background: #19343d; color: #d7ebe8; }
-.reminder-bell__badge { position: absolute; top: -5px; right: -6px; min-width: 17px; padding: 2px 3px; border-radius: 999px; background: #e34958; color: white; font-size: 9px; font-weight: 700; line-height: 1.2; }
+.reminder-bell--mobile .reminder-bell__button { width: 40px; height: 40px; border: 0; border-radius: 999px; background: transparent; color: var(--on-surface-variant); transition: background-color 150ms ease; }
+.reminder-bell--mobile .reminder-bell__button:active { background: var(--surface-container); }
+.reminder-bell__badge { position: absolute; top: 2px; right: 2px; min-width: 16px; padding: 1px 4px; border-radius: 999px; background: #b3261e; color: #ffffff; font-size: 9px; font-weight: 700; line-height: 1.25; }
 .reminder-bell__backdrop { position: fixed; inset: 0; z-index: 79; }
 .reminder-bell__panel { position: fixed; top: 64px; right: 16px; z-index: 80; width: min(390px, calc(100vw - 24px)); max-height: min(520px, calc(100dvh - 90px)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--on-surface); box-shadow: 0 12px 40px rgba(14, 37, 48, .2); overflow: hidden; }
 .reminder-bell__heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
@@ -20,4 +21,4 @@
 .reminder-bell__message { color: var(--on-surface-variant); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reminder-bell__empty { padding: 24px 16px; text-align: center; font-size: 12px; color: var(--text-muted); }
 .reminder-bell__empty button { text-decoration: underline; color: var(--primary); }
-@media (max-width: 767px) { .reminder-bell__panel { top: 70px; right: 8px; } }
+@media (max-width: 767px) { .reminder-bell__panel { top: calc(58px + env(safe-area-inset-top)); right: 12px; } }

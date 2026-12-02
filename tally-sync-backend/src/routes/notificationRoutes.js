@@ -4,19 +4,20 @@
 
 const express = require('express');
 const router = express.Router();
+const { requireCompany, companyBody, companyParam } = require('../middleware/companyAccess');
 const NotificationService = require('../services/notificationService');
 const logger = require('../utils/logger');
 
 // POST /notifications/register - Register device for push
-router.post('/register', async (req, res) => {
+router.post('/register', requireCompany(companyBody, ['Settings', 'View']), async (req, res) => {
     try {
-        const { userId, companyId, token, platform } = req.body;
+        const { companyId, token, platform } = req.body;
 
-        if (!userId || !companyId || !token) {
-            return res.status(400).json({ success: false, error: 'userId, companyId, and token required' });
+        if (!companyId || !token) {
+            return res.status(400).json({ success: false, error: 'companyId and token required' });
         }
 
-        const result = await NotificationService.registerDevice(userId, companyId, token, platform);
+        const result = await NotificationService.registerDevice(req.user.id, companyId, token, platform);
         res.json({ success: true, data: result });
     } catch (error) {
         logger.error('POST /notifications/register Error:', error);
@@ -25,7 +26,7 @@ router.post('/register', async (req, res) => {
 });
 
 // POST /notifications/send - Send notification to company
-router.post('/send', async (req, res) => {
+router.post('/send', requireCompany(companyBody), async (req, res) => {
     try {
         const { companyId, title, body, type, data } = req.body;
 
@@ -45,7 +46,7 @@ router.post('/send', async (req, res) => {
 });
 
 // GET /notifications/:companyId - Get notification history
-router.get('/:companyId', async (req, res) => {
+router.get('/:companyId', requireCompany(companyParam, ['Settings', 'View']), async (req, res) => {
     try {
         const { limit } = req.query;
         const notifications = await NotificationService.getNotifications(
@@ -61,7 +62,7 @@ router.get('/:companyId', async (req, res) => {
 });
 
 // POST /notifications/low-stock - Send low stock alert
-router.post('/low-stock', async (req, res) => {
+router.post('/low-stock', requireCompany(companyBody), async (req, res) => {
     try {
         const { companyId, items } = req.body;
 
@@ -78,7 +79,7 @@ router.post('/low-stock', async (req, res) => {
 });
 
 // POST /notifications/payment-received - Send payment alert
-router.post('/payment-received', async (req, res) => {
+router.post('/payment-received', requireCompany(companyBody), async (req, res) => {
     try {
         const { companyId, partyName, amount } = req.body;
 

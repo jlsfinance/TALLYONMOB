@@ -16,8 +16,7 @@ class CompanyService {
         try {
             const { data, error } = await supabase
                 .from('companies')
-                .upsert({
-                    id: companyData.id,
+                .update({
                     name: companyData.name,
                     formal_name: companyData.formalName || companyData.name,
                     address: companyData.address,
@@ -29,7 +28,7 @@ class CompanyService {
                     is_active: true,
                     last_sync_at: new Date().toISOString(),
                     updated_at: new Date().toISOString()
-                }, { onConflict: 'id' });
+                }).eq('id', companyData.id);
 
             if (error) throw error;
 

@@ -1,25 +1,16 @@
 const { supabaseIdentity } = require('../config/supabaseIdentity');
+const { createHash, timingSafeEqual } = require('node:crypto');
 const logger = require('../utils/logger');
 
-const getAuthDb = () => {
-    if (supabaseIdentity) return supabaseIdentity;
-    return require('../config/supabase').supabase;
-};
 
 // Middleware for verifying Supabase JWT
 const authenticate = async (req, res, next) => {
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(401).json({ success: false, error: 'Unauthorized: Missing token' });
-    }
-
-    const token = authHeader.slice('Bearer '.length).trim();
+    const token = /^Bearer\s+(\S+)$/i.exec(req.get('authorization') || '')?.[1];
     if (!token) {
         return res.status(401).json({ success: false, error: 'Unauthorized: Missing token' });
     }
 
-    const db = getAuthDb();
+    const db = supabaseIdentity;
     if (!db || !db.auth || typeof db.auth.getUser !== 'function') {
         return res.status(503).json({ success: false, error: 'Authentication service unavailable' });
     }
@@ -41,14 +32,27 @@ const authenticate = async (req, res, next) => {
     }
 };
 
-// Middleware for Tally Windows Sync App (API Key based)
-const validateApiKey = (req, res, next) => {
-    const apiKey = req.headers['x-api-key'];
-    if (!apiKey || apiKey !== process.env.SYNC_API_KEY) {
-        logger.warn('Unauthorized API access attempt');
-        return res.status(403).json({ error: 'Forbidden: Invalid API Key' });
-    }
-    next();
-};
+// The legacy Node sync credential is bound to one configured company.
+function authenticateSync(getCompanyId) {
+    return (req, res, next) => {
+        if (req.headers.authorization) return authenticate(req, res, next);
 
-module.exports = { authenticate, validateApiKey };
+        const expectedKey = process.env.SYNC_API_KEY;
+        const expectedCompany = process.env.SYNC_COMPANY_ID;
+        const apiKey = req.get('x-api-key');
+        if (!expectedKey || !expectedCompany || !apiKey || expectedKey.length < 32) {
+            return res.status(401).json({ success: false, error: 'Sync credentials required' });
+        }
+        const hash = value => createHash('sha256').update(value).digest();
+        if (!timingSafeEqual(hash(apiKey), hash(expectedKey))) {
+            return res.status(401).json({ success: false, error: 'Invalid sync credentials' });
+        }
+        if (getCompanyId(req) !== expectedCompany) {
+            return res.status(403).json({ success: false, error: 'Company does not match sync credentials' });
+        }
+        req.syncCompanyId = expectedCompany;
+        return next();
+    };
+}
+
+module.exports = { authenticate, authenticateSync };

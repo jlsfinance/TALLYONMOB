@@ -9,7 +9,10 @@ This folder contains the executable Tally Sync Client.
 
 ## ⚙️ Configuration
 The settings are loaded from `index.js` internally, but for this portable version, 
-ensure your **Tally ODBC Server** is running on Port **9000**.
+ensure your **Tally ODBC Server** is running on Port **9000**. When running
+index.js from source, set SYNC_COMPANY_ID and a newly generated SYNC_API_KEY
+in the environment or a local .env. Use the same values on the backend and
+select the matching Tally company before starting sync.
 
 ## 📁 Logs
 Check `sync.log` in this folder for detailed success/error reports.

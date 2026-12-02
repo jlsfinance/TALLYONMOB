@@ -84,7 +84,7 @@ function hasPermissionInMatrix(permissions, category, action) {
 
 async function isUserPlatformAdmin(db, user) {
     if (!user) return false;
-    if (String(user.email || '').trim().toLowerCase() === ADMIN_EMAIL) {
+    if (user.email_confirmed_at && String(user.email || '').trim().toLowerCase() === ADMIN_EMAIL) {
         return true;
     }
     try {
@@ -105,13 +105,16 @@ async function resolveUserCompanyAccess(db, user, companyId) {
     }
 
     const isAdmin = await isUserPlatformAdmin(db, user);
-    const { data: company } = await db
+    const { data: company, error: companyError } = await db
         .from('companies')
         .select('id, owner_id')
         .eq('id', companyId)
         .maybeSingle();
 
-    const isOwner = Boolean(company && company.owner_id === user.id);
+    if (companyError || !company) {
+        return { hasAccess: false, isAdmin: false, isOwner: false, role: 'none', status: 'none', permissions: {} };
+    }
+    const isOwner = company.owner_id === user.id;
 
     if (isAdmin) {
         return {
@@ -175,7 +178,7 @@ async function resolveUserCompanyAccess(db, user, companyId) {
     try {
         const { data: roleRows } = await db
             .from('user_roles')
-            .select('name, display_name, permissions');
+            .select('id, name, display_name, permissions');
         const matched = (roleRows || []).find(
             (r) =>
                 normalizeRole(r.name) === roleKey ||

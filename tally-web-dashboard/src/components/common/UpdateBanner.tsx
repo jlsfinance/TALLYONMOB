@@ -7,22 +7,24 @@ import type { AuthContextType } from '@/contexts/types';
 export default function UpdateBanner() {
     const { companies } = useAuth() as AuthContextType;
     const [update, setUpdate] = useState<UpdateInfo | null>(null);
-    const [dismissed, setDismissed] = useState(false);
 
     useEffect(() => {
-        const info = checkForUpdate(companies);
-        if (!info?.available) {
-            setUpdate(null);
-            return;
-        }
-        const dismissedVersion = localStorage.getItem('dismissed_update_version');
-        setUpdate(dismissedVersion === info.latestVersion ? null : info);
+        const abort = new AbortController();
+        setUpdate(null);
+        checkForUpdate(companies, abort.signal).then(info => {
+            if (abort.signal.aborted || !info) return;
+            const dismissedVersion = localStorage.getItem('dismissed_update_version');
+            if (dismissedVersion !== info.latestVersion) setUpdate(info);
+        }).catch(() => {
+            // The stable download link is still available elsewhere on the page.
+        });
+        return () => abort.abort();
     }, [companies]);
 
-    if (!update || dismissed) return null;
+    if (!update) return null;
 
     const dismiss = () => {
-        setDismissed(true);
+        setUpdate(null);
         localStorage.setItem('dismissed_update_version', update.latestVersion);
     };
 

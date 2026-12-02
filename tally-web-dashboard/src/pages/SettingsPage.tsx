@@ -396,10 +396,10 @@ export default function SettingsPage() {
                     <div className="font-semibold text-[var(--on-surface)]">PC-Based Setup (3 Steps)</div>
                     <ol className="list-decimal list-inside space-y-1.5 text-[var(--text-muted)]">
                         <li>
-                            Apna WhatsApp number upar save karo <span className="text-xs">(optional — agar blank chhodoge to PC par QR scan kiya hua WhatsApp number hi owner alerts paayega, ya WhatsApp se <code>/link email license-key</code> bhej sakte ho)</span>.
+                            Owner alerts aur PDF usi WhatsApp par aayenge jo PC Connector ke QR se connected hai. Upar ka optional number WhatsApp bot commands ke liye hai.
                         </li>
                         <li>
-                            Tally wale PC par <strong>Syncora PC Connector v{APP_INFO.pcVersion}</strong> install/open karo.
+                            Tally wale PC par <strong>Syncora PC Connector</strong> install/open karo.
                         </li>
                         <li>
                             PC Connector me <strong>Settings → WhatsApp Notifications (QR) → Open WhatsApp QR</strong> click karo aur phone ke WhatsApp → <em>Linked Devices</em> se ek baar QR scan karo. Bas — uske baad live sync alerts, 8 PM daily closing report, aur naye voucher PDFs (owner + party dono ko, jinka mobile Tally ledger me ho) automatic WhatsApp par aane lagenge.
@@ -413,7 +413,7 @@ export default function SettingsPage() {
                             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors"
                         >
                             <Download size={16} />
-                            Download PC Connector v{APP_INFO.pcVersion}
+                            Download latest PC Connector
                         </a>
                     </div>
                 </div>

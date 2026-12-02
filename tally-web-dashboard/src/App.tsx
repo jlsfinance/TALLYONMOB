@@ -277,9 +277,18 @@ function HomeRedirect() {
     return <SyncoraLandingPage />;
 }
 
+function SplashReadySignal({ ready }: { ready: boolean }) {
+    useEffect(() => {
+        if (ready) {
+            window.dispatchEvent(new Event('syncora-app-ready'));
+        }
+    }, [ready]);
+    return null;
+}
+
 function AppContent() {
     const navigate = useNavigate();
-    const { user, selectedCompany } = useAuth() as any;
+    const { user, loading: authLoading, selectedCompany } = useAuth() as any;
 
     // Initialize activity tracker when user + company are available
     useEffect(() => {
@@ -346,6 +355,7 @@ function AppContent() {
 
     return (
         <Suspense fallback={<RouteLoader />}>
+            <SplashReadySignal ready={!authLoading} />
             <Routes>
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/auth/callback" element={<AuthCallback />} />
@@ -442,7 +452,7 @@ function AppContent() {
                                     <Route path="/payroll" element={<PayrollPage />} />
                                     <Route path="/whatsapp-invoices" element={<Navigate to="/" replace />} />
                                     <Route path="/document-scanner" element={<DocumentScannerPage />} />
-                                    <Route path="/user-analytics" element={<UserAnalyticsPage />} />
+                                    <Route path="/user-analytics" element={<AdminRoute><UserAnalyticsPage /></AdminRoute>} />
                                     <Route path="/team-management" element={<TeamManagementPage />} />
                                     <Route path="/backup-restore" element={<PermissionRoute permission="Settings:Edit"><BackupRestorePage /></PermissionRoute>} />
                                     <Route path="/invoice-scanner" element={<InvoiceScannerPage />} />

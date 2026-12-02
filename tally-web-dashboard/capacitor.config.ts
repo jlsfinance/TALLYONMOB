@@ -9,16 +9,17 @@ const config: CapacitorConfig = {
     },
     plugins: {
         SplashScreen: {
-            launchShowDuration: 0,
-            launchAutoHide: true,
-            backgroundColor: '#f8f9ff',
-            androidSplashResourceName: 'splash',
+            launchShowDuration: 1500,
+            launchAutoHide: false,
+            launchFadeOutDuration: 240,
+            backgroundColor: '#FFFFFF',
+            androidSplashResourceName: 'syncora_splash_background',
             androidScaleType: 'CENTER_CROP',
             showSpinner: false,
         },
         StatusBar: {
             style: 'DEFAULT',
-            backgroundColor: '#f8f9ff'
+            backgroundColor: '#FFFFFF'
         },
         Keyboard: {
             resize: 'body',
@@ -28,7 +29,7 @@ const config: CapacitorConfig = {
     },
     android: {
         allowMixedContent: false,
-        backgroundColor: '#f8f9ff'
+        backgroundColor: '#FFFFFF'
     }
 };
 

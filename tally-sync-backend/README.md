@@ -117,9 +117,16 @@ SUPABASE_ANON_KEY=your_anon_key
 SUPABASE_SERVICE_ROLE_KEY=your_service_role_key
 PORT=5000
 NODE_ENV=development
-SYNC_API_KEY=your_secret_sync_key_here
-ALLOWED_ORIGINS=http://localhost:3000
+SYNC_API_KEY=generate_a_new_secret_at_least_32_characters
+SYNC_COMPANY_ID=existing_company_uuid
+CORS_ALLOWED_ORIGINS=https://your-dashboard.example
+TELEGRAM_WEBHOOK_SECRET=your_telegram_webhook_secret
 ```
+
+The legacy sync key is enabled only when both sync variables are set. It can
+upload and read sync status for the configured active company. Company settings,
+backups and destructive operations use a signed-in account with company access.
+Telegram webhook deployments must register the same secret with Telegram.
 
 ## 🗄️ Database Setup
 

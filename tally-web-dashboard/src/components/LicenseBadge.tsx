@@ -13,7 +13,17 @@ const tone: Record<string, string> = {
 export default function LicenseBadge({ compact = false }: { compact?: boolean }) {
     const { license, isLoading, licenseError } = useLicenseGate();
     if (isLoading) return null;
-    if (licenseError) return <Link to="/subscription" title={licenseError} className="text-xs text-amber-600">Verification pending</Link>;
+    if (licenseError) {
+        return (
+            <Link
+                to="/subscription"
+                title={licenseError}
+                className={compact ? 'license-badge-compact license-badge-compact--suspended' : 'text-xs text-amber-600'}
+            >
+                {compact ? 'Pending' : 'Verification pending'}
+            </Link>
+        );
+    }
 
     const expired = license.status === 'expired' || (license.status === 'active' && license.daysLeft <= 0 && !!license.expiryDate);
     const label = license.status === 'none' ? 'No license'
@@ -25,15 +35,26 @@ export default function LicenseBadge({ compact = false }: { compact?: boolean })
         : `${license.planName} (${license.status}) — no expiry date`;
 
     if (compact) {
-        const color = license.status === 'none' ? '#9db3bb'
-            : expired || license.status === 'blocked' ? '#ff8a8a'
-            : license.status === 'suspended' ? '#ffc46b'
-            : '#55d9b4';
-        const short = license.status === 'none' ? 'No licence'
+        const statusKey = license.status === 'none' ? 'none'
+            : expired || license.status === 'blocked' ? 'expired'
+            : license.status === 'suspended' ? 'suspended'
+            : license.status === 'trial' ? 'trial'
+            : 'active';
+        const short = license.status === 'none' ? 'Free'
             : expired ? 'Expired'
-            : !license.expiryDate ? 'No expiry'
+            : !license.expiryDate ? 'Active'
+            : license.status === 'trial' ? `Trial · ${license.daysLeft}d`
             : `${license.daysLeft}d left`;
-        return <Link to="/subscription" title={`${title} · View plans`} className="license-badge-compact" style={{ color }}>{short}</Link>;
+        return (
+            <Link
+                to="/subscription"
+                title={`${title} · View plans`}
+                className={`license-badge-compact license-badge-compact--${statusKey}`}
+            >
+                <span className="license-badge-compact__dot" aria-hidden="true" />
+                <span>{short}</span>
+            </Link>
+        );
     }
 
     return (

@@ -769,6 +769,25 @@ namespace TallySyncApp.Services
             return await FetchPagedLedgersAsync(companyName);
         }
 
+        public async Task<string?> GetPartyPhoneAsync(string companyName, string partyName)
+        {
+            // An object export asks Tally for this company's named ledger only.
+            string request = $@"<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST>
+                <TYPE>Object</TYPE><SUBTYPE>Ledger</SUBTYPE><ID TYPE=""Name"">{EscapeXml(partyName)}</ID></HEADER>
+                <BODY><DESC><STATICVARIABLES><SVCURRENTCOMPANY>{EscapeXml(companyName)}</SVCURRENTCOMPANY>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT></STATICVARIABLES><FETCHLIST>
+                <FETCH>NAME</FETCH><FETCH>LEDGERMOBILE</FETCH><FETCH>LEDGERPHONE</FETCH><FETCH>LEDGERCONTACT</FETCH>
+                </FETCHLIST></DESC></BODY></ENVELOPE>";
+            var doc = await SendRequestAsync(request, companyName, 10);
+            if (doc == null || doc.Descendants("LINEERROR").Any()) return null;
+            var ledgers = doc.Descendants("LEDGER").Where(e => string.Equals(
+                ((string?)e.Attribute("NAME") ?? (string?)e.Element("NAME"))?.Trim(),
+                partyName.Trim(), StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+            return ledgers.Count == 1
+                ? WhatsAppMessageFormatter.ExtractPrimaryPhone(LedgerMasterXml.ContactPhone(ledgers[0]))
+                : null;
+        }
+
         /// <summary>
         /// Fetch ledgers with Tally pagination (100 per page) to prevent Tally crash (c0000005)
         /// </summary>
@@ -829,10 +848,7 @@ namespace TallySyncApp.Services
                         if (!string.IsNullOrWhiteSpace(state) && !addressParts.Any(p => p.Contains(state, StringComparison.OrdinalIgnoreCase)))
                             addressParts.Add(state);
                         var fullAddress = string.Join(", ", addressParts);
-                        var phone = GetElementValue(ledgerElement, "LEDGERMOBILE")
-                                 ?? GetElementValue(ledgerElement, "LEDGERPHONE")
-                                 ?? GetElementValue(ledgerElement, "PHONE")
-                                 ?? GetElementValue(ledgerElement, "LEDGERCONTACT");
+                        var phone = LedgerMasterXml.ContactPhone(ledgerElement);
                         var email = GetElementValue(ledgerElement, "LEDGEREMAIL")
                                  ?? GetElementValue(ledgerElement, "EMAIL");
                         var gstin = GetElementValue(ledgerElement, "PARTYGSTIN")
@@ -940,10 +956,7 @@ namespace TallySyncApp.Services
                         if (!string.IsNullOrWhiteSpace(state) && !addressParts.Any(p => p.Contains(state, StringComparison.OrdinalIgnoreCase)))
                             addressParts.Add(state);
                         var fullAddress = string.Join(", ", addressParts);
-                        var phone = GetElementValue(ledgerElement, "LEDGERMOBILE")
-                                 ?? GetElementValue(ledgerElement, "LEDGERPHONE")
-                                 ?? GetElementValue(ledgerElement, "PHONE")
-                                 ?? GetElementValue(ledgerElement, "LEDGERCONTACT");
+                        var phone = LedgerMasterXml.ContactPhone(ledgerElement);
                         var email = GetElementValue(ledgerElement, "LEDGEREMAIL")
                                  ?? GetElementValue(ledgerElement, "EMAIL");
                         var gstin = GetElementValue(ledgerElement, "PARTYGSTIN")

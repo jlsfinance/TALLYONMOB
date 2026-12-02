@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
 
 <head>
     <meta charset="UTF-8" />
@@ -7,7 +7,19 @@
         content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description"
         content="Connect Tally with SYNCORA to view vouchers, party ledgers, sales and reports on mobile and web. Learn how to set up the Windows connector." />
-    <meta name="theme-color" content="#10122D" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('theme');
+                var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var isDark = saved === 'dark' || ((!saved || saved === 'system') && systemDark);
+                document.documentElement.classList.toggle('dark', isDark);
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', isDark ? '#131314' : '#FFFFFF');
+            } catch (e) {}
+        })();
+    </script>
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta http-equiv="Content-Security-Policy"
         content="default-src 'self' data: blob: https: ws: wss: capacitor: ionic:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://*.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: ws: wss: http://localhost:* http://127.0.0.1:*; media-src 'self' data: blob: https:; frame-src 'self' https: https://*.razorpay.com; object-src 'none'; base-uri 'self'; form-action 'self' https:" />
@@ -40,10 +52,151 @@
         body {
             padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
         }
+
+        #native-boot-splash {
+            display: none;
+        }
+
+        html[data-platform="android"] #native-boot-splash {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            background: #FFFFFF;
+            color: #1F1F1F;
+            padding: max(28px, env(safe-area-inset-top)) 24px max(40px, env(safe-area-inset-bottom));
+            font-family: 'Google Sans Flex', Roboto, system-ui, sans-serif;
+            transition: opacity 240ms cubic-bezier(.2, 0, 0, 1), transform 240ms cubic-bezier(.2, 0, 0, 1);
+        }
+
+        html.dark[data-platform="android"] #native-boot-splash {
+            background: #131314;
+            color: #E3E3E3;
+        }
+
+        html[data-platform="android"] #native-boot-splash.is-hidden {
+            opacity: 0;
+            transform: scale(1.03);
+            pointer-events: none;
+        }
+
+        .native-boot-splash__spacer {
+            height: 40px;
+        }
+
+        .native-boot-splash__center {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+        }
+
+        .native-boot-splash__icon {
+            width: 88px;
+            height: 88px;
+            border-radius: 22px;
+            box-shadow: 0 8px 24px rgba(16, 18, 45, 0.14);
+        }
+
+        .native-boot-splash__bar {
+            width: 112px;
+            height: 3px;
+            border-radius: 999px;
+            overflow: hidden;
+            background: rgba(11, 87, 208, 0.14);
+            position: relative;
+        }
+
+        html.dark[data-platform="android"] .native-boot-splash__bar {
+            background: rgba(168, 199, 250, 0.18);
+        }
+
+        .native-boot-splash__bar > span {
+            position: absolute;
+            inset-block: 0;
+            left: -45%;
+            width: 45%;
+            border-radius: 999px;
+            background: #0B57D0;
+            animation: native-splash-indeterminate 1.15s cubic-bezier(.4, 0, .2, 1) infinite;
+        }
+
+        html.dark[data-platform="android"] .native-boot-splash__bar > span {
+            background: #A8C7FA;
+        }
+
+        .native-boot-splash__footer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .native-boot-splash__wordmark {
+            height: 20px;
+            width: auto;
+            display: block;
+        }
+
+        .native-boot-splash__wordmark--dark {
+            display: none;
+        }
+
+        html.dark[data-platform="android"] .native-boot-splash__wordmark--light {
+            display: none;
+        }
+
+        html.dark[data-platform="android"] .native-boot-splash__wordmark--dark {
+            display: block;
+        }
+
+        .native-boot-splash__caption {
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.04em;
+            color: #5F6368;
+        }
+
+        html.dark[data-platform="android"] .native-boot-splash__caption {
+            color: #9AA0A6;
+        }
+
+        @keyframes native-splash-indeterminate {
+            0% { left: -45%; width: 45%; }
+            50% { left: 25%; width: 55%; }
+            100% { left: 105%; width: 35%; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            html[data-platform="android"] #native-boot-splash {
+                transition: none;
+            }
+            .native-boot-splash__bar > span {
+                animation: none;
+                left: 0;
+                width: 100%;
+            }
+        }
     </style>
 </head>
 
 <body>
+    <div id="native-boot-splash" aria-hidden="true">
+        <div class="native-boot-splash__spacer"></div>
+        <div class="native-boot-splash__center">
+            <img src="/app_icon.svg" alt="" class="native-boot-splash__icon" />
+            <div class="native-boot-splash__bar"><span></span></div>
+        </div>
+        <div class="native-boot-splash__footer">
+            <img src="/syncora-wordmark.svg" alt="SYNCORA" class="native-boot-splash__wordmark native-boot-splash__wordmark--light" />
+            <img src="/syncora-wordmark-light.svg" alt="SYNCORA" class="native-boot-splash__wordmark native-boot-splash__wordmark--dark" />
+            <span class="native-boot-splash__caption">Tally on Mobile</span>
+        </div>
+    </div>
     <div id="root"></div>
     <noscript><main><h1>SYNCORA Tally on Mobile and Web</h1><p>Connect your Tally company to view vouchers, party ledgers, balances and business reports from your browser. Sign in and follow the Windows connector setup to get started.</p><p><a href="/login">Sign in</a> · <a href="/support">Support</a> · <a href="/pricing">Pricing</a></p></main></noscript>
     <script type="module" src="/src/main.tsx"></script>

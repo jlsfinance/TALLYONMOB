@@ -43,10 +43,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         localStorage.setItem('theme', theme);
         const root = document.documentElement;
-        if (effectiveTheme === 'dark') {
+        const dark = effectiveTheme === 'dark';
+        if (dark) {
             root.classList.add('dark');
         } else {
             root.classList.remove('dark');
+        }
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+            meta.setAttribute('content', dark ? '#131314' : '#FFFFFF');
         }
     }, [theme, effectiveTheme]);
 
@@ -56,7 +61,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         void import('@capacitor/status-bar').then(async ({ StatusBar, Style }) => {
             if (!current) return;
             await StatusBar.setStyle({ style: effectiveTheme === 'dark' ? Style.Dark : Style.Light });
-            if (current) await StatusBar.setBackgroundColor({ color: effectiveTheme === 'dark' ? '#10141c' : '#f8f9ff' });
+            if (current) await StatusBar.setBackgroundColor({ color: effectiveTheme === 'dark' ? '#131314' : '#FFFFFF' });
             if (current) await NativeAppearance.setTheme({ dark: effectiveTheme === 'dark' });
         }).catch(() => {});
         return () => { current = false; };

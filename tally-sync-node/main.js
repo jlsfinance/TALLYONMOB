@@ -7,8 +7,6 @@ require('dotenv').config();
 
 let CONFIG = {
     TALLY_URL: 'http://127.0.0.1:9000',
-    BACKEND_URL: 'http://localhost:5000/api/v1/sync',
-    API_KEY: 'vypar_sync_secure_882937401',
     TIMEOUT: 5000
 };
 

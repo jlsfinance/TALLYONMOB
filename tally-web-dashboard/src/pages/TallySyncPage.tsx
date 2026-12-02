@@ -270,7 +270,7 @@ export default function TallySyncPage() {
                                 <p className="text-xs text-slate-400 mt-0.5">
                                     Runs seamlessly in background on PC to auto-sync vouchers, parties, and inventory without manual intervention.
                                 </p>
-                                <p className="text-[10px] font-semibold text-slate-500 mt-1">v{APP_INFO.pcVersion} · Windows 10/11</p>
+                                <p className="text-[10px] font-semibold text-slate-500 mt-1">Windows 10/11</p>
                             </div>
                         </div>
 

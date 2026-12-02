@@ -280,7 +280,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     { to: '/ai-entry', icon: <Sparkles size={18} />, label: t('dashboard.recent_vouchers') },
                     { to: '/invoice-scanner', icon: <ScanLine size={18} />, label: 'Scanner' },
                     { to: '/document-scanner', icon: <ScanLine size={18} />, label: 'Doc Scanner' },
-                    { to: '/user-analytics', icon: <BarChart3 size={18} />, label: 'Analytics' },
                     { to: '/tally-sync', icon: <ArrowLeftRight size={18} />, label: 'Tally Sync' },
                     { to: '/payroll', icon: <Briefcase size={18} />, label: 'Payroll' },
                     { to: `${automationBasePath}/bank-automation`, icon: <FileSpreadsheet size={18} />, label: 'Bank Automation' },
@@ -302,6 +301,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     { to: '/saas-admin', icon: <Shield size={18} />, label: 'Admin Panel' },
                     { to: '/rbac', icon: <Users size={18} />, label: 'Users & Roles' },
                     { to: '/audit-log', icon: <Activity size={18} />, label: 'Audit Log' },
+                    { to: '/user-analytics', icon: <BarChart3 size={18} />, label: 'Analytics' },
                 ]
             });
         }
@@ -540,21 +540,53 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             `}>
                 {/* Mobile Header — Pinned Company Card on Dashboard & Standard on other pages (Hidden on detail pages like /ledgers/:id and /create-invoice) */}
                 {(location.pathname === '/create-invoice' || location.pathname === '/create-voucher' || (location.pathname.startsWith('/ledgers/') && location.pathname !== '/ledgers')) ? null : (location.pathname === '/' || location.pathname === '/dashboard') ? (
-                    <header className="dashboard-mobile-header md:hidden sticky top-0 z-50">
-                        <div className="dashboard-header-main">
-                            <button onClick={() => setShowMobileMenu(true)} className="dashboard-menu-button" aria-label="Open menu"><Menu size={20} /></button>
-                            <div className="dashboard-company-details">
-                                <h2 style={{ fontSize: (selectedCompany?.name || '').length > 32 ? '10px' : (selectedCompany?.name || '').length > 18 ? '12px' : '14px' }}>{selectedCompany?.name || 'Arun Enterprises'}</h2>
+                    <header className="dashboard-mobile-header g-topbar md:hidden sticky top-0 z-50">
+                        <div className="g-topbar-row">
+                            <button
+                                type="button"
+                                onClick={() => setShowMobileMenu(true)}
+                                className="g-topbar-icon-btn"
+                                data-native-feedback
+                                aria-label="Open menu"
+                            >
+                                <Menu size={22} />
+                            </button>
+                            <SafeLink
+                                to="/select-company"
+                                data-native-feedback
+                                className="g-topbar-company"
+                                aria-label="Switch company"
+                            >
+                                <span className="g-topbar-company-name">
+                                    {selectedCompany?.name || 'Select company'}
+                                </span>
+                                <ChevronDown size={16} className="g-topbar-company-caret" />
+                            </SafeLink>
+                            <div className="g-topbar-actions">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSearch(true)}
+                                    className="g-topbar-icon-btn"
+                                    data-native-feedback
+                                    aria-label="Search"
+                                >
+                                    <Search size={20} />
+                                </button>
+                                <ReminderBell userId={user?.id} companyId={selectedCompany?.id} variant="mobile" />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowMobileMenu(true)}
+                                    className="g-topbar-avatar"
+                                    data-native-feedback
+                                    aria-label="Account and menu"
+                                >
+                                    {(user?.email?.charAt(0) || 'S').toUpperCase()}
+                                </button>
                             </div>
                         </div>
-                        <ReminderBell userId={user?.id} companyId={selectedCompany?.id} variant="mobile" />
-                        <div className="dashboard-header-meta">
-                            <div className="dashboard-header-meta-row">
-                                <LicenseBadge compact />
-                                <span className="dashboard-gst-badge">GST: {selectedCompany?.gstin || 'Not available'}</span>
-                            </div>
+                        <div className="g-topbar-chips">
                             <div className="dashboard-fy-selector" aria-label="Financial year">
-                                <button type="button" onClick={() => stepFY(-1)} aria-label="Previous Financial Year">‹</button>
+                                <button type="button" data-native-feedback onClick={() => stepFY(-1)} aria-label="Previous Financial Year">‹</button>
                                 <select aria-label="Select financial year" value={selectedFY} onChange={(event) => setSelectedFY(event.target.value)}>
                                     {Array.from({ length: 21 }, (_, index) => {
                                         const year = getFYStartYear(selectedFY) + 5 - index;
@@ -562,7 +594,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                         return <option key={fy} value={fy}>{fy}</option>;
                                     })}
                                 </select>
-                                <button type="button" onClick={() => stepFY(1)} aria-label="Next Financial Year">›</button>
+                                <button type="button" data-native-feedback onClick={() => stepFY(1)} aria-label="Next Financial Year">›</button>
+                            </div>
+                            <div className="g-topbar-chips-right">
+                                <LicenseBadge compact />
+                                {selectedCompany?.gstin ? (
+                                    <span className="g-gst-pill">GST · {selectedCompany.gstin}</span>
+                                ) : null}
                             </div>
                         </div>
                     </header>

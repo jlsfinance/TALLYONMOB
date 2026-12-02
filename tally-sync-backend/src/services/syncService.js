@@ -4,6 +4,7 @@
  */
 
 const { supabase } = require('../config/supabase');
+const { saveCompanyRecords, requireCompanyReferences } = require('./companyRecords');
 const logger = require('../utils/logger');
 const crypto = require('crypto');
 const uuidv4 = () => crypto.randomUUID();
@@ -47,23 +48,8 @@ class SyncService {
                 logger.info(`📦 Batch ${i + 1}/${batches.length} — ${uploadedSoFar}/${data.length} records to ${table}`);
 
                 try {
-                    const { error } = await supabase
-                        .database
-                        .from(table)
-                        .upsert(formattedData, {
-                            onConflict: 'id'
-                        });
-
-                    if (error) {
-                        logger.error(`Batch ${i + 1} failed for ${table}:`, error);
-                        failedCount += batch.length;
-                        errors.push({
-                            batch: i + 1,
-                            error: error.message
-                        });
-                    } else {
-                        successCount += batch.length;
-                    }
+                    await saveCompanyRecords(table, companyId, formattedData);
+                    successCount += batch.length;
                 } catch (batchError) {
                     logger.error(`Batch ${i + 1} exception for ${table}:`, batchError);
                     failedCount += batch.length;
@@ -77,7 +63,7 @@ class SyncService {
             const duration = Date.now() - startTime;
 
             // Update sync state if incremental
-            if (isIncremental && data.length > 0) {
+            if (isIncremental && failedCount === 0 && data.length > 0) {
                 await this.updateSyncState(companyId, table, data);
             }
 
@@ -227,8 +213,9 @@ class SyncService {
 
             default:
                 return {
-                    ...base,
                     ...item,
+                    ...base,
+                    owner_id: undefined,
                     raw_data: item.rawData || item
                 };
         }
@@ -365,11 +352,13 @@ class SyncService {
         if (!entries || entries.length === 0) return { count: 0 };
 
         try {
+            await requireCompanyReferences(companyId, 'ledgers', entries.map(entry => entry.ledgerId));
             // Delete existing entries for this voucher
             await supabase
                 .from('voucher_entries')
                 .delete()
-                .eq('voucher_id', voucherId);
+                .eq('voucher_id', voucherId)
+                .eq('company_id', companyId);
 
             // Insert new entries
             const formattedEntries = entries.map(entry => ({
@@ -403,11 +392,13 @@ class SyncService {
         if (!items || items.length === 0) return { count: 0 };
 
         try {
+            await requireCompanyReferences(companyId, 'stock', items.map(item => item.stockItemId));
             // Delete existing items
             await supabase
                 .from('sales_items')
                 .delete()
-                .eq('sale_id', saleId);
+                .eq('sale_id', saleId)
+                .eq('company_id', companyId);
 
             // Insert new items
             const formattedItems = items.map(item => ({
@@ -451,21 +442,23 @@ class SyncService {
         for (const record of records) {
             try {
                 // Sync parent record
-                await this.syncCollection(companyId, dataType, [record]);
+                const id = record.id || record.guid || record.remoteId || uuidv4();
+                const parent = await this.syncCollection(companyId, dataType, [{ ...record, id }]);
+                if (!parent.success) throw new Error('Parent record could not be saved');
                 results.parentCount++;
 
                 // Sync items/entries
                 if (dataType === 'vouchers' && record.entries) {
                     const entryResult = await this.syncVoucherEntries(
                         companyId,
-                        record.id,
+                        id,
                         record.entries
                     );
                     results.itemCount += entryResult.count;
                 } else if (dataType === 'sales' && record.items) {
                     const itemResult = await this.syncSalesItems(
                         companyId,
-                        record.id,
+                        id,
                         record.items
                     );
                     results.itemCount += itemResult.count;

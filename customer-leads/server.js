@@ -1,5 +1,5 @@
 const express = require('express');
-const cors = require('cors');
+const { createHash, randomUUID, timingSafeEqual } = require('node:crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -7,32 +7,44 @@ const app = express();
 const PORT = process.env.PORT || 3502;
 
 // Paths
-const LEADS_FILE = path.join(__dirname, 'leads.json');
+const LEGACY_FILE = path.join(__dirname, 'leads.json');
+const LEADS_FILE = process.env.LEADS_DATA_FILE || path.join(__dirname, '.data', 'leads.json');
 const WHATSAPP_BOT_WEBHOOK = process.env.WHATSAPP_WEBHOOK_URL || 'http://127.0.0.1:3503/webhook/lead';
 
 // Middleware
-app.use(cors());
-app.use(express.json({ limit: '1mb' }));
-app.use(express.static(__dirname));
+app.use(express.json({ limit: '16kb' }));
 
 // ─── Helper: Read/Write leads ─────────────────────────────────────────────
 
 function readLeads() {
-    try {
-        if (!fs.existsSync(LEADS_FILE)) {
-            fs.writeFileSync(LEADS_FILE, JSON.stringify([], null, 2), 'utf-8');
-            return [];
-        }
-        const data = fs.readFileSync(LEADS_FILE, 'utf-8');
-        return JSON.parse(data);
-    } catch (err) {
-        console.error('[LEADS] Error reading leads.json:', err.message);
-        return [];
-    }
+    const source = (process.env.LEADS_DATA_FILE || fs.existsSync(LEADS_FILE)) ? LEADS_FILE : LEGACY_FILE;
+    if (!fs.existsSync(source)) return [];
+    const data = JSON.parse(fs.readFileSync(source, 'utf8'));
+    if (!Array.isArray(data)) throw new Error('Lead data is invalid');
+    return data;
 }
 
 function writeLeads(leads) {
-    fs.writeFileSync(LEADS_FILE, JSON.stringify(leads, null, 2), 'utf-8');
+    fs.mkdirSync(path.dirname(LEADS_FILE), { recursive: true, mode: 0o700 });
+    const temporaryFile = LEADS_FILE + '.' + randomUUID() + '.tmp';
+    fs.writeFileSync(temporaryFile, JSON.stringify(leads, null, 2), { encoding: 'utf8', mode: 0o600 });
+    try {
+        fs.renameSync(temporaryFile, LEADS_FILE);
+    } finally {
+        if (fs.existsSync(temporaryFile)) fs.unlinkSync(temporaryFile);
+    }
+}
+
+function requireLeadAdmin(req, res, next) {
+    const secret = process.env.LEADS_ADMIN_TOKEN;
+    if (!secret || secret.length < 32) return res.status(503).json({ error: 'Lead administration unavailable' });
+    const token = /^Bearer (\S+)$/i.exec(req.get('authorization') || '')?.[1];
+    const hash = value => createHash('sha256').update(value).digest();
+    if (!token || !timingSafeEqual(hash(token), hash(secret))) {
+        return res.status(401).json({ error: 'Unauthorized' });
+    }
+    res.set('Cache-Control', 'no-store');
+    return next();
 }
 
 // ─── Serve index.html on root ──────────────────────────────────────────────
@@ -44,25 +56,20 @@ app.get('/', (req, res) => {
 // ─── POST /api/lead — Accept lead submissions ─────────────────────────────
 
 app.post('/api/lead', async (req, res) => {
-    const { name, phone, amount, city } = req.body;
+    const { name: rawName, phone, amount: submittedAmount, city: rawCity } = req.body || {};
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    const city = typeof rawCity === 'string' ? rawCity.trim() : '';
+    const amount = typeof submittedAmount === 'string' && /^\d+$/.test(submittedAmount.trim())
+        ? Number(submittedAmount) : submittedAmount;
 
-    // Basic validation
-    if (!name || !phone || !amount || !city) {
-        return res.status(400).json({
-            success: false,
-            message: 'All fields are required: name, phone, amount, city'
-        });
-    }
-
-    if (!/^[0-9]{10}$/.test(phone)) {
-        return res.status(400).json({
-            success: false,
-            message: 'Invalid phone number. Must be 10 digits.'
-        });
+    if (!name || name.length > 120 || !city || city.length > 120 ||
+        typeof phone !== 'string' || !/^[0-9]{10}$/.test(phone) ||
+        !Number.isSafeInteger(amount) || amount <= 0) {
+        return res.status(400).json({ success: false, message: 'Enter a name, 10-digit phone, city and a positive whole-rupee amount.' });
     }
 
     const lead = {
-        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        id: randomUUID(),
         name,
         phone,
         amount,
@@ -76,7 +83,7 @@ app.post('/api/lead', async (req, res) => {
         const leads = readLeads();
         leads.push(lead);
         writeLeads(leads);
-        console.log(`[LEAD] New lead: ${name} | ${phone} | ₹${amount} | ${city}`);
+        console.log("[LEAD] New lead saved");
     } catch (err) {
         console.error('[LEAD] Failed to save lead:', err.message);
         return res.status(500).json({
@@ -115,14 +122,6 @@ app.post('/api/lead', async (req, res) => {
             // Don't break the request if webhook fails — just log it
             console.warn('[WA] Failed to send WhatsApp notification:', err.message);
         }
-    } else {
-        console.log('[WA] No WHATSAPP_WEBHOOK_URL configured. Notification logged only.');
-        console.log('─────── New Lead ───────');
-        console.log(`  Name:   ${name}`);
-        console.log(`  Phone:  ${phone}`);
-        console.log(`  Amount: ₹${Number(amount).toLocaleString()}`);
-        console.log(`  City:   ${city}`);
-        console.log('────────────────────────');
     }
 
     // Return success
@@ -140,7 +139,7 @@ app.post('/api/lead', async (req, res) => {
 
 // ─── GET /api/leads — List all leads (admin) ──────────────────────────────
 
-app.get('/api/leads', (req, res) => {
+app.get('/api/leads', requireLeadAdmin, (req, res) => {
     const leads = readLeads();
     return res.json({
         success: true,
@@ -151,7 +150,7 @@ app.get('/api/leads', (req, res) => {
 
 // ─── GET /api/stats — Lead statistics ────────────────────────────────────
 
-app.get('/api/stats', (req, res) => {
+app.get('/api/stats', requireLeadAdmin, (req, res) => {
     const leads = readLeads();
     const total = leads.length;
     const today = new Date().toISOString().slice(0, 10);
@@ -159,9 +158,9 @@ app.get('/api/stats', (req, res) => {
 
     // Amount ranges
     const amountRanges = {
-        small: leads.filter(l => parseInt(l.amount) <= 25000).length,
-        medium: leads.filter(l => parseInt(l.amount) > 25000 && parseInt(l.amount) <= 100000).length,
-        large: leads.filter(l => parseInt(l.amount) > 100000).length
+        small: leads.filter(l => Number(l.amount) > 0 && Number(l.amount) <= 25000).length,
+        medium: leads.filter(l => Number(l.amount) > 25000 && Number(l.amount) <= 100000).length,
+        large: leads.filter(l => Number(l.amount) > 100000).length
     };
 
     return res.json({
@@ -174,7 +173,7 @@ app.get('/api/stats', (req, res) => {
 
 // ─── Start Server ─────────────────────────────────────────────────────────
 
-app.listen(PORT, () => {
+if (require.main === module) app.listen(PORT, () => {
     console.log(`
 ╔══════════════════════════════════════════════╗
 ║     JLS Finance — Lead Capture Server        ║
@@ -189,3 +188,5 @@ app.listen(PORT, () => {
 ╚══════════════════════════════════════════════╝
     `);
 });
+
+module.exports = app;

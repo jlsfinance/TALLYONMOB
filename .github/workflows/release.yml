@@ -1,4 +1,4 @@
-name: Release TallyLink
+name: Release SYNCORA Windows Connector
 
 on:
   push:
@@ -11,134 +11,85 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
-    
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v3
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v3
-      with:
-        dotnet-version: '8.0.x'
-        
-    - name: Restore dependencies
-      run: |
-        dotnet nuget locals all --clear
-        dotnet restore tally-windows-sync/TallySyncApp.csproj --force
-      shell: pwsh
+      - uses: actions/checkout@v4
 
-    - name: Inject Supabase key into appsettings.json
-      run: |
-        $key = "${{ secrets.SUPABASE_ANON_KEY }}"
-        $content = Get-Content "tally-windows-sync/appsettings.template.json" -Raw
-        $content = $content -replace 'PLACEHOLDER', $key
-        Set-Content "tally-windows-sync/appsettings.json" $content
-        Write-Host "Generated appsettings.json with Supabase anon key"
-      shell: pwsh
+      - name: Verify release version and check for existing installer
+        id: release
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v\d+(\.\d+){2,3}$') { throw 'Expected a Windows connector version tag' }
+          $version = $tag.Substring(1)
+          [xml]$project = Get-Content tally-windows-sync/TallySyncApp.csproj
+          if ($project.Project.PropertyGroup.Version -ne $version) { throw 'The tag and connector version differ' }
+          $installerName = "SyncoraConnector-Setup-$version.exe"
+          "installer=$installerName" >> $env:GITHUB_OUTPUT
+          $manifest = gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft,isPrerelease,assets 2>$null
+          $published = $false
+          if ($LASTEXITCODE -eq 0) {
+            $release = $manifest | ConvertFrom-Json
+            $published = !$release.isDraft -and !$release.isPrerelease -and
+              [bool]($release.assets | Where-Object { $_.name -eq $installerName -and $_.size -gt 0 })
+          }
+          "published=$($published.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          exit 0
 
-    - name: Publish App
-      run: |
-        dotnet publish tally-windows-sync/TallySyncApp.csproj -c Release -r win-x64 -o PublishOutput
-      shell: pwsh
+      - uses: actions/setup-dotnet@v4
+        if: steps.release.outputs.published != 'true'
+        with:
+          dotnet-version: '8.0.x'
 
-    - name: Create Squirrel Release
-      run: |
-        $ErrorActionPreference = 'Continue'
-        $VERSION = "${{ github.ref_name }}".Substring(1)
-        $WORKSPACE = (Get-Location).Path
-        
-        # Find Squirrel tools directory
-        $SQUIRREL_EXE_FILE = Get-ChildItem -Path "$env:USERPROFILE\.nuget\packages\clowd.squirrel" -Filter "Squirrel.exe" -Recurse | Where-Object { $_.FullName -like "*tools*" } | Select-Object -First 1
-        
-        if (-not $SQUIRREL_EXE_FILE) {
-            Write-Host "::warning::Squirrel.exe not found - will use direct exe as installer"
-        }
-        
-        $PACK_DIR = Join-Path $WORKSPACE "PublishOutput"
-        $RELEASE_DIR = Join-Path $WORKSPACE "Releases"
-        if (-not (Test-Path $RELEASE_DIR)) { New-Item -ItemType Directory -Path $RELEASE_DIR }
-        
-        # Try Squirrel pack (may fail at Setup.exe generation - that's OK)
-        if ($SQUIRREL_EXE_FILE) {
-            $SQUIRREL_DIR = $SQUIRREL_EXE_FILE.DirectoryName
-            $SQUIRREL_EXE = $SQUIRREL_EXE_FILE.FullName
-            
-            Write-Host "Squirrel dir: $SQUIRREL_DIR"
-            
-            Push-Location $SQUIRREL_DIR
-            & .\Squirrel.exe pack --noDelta --packId="TallyLink" --packVersion="$VERSION" --packDir="$PACK_DIR" --releaseDir="$RELEASE_DIR" --packAuthors="ShauryaTechSol" --packTitle="TallyLink" 2>&1 | Write-Host
-            Pop-Location
-        }
-        
-        Write-Host "Releases dir contents:"
-        ls $RELEASE_DIR
-        
-        # Generate RELEASES file if nupkg exists but RELEASES doesn't
-        $NUPKG = Get-ChildItem -Path $RELEASE_DIR -Filter "*.nupkg" -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($NUPKG -and -not (Test-Path "$RELEASE_DIR\RELEASES")) {
-            $hash = (Get-FileHash $NUPKG.FullName -Algorithm SHA1).Hash
-            "$hash $($NUPKG.Name) $($NUPKG.Length)" | Out-File "$RELEASE_DIR\RELEASES" -Encoding utf8
-            Write-Host "Generated RELEASES file"
-        }
-        
-        # If no Setup.exe, use published exe directly
-        $setupFile = Get-ChildItem -Path $RELEASE_DIR -Filter "*Setup*" -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($setupFile) {
-            Move-Item $setupFile.FullName "$RELEASE_DIR\TallyLinkSetup.exe" -Force
-            Write-Host "Renamed Setup.exe"
-        } else {
-            Copy-Item "$PACK_DIR\TallyLink.exe" "$RELEASE_DIR\TallyLinkSetup.exe" -Force
-            Write-Host "Using published TallyLink.exe as installer (152MB self-contained)"
-        }
-        
-        Write-Host "Final Releases:"
-        ls $RELEASE_DIR
-        
-        # Force success exit
-        exit 0
-      shell: pwsh
+      - uses: actions/setup-node@v4
+        if: steps.release.outputs.published != 'true'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tally-windows-sync/whatsapp-notifier/package-lock.json
 
-    - name: Update tallysyncapp folder
-      run: |
-        if (Test-Path "Releases/TallyLinkSetup.exe") {
-            if (-not (Test-Path "tallysyncapp")) { New-Item -ItemType Directory -Path "tallysyncapp" }
-            Copy-Item "Releases/TallyLinkSetup.exe" "tallysyncapp/TallyLink.exe" -Force
-        }
-      shell: pwsh
+      - name: Build the bundled Windows installer
+        if: steps.release.outputs.published != 'true'
+        shell: pwsh
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (!$env:SUPABASE_ANON_KEY) { throw 'SUPABASE_ANON_KEY is required' }
+          $settings = Get-Content tally-windows-sync/appsettings.template.json -Raw | ConvertFrom-Json
+          $settings.SyncSettings.ApiKey = $env:SUPABASE_ANON_KEY
+          $settings | ConvertTo-Json -Depth 20 | Set-Content tally-windows-sync/appsettings.json -Encoding utf8
+          npm ci --prefix tally-windows-sync/whatsapp-notifier --omit=dev --no-audit --no-fund
+          if ($LASTEXITCODE) { throw 'WhatsApp helper dependencies could not be installed' }
+          $innoCompiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $innoCompiler)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
+          }
+          $output = Join-Path $env:RUNNER_TEMP 'syncora-release'
+          & ./tally-windows-sync/installer/build-release.ps1 -OutputDir $output -IsccPath $innoCompiler
 
-    - name: Upload to GitHub Release
-      uses: softprops/action-gh-release@v1
-      if: startsWith(github.ref, 'refs/tags/')
-      with:
-        generate_release_notes: true
-        files: |
-          Releases/TallyLinkSetup.exe
-          Releases/*.nupkg
-          Releases/RELEASES
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish release after the installer is attached
+        if: steps.release.outputs.published != 'true'
+        shell: pwsh
+        env:
+          INSTALLER_NAME: ${{ steps.release.outputs.installer }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          $folder = Join-Path $env:RUNNER_TEMP 'syncora-release'
+          $installer = Join-Path $folder $env:INSTALLER_NAME
+          $legacyInstaller = Join-Path $folder 'TallyLinkSetup.exe'
+          Copy-Item -LiteralPath $installer -Destination $legacyInstaller
 
-    - name: Update Download URL in Supabase
-      if: startsWith(github.ref, 'refs/tags/')
-      continue-on-error: true
-      run: |
-        $DL_URL = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/TallyLinkSetup.exe"
-        $BODY = @{ value = $DL_URL } | ConvertTo-Json
-        
-        Invoke-RestMethod -Method Patch `
-          -Uri "${{ secrets.SUPABASE_URL }}/rest/v1/app_settings?key=eq.windows_app_download_url" `
-          -Headers @{ 
-            "apikey" = "${{ secrets.SUPABASE_ANON_KEY }}";
-            "Authorization" = "Bearer ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}";
-            "Content-Type" = "application/json";
-            "Prefer" = "return=minimal"
-          } `
-          -Body $BODY
-        
-        Write-Host "Download URL updated to: $DL_URL"
-      shell: pwsh
-      env:
-        SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-        SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title "SYNCORA Connector $tag" --generate-notes
+            if ($LASTEXITCODE) { throw 'Could not create the draft release' }
+          }
+          gh release upload $tag $installer $legacyInstaller --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE) { throw 'Could not upload the installers' }
+          gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          if ($LASTEXITCODE) { throw 'Could not publish the release' }
 

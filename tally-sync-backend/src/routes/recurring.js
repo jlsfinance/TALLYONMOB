@@ -1,14 +1,12 @@
 const express = require('express');
 const router = express.Router();
-const { createClient } = require('@supabase/supabase-js');
-
-const supabase = createClient(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY
-);
+const { requireCompany, requireResourceCompany, snakeBody, snakeQuery } = require('../middleware/companyAccess');
+const { requireCompanyReferences } = require('../services/companyRecords');
+const { requirePlatformAdmin } = require('../middleware/rbac');
+const { supabase } = require('../config/supabase');
 
 // Get all recurring invoices for a company
-router.get('/', async (req, res) => {
+router.get('/', requireCompany(snakeQuery, ['Vouchers', 'View']), async (req, res) => {
     try {
         const { company_id } = req.query;
         if (!company_id) return res.status(400).json({ error: 'company_id required' });
@@ -27,7 +25,7 @@ router.get('/', async (req, res) => {
 });
 
 // Create recurring invoice
-router.post('/', async (req, res) => {
+router.post('/', requireCompany(snakeBody, ['Vouchers', 'Create']), async (req, res) => {
     try {
         const {
             company_id, party_name, party_id, amount,
@@ -38,6 +36,7 @@ router.post('/', async (req, res) => {
             return res.status(400).json({ error: 'Missing required fields' });
         }
 
+        await requireCompanyReferences(company_id, 'ledgers', [party_id]);
         const nextDate = calculateNextDate(start_date || new Date().toISOString().split('T')[0], frequency);
 
         const { data, error } = await supabase
@@ -67,7 +66,7 @@ router.post('/', async (req, res) => {
 });
 
 // Update status (pause/resume)
-router.patch('/:id/status', async (req, res) => {
+router.patch('/:id/status', requireResourceCompany('recurring_invoices', req => req.params.id, ['Vouchers', 'Edit']), async (req, res) => {
     try {
         const { id } = req.params;
         const { status } = req.body;
@@ -79,6 +78,7 @@ router.patch('/:id/status', async (req, res) => {
         const { data, error } = await supabase
             .from('recurring_invoices')
             .update({ status })
+            .eq('company_id', req.authorizedCompanyId)
             .eq('id', id)
             .select()
             .single();
@@ -91,12 +91,13 @@ router.patch('/:id/status', async (req, res) => {
 });
 
 // Delete recurring invoice
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireResourceCompany('recurring_invoices', req => req.params.id, ['Vouchers', 'Delete']), async (req, res) => {
     try {
         const { id } = req.params;
         const { error } = await supabase
             .from('recurring_invoices')
             .delete()
+            .eq('company_id', req.authorizedCompanyId)
             .eq('id', id);
 
         if (error) throw error;
@@ -107,7 +108,7 @@ router.delete('/:id', async (req, res) => {
 });
 
 // Process due recurring invoices (called by cron/scheduler)
-router.post('/process', async (req, res) => {
+router.post('/process', requirePlatformAdmin(), async (req, res) => {
     try {
         const today = new Date().toISOString().split('T')[0];
 
@@ -166,6 +167,7 @@ router.post('/process', async (req, res) => {
                         last_generated: today,
                         status: isCompleted ? 'completed' : 'active',
                     })
+                    .eq('company_id', recInv.company_id)
                     .eq('id', recInv.id);
 
                 processed++;

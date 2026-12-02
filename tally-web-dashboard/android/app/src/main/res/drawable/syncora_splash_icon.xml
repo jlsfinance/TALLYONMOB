@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+
+    <!-- Center squircle badge sized strictly inside Android 12 160dp circular mask -->
+    <path
+        android:fillColor="#10122D"
+        android:pathData="M114,86 H174 A28,28 0 0 1 202,114 V174 A28,28 0 0 1 174,202 H114 A28,28 0 0 1 86,174 V114 A28,28 0 0 1 114,86 Z" />
+
+    <!-- Subtle inner highlight border -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#2AFFFFFF"
+        android:strokeWidth="1.25"
+        android:pathData="M114,87 H174 A27,27 0 0 1 201,114 V174 A27,27 0 0 1 174,201 H114 A27,27 0 0 1 87,174 V114 A27,27 0 0 1 114,87 Z" />
+
+    <!-- Syncora infinity ribbon -->
+    <group
+        android:translateX="104.32"
+        android:translateY="121.41"
+        android:scaleX="0.128"
+        android:scaleY="0.128">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#B4A9FF"
+            android:strokeWidth="56"
+            android:strokeLineJoin="round"
+            android:pathData="M309 179 L243 109 C214 79 184 64 148 64 C87 64 43 112 43 177 C43 243 87 289 149 289 C187 289 219 270 249 240 L376 115 C410 81 437 66 476 66 C535 66 577 113 577 176 C577 239 534 285 474 285 C433 285 402 266 371 238 Z" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#10122D"
+            android:strokeWidth="84"
+            android:pathData="M255 234 L365 125" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#83E8FF"
+            android:strokeWidth="56"
+            android:pathData="M255 234 L365 125" />
+    </group>
+</vector>

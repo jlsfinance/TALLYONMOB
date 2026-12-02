@@ -4,11 +4,12 @@
 
 const express = require('express');
 const router = express.Router();
+const { requireCompany, companyBody, companyParam } = require('../middleware/companyAccess');
 const ReminderService = require('../services/reminderService');
 const logger = require('../utils/logger');
 
 // GET /reminders/overdue/:companyId - Get overdue parties
-router.get('/overdue/:companyId', async (req, res) => {
+router.get('/overdue/:companyId', requireCompany(companyParam, ['Ledgers', 'View']), async (req, res) => {
     try {
         const { companyId } = req.params;
         const { minAmount, limit } = req.query;
@@ -26,7 +27,7 @@ router.get('/overdue/:companyId', async (req, res) => {
 });
 
 // POST /reminders/send-email - Send email reminder
-router.post('/send-email', async (req, res) => {
+router.post('/send-email', requireCompany(companyBody, ['Settings', 'Edit']), async (req, res) => {
     try {
         const { companyId, partyId, template, companyName } = req.body;
 
@@ -46,7 +47,7 @@ router.post('/send-email', async (req, res) => {
 });
 
 // POST /reminders/send-bulk - Send bulk reminders
-router.post('/send-bulk', async (req, res) => {
+router.post('/send-bulk', requireCompany(companyBody, ['Settings', 'Edit']), async (req, res) => {
     try {
         const { companyId, partyIds, channel, companyName } = req.body;
 
@@ -63,7 +64,7 @@ router.post('/send-bulk', async (req, res) => {
 });
 
 // GET /reminders/history/:companyId - Get reminder history
-router.get('/history/:companyId', async (req, res) => {
+router.get('/history/:companyId', requireCompany(companyParam, ['Ledgers', 'View']), async (req, res) => {
     try {
         const { companyId } = req.params;
         const { limit } = req.query;

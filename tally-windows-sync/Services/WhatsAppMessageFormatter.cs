@@ -14,11 +14,19 @@ namespace TallySyncApp.Services
             if (string.IsNullOrWhiteSpace(raw))
                 return string.Empty;
 
-            var digits = new string(raw.Where(char.IsDigit).ToArray());
+            raw = Regex.Replace(raw.Trim(), @"^(?:mob(?:ile)?|phone|tel|whatsapp)\s*[:.]?\s*", "", RegexOptions.IgnoreCase);
+            if (!Regex.IsMatch(raw, @"^\+?[0-9()\s.\-]+$"))
+                return string.Empty;
+            var digits = new string(raw.Where(char.IsAsciiDigit).ToArray());
+            bool international = raw.StartsWith("+") || digits.StartsWith("00");
+            if (digits.StartsWith("00")) digits = digits.Substring(2);
+            if (international)
+                return digits.Length is >= 10 and <= 15 && digits[0] != '0' ? digits : string.Empty;
+            if (digits.Length == 11 && digits[0] == '0' && digits[1] is >= '6' and <= '9')
+                digits = digits.Substring(1);
             if (digits.Length == 10)
                 return "91" + digits;
-
-            return digits.Length >= 10 ? digits : string.Empty;
+            return digits.Length is >= 11 and <= 15 && digits[0] != '0' ? digits : string.Empty;
         }
 
         /// <summary>
@@ -30,7 +38,7 @@ namespace TallySyncApp.Services
             if (string.IsNullOrWhiteSpace(raw))
                 return string.Empty;
 
-            var parts = raw.Split(new[] { '/', ',', ';', '|' }, StringSplitOptions.RemoveEmptyEntries);
+            var parts = raw.Split(new[] { '/', ',', ';', '|', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             string? firstValid = null;
             foreach (var part in parts)
             {

@@ -1,12 +1,20 @@
 const express = require('express');
 const router = express.Router();
+const { requireCompany, companyParam } = require('../middleware/companyAccess');
 const { supabase } = require('../config/supabase');
 
 // Helper to list companies
 router.get('/list-companies', async (req, res) => {
     try {
-        const { data } = await supabase.from('vouchers').select('company_id').limit(10);
-        const companies = [...new Set(data?.map(i => i.company_id))];
+        const [owned, memberships] = await Promise.all([
+            supabase.from('companies').select('id').eq('owner_id', req.user.id),
+            supabase.from('company_users').select('company_id').eq('user_id', req.user.id).eq('status', 'active'),
+        ]);
+        if (owned.error || memberships.error) throw owned.error || memberships.error;
+        const companies = [...new Set([
+            ...owned.data.map(company => company.id),
+            ...memberships.data.map(member => member.company_id),
+        ])];
         res.json({ success: true, companies });
     } catch (e) {
         res.status(500).json({ error: e.message });
@@ -14,7 +22,7 @@ router.get('/list-companies', async (req, res) => {
 });
 
 // GET /:companyId/dashboard
-router.get('/:companyId/dashboard', async (req, res) => {
+router.get('/:companyId/dashboard', requireCompany(companyParam, ['Reports', 'View']), async (req, res) => {
     try {
         const { companyId } = req.params;
 
@@ -59,7 +67,7 @@ router.get('/:companyId/dashboard', async (req, res) => {
     }
 });
 
-router.get('/:companyId/ledgers', async (req, res) => {
+router.get('/:companyId/ledgers', requireCompany(companyParam, ['Ledgers', 'View']), async (req, res) => {
     try {
         const { companyId } = req.params;
         const { data } = await supabase.from('ledgers').select('*').eq('company_id', companyId).order('name', { ascending: true });
@@ -69,10 +77,10 @@ router.get('/:companyId/ledgers', async (req, res) => {
     }
 });
 
-router.get('/:companyId/vouchers', async (req, res) => {
+router.get('/:companyId/vouchers', requireCompany(companyParam, ['Vouchers', 'View']), async (req, res) => {
     try {
         const { companyId } = req.params;
-        const { data } = await supabase.from('vouchers').select('*').eq('company_id', companyId).order('date', { ascending: false });
+        const { data } = await supabase.from('vouchers').select('*').eq('company_id', companyId).order('voucher_date', { ascending: false });
         res.json({ success: true, data: data || [] });
     } catch (e) {
         res.status(500).json({ error: e.message });

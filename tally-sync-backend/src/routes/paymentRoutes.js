@@ -4,16 +4,33 @@
 
 const express = require('express');
 const router = express.Router();
+const { authenticate } = require('../middleware/auth');
+const { requireCompany, requireResourceCompany, companyBody, companyParam } = require('../middleware/companyAccess');
 const PaymentService = require('../services/paymentService');
 const logger = require('../utils/logger');
 const { supabase } = require('../config/supabase');
+
+// POST /payments/webhook - Razorpay webhook handler
+router.post('/webhook', async (req, res) => {
+    try {
+        const signature = req.headers['x-razorpay-signature'];
+        const result = await PaymentService.handleWebhook(req.rawBody, signature);
+
+        res.json({ success: true, data: result });
+    } catch (error) {
+        logger.error('POST /payments/webhook Error:', error);
+        res.status(error.status || 503).json({ success: false, error: error.message });
+    }
+});
+
+router.use(authenticate);
 
 // =========================================================================
 // RAZORPAY PAYMENT LINKS
 // =========================================================================
 
 // POST /payments/create-link - Create a payment link
-router.post('/create-link', async (req, res) => {
+router.post('/create-link', requireCompany(companyBody, ['Billing', 'Edit']), async (req, res) => {
     try {
         const { companyId, partyName, partyEmail, partyPhone, amount, invoiceNumber, description } = req.body;
 
@@ -33,7 +50,7 @@ router.post('/create-link', async (req, res) => {
 });
 
 // GET /payments/links/:companyId - Get all payment links
-router.get('/links/:companyId', async (req, res) => {
+router.get('/links/:companyId', requireCompany(companyParam, ['Billing', 'View']), async (req, res) => {
     try {
         const { status, limit } = req.query;
         const links = await PaymentService.getPaymentLinks(req.params.companyId, {
@@ -48,26 +65,16 @@ router.get('/links/:companyId', async (req, res) => {
 });
 
 // GET /payments/status/:linkId - Check payment link status
-router.get('/status/:linkId', async (req, res) => {
+router.get('/status/:linkId', requireResourceCompany('payment_links', req => req.params.linkId, ['Billing', 'View'], 'razorpay_link_id'), async (req, res) => {
     try {
+        if (!/^plink_[a-zA-Z0-9]+$/.test(req.params.linkId)) {
+            return res.status(400).json({ success: false, error: 'Invalid payment link ID' });
+        }
         const status = await PaymentService.getPaymentLinkStatus(req.params.linkId);
         res.json({ success: true, data: status });
     } catch (error) {
         logger.error('GET /payments/status Error:', error);
         res.status(500).json({ success: false, error: error.message });
-    }
-});
-
-// POST /payments/webhook - Razorpay webhook handler
-router.post('/webhook', async (req, res) => {
-    try {
-        const signature = req.headers['x-razorpay-signature'];
-        const result = await PaymentService.handleWebhook(req.rawBody, signature);
-
-        res.json({ success: true, data: result });
-    } catch (error) {
-        logger.error('POST /payments/webhook Error:', error);
-        res.status(error.status || 503).json({ success: false, error: error.message });
     }
 });
 
@@ -86,7 +93,7 @@ router.post('/create-license-link', (_req,res) => res.status(410).json({success:
  * 
  * Body: { companyId, voucherType, voucherData }
  */
-router.post('/pending', async (req, res) => {
+router.post('/pending', requireCompany(companyBody, ['Vouchers', 'Create']), async (req, res) => {
     try {
         const { companyId, voucherType, voucherData } = req.body;
 
@@ -172,7 +179,7 @@ router.post('/pending', async (req, res) => {
  * 
  * Body: { transactionId }
  */
-router.post('/sync-status', async (req, res) => {
+router.post('/sync-status', requireResourceCompany('pending_transactions', req => req.body?.transactionId, ['Vouchers', 'View']), async (req, res) => {
     try {
         const { transactionId } = req.body;
 
@@ -187,6 +194,7 @@ router.post('/sync-status', async (req, res) => {
             .from('pending_transactions')
             .select('id, status, tally_voucher_number, error_message, synced_at, created_at, updated_at')
             .eq('id', transactionId)
+            .eq('company_id', req.authorizedCompanyId)
             .single();
 
         if (error) {

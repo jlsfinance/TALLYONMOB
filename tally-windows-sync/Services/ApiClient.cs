@@ -2340,33 +2340,10 @@ namespace TallySyncApp.Services
         }
 
         /// <summary>
-        /// Fetch WhatsApp phone number for the current user (user_profiles.whatsapp_phone),
-        /// falling back to the connected QR WhatsApp helper phone if linked locally.
+        /// Only the WhatsApp account currently linked to this connector receives owner messages.
         /// </summary>
-        public async Task<string?> GetWhatsAppNumberAsync(string userId)
+        public async Task<string?> GetConnectedWhatsAppNumberAsync()
         {
-            try
-            {
-                AddAuthHeader();
-                var url = $"{_supabaseUrl}/rest/v1/user_profiles?id=eq.{userId}&select=whatsapp_phone";
-                var response = await _httpClient.GetAsync(url);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    var content = await response.Content.ReadAsStringAsync();
-                    var users = JsonConvert.DeserializeObject<List<dynamic>>(content);
-                    if (users != null && users.Count > 0)
-                    {
-                        var saved = WhatsAppMessageFormatter.NormalizePhone(users[0].whatsapp_phone?.ToString());
-                        if (!string.IsNullOrEmpty(saved)) return saved;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                SyncLogger.Log($"⚠️ Failed to fetch WhatsApp number: {ex.Message}");
-            }
-
             try
             {
                 using var helperClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
@@ -2374,9 +2351,9 @@ namespace TallySyncApp.Services
                 if (statusResp.IsSuccessStatusCode)
                 {
                     var statusJson = await statusResp.Content.ReadAsStringAsync();
-                    var statusObj = JsonConvert.DeserializeObject<dynamic>(statusJson);
-                    bool ready = statusObj?.ready == true;
-                    string? connected = WhatsAppMessageFormatter.NormalizePhone(statusObj?.connectedPhone?.ToString());
+                    var statusObj = Newtonsoft.Json.Linq.JObject.Parse(statusJson);
+                    bool ready = (bool?)statusObj["ready"] == true;
+                    string? connected = WhatsAppMessageFormatter.NormalizePhone((string?)statusObj["connectedPhone"]);
                     if (ready && !string.IsNullOrEmpty(connected))
                         return connected;
                 }
@@ -2399,16 +2376,16 @@ namespace TallySyncApp.Services
             try
             {
                 AddAuthHeader();
-                var url = $"{_supabaseUrl}/rest/v1/ledgers?company_id=eq.{Uri.EscapeDataString(companyId)}&name=eq.{Uri.EscapeDataString(partyName.Trim())}&select=phone&limit=1";
+                var url = $"{_supabaseUrl}/rest/v1/ledgers?company_id=eq.{Uri.EscapeDataString(companyId)}&name=eq.{Uri.EscapeDataString(partyName.Trim())}&is_deleted=not.is.true&select=phone&limit=2";
                 var response = await _httpClient.GetAsync(url);
 
                 if (response.IsSuccessStatusCode)
                 {
                     var content = await response.Content.ReadAsStringAsync();
-                    var rows = JsonConvert.DeserializeObject<List<dynamic>>(content);
-                    if (rows != null && rows.Count > 0)
+                    var rows = Newtonsoft.Json.Linq.JArray.Parse(content);
+                    if (rows.Count == 1)
                     {
-                        var extracted = WhatsAppMessageFormatter.ExtractPrimaryPhone(rows[0].phone?.ToString());
+                        var extracted = WhatsAppMessageFormatter.ExtractPrimaryPhone((string?)rows[0]["phone"]);
                         if (!string.IsNullOrEmpty(extracted)) return extracted;
                     }
                 }
@@ -2497,7 +2474,7 @@ namespace TallySyncApp.Services
             try
             {
                 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-                var payload = JsonConvert.SerializeObject(new { phone = digits, message });
+                var payload = JsonConvert.SerializeObject(new { phone = digits, message, ownerCopy = true });
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
                 using var response = await client.PostAsync($"{_whatsappHelperUrl}/send", content);
                 if (response.IsSuccessStatusCode) return true;
@@ -2515,7 +2492,7 @@ namespace TallySyncApp.Services
         /// Send a generated PDF document to WhatsApp via the local QR WhatsApp Web helper.
         /// Mirrors SendTelegramDocumentAsync: never throws to the caller.
         /// </summary>
-        public async Task<bool> SendWhatsAppDocumentAsync(string phone, string filePath, string caption)
+        public async Task<bool> SendWhatsAppDocumentAsync(string phone, string filePath, string caption, bool ownerCopy = false)
         {
             var digits = WhatsAppMessageFormatter.NormalizePhone(phone);
             if (string.IsNullOrEmpty(digits) || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
@@ -2527,6 +2504,7 @@ namespace TallySyncApp.Services
                 var payload = JsonConvert.SerializeObject(new
                 {
                     phone = digits,
+                    ownerCopy,
                     filename = Path.GetFileName(filePath),
                     caption = WhatsAppMessageFormatter.ConvertHtmlToWhatsApp(caption),
                     pdfBase64 = Convert.ToBase64String(bytes),

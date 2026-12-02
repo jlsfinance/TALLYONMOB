@@ -26,17 +26,6 @@ class MailService {
                 
                 Message:
                 ${message}
-            `,
-            html: `
-                <div style="font-family: sans-serif; padding: 20px; border: 1px solid #ddd; border-radius: 10px;">
-                    <h2 style="color: #10b981;">New TallyLink Contact</h2>
-                    <p><strong>Name:</strong> ${name}</p>
-                    <p><strong>Email:</strong> ${email}</p>
-                    <p><strong>Subject:</strong> ${subject}</p>
-                    <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
-                    <p><strong>Message:</strong></p>
-                    <p style="white-space: pre-wrap;">${message}</p>
-                </div>
             `
         };
 

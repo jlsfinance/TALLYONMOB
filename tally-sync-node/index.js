@@ -10,7 +10,8 @@ const path = require('path');
 const CONFIG = {
     TALLY_URL: 'http://localhost:9000',
     BACKEND_URL: 'http://localhost:5000/api/v1/sync',
-    API_KEY: 'vypar_sync_secure_882937401', // From your .env
+    API_KEY: process.env.SYNC_API_KEY,
+    COMPANY_ID: process.env.SYNC_COMPANY_ID,
     COMPANY_NAME: 'MyCompany', // Default Tally Company Name (Change if needed)
     SYNC_INTERVAL: '*/5 * * * *' // Every 5 minutes
 };
@@ -104,14 +105,10 @@ async function uploadToBackend(dataType, data) {
     }
 
     try {
-        // Tally ID is usually the company name or GUID. For this demo we use '1' or fetch from Tally.
-        // In prod, fetch active company GUID.
-        const companyId = "MyCompany_GUID_123";
-
         logger.info(`Uploading ${data.length} ${dataType}...`);
 
         const response = await axios.post(CONFIG.BACKEND_URL, {
-            companyId: companyId,
+            companyId: CONFIG.COMPANY_ID,
             dataType: dataType,
             data: data
         }, {
@@ -146,7 +143,11 @@ async function runSync() {
     logger.info('--- Sync Cycle Completed ---');
 }
 
-// Start Immediate Sync
+// The server binds this credential to the configured cloud company.
+if (!CONFIG.API_KEY || !CONFIG.COMPANY_ID) {
+    logger.error('Set SYNC_API_KEY and SYNC_COMPANY_ID before running the sync client.');
+    process.exit(1);
+}
 runSync();
 
 // Schedule Cron

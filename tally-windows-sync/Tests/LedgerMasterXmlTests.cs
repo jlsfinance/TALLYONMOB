@@ -3,6 +3,16 @@ using TallySyncApp.Services;
 namespace TallySyncApp.Tests;
 public class LedgerMasterXmlTests
 {
+    [Fact]
+    public void EmptyMobileFieldUsesTheLedgersPhone()
+    {
+        var ledger = XElement.Parse("<LEDGER><LEDGERMOBILE/><LEDGERPHONE>9876543210</LEDGERPHONE></LEDGER>");
+        Assert.Equal("9876543210", LedgerMasterXml.ContactPhone(ledger));
+        ledger.Element("LEDGERPHONE")!.Remove();
+        ledger.Add(new XElement("ADDRESS", "9876543210"));
+        Assert.Null(LedgerMasterXml.ContactPhone(ledger));
+    }
+
     private static string Master(string name="Cash",string guid="company-00000001") => $"<LEDGER NAME='{name}'><GUID>{guid}</GUID><PARENT>Cash-in-Hand</PARENT><MASTERID>1</MASTERID><ALTERID>2</ALTERID><OPENINGBALANCE>-125.50</OPENINGBALANCE></LEDGER>";
     private static XDocument Response(string objects) => XDocument.Parse($"<ENVELOPE><BODY><DESC><CMPINFO><LEDGER>878</LEDGER></CMPINFO></DESC><DATA><COLLECTION>{objects}</COLLECTION></DATA></BODY></ENVELOPE>");
     [Fact] public void CounterIsNotALedger() { var rows=LedgerMasterXml.Objects(Response(Master())); Assert.Single(rows);Assert.Equal("Cash",rows[0].Attribute("NAME")!.Value); }

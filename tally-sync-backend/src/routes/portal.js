@@ -1,14 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const { createClient } = require('@supabase/supabase-js');
-
-const supabase = createClient(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY
-);
+const { requireCompany, requireResourceCompany, snakeBody, snakeQuery } = require('../middleware/companyAccess');
+const { supabase } = require('../config/supabase');
 
 // Get party info for portal
-router.get('/party', async (req, res) => {
+router.get('/party', requireCompany(snakeQuery, ['Ledgers', 'View']), async (req, res) => {
     try {
         const { company_id, party_name } = req.query;
         if (!company_id || !party_name) {
@@ -19,7 +15,7 @@ router.get('/party', async (req, res) => {
             .from('ledgers')
             .select('id, name, current_balance, email, phone, address, gstin')
             .eq('company_id', company_id)
-            .eq('name', decodeURIComponent(party_name))
+            .eq('name', party_name)
             .single();
 
         if (error) throw error;
@@ -30,7 +26,7 @@ router.get('/party', async (req, res) => {
 });
 
 // Get company info for portal header
-router.get('/company', async (req, res) => {
+router.get('/company', requireCompany(snakeQuery, ['Ledgers', 'View']), async (req, res) => {
     try {
         const { company_id } = req.query;
         if (!company_id) return res.status(400).json({ error: 'company_id required' });
@@ -49,7 +45,7 @@ router.get('/company', async (req, res) => {
 });
 
 // Get ledger statement (transactions)
-router.get('/statement', async (req, res) => {
+router.get('/statement', requireCompany(snakeQuery, ['Ledgers', 'View']), async (req, res) => {
     try {
         const { company_id, party_name, from_date, to_date, limit: queryLimit } = req.query;
         if (!company_id || !party_name) {
@@ -60,7 +56,7 @@ router.get('/statement', async (req, res) => {
             .from('vouchers')
             .select('id, voucher_type, voucher_number, voucher_date, party_name, total_amount, grand_total, narration')
             .eq('company_id', company_id)
-            .eq('party_name', decodeURIComponent(party_name))
+            .eq('party_name', party_name)
             .eq('is_deleted', false)
             .order('voucher_date', { ascending: false });
 
@@ -88,7 +84,7 @@ router.get('/statement', async (req, res) => {
 });
 
 // Generate Razorpay payment link for a party
-router.post('/payment-link', async (req, res) => {
+router.post('/payment-link', requireCompany(snakeBody, ['Billing', 'Edit']), async (req, res) => {
     try {
         const Razorpay = require('razorpay');
         const { company_id, party_name, amount, description } = req.body;
@@ -132,26 +128,12 @@ router.post('/payment-link', async (req, res) => {
     }
 });
 
-// Generate portal access link (returns shareable URL)
-router.post('/generate-link', async (req, res) => {
-    try {
-        const { company_id, party_name } = req.body;
-        if (!company_id || !party_name) {
-            return res.status(400).json({ error: 'Missing fields' });
-        }
-
-        const frontendUrl = process.env.FRONTEND_URL || 'https://tallylink.app';
-        const encodedName = encodeURIComponent(party_name);
-        const portalLink = `${frontendUrl}/portal/view?c=${company_id}&p=${encodedName}`;
-
-        res.json({ success: true, link: portalLink });
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
+// Public portal links stay disabled until scoped share tokens are available.
+router.post('/generate-link', (_req, res) => {
+    res.status(410).json({ error: 'Public portal sharing is unavailable' });
 });
 
-// Get Full Invoice Details (Public)
-router.get('/invoice/:id', async (req, res) => {
+router.get('/invoice/:id', requireResourceCompany('vouchers', req => req.params.id, ['Vouchers', 'View']), async (req, res) => {
     try {
         const { id } = req.params;
 
@@ -160,6 +142,7 @@ router.get('/invoice/:id', async (req, res) => {
             .from('vouchers')
             .select('*')
             .eq('id', id)
+            .eq('company_id', req.authorizedCompanyId)
             .single();
 
         if (vError) throw vError;
@@ -178,6 +161,7 @@ router.get('/invoice/:id', async (req, res) => {
                 .from('ledgers')
                 .select('name, address, phone, email, gstin')
                 .eq('id', voucher.party_ledger_id)
+                .eq('company_id', voucher.company_id)
                 .single();
             party = partyData;
         } else if (voucher.party_name) {
@@ -195,7 +179,8 @@ router.get('/invoice/:id', async (req, res) => {
         const { data: items, error: iError } = await supabase
             .from('voucher_stock_entries')
             .select('*')
-            .eq('voucher_id', id);
+            .eq('voucher_id', id)
+            .eq('company_id', voucher.company_id);
 
         if (iError) throw iError;
 

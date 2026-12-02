@@ -7,7 +7,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-/** Match Android's navigation controls to the app's selected appearance. */
+/** Match Android's navigation controls to the app's selected Material 3 appearance. */
 @CapacitorPlugin(name = "NativeAppearance")
 public class NativeAppearancePlugin extends Plugin {
     @PluginMethod
@@ -16,7 +16,7 @@ public class NativeAppearancePlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             try {
                 android.view.Window window = getActivity().getWindow();
-                window.setNavigationBarColor(Color.parseColor(dark ? "#1D2330" : "#EDF0FA"));
+                window.setNavigationBarColor(Color.parseColor(dark ? "#1E1F20" : "#F0F4F9"));
                 WindowCompat.getInsetsController(window, window.getDecorView())
                     .setAppearanceLightNavigationBars(!dark);
                 call.resolve();

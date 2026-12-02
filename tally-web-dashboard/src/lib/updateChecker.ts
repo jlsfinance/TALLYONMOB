@@ -31,11 +31,11 @@ export function isOlderVersion(version: string, than: string): boolean {
 
 /**
  * The connector stamps companies.connector_version on every finished sync, so the card
- * shows only to users whose last sync came from a build older than APP_INFO.pcVersion.
+ * shows only to users whose last sync came from a build older than the current release.
  * A sync without a version means a connector older than the first one that reports it,
  * so it counts as older too. A user with no completed sync has nothing to upgrade.
  */
-export function checkForUpdate(companies: SyncedCompany[]): UpdateInfo | null {
+export async function checkForUpdate(companies: SyncedCompany[], signal?: AbortSignal): Promise<UpdateInfo | null> {
     const synced = (companies || []).filter(c => c.last_sync_at);
     if (synced.length === 0) return null;
 
@@ -43,14 +43,19 @@ export function checkForUpdate(companies: SyncedCompany[]): UpdateInfo | null {
     const versions = synced.map(c =>
         c.connector_version ? String(c.connector_version).replace(/^v/i, '') : unknown);
     const oldest = versions.reduce((min, v) => (isOlderVersion(v, min) ? v : min), versions[0]);
-    if (!isOlderVersion(oldest, APP_INFO.pcVersion)) return null;
+    const response = await fetch(APP_INFO.pcDownloadUrl + '?format=json', { signal });
+    if (!response.ok) return null;
+    const release = await response.json();
+    if (typeof release.version !== 'string' ||
+        !/^\d+(?:\.\d+){2,3}$/.test(release.version) ||
+        !isOlderVersion(oldest, release.version)) return null;
 
     return {
         available: true,
-        latestVersion: APP_INFO.pcVersion,
+        latestVersion: release.version,
         currentVersion: oldest === unknown ? 'an older connector' : `v${oldest}`,
         downloadUrl: APP_INFO.pcDownloadUrl,
         releaseNotes: '',
-        publishedAt: '',
+        publishedAt: typeof release.publishedAt === 'string' ? release.publishedAt : '',
     };
 }

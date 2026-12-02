@@ -35,6 +35,17 @@ public static class LedgerMasterXml
         return objects;
     }
 
+    public static string? ContactPhone(XElement ledger)
+    {
+        foreach (var field in new[] { "LEDGERMOBILE", "LEDGERPHONE", "PHONE", "LEDGERCONTACT" })
+        {
+            var value = ledger.Descendants(field).Select(e => e.Value.Trim())
+                .FirstOrDefault(raw => WhatsAppMessageFormatter.ExtractPrimaryPhone(raw).Length != 0);
+            if (value != null) return value;
+        }
+        return null;
+    }
+
     // Tally XML: negative = debit. The web statement uses positive = debit.
     public static decimal WebBalance(string? nativeAmount)
     {

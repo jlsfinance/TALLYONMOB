@@ -337,344 +337,380 @@ export default memo(function LiveKeepingsDashboard() {
                 </div>
             )}
             {/* ======================================================== */}
-            {/* 📱 MOBILE VIEW (Exact layout as user reference image)   */}
+            {/* 📱 MOBILE VIEW (Google Material 3 Native Home Screen)    */}
             {/* ======================================================== */}
-            <div className="block md:hidden space-y-4 pb-24 px-1 pt-2">
-                {/* 1. FINANCIAL SUMMARY (2x3 Grid = 6 Cards) */}
-                <div className="space-y-2">
-                    <div className="flex items-center justify-between px-1">
-                        <span className="text-xs font-black uppercase tracking-wider text-slate-300">Financial Summary</span>
-                        <button
-                            onClick={() => navigate('/profit-loss')}
-                            className="text-[11px] font-bold text-cyan-400 hover:underline flex items-center gap-0.5 cursor-pointer"
-                        >
-                            Detailed Analytics <ChevronRight size={12} />
-                        </button>
+            <div className="block md:hidden g-home">
+                {isLoading && !dashboard ? (
+                    <div className="g-home-skeleton" role="status" aria-label="Loading business overview">
+                        <div className="g-home-skel-block h-44" />
+                        <div className="grid grid-cols-2 gap-2.5">
+                            <div className="g-home-skel-block h-24" />
+                            <div className="g-home-skel-block h-24" />
+                            <div className="g-home-skel-block h-24" />
+                            <div className="g-home-skel-block h-24" />
+                        </div>
+                        <div className="g-home-skel-block h-36" />
+                        <div className="g-home-skel-block h-64" />
                     </div>
-
-                    <div className="dashboard-metrics grid grid-cols-2 gap-2.5">
-                        {/* 1. TOTAL SALES */}
-                        <div
-                            onClick={() => navigate('/sales')}
-                            className="p-3.5 rounded-2xl bg-[#121B24] border border-[#1E2B38] active:scale-[0.98] transition-transform cursor-pointer"
-                        >
-                            <div className="flex items-center justify-between mb-1">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Sales</span>
-                                <TrendingUp size={14} className="text-emerald-400" />
-                            </div>
-                            <p className="text-lg font-black text-white">{formatCompact(dashboard?.totalSales || 0)}</p>
-                            <p className="text-[10px] text-slate-400 mt-0.5">📈 {dashboard?.salesCount || 0} Invoices</p>
-                        </div>
-
-                        {/* 2. RECEIVABLES */}
-                        <div
-                            onClick={() => navigate('/aging-report')}
-                            className="p-3.5 rounded-2xl bg-[#121B24] border border-[#1E2B38] active:scale-[0.98] transition-transform cursor-pointer"
-                        >
-                            <div className="flex items-center justify-between mb-1">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Receivables</span>
-                                <span className="text-[9px] font-bold text-amber-400 bg-amber-500/15 px-1.5 py-0.5 rounded-md">
-                                    {dashboard?.debtorCount || 0} Debtors
-                                </span>
-                            </div>
-                            <p className="text-lg font-black text-amber-400">{formatCurrency(dashboard?.receivables || 0)}</p>
-                            <p className="text-[10px] text-slate-400 mt-0.5">Current ledger balance</p>
-                        </div>
-
-                        {/* 3. TOTAL PURCHASE */}
-                        <div
-                            onClick={() => navigate('/purchases')}
-                            className="p-3.5 rounded-2xl bg-[#121B24] border border-[#1E2B38] active:scale-[0.98] transition-transform cursor-pointer"
-                        >
-                            <div className="flex items-center justify-between mb-1">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Purchase</span>
-                                <span className="text-xs">🚚</span>
-                            </div>
-                            <p className="text-lg font-black text-white">{formatCompact(dashboard?.totalPurchases || 0)}</p>
-                            <p className="text-[10px] text-slate-400 mt-0.5">{dashboard?.purchaseCount || 0} Purchase Bills</p>
-                        </div>
-
-                        {/* 4. PAYABLES */}
-                        <div
-                            onClick={() => navigate('/ledgers')}
-                            className="p-3.5 rounded-2xl bg-[#121B24] border border-[#1E2B38] active:scale-[0.98] transition-transform cursor-pointer"
-                        >
-                            <div className="flex items-center justify-between mb-1">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Payables</span>
-                                <span className="text-[9px] font-bold text-cyan-400 bg-cyan-500/15 px-1.5 py-0.5 rounded-md">
-                                    {dashboard?.creditorCount || 0} Creditors
-                                </span>
-                            </div>
-                            <p className="text-lg font-black text-cyan-400">{formatCompact(dashboard?.payables || 0)}</p>
-                            <p className="text-[10px] text-slate-400 mt-0.5">Current ledger balance</p>
-                        </div>
-
-                        <button onClick={() => navigate('/vouchers', { state: { type: 'Debit Note' } })} className="p-3.5 rounded-2xl bg-[#121B24] border border-[#1E2B38] text-left active:scale-[0.98] transition-transform">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Debit Note</span>
-                            <p className="text-lg font-black text-white">{formatCompact(dashboard?.debitNoteTotal || 0)}</p>
-                            <p className="text-[10px] text-slate-400">{dashboard?.debitNoteCount || 0} notes in FY</p>
-                        </button>
-                        <button onClick={() => navigate('/vouchers', { state: { type: 'Credit Note' } })} className="p-3.5 rounded-2xl bg-[#121B24] border border-[#1E2B38] text-left active:scale-[0.98] transition-transform">
-                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Credit Note</span>
-                            <p className="text-lg font-black text-white">{formatCompact(dashboard?.creditNoteTotal || 0)}</p>
-                            <p className="text-[10px] text-slate-400">{dashboard?.creditNoteCount || 0} notes in FY</p>
-                        </button>
-
-                        {/* 5. RECEIPTS (IN) */}
-                        <div
-                            onClick={() => navigate('/vouchers', { state: { type: 'Receipt' } })}
-                            className="p-3.5 rounded-2xl bg-[#121B24] border border-[#1E2B38] active:scale-[0.98] transition-transform cursor-pointer"
-                        >
-                            <div className="flex items-center justify-between mb-1">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Receipts (IN)</span>
-                            </div>
-                            <p className="text-lg font-black text-emerald-400">{formatCompact(dashboard?.totalReceipts || 0)}</p>
-                            <p className="text-[10px] text-slate-400 mt-0.5">Collections & Inflow</p>
-                        </div>
-
-                        {/* 6. PAYMENTS (OUT) */}
-                        <div
-                            onClick={() => navigate('/vouchers', { state: { type: 'Payment' } })}
-                            className="p-3.5 rounded-2xl bg-[#121B24] border border-[#1E2B38] active:scale-[0.98] transition-transform cursor-pointer"
-                        >
-                            <div className="flex items-center justify-between mb-1">
-                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Payments (OUT)</span>
-                            </div>
-                            <p className="text-lg font-black text-white">{formatCompact(dashboard?.totalPayments || 0)}</p>
-                            <p className="text-[10px] text-slate-400 mt-0.5">RTGS / NEFT / Cheque</p>
-                        </div>
-                    </div>
-                </div>
-
-                {/* 3. QUICK OPERATIONS (HORIZONTALLY SLIDING/SWIPING CAROUSEL) */}
-                <div className="quick-operations-section space-y-2">
-                    <div className="quick-operations-heading flex items-center justify-between px-1">
-                        <span className="text-xs font-black uppercase tracking-wider text-slate-300"><span className="quick-operations-heading-icon"><Zap size={16} fill="currentColor" /></span>Quick Operations</span>
-                        <span className="text-[10px] font-bold text-slate-500">Shortcuts • Slide →</span>
-                    </div>
-
-                    {/* Sliding container with smooth swipe */}
-                    <div className="quick-operations flex gap-2.5 overflow-x-auto pb-2 pt-1 scrollbar-none snap-x snap-mandatory -mx-2 px-2 touch-pan-x">
-                        {/* 1. Create Invoice (Glow highlight) */}
-                        <button
-                            onClick={() => navigate('/create-invoice')}
-                            className="shrink-0 snap-start w-24 p-3 rounded-2xl bg-[#121B24] border-2 border-cyan-400/60 shadow-lg shadow-cyan-500/10 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center cursor-pointer"
-                        >
-                            <div className="w-10 h-10 rounded-xl bg-cyan-400 text-slate-950 flex items-center justify-center font-black">
-                                <Plus size={20} strokeWidth={3} />
-                            </div>
-                            <span className="text-[11px] font-black text-cyan-300 leading-tight">Create Invoice</span>
-                        </button>
-
-                        {/* 2. Day Book */}
-                        <button
-                            onClick={() => navigate('/day-book')}
-                            className="shrink-0 snap-start w-24 p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-slate-700 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center cursor-pointer"
-                        >
-                            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center justify-center">
-                                <Clock size={18} />
-                            </div>
-                            <span className="text-[11px] font-bold text-slate-200 leading-tight">Day Book</span>
-                        </button>
-
-                        {/* 3. Party Ledger */}
-                        <button
-                            onClick={() => navigate('/ledgers')}
-                            className="shrink-0 snap-start w-24 p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-slate-700 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center cursor-pointer"
-                        >
-                            <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-400 border border-purple-500/30 flex items-center justify-center">
-                                <Landmark size={18} />
-                            </div>
-                            <span className="text-[11px] font-bold text-slate-200 leading-tight">Party Ledger</span>
-                        </button>
-
-                        {/* 4. GST GSTR-1/3B */}
-                        <button
-                            onClick={() => navigate('/gst-reports')}
-                            className="shrink-0 snap-start w-24 p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-slate-700 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center cursor-pointer"
-                        >
-                            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
-                                <Receipt size={18} />
-                            </div>
-                            <span className="text-[11px] font-bold text-slate-200 leading-tight">GST GSTR-1/3B</span>
-                        </button>
-
-                        {/* 5. Record Purchase */}
-                        <button
-                            onClick={() => navigate('/create-voucher?type=Purchase')}
-                            className="shrink-0 snap-start w-24 p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-slate-700 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center cursor-pointer"
-                        >
-                            <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/30 flex items-center justify-center">
-                                <Package size={18} />
-                            </div>
-                            <span className="text-[11px] font-bold text-slate-200 leading-tight">Record Purchase</span>
-                        </button>
-
-                        {/* 6. Stock Items */}
-                        <button
-                            onClick={() => navigate('/stock')}
-                            className="shrink-0 snap-start w-24 p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-slate-700 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center cursor-pointer"
-                        >
-                            <div className="w-10 h-10 rounded-xl bg-teal-500/15 text-teal-400 border border-teal-500/30 flex items-center justify-center">
-                                <Box size={18} />
-                            </div>
-                            <span className="text-[11px] font-bold text-slate-200 leading-tight">Stock Inventory</span>
-                        </button>
-
-                        {/* 7. Profit & Loss */}
-                        <button
-                            onClick={() => navigate('/profit-loss')}
-                            className="shrink-0 snap-start w-24 p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-slate-700 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center cursor-pointer"
-                        >
-                            <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 flex items-center justify-center">
-                                <BarChart3 size={18} />
-                            </div>
-                            <span className="text-[11px] font-bold text-slate-200 leading-tight">P&L Report</span>
-                        </button>
-
-                        {/* 8. Sync Status */}
-                        <button
-                            onClick={() => navigate('/sync-history')}
-                            className="shrink-0 snap-start w-24 p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-slate-700 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-all text-center cursor-pointer"
-                        >
-                            <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 flex items-center justify-center">
-                                <RefreshCw size={18} />
-                            </div>
-                            <span className="text-[11px] font-bold text-slate-200 leading-tight">Sync Status</span>
-                        </button>
-                    </div>
-                </div>
-
-
-                {/* 4. LATEST VOUCHERS LIST WITH SEGMENTED TABS */}
-                <div className="space-y-3">
-                    <div className="flex items-center justify-between px-1">
-                        <div>
-                            <h3 className="text-sm font-black text-white tracking-tight">Latest Vouchers</h3>
-                            <p className="text-[10px] text-slate-400 mt-0.2">
-                                {(dashboard?.recentVouchers || []).length} synced transactions
-                            </p>
-                        </div>
-                        <button
-                            onClick={() => navigate('/vouchers')}
-                            className="text-xs font-bold text-cyan-400 hover:underline cursor-pointer"
-                        >
-                            View All
-                        </button>
-                    </div>
-
-                    {/* Segmented Filter Pills */}
-                    <div className="flex items-center gap-1.5 bg-[#0B1118] p-1 rounded-xl border border-[#1E2B38]">
-                        <button
-                            onClick={() => setMobileVoucherFilter('all')}
-                            className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                mobileVoucherFilter === 'all'
-                                    ? 'bg-cyan-500 text-slate-950 font-black shadow-xs'
-                                    : 'text-slate-400 hover:text-white'
-                            }`}
-                        >
-                            All Vouchers
-                        </button>
-                        <button
-                            onClick={() => setMobileVoucherFilter('customers')}
-                            className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                mobileVoucherFilter === 'customers'
-                                    ? 'bg-cyan-500 text-slate-950 font-black shadow-xs'
-                                    : 'text-slate-400 hover:text-white'
-                            }`}
-                        >
-                            Customers
-                        </button>
-                        <button
-                            onClick={() => setMobileVoucherFilter('suppliers')}
-                            className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                mobileVoucherFilter === 'suppliers'
-                                    ? 'bg-cyan-500 text-slate-950 font-black shadow-xs'
-                                    : 'text-slate-400 hover:text-white'
-                            }`}
-                        >
-                            Suppliers
-                        </button>
-                    </div>
-
-                    {/* Vouchers Stack Cards */}
-                    <div className={mobileVoucherFilter === 'all' && mobileVouchersList.length ? 'dashboard-voucher-list' : 'space-y-2.5'}>
-                        {mobileVoucherFilter !== 'all' ? (
-                            (mobileVoucherFilter === 'customers' ? dashboard?.topCustomers : dashboard?.topSuppliers)?.length ?
-                            (mobileVoucherFilter === 'customers' ? dashboard?.topCustomers : dashboard?.topSuppliers).slice(0, 10).map((party: any, index: number) => (
-                                <button key={party.name} onClick={() => party.id && navigate(`/ledgers/${party.id}`)} className="w-full p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] flex items-center gap-3 text-left">
-                                    <span className="w-9 h-9 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center font-bold">{index + 1}</span>
-                                    <span className="min-w-0 flex-1"><span className="block text-xs font-bold text-white truncate">{party.name}</span><span className="text-[10px] text-slate-400">{party.count} {mobileVoucherFilter === 'customers' ? 'sales' : party.basis} · {formatFYRange(selectedFY)}</span></span>
-                                    <span className="text-sm font-black text-white">{formatCurrency(party.total)}</span>
-                                </button>
-                            )) : <div className="p-8 text-center text-xs text-slate-500 border border-[#1E2B38] rounded-2xl bg-[#121B24]">{mobileVoucherFilter === 'suppliers' ? 'No supplier purchases or payments found for this financial year.' : 'No customer sales found for this financial year.'}</div>
-                        ) : mobileVouchersList.length === 0 ? (
-                            <div className="p-8 text-center text-xs text-slate-500 border border-[#1E2B38] rounded-2xl bg-[#121B24]">
-                                No transactions found for this filter.
-                            </div>
-                        ) : (
-                            mobileVouchersList.slice(0, 10).map((v: any) => {
-                                const amt = Number(v.grand_total) || Number(v.total_amount) || 0;
-                                const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
-                                const isReceipt = v.voucher_type === 'Receipt';
-                                const isPurchase = v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice';
-                                const isPayment = v.voucher_type === 'Payment';
-                                const openVoucher = () => navigate(`/invoice/${v.id}`, { state: { voucher: v, from: '/dashboard' } });
-
-                                return (
-                                    <div
-                                        key={v.id}
-                                        className="dashboard-voucher-row cursor-pointer"
-                                        role="button"
-                                        tabIndex={0}
-                                        onClick={openVoucher}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                e.preventDefault();
-                                                openVoucher();
-                                            }
-                                        }}
-                                    >
-                                        {/* Card Top: Party + Amount */}
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-1.5 flex-wrap">
-                                                    <h4 className="text-xs font-black text-white truncate">{v.party_name || 'CASH'}</h4>
-                                                    <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
-                                                        isSale ? 'bg-cyan-500/20 text-cyan-300' :
-                                                        isReceipt ? 'bg-emerald-500/20 text-emerald-300' :
-                                                        isPurchase ? 'bg-purple-500/20 text-purple-300' :
-                                                        'bg-amber-500/20 text-amber-300'
-                                                    }`}>
-                                                        {v.voucher_type}
-                                                    </span>
-                                                    <span className="text-[8px] font-bold px-1 py-0.2 rounded bg-[#1A2634] text-slate-400">
-                                                        {isSale || isPayment ? 'Dr' : 'Cr'}
-                                                    </span>
-                                                </div>
-                                                <p className="text-[10px] text-slate-400 mt-1">
-                                                    #{v.voucher_number || '---'} • {v.voucher_date ? format(new Date(v.voucher_date), 'dd MMM yyyy') : 'Recent'}
-                                                </p>
-                                            </div>
-
-                                            <div className="dashboard-voucher-right text-right shrink-0">
-                                                <p className={`text-xs font-black font-mono ${
-                                                    isReceipt ? 'text-emerald-400' : isSale ? 'text-emerald-300' : isPurchase ? 'text-white' : 'text-amber-400'
-                                                }`}>
-                                                    {isReceipt ? '+' : ''}{formatCurrency(amt)}
-                                                </p>
-                                                <div className="dashboard-voucher-actions">
-                                                    <button type="button" aria-label={`Share voucher ${v.voucher_number || ''}`} title="Share" onClick={(e) => { e.stopPropagation(); shareVoucherOnWhatsApp(v, selectedCompany); }}><MessageCircle size={15} /></button>
-                                                    <button type="button" aria-label={`View PDF for voucher ${v.voucher_number || ''}`} title="View PDF" onClick={(e) => { e.stopPropagation(); openVoucher(); }}><FileText size={15} /></button>
-                                                </div>
-                                            </div>
+                ) : (
+                    <>
+                        {/* 1. HERO BUSINESS OVERVIEW CARD */}
+                        {(() => {
+                            const salesTotal = dashboard?.totalSales || 0;
+                            const purchaseTotal = dashboard?.totalPurchases || 0;
+                            const ratioTotal = salesTotal + purchaseTotal;
+                            const salesShare = ratioTotal > 0 ? Math.max(8, Math.min(92, Math.round((salesTotal / ratioTotal) * 100))) : 0;
+                            return (
+                                <section className="g-home-hero" aria-label="Sales and purchase summary">
+                                    <div className="g-home-hero__top">
+                                        <div className="g-home-hero__status-group">
+                                            <span className="g-home-hero__eyebrow">Total sales</span>
+                                            <button
+                                                type="button"
+                                                data-native-feedback
+                                                onClick={() => navigate('/sync-history')}
+                                                className={`g-home-sync-pill ${pendingCount > 0 ? 'g-home-sync-pill--pending' : ''}`}
+                                            >
+                                                <span className="g-home-sync-pill__dot" aria-hidden="true" />
+                                                <span>{pendingCount > 0 ? `${pendingCount} pending` : 'Synced'}</span>
+                                            </button>
                                         </div>
+                                        <button
+                                            type="button"
+                                            data-native-feedback
+                                            onClick={() => navigate('/profit-loss')}
+                                            className="g-home-text-btn"
+                                        >
+                                            <span>Analytics</span>
+                                            <ChevronRight size={15} />
+                                        </button>
                                     </div>
-                                );
-                            })
-                        )}
-                    </div>
-                </div>
+
+                                    <button
+                                        type="button"
+                                        data-native-feedback
+                                        onClick={() => navigate('/sales')}
+                                        className="g-home-hero__sales-btn"
+                                    >
+                                        <span className="g-home-hero__figure">{formatCompact(salesTotal)}</span>
+                                        <div className="g-home-hero__subrow">
+                                            <span className="g-home-hero__sub">{dashboard?.salesCount || 0} invoices · {formatFYRange(selectedFY)}</span>
+                                            {(dashboard?.todaySales || 0) > 0 && (
+                                                <span className="g-home-hero__today-pill">Today {formatCompact(dashboard?.todaySales || 0)}</span>
+                                            )}
+                                        </div>
+                                    </button>
+
+                                    <div className="g-home-hero__divider" />
+
+                                    <button
+                                        type="button"
+                                        data-native-feedback
+                                        onClick={() => navigate('/purchases')}
+                                        className="g-home-hero__purchase-btn"
+                                    >
+                                        <div className="g-home-hero__purchase-row">
+                                            <div className="g-home-hero__purchase-label">
+                                                <strong>Total purchase</strong>
+                                                <span>{dashboard?.purchaseCount || 0} purchase bills</span>
+                                            </div>
+                                            <span className="g-home-hero__purchase-amt">{formatCompact(purchaseTotal)}</span>
+                                        </div>
+                                        <div className="g-home-ratio-bar" aria-hidden="true">
+                                            <div className="g-home-ratio-bar__sales" style={{ width: `${salesShare}%` }} />
+                                        </div>
+                                    </button>
+                                </section>
+                            );
+                        })()}
+
+                        {/* 2. CORE CASH & BALANCES (2x2 M3 Tonal Cards + Notes Strip) */}
+                        <section className="space-y-2.5" aria-label="Cash and party balances">
+                            <div className="g-home-metrics">
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/aging-report')}
+                                    className="g-home-metric-card"
+                                >
+                                    <div className="g-home-metric-card__head">
+                                        <span className="g-home-metric-card__title">Receivables</span>
+                                        <span className="g-home-metric-icon g-home-metric-icon--receivable" aria-hidden="true">
+                                            <ArrowDownLeft size={17} />
+                                        </span>
+                                    </div>
+                                    <span className="g-home-metric-card__value">{formatCurrency(dashboard?.receivables || 0)}</span>
+                                    <span className="g-home-metric-card__sub">{dashboard?.debtorCount || 0} debtors</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/ledgers')}
+                                    className="g-home-metric-card"
+                                >
+                                    <div className="g-home-metric-card__head">
+                                        <span className="g-home-metric-card__title">Payables</span>
+                                        <span className="g-home-metric-icon g-home-metric-icon--payable" aria-hidden="true">
+                                            <ArrowUpRight size={17} />
+                                        </span>
+                                    </div>
+                                    <span className="g-home-metric-card__value">{formatCompact(dashboard?.payables || 0)}</span>
+                                    <span className="g-home-metric-card__sub">{dashboard?.creditorCount || 0} creditors</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/vouchers', { state: { type: 'Receipt' } })}
+                                    className="g-home-metric-card"
+                                >
+                                    <div className="g-home-metric-card__head">
+                                        <span className="g-home-metric-card__title">Receipts (In)</span>
+                                        <span className="g-home-metric-icon g-home-metric-icon--receipt" aria-hidden="true">
+                                            <TrendingUp size={17} />
+                                        </span>
+                                    </div>
+                                    <span className="g-home-metric-card__value">{formatCompact(dashboard?.totalReceipts || 0)}</span>
+                                    <span className="g-home-metric-card__sub">Collections &amp; inflow</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/vouchers', { state: { type: 'Payment' } })}
+                                    className="g-home-metric-card"
+                                >
+                                    <div className="g-home-metric-card__head">
+                                        <span className="g-home-metric-card__title">Payments (Out)</span>
+                                        <span className="g-home-metric-icon g-home-metric-icon--payment" aria-hidden="true">
+                                            <TrendingDown size={17} />
+                                        </span>
+                                    </div>
+                                    <span className="g-home-metric-card__value">{formatCompact(dashboard?.totalPayments || 0)}</span>
+                                    <span className="g-home-metric-card__sub">RTGS · NEFT · Cheque</span>
+                                </button>
+                            </div>
+
+                            <div className="g-home-notes-strip">
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/vouchers', { state: { type: 'Debit Note' } })}
+                                    className="g-home-note-pill"
+                                >
+                                    <span className="g-home-note-pill__meta">
+                                        <span className="g-home-note-pill__label">Debit notes</span>
+                                        <span className="g-home-note-pill__sub">{dashboard?.debitNoteCount || 0} in FY</span>
+                                    </span>
+                                    <span className="g-home-note-pill__val">{formatCompact(dashboard?.debitNoteTotal || 0)}</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/vouchers', { state: { type: 'Credit Note' } })}
+                                    className="g-home-note-pill"
+                                >
+                                    <span className="g-home-note-pill__meta">
+                                        <span className="g-home-note-pill__label">Credit notes</span>
+                                        <span className="g-home-note-pill__sub">{dashboard?.creditNoteCount || 0} in FY</span>
+                                    </span>
+                                    <span className="g-home-note-pill__val">{formatCompact(dashboard?.creditNoteTotal || 0)}</span>
+                                </button>
+                            </div>
+                        </section>
+
+                        {/* 3. QUICK ACTIONS — 4x2 Google Pay Style Grid */}
+                        <section className="g-home-actions" aria-label="Quick actions">
+                            <div className="g-home-section-head">
+                                <h2 className="g-home-section-title">Quick actions</h2>
+                            </div>
+                            <div className="g-home-actions-grid">
+                                {[
+                                    { label: 'New invoice', icon: <Plus size={22} />, path: '/create-invoice', primary: true },
+                                    { label: 'Day book', icon: <Clock size={21} />, path: '/day-book' },
+                                    { label: 'Parties', icon: <Landmark size={21} />, path: '/ledgers' },
+                                    { label: 'GST reports', icon: <Receipt size={21} />, path: '/gst-reports' },
+                                    { label: 'Purchase', icon: <Package size={21} />, path: '/create-voucher?type=Purchase' },
+                                    { label: 'Stock', icon: <Box size={21} />, path: '/stock' },
+                                    { label: 'P&L report', icon: <BarChart3 size={21} />, path: '/profit-loss' },
+                                    { label: 'Sync status', icon: <RefreshCw size={21} />, path: '/sync-history' },
+                                ].map((action) => (
+                                    <button
+                                        key={action.path}
+                                        type="button"
+                                        data-native-feedback
+                                        onClick={() => navigate(action.path)}
+                                        className="g-home-action-item"
+                                    >
+                                        <span
+                                            className={`g-home-action-badge ${action.primary ? 'g-home-action-badge--primary' : ''}`}
+                                            aria-hidden="true"
+                                        >
+                                            {action.icon}
+                                        </span>
+                                        <span className="g-home-action-label">{action.label}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </section>
+
+                        {/* 4. RECENT ACTIVITY & PARTY RANKINGS */}
+                        <section className="g-home-activity" aria-label="Recent activity">
+                            <div className="g-home-section-head">
+                                <div className="flex items-baseline gap-2">
+                                    <h2 className="g-home-section-title">Recent activity</h2>
+                                    <span className="g-home-section-sub">{(dashboard?.recentVouchers || []).length} synced</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/vouchers')}
+                                    className="g-home-text-btn"
+                                >
+                                    <span>See all</span>
+                                </button>
+                            </div>
+
+                            <div className="g-segmented" role="tablist" aria-label="Filter recent activity">
+                                {([
+                                    { key: 'all', label: 'All' },
+                                    { key: 'customers', label: 'Customers' },
+                                    { key: 'suppliers', label: 'Suppliers' },
+                                ] as const).map((seg) => {
+                                    const active = mobileVoucherFilter === seg.key;
+                                    return (
+                                        <button
+                                            key={seg.key}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={active}
+                                            data-native-feedback
+                                            onClick={() => setMobileVoucherFilter(seg.key)}
+                                            className={`g-segmented__btn ${active ? 'is-active' : ''}`}
+                                        >
+                                            {active && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
+                                            <span>{seg.label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="g-activity-card">
+                                {mobileVoucherFilter !== 'all' ? (
+                                    (mobileVoucherFilter === 'customers' ? dashboard?.topCustomers : dashboard?.topSuppliers)?.length ? (
+                                        (mobileVoucherFilter === 'customers' ? dashboard?.topCustomers : dashboard?.topSuppliers)
+                                            .slice(0, 10)
+                                            .map((party: any, index: number) => (
+                                                <button
+                                                    key={party.name}
+                                                    type="button"
+                                                    data-native-feedback
+                                                    onClick={() => party.id && navigate(`/ledgers/${party.id}`)}
+                                                    className="g-activity-row"
+                                                >
+                                                    <span className="g-activity-avatar g-activity-avatar--rank">{index + 1}</span>
+                                                    <span className="g-activity-body">
+                                                        <span className="block g-activity-title">{party.name}</span>
+                                                        <span className="block g-activity-meta">
+                                                            {party.count} {mobileVoucherFilter === 'customers' ? 'sales' : party.basis} · {formatFYRange(selectedFY)}
+                                                        </span>
+                                                    </span>
+                                                    <span className="g-activity-amount">{formatCurrency(party.total)}</span>
+                                                </button>
+                                            ))
+                                    ) : (
+                                        <div className="g-activity-empty">
+                                            {mobileVoucherFilter === 'suppliers'
+                                                ? 'No supplier purchases or payments found for this financial year.'
+                                                : 'No customer sales found for this financial year.'}
+                                        </div>
+                                    )
+                                ) : mobileVouchersList.length === 0 ? (
+                                    <div className="g-activity-empty">No transactions found for this financial year.</div>
+                                ) : (
+                                    mobileVouchersList.slice(0, 10).map((v: any) => {
+                                        const amt = Number(v.grand_total) || Number(v.total_amount) || 0;
+                                        const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
+                                        const isReceipt = v.voucher_type === 'Receipt';
+                                        const isPurchase = v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice';
+                                        const openVoucher = () => navigate(`/invoice/${v.id}`, { state: { voucher: v, from: '/dashboard' } });
+                                        const avatarTone = isSale
+                                            ? 'g-activity-avatar--sale'
+                                            : isReceipt
+                                                ? 'g-activity-avatar--receipt'
+                                                : isPurchase
+                                                    ? 'g-activity-avatar--purchase'
+                                                    : 'g-activity-avatar--payment';
+
+                                        return (
+                                            <div
+                                                key={v.id}
+                                                className="g-activity-row cursor-pointer"
+                                                role="button"
+                                                tabIndex={0}
+                                                data-native-feedback
+                                                onClick={openVoucher}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                        e.preventDefault();
+                                                        openVoucher();
+                                                    }
+                                                }}
+                                            >
+                                                <span className={`g-activity-avatar ${avatarTone}`} aria-hidden="true">
+                                                    {isSale ? <ArrowUpRight size={18} /> : isReceipt ? <ArrowDownLeft size={18} /> : isPurchase ? <Package size={18} /> : <Send size={16} />}
+                                                </span>
+
+                                                <div className="g-activity-body">
+                                                    <h4 className="g-activity-title">{v.party_name || 'CASH'}</h4>
+                                                    <p className="g-activity-meta">
+                                                        {v.voucher_type} · #{v.voucher_number || '---'} · {v.voucher_date ? format(new Date(v.voucher_date), 'dd MMM') : 'Recent'}
+                                                    </p>
+                                                </div>
+
+                                                <div className="g-activity-right">
+                                                    <span className={`g-activity-amount ${isReceipt ? 'g-activity-amount--receipt' : ''}`}>
+                                                        {isReceipt ? '+' : ''}{formatCurrency(amt)}
+                                                    </span>
+                                                    <div className="g-activity-actions">
+                                                        <button
+                                                            type="button"
+                                                            className="g-activity-action-btn"
+                                                            data-native-feedback
+                                                            aria-label={`Share voucher ${v.voucher_number || ''}`}
+                                                            title="Share on WhatsApp"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                shareVoucherOnWhatsApp(v, selectedCompany);
+                                                            }}
+                                                        >
+                                                            <MessageCircle size={14} />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="g-activity-action-btn"
+                                                            data-native-feedback
+                                                            aria-label={`View PDF for voucher ${v.voucher_number || ''}`}
+                                                            title="View PDF"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                openVoucher();
+                                                            }}
+                                                        >
+                                                            <FileText size={14} />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </section>
+                    </>
+                )}
             </div>
 
             {/* ======================================================== */}

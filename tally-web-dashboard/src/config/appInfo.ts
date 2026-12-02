@@ -1,10 +1,10 @@
-const pcVersion = '3.2.40';
+const siteUrl = (import.meta.env.VITE_APP_SITE_URL || 'https://tallyonmob.vercel.app').replace(/\/$/, '');
 
 export const APP_INFO = {
     name: 'Syncora',
     packageName: 'com.syncoraa.app',
     company: 'Shaurya Ltd',
-    siteUrl: import.meta.env.VITE_APP_SITE_URL || 'https://tallyonmob.vercel.app',
+    siteUrl,
     playStoreUrl: 'https://play.google.com/store/apps/details?id=com.syncoraa.app',
     supportEmail: import.meta.env.VITE_SUPPORT_EMAIL || 'lovneetrathi@gmail.com',
     supportPhone: import.meta.env.VITE_SUPPORT_PHONE || '+91 9413821007',
@@ -18,8 +18,7 @@ export const APP_INFO = {
     trustCenterPath: '/trust-center',
     lastUpdated: 'March 15, 2026',
     githubRepo: 'jlsfinance/TALLYONMOB',
-    pcDownloadUrl: `https://github.com/jlsfinance/TALLYONMOB/releases/download/v${pcVersion}/SyncoraConnector-Setup-${pcVersion}.exe`,
-    pcVersion,
+    pcDownloadUrl: siteUrl + '/api/connector-download',
     androidDownloadUrl: 'https://github.com/jlsfinance/TALLYONMOB/releases/latest',
 } as const;
 
