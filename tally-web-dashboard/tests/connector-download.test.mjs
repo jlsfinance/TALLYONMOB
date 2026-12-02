@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectWindowsRelease } from '../api/connector-download.js';
+import { selectWindowsRelease } from '../api/_lib/connector-download.js';
 
 function release(version, options = {}) {
     const asset = 'SyncoraConnector-Setup-' + version + '.exe';

@@ -4,6 +4,8 @@ import {
     normalizeTallyPayload,
 } from "../_lib/tallyXml.js";
 
+import connectorDownload from "../_lib/connector-download.js";
+
 const DEFAULT_TALLY_URL = "http://127.0.0.1:9000";
 
 const ledgerMethods = [
@@ -48,6 +50,8 @@ const voucherMethods = [
 ];
 
 export default async function handler(req, res) {
+    if (req.query?.connectorDownload === "1") return connectorDownload(req, res);
+
     if (!["GET", "POST"].includes(req.method)) {
         res.setHeader("Allow", "GET, POST");
         return res.status(405).json({ error: "Method not allowed" });

@@ -2,6 +2,10 @@
     "buildCommand": "npm run build:web",
     "rewrites": [
         {
+            "source": "/api/connector-download",
+            "destination": "/api/tally/sync?connectorDownload=1"
+        },
+        {
             "source": "/api/v1/subscriptions/:path*",
             "destination": "/api/subscription?route=:path*"
         },
