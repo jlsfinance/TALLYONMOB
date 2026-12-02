@@ -2,6 +2,8 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { readAllPages } from '@/lib/readAllPages.mjs';
+import { getGstMonthDateRange } from '@/lib/reportHelpers.mjs';
 import { format, startOfMonth, endOfMonth } from 'date-fns';
 import { FileText, Download, Building2, User, Package, Receipt, Calendar, ShieldCheck, PieChart, Activity } from 'lucide-react';
 import { GlassCard, MetricCard, Badge, Spinner } from '@/components/ui/GlassUI';
@@ -287,38 +289,54 @@ export default function GSTReportsPage() {
         if (selectedCompany?.id && period) loadGSTData();
     }, [selectedCompany, period]);
 
-    const getDateRange = () => {
-        const [year, month] = period.split('-').map(Number);
-        const startDate = new Date(year, month - 1, 1);
-        const endDate = new Date(year, month, 0);
-        return { start: startDate.toISOString().split('T')[0], end: endDate.toISOString().split('T')[0] };
-    };
+    const getDateRange = () => getGstMonthDateRange(period);
 
     const loadGSTData = async () => {
         setLoading(true);
         try {
             const { start, end } = getDateRange();
             const gstVoucherTypes = [...SALE_VOUCHER_TYPES, ...PURCHASE_VOUCHER_TYPES];
-            const { data: vouchersData, error: vouchersError } = await supabase
-                .from('vouchers')
-                .select('*')
-                .eq('company_id', selectedCompany.id)
-                .in('voucher_type', gstVoucherTypes)
-                .gte('voucher_date', start)
-                .lte('voucher_date', end)
-                .or('is_deleted.is.null,is_deleted.eq.false');
+            const { data: vouchersData, error: vouchersError } = await readAllPages(() =>
+                supabase
+                    .from('vouchers')
+                    .select('*')
+                    .eq('company_id', selectedCompany.id)
+                    .in('voucher_type', gstVoucherTypes)
+                    .gte('voucher_date', start)
+                    .lte('voucher_date', end)
+                    .or('is_deleted.is.null,is_deleted.eq.false')
+                    .order('voucher_date', { ascending: true })
+                    .order('id', { ascending: true })
+            );
             if (vouchersError) throw vouchersError;
             const vouchers = vouchersData || [];
             const voucherIds = vouchers.map((v: any) => v.id).filter(Boolean);
-            let stockEntries: any[] = [];
-            let ledgerEntries: any[] = [];
-            if (voucherIds.length > 0) {
-                const [{ data: seData }, { data: leData }] = await Promise.all([
-                    supabase.from('voucher_stock_entries').select('*').eq('is_deleted', false).eq('is_deleted', false).in('voucher_id', voucherIds),
-                    supabase.from('voucher_ledger_entries').select('*').eq('is_deleted', false).eq('is_deleted', false).in('voucher_id', voucherIds)
+            const stockEntries: any[] = [];
+            const ledgerEntries: any[] = [];
+            for (let i = 0; i < voucherIds.length; i += 200) {
+                const chunk = voucherIds.slice(i, i + 200);
+                const [{ data: seData, error: seErr }, { data: leData, error: leErr }] = await Promise.all([
+                    readAllPages(() =>
+                        supabase
+                            .from('voucher_stock_entries')
+                            .select('*')
+                            .eq('is_deleted', false)
+                            .in('voucher_id', chunk)
+                            .order('id', { ascending: true })
+                    ),
+                    readAllPages(() =>
+                        supabase
+                            .from('voucher_ledger_entries')
+                            .select('*')
+                            .eq('is_deleted', false)
+                            .in('voucher_id', chunk)
+                            .order('id', { ascending: true })
+                    )
                 ]);
-                stockEntries = seData || [];
-                ledgerEntries = leData || [];
+                if (seErr) throw seErr;
+                if (leErr) throw leErr;
+                if (seData) stockEntries.push(...seData);
+                if (leData) ledgerEntries.push(...leData);
             }
             const stockByVoucher = (stockEntries || []).reduce((acc: any, entry: any) => {
                 if (!acc[entry.voucher_id]) acc[entry.voucher_id] = [];

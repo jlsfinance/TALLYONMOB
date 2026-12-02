@@ -1604,7 +1604,7 @@ namespace TallySyncApp.Services
                             {
                                 BankPartyName = GetElementValue(bankNode, "PAYMENTFAVOURING") ?? GetElementValue(bankNode, "TRANSACTIONNAME"),
                                 TransactionType = GetElementValue(bankNode, "TRANSACTIONTYPE"),
-                                InstrumentDate = ParseDate(GetElementValue(bankNode, "INSTRUMENTDATE") ?? GetElementValue(bankNode, "DATE")),
+                                InstrumentDate = TallyDateParser.ParseOrNull(GetElementValue(bankNode, "INSTRUMENTDATE") ?? GetElementValue(bankNode, "DATE")),
                                 InstrumentNumber = GetElementValue(bankNode, "INSTRUMENTNUMBER"),
                                 Amount = ParseDecimal(GetElementValue(bankNode, "AMOUNT")),
                                 BankName = GetElementValue(bankNode, "BANKNAME")
@@ -2261,21 +2261,13 @@ namespace TallySyncApp.Services
 
         private static DateTime ParseDate(string? value)
         {
-            if (string.IsNullOrWhiteSpace(value)) return DateTime.Today;
-
-            // Tally date format: YYYYMMDD
-            if (value.Length == 8 && DateTime.TryParseExact(value, "yyyyMMdd", 
-                null, System.Globalization.DateTimeStyles.None, out var result))
+            var parsed = TallyDateParser.ParseOrNull(value);
+            if (parsed.HasValue) return parsed.Value;
+            if (!string.IsNullOrWhiteSpace(value))
             {
-                return result;
+                SyncLogger.Log($"⚠️ Unparseable Tally date '{value.Trim()}'; returning DateTime.MinValue.");
             }
-
-            if (DateTime.TryParse(value, out var parsed))
-            {
-                return parsed;
-            }
-
-            return DateTime.Today;
+            return DateTime.MinValue;
         }
 
         #region HSN Logic

@@ -28,7 +28,11 @@ CREATE TABLE IF NOT EXISTS vouchers (
     voucher_number TEXT,
     voucher_type TEXT,
     vch_date DATE,
+    voucher_date DATE,
+    party_name TEXT,
     amount DECIMAL(15, 2),
+    total_amount DECIMAL(18, 2) DEFAULT 0,
+    is_deleted BOOLEAN DEFAULT false,
     narration TEXT,
     synced_at TIMESTAMPTZ DEFAULT NOW(),
     raw_data JSONB
@@ -72,6 +76,7 @@ CREATE TABLE IF NOT EXISTS stock (
 CREATE INDEX IF NOT EXISTS idx_ledgers_company ON ledgers(company_id);
 CREATE INDEX IF NOT EXISTS idx_vouchers_company ON vouchers(company_id);
 CREATE INDEX IF NOT EXISTS idx_vouchers_date ON vouchers(vch_date);
+CREATE INDEX IF NOT EXISTS idx_vouchers_voucher_date ON vouchers(voucher_date);
 CREATE INDEX IF NOT EXISTS idx_stock_company ON stock(company_id);
 
 -- Enable RLS Policies (Example: Service role only or authenticated access)

@@ -85,6 +85,7 @@ export default function LedgerDetailPage() {
     const [phoneError, setPhoneError] = useState<string | null>(null);
     const [savingPhone, setSavingPhone] = useState(false);
     const [phoneSyncTx, setPhoneSyncTx] = useState<any>(null);
+    const [retryingPhoneSync, setRetryingPhoneSync] = useState(false);
     const [creditLimit, setCreditLimit] = useState(() => {
         try {
             return (JSON.parse(localStorage.getItem('tallylink_credit_limits') || '{}')[id || '']) || 0;
@@ -568,6 +569,24 @@ export default function LedgerDetailPage() {
         }
     };
 
+    const handleRetryPhoneSync = async () => {
+        if (!phoneSyncTx?.id || retryingPhoneSync) return;
+        setRetryingPhoneSync(true);
+        try {
+            const { data, error } = await pendingTransactionApi.retry(phoneSyncTx.id);
+            if (error) {
+                toast.error(error.message || 'Could not queue retry');
+                return;
+            }
+            setPhoneSyncTx(data || { ...phoneSyncTx, status: 'pending', error_message: null });
+            toast.success('Queued for Tally sync retry');
+        } catch (err: any) {
+            toast.error(err?.message || 'Could not queue retry');
+        } finally {
+            setRetryingPhoneSync(false);
+        }
+    };
+
     const handleSaveCreditLimit = () => {
         const val = Number(creditLimitInput) || 0;
         const allLimits = (() => {
@@ -652,13 +671,37 @@ export default function LedgerDetailPage() {
             );
         }
         if (phoneSyncTx.status === 'failed') {
+            const rawError = String(phoneSyncTx.error_message || '');
+            const errorDetail =
+                rawError.includes('LEDGER_PHONE_UPDATE') && rawError.toLowerCase().includes('supported')
+                    ? 'Update PC Connector to v3.2.43+ and tap Retry.'
+                    : rawError;
             return (
-                <span
-                    title={phoneSyncTx.error_message || 'Could not push phone number to Tally'}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/25"
-                >
-                    ✗ Tally sync failed
-                </span>
+                <div className="flex flex-col items-end gap-1">
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        <span
+                            title={rawError || 'Could not push phone number to Tally'}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/25"
+                        >
+                            ✗ Tally sync failed
+                        </span>
+                        {phoneSyncTx.id && (
+                            <button
+                                type="button"
+                                onClick={() => void handleRetryPhoneSync()}
+                                disabled={retryingPhoneSync}
+                                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-[#1E2B38] text-slate-800 dark:text-emerald-400 border border-slate-300 dark:border-emerald-500/30 hover:opacity-90 cursor-pointer disabled:opacity-50"
+                            >
+                                {retryingPhoneSync ? 'Retrying...' : 'Retry'}
+                            </button>
+                        )}
+                    </div>
+                    {errorDetail && (
+                        <span className="text-[10px] text-rose-600 dark:text-rose-300 text-right max-w-[230px] leading-snug">
+                            {errorDetail}
+                        </span>
+                    )}
+                </div>
             );
         }
         return (
@@ -1114,7 +1157,7 @@ export default function LedgerDetailPage() {
                                             onClick={openPhoneModal}
                                             className={
                                                 partyPhone
-                                                    ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#1A2634] border border-[#223244] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer'
+                                                    ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#1A2634] border border-slate-300 dark:border-[#223244] text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:text-white cursor-pointer'
                                                     : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer'
                                             }
                                         >

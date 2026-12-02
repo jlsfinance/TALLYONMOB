@@ -222,15 +222,36 @@ class SyncService {
     }
 
     /**
+     * Find the highest alter_id numerically (using BigInt for digit strings) so '1200' > '999'.
+     */
+    static getMaxAlterId(data) {
+        if (!Array.isArray(data) || data.length === 0) return null;
+        let max = null;
+        for (const item of data) {
+            const raw = item?.alterId ?? item?.alter_id;
+            if (raw === undefined || raw === null) continue;
+            const alterStr = String(raw).trim();
+            if (!alterStr) continue;
+            if (max === null) {
+                max = alterStr;
+                continue;
+            }
+            if (/^\d+$/.test(alterStr) && /^\d+$/.test(max)) {
+                if (BigInt(alterStr) > BigInt(max)) max = alterStr;
+            } else if (alterStr > max) {
+                max = alterStr;
+            }
+        }
+        return max;
+    }
+
+    /**
      * Update sync state for incremental sync tracking
      */
     static async updateSyncState(companyId, dataType, data) {
         try {
             // Find the max alter_id from the synced data
-            const maxAlterId = data.reduce((max, item) => {
-                const alterId = item.alterId || item.alter_id;
-                return alterId && alterId > max ? alterId : max;
-            }, '');
+            const maxAlterId = SyncService.getMaxAlterId(data);
 
             await supabase
                 .from('sync_state')

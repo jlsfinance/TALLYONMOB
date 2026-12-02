@@ -35,6 +35,7 @@
     <Compile Include="..\Services\CloudSyncReader.cs" />
     <Compile Include="..\Services\LicencePurchaseLink.cs" />
     <Compile Include="..\Services\TallyFastExtractor.cs" />
+    <Compile Include="..\Services\TallyDateParser.cs" />
     <Compile Include="..\Services\TallyHistoryPeriod.cs" />
     <Compile Include="..\Services\LedgerMasterXml.cs" />
     <Compile Include="..\Services\LedgerPhoneEditXml.cs" />

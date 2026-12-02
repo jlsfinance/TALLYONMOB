@@ -586,6 +586,8 @@ const pendingTransactionApi = {
     if (tallyVoucherNumber) { updates.tally_voucher_number = tallyVoucherNumber; updates.synced_at = new Date().toISOString(); }
     return await db.from("pending_transactions").update(updates).eq("id", id).select().single();
   },
+  retry: async (id) =>
+    db.from("pending_transactions").update({ status: "pending", error_message: null }).eq("id", id).select().single(),
   delete: async (id) => db.from("pending_transactions").delete().eq("id", id),
 };
 

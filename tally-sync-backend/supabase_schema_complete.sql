@@ -98,14 +98,18 @@ CREATE TABLE IF NOT EXISTS vouchers (
     voucher_number TEXT,
     voucher_type TEXT NOT NULL,                   -- Sales, Purchase, Payment, Receipt, Journal, Contra
     vch_date DATE NOT NULL,
+    voucher_date DATE,
     reference_number TEXT,
     reference_date DATE,
     party_ledger_id TEXT,                         -- FK to ledgers
     party_ledger_name TEXT,
+    party_name TEXT,
     amount DECIMAL(18, 2) DEFAULT 0,
+    total_amount DECIMAL(18, 2) DEFAULT 0,
     is_invoice BOOLEAN DEFAULT false,
     is_accounting_voucher BOOLEAN DEFAULT true,
     is_cancelled BOOLEAN DEFAULT false,
+    is_deleted BOOLEAN DEFAULT false,
     narration TEXT,
     guid TEXT,                                    -- Original GUID for reference
     master_id TEXT,
@@ -370,6 +374,7 @@ CREATE INDEX IF NOT EXISTS idx_ledgers_alter_id ON ledgers(alter_id);
 -- Vouchers
 CREATE INDEX IF NOT EXISTS idx_vouchers_company ON vouchers(company_id);
 CREATE INDEX IF NOT EXISTS idx_vouchers_date ON vouchers(company_id, vch_date);
+CREATE INDEX IF NOT EXISTS idx_vouchers_voucher_date ON vouchers(voucher_date);
 CREATE INDEX IF NOT EXISTS idx_vouchers_type ON vouchers(company_id, voucher_type);
 CREATE INDEX IF NOT EXISTS idx_vouchers_party ON vouchers(company_id, party_ledger_name);
 CREATE INDEX IF NOT EXISTS idx_vouchers_alter_id ON vouchers(alter_id);

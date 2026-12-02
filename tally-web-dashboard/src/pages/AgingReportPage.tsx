@@ -1,13 +1,15 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { readAllPages } from '@/lib/readAllPages.mjs';
+import { calculatePartyAging } from '@/lib/reportHelpers.mjs';
 import { GlassCard, Badge, Button, Spinner } from '@/components/ui/GlassUI';
 import {
     Calendar, TrendingUp, TrendingDown, Users, Filter,
     Download, ChevronRight, AlertTriangle, Clock, CheckCircle,
     Phone, MessageCircle, ArrowUpRight, ArrowDownLeft
 } from 'lucide-react';
-import { format, differenceInDays, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
@@ -32,7 +34,7 @@ export default function AgeingReportPage() {
     const [loading, setLoading] = useState(true);
     const [reportType, setReportType] = useState<'receivable' | 'payable'>('receivable');
     const [parties, setParties] = useState<any[]>([]);
-    const [asOnDate, setAsOnDate] = useState(new Date().toISOString().split('T')[0]);
+    const [asOnDate, setAsOnDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
 
     useEffect(() => {
         if (selectedCompany?.id) loadAgeingData();
@@ -44,99 +46,69 @@ export default function AgeingReportPage() {
             // Fetch all parties (Sundry Debtors for Receivable, Sundry Creditors for Payable)
             const groupName = reportType === 'receivable' ? 'Sundry Debtors' : 'Sundry Creditors';
 
-            const { data: ledgers } = await supabase
-                .from('ledgers')
-                .select('id, name, phone, opening_balance, parent')
-                .eq('company_id', selectedCompany.id)
-                .in('parent', [groupName, groupName.toLowerCase(), groupName.toUpperCase()]);
+            const { data: ledgers, error: ledgersError } = await readAllPages(() =>
+                supabase
+                    .from('ledgers')
+                    .select('id, name, phone, opening_balance, parent')
+                    .eq('company_id', selectedCompany.id)
+                    .eq('is_deleted', false)
+                    .in('parent', [groupName, groupName.toLowerCase(), groupName.toUpperCase()])
+                    .order('id', { ascending: true })
+            );
+            if (ledgersError) throw ledgersError;
 
-            // Fetch all vouchers for these parties
-            const partyNames = (ledgers || []).map(l => l.name);
+            const partyNames = Array.from(
+                new Set((ledgers || []).map((l: any) => l.name).filter(Boolean))
+            );
+            if (partyNames.length === 0) {
+                setParties([]);
+                return;
+            }
 
-            const { data: vouchers } = await supabase
-                .from('vouchers')
-                .select('id, party_name, voucher_type, voucher_date, total_amount, voucher_number')
-                .eq('company_id', selectedCompany.id)
-                .in('party_name', partyNames)
-                .lte('voucher_date', asOnDate)
-                .order('voucher_date', { ascending: true });
+            // Fetch all non-deleted vouchers for these parties in chunks without hitting the 1000-row cap
+            const vouchers: any[] = [];
+            for (let i = 0; i < partyNames.length; i += 100) {
+                const chunk = partyNames.slice(i, i + 100);
+                const { data: chunkVouchers, error: vouchersError } = await readAllPages(() =>
+                    supabase
+                        .from('vouchers')
+                        .select('id, party_name, voucher_type, voucher_date, total_amount, voucher_number')
+                        .eq('company_id', selectedCompany.id)
+                        .in('party_name', chunk)
+                        .lte('voucher_date', asOnDate)
+                        .or('is_deleted.is.null,is_deleted.eq.false')
+                        .order('voucher_date', { ascending: true })
+                        .order('id', { ascending: true })
+                );
+                if (vouchersError) throw vouchersError;
+                if (chunkVouchers) vouchers.push(...chunkVouchers);
+            }
 
-            // Calculate outstanding for each party with age buckets
+            const vouchersByParty = new Map<string, any[]>();
+            for (const v of vouchers) {
+                const key = String(v.party_name || '');
+                if (!vouchersByParty.has(key)) vouchersByParty.set(key, []);
+                vouchersByParty.get(key)!.push(v);
+            }
+
+            // Calculate outstanding for each party with age buckets and carried-forward advances
             const partyData: any[] = [];
-            const today = new Date(asOnDate);
-
             for (const ledger of (ledgers || [])) {
-                const partyVouchers = (vouchers || []).filter(v => v.party_name === ledger.name);
-
-                // Calculate running balance for each voucher
-                let openingBal = Number(ledger.opening_balance) || 0;
-                const buckets: Record<string, number> = {
-                    current: 0,
-                    '31-60': 0,
-                    '61-90': 0,
-                    '91-120': 0,
-                    '120+': 0
-                };
-
-                // For Receivable: Sales add, Receipt subtract
-                // For Payable: Purchase add, Payment subtract
-                const unpaidVouchers: any[] = [];
-
-                partyVouchers.forEach(v => {
-                    const amount = Math.abs(Number(v.total_amount) || 0);
-                    const vType = v.voucher_type;
-                    const vDate = new Date(v.voucher_date);
-                    const age = differenceInDays(today, vDate);
-
-                    if (reportType === 'receivable') {
-                        if (vType === 'Sales' || vType === 'Debit Note') {
-                            unpaidVouchers.push({ ...v, amount, age });
-                        } else if (vType === 'Receipt' || vType === 'Credit Note') {
-                            // Knock off oldest vouchers first
-                            let remaining = amount;
-                            for (const uv of unpaidVouchers) {
-                                if (remaining <= 0) break;
-                                const knockOff = Math.min(uv.amount, remaining);
-                                uv.amount -= knockOff;
-                                remaining -= knockOff;
-                            }
-                        }
-                    } else {
-                        if (vType === 'Purchase' || vType === 'Credit Note') {
-                            unpaidVouchers.push({ ...v, amount, age });
-                        } else if (vType === 'Payment' || vType === 'Debit Note') {
-                            let remaining = amount;
-                            for (const uv of unpaidVouchers) {
-                                if (remaining <= 0) break;
-                                const knockOff = Math.min(uv.amount, remaining);
-                                uv.amount -= knockOff;
-                                remaining -= knockOff;
-                            }
-                        }
-                    }
+                const partyVouchers = vouchersByParty.get(String(ledger.name || '')) || [];
+                const { buckets, total, advance, unpaidVouchers } = calculatePartyAging({
+                    ledger,
+                    vouchers: partyVouchers,
+                    reportType,
+                    asOnDate,
                 });
-
-                // Distribute remaining amounts to age buckets
-                unpaidVouchers.filter(v => v.amount > 0).forEach(v => {
-                    const bucket = AGE_BUCKETS.find(b => v.age >= b.min && v.age <= b.max);
-                    if (bucket) {
-                        buckets[bucket.id] += v.amount;
-                    }
-                });
-
-                // Add opening balance to oldest bucket if positive
-                if (openingBal > 0) {
-                    buckets['120+'] += openingBal;
-                }
-
-                const total = Object.values(buckets).reduce((sum, val) => sum + val, 0);
 
                 if (total > 0) {
                     partyData.push({
                         ...ledger,
                         buckets,
                         total,
-                        unpaidVouchers: unpaidVouchers.filter(v => v.amount > 0)
+                        advance,
+                        unpaidVouchers,
                     });
                 }
             }
