@@ -1957,6 +1957,50 @@ namespace TallySyncApp.Services
             }
         }
 
+        /// <summary>
+        /// Best-effort sync of an updated ledger phone number back to cloud ledgers table.
+        /// </summary>
+        public async Task<bool> UpdateLedgerPhoneAsync(string companyId, string? ledgerId, string? ledgerName, string phone)
+        {
+            try
+            {
+                AddAuthHeader();
+                string filter;
+                if (Guid.TryParse(ledgerId, out var parsedId))
+                {
+                    filter = $"company_id=eq.{Uri.EscapeDataString(companyId)}&id=eq.{Uri.EscapeDataString(parsedId.ToString())}";
+                }
+                else if (!string.IsNullOrWhiteSpace(ledgerName))
+                {
+                    filter = $"company_id=eq.{Uri.EscapeDataString(companyId)}&name=eq.{Uri.EscapeDataString(ledgerName.Trim())}&is_deleted=not.is.true";
+                }
+                else
+                {
+                    return false;
+                }
+
+                var url = $"{_supabaseUrl}/rest/v1/ledgers?{filter}";
+                var json = JsonConvert.SerializeObject(new { phone });
+                using var request = new HttpRequestMessage(HttpMethod.Patch, url)
+                {
+                    Content = new StringContent(json, Encoding.UTF8, "application/json")
+                };
+
+                using var response = await _httpClient.SendAsync(request);
+                if (!response.IsSuccessStatusCode)
+                {
+                    SyncLogger.Log($"⚠️ UpdateLedgerPhoneAsync HTTP {(int)response.StatusCode} for '{ledgerName ?? ledgerId}'");
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                SyncLogger.Log($"⚠️ UpdateLedgerPhoneAsync error: {ex.Message}");
+                return false;
+            }
+        }
+
         // ============================================
         // VOUCHER DELETE DETECTION
         // ============================================

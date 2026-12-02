@@ -8,7 +8,13 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFY } from '@/contexts/FYContext';
-import { supabase as insforgeClient, ledgerApi } from '@/lib/supabase';
+import { supabase as insforgeClient, ledgerApi, pendingTransactionApi } from '@/lib/supabase';
+import {
+    LEDGER_PHONE_UPDATE_TYPE,
+    normalizeLedgerPhone,
+    buildLedgerPhoneUpdatePayload,
+    matchesLedgerPhoneTx,
+} from '@/lib/ledgerPhone.mjs';
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import toast from 'react-hot-toast';
 import {
@@ -70,10 +76,15 @@ export default function LedgerDetailPage() {
     const [notes, setNotes] = useState<string>('');
     const [noteInput, setNoteInput] = useState('');
 
-    // Credit limit modal state
+    // Credit limit & phone modal state
     const [showReminderDialog, setShowReminderDialog] = useState(false);
     const [showCreditLimitModal, setShowCreditLimitModal] = useState(false);
     const [creditLimitInput, setCreditLimitInput] = useState('');
+    const [showPhoneModal, setShowPhoneModal] = useState(false);
+    const [phoneInput, setPhoneInput] = useState('');
+    const [phoneError, setPhoneError] = useState<string | null>(null);
+    const [savingPhone, setSavingPhone] = useState(false);
+    const [phoneSyncTx, setPhoneSyncTx] = useState<any>(null);
     const [creditLimit, setCreditLimit] = useState(() => {
         try {
             return (JSON.parse(localStorage.getItem('tallylink_credit_limits') || '{}')[id || '']) || 0;
@@ -168,6 +179,32 @@ export default function LedgerDetailPage() {
     useEffect(() => {
         loadLedgerDetails();
     }, [loadLedgerDetails]);
+
+    useEffect(() => {
+        let cancelled = false;
+        const companyId = selectedCompany?.id;
+        if (!companyId || (!ledger?.id && !ledger?.name)) {
+            setPhoneSyncTx(null);
+            return;
+        }
+        (async () => {
+            try {
+                const { data, error } = await pendingTransactionApi.listByType(
+                    companyId,
+                    LEDGER_PHONE_UPDATE_TYPE,
+                    25
+                );
+                if (cancelled || error || !Array.isArray(data)) return;
+                const matched = data.find((tx: any) => matchesLedgerPhoneTx(tx, ledger));
+                setPhoneSyncTx(matched || null);
+            } catch {
+                // Non-fatal for roles without queue read access
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedCompany?.id, ledger?.id, ledger?.name]);
 
     // Helper to parse quantity and unit cleanly (e.g. "30.00 PAIR" -> 30, "PAIR")
     const parseQtyAndUnit = (rawQty: any, rawUnit?: string) => {
@@ -462,6 +499,75 @@ export default function LedgerDetailPage() {
 
     const handleSetReminder = () => setShowReminderDialog(true);
 
+    const openPhoneModal = () => {
+        setPhoneInput(phone || '');
+        setPhoneError(null);
+        setShowPhoneModal(true);
+    };
+
+    const handleSavePhone = async () => {
+        const normalized = normalizeLedgerPhone(phoneInput);
+        if (!normalized.valid || !normalized.phone) {
+            setPhoneError(normalized.error || 'Enter a valid phone number');
+            return;
+        }
+        if (!selectedCompany?.id || !ledger) {
+            toast.error('Company or ledger details are missing');
+            return;
+        }
+
+        setSavingPhone(true);
+        setPhoneError(null);
+        try {
+            const isUuidLedger = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                String(ledger.id || '')
+            );
+            if (isUuidLedger) {
+                const { error: ledgerErr } = await ledgerApi.updatePhone(
+                    selectedCompany.id,
+                    ledger.id,
+                    normalized.phone
+                );
+                if (ledgerErr) {
+                    const msg = ledgerErr.message || 'Could not update phone number';
+                    setPhoneError(msg);
+                    toast.error(msg);
+                    return;
+                }
+            }
+
+            setLedger((prev: any) => (prev ? { ...prev, phone: normalized.phone } : prev));
+
+            const payload = buildLedgerPhoneUpdatePayload({
+                ledger,
+                phone: normalized.phone,
+                previousPhone: phone || null,
+            });
+            const { data: queuedTx, error: queueErr } = await pendingTransactionApi.createLedgerPhoneUpdate(
+                selectedCompany.id,
+                payload
+            );
+
+            if (queueErr) {
+                setShowPhoneModal(false);
+                toast(`Phone saved in app, but could not queue Tally sync: ${queueErr.message}`, {
+                    icon: '⚠️',
+                });
+                return;
+            }
+
+            setPhoneSyncTx(queuedTx || { status: 'pending', voucher_data: payload });
+            setShowPhoneModal(false);
+            toast.success('Phone saved & queued to sync with Tally');
+        } catch (err: any) {
+            const msg = err?.message || 'Failed to save phone number';
+            setPhoneError(msg);
+            toast.error(msg);
+        } finally {
+            setSavingPhone(false);
+        }
+    };
+
     const handleSaveCreditLimit = () => {
         const val = Number(creditLimitInput) || 0;
         const allLimits = (() => {
@@ -536,6 +642,32 @@ export default function LedgerDetailPage() {
         }
     };
 
+    const renderPhoneSyncBadge = () => {
+        if (!phoneSyncTx) return null;
+        if (phoneSyncTx.status === 'synced') {
+            return (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
+                    ✓ Synced to Tally
+                </span>
+            );
+        }
+        if (phoneSyncTx.status === 'failed') {
+            return (
+                <span
+                    title={phoneSyncTx.error_message || 'Could not push phone number to Tally'}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/25"
+                >
+                    ✗ Tally sync failed
+                </span>
+            );
+        }
+        return (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                ⏳ Syncing to Tally
+            </span>
+        );
+    };
+
     if (loading && !ledger) {
         return (
             <div className="min-h-screen bg-[#0B1118] flex items-center justify-center">
@@ -602,8 +734,27 @@ export default function LedgerDetailPage() {
                                 <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-0.5 shrink-0">
                                     ✓ Customer
                                 </span>
-                                <span className="text-[10px] text-slate-400 font-medium truncate">
-                                    {partyPhone ? phone : 'No phone synced'} • {ledger.parent_group?.replace('Sundry ', '') || 'Party'}
+                                <span className="text-[10px] text-slate-400 font-medium truncate flex items-center gap-1.5">
+                                    {partyPhone ? (
+                                        <button
+                                            type="button"
+                                            onClick={openPhoneModal}
+                                            title="Edit phone number"
+                                            className="inline-flex items-center gap-1 text-slate-300 hover:text-white cursor-pointer"
+                                        >
+                                            <span>{phone}</span>
+                                            <Edit3 size={10} className="text-slate-400" />
+                                        </button>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={openPhoneModal}
+                                            className="text-emerald-400 font-bold underline underline-offset-2 cursor-pointer"
+                                        >
+                                            + Add Phone
+                                        </button>
+                                    )}
+                                    <span>• {ledger.parent_group?.replace('Sundry ', '') || 'Party'}</span>
                                 </span>
                             </div>
                         </div>
@@ -953,7 +1104,36 @@ export default function LedgerDetailPage() {
 
                         <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38] space-y-2">
                             <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-400">Master Information</h3>
-                            <div className="flex justify-between py-1"><span className="text-slate-400">Phone:</span><span className="font-bold text-white">{partyPhone ? phone : 'No phone synced'}</span></div>
+                            <div className="flex items-start justify-between gap-2 py-1">
+                                <span className="text-slate-400 shrink-0">Phone:</span>
+                                <div className="flex flex-col items-end gap-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap justify-end">
+                                        <span className="font-bold text-white">{partyPhone ? phone : 'No phone synced'}</span>
+                                        <button
+                                            type="button"
+                                            onClick={openPhoneModal}
+                                            className={
+                                                partyPhone
+                                                    ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#1A2634] border border-[#223244] text-[11px] font-bold text-slate-300 hover:text-white cursor-pointer'
+                                                    : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer'
+                                            }
+                                        >
+                                            {partyPhone ? (
+                                                <>
+                                                    <Edit3 size={11} />
+                                                    <span>Edit</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Plus size={11} />
+                                                    <span>Add Phone</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                    {renderPhoneSyncBadge()}
+                                </div>
+                            </div>
                             <div className="flex justify-between py-1"><span className="text-slate-400">GSTIN:</span><span className="font-mono text-white">{ledger.gstin || '-'}</span></div>
                             <div className="flex justify-between py-1"><span className="text-slate-400">Address:</span><span className="text-right text-white max-w-[200px]">{ledger.address || '-'}</span></div>
                         </div>
@@ -1035,9 +1215,32 @@ export default function LedgerDetailPage() {
                             <div className="flex items-center gap-2">
                                 <h1 className="text-sm font-black text-[var(--on-surface)] tracking-tight truncate max-w-[150px] lg:max-w-[220px] xl:max-w-[300px]">{ledger.name}</h1>
                             </div>
-                            <p className="text-[10px] text-[var(--text-muted)] truncate">
-                                Closing: <span className="font-bold text-[#00A36C] dark:text-[#00E599]">{balanceVerified ? formatCurrency(closingBalance) : 'Unverified'}</span>
-                                <span className="hidden lg:inline"> • {partyPhone ? phone : 'No phone synced'}</span>
+                            <p className="text-[10px] text-[var(--text-muted)] truncate flex items-center gap-1">
+                                <span>Closing: <span className="font-bold text-[#00A36C] dark:text-[#00E599]">{balanceVerified ? formatCurrency(closingBalance) : 'Unverified'}</span></span>
+                                <span className="hidden lg:inline-flex items-center gap-1">
+                                    <span>•</span>
+                                    {partyPhone ? (
+                                        <>
+                                            <span>{phone}</span>
+                                            <button
+                                                type="button"
+                                                onClick={openPhoneModal}
+                                                title="Edit phone number"
+                                                className="inline-flex items-center text-[var(--text-muted)] hover:text-[var(--on-surface)] cursor-pointer p-0.5 rounded"
+                                            >
+                                                <Edit3 size={10} />
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={openPhoneModal}
+                                            className="text-[#00A36C] dark:text-[#00E599] font-bold hover:underline cursor-pointer"
+                                        >
+                                            + Add Phone
+                                        </button>
+                                    )}
+                                </span>
                             </p>
                         </div>
                     </div>
@@ -1384,7 +1587,36 @@ export default function LedgerDetailPage() {
                         </div>
                         <div className="p-5 rounded-2xl bg-[#121B24] border border-[#1E2B38] space-y-3">
                             <h3 className="text-xs font-black uppercase text-slate-400 tracking-wider">Party Details</h3>
-                            <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">Contact:</span><span className="text-xs font-bold text-white">{partyPhone ? phone : 'No phone synced'}</span></div>
+                            <div className="flex items-start justify-between gap-3 py-1.5">
+                                <span className="text-xs text-slate-400 shrink-0">Contact:</span>
+                                <div className="flex flex-col items-end gap-1.5 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap justify-end">
+                                        <span className="text-xs font-bold text-white">{partyPhone ? phone : 'No phone synced'}</span>
+                                        <button
+                                            type="button"
+                                            onClick={openPhoneModal}
+                                            className={
+                                                partyPhone
+                                                    ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#16202C] border border-[#223244] text-[11px] font-bold text-slate-300 hover:text-white hover:border-[#00D284]/50 transition-colors cursor-pointer'
+                                                    : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#00D284]/15 border border-[#00D284]/35 text-[11px] font-black text-[#00E599] hover:bg-[#00D284]/25 transition-colors cursor-pointer'
+                                            }
+                                        >
+                                            {partyPhone ? (
+                                                <>
+                                                    <Edit3 size={12} />
+                                                    <span>Edit</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Plus size={12} />
+                                                    <span>Add Phone</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                    {renderPhoneSyncBadge()}
+                                </div>
+                            </div>
                             <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">GSTIN:</span><span className="text-xs font-mono text-white">{ledger.gstin || '-'}</span></div>
                             <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">Parent Group:</span><span className="text-xs font-bold text-white">{ledger.parent_group || ledger.parent || '-'}</span></div>
                             <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">Address:</span><span className="text-xs text-white max-w-xs text-right">{ledger.address || '-'}</span></div>
@@ -1443,6 +1675,78 @@ export default function LedgerDetailPage() {
             </div>
 
             {showReminderDialog && <ReminderDialog ledger={ledger} companyId={selectedCompany?.id} userId={user?.id} onClose={() => setShowReminderDialog(false)} />}
+
+            {/* MODAL: ADD / EDIT PHONE NUMBER */}
+            {showPhoneModal && (
+                <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="phone-modal-title">
+                    <div className="w-full max-w-sm bg-[#121B24] border border-[#1E2B38] rounded-3xl p-6 space-y-4 shadow-2xl">
+                        <div className="flex justify-between items-center">
+                            <div className="flex items-center gap-2">
+                                <Phone size={16} className="text-[#00D284]" />
+                                <h3 id="phone-modal-title" className="text-sm font-black text-white">
+                                    {partyPhone ? 'Edit Phone Number' : 'Add Phone Number'}
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setShowPhoneModal(false)}
+                                disabled={savingPhone}
+                                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer disabled:opacity-50"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+                        <p className="text-xs text-slate-400">
+                            Update contact number for <span className="font-bold text-white">{ledger.name}</span>. It will update here immediately and sync into TallyPrime automatically.
+                        </p>
+                        <div>
+                            <label htmlFor="ledger-phone-input" className="text-[10px] font-black uppercase text-slate-400 block mb-1">
+                                Phone Number
+                            </label>
+                            <input
+                                id="ledger-phone-input"
+                                type="tel"
+                                autoFocus
+                                value={phoneInput}
+                                onChange={e => {
+                                    setPhoneInput(e.target.value);
+                                    if (phoneError) setPhoneError(null);
+                                }}
+                                onKeyDown={e => {
+                                    if (e.key === 'Enter' && !savingPhone) {
+                                        e.preventDefault();
+                                        void handleSavePhone();
+                                    }
+                                }}
+                                placeholder="e.g. 9876543210 or +91 9876543210"
+                                className="w-full px-4 py-2.5 rounded-xl bg-[#16202C] border border-[#223244] text-sm text-white font-bold focus:outline-none focus:border-[#00D284]"
+                            />
+                            {phoneError && (
+                                <p className="mt-1.5 text-xs text-rose-400 font-medium">{phoneError}</p>
+                            )}
+                        </div>
+                        <div className="flex gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowPhoneModal(false)}
+                                disabled={savingPhone}
+                                className="flex-1 py-2.5 rounded-xl border border-[#223244] text-xs font-bold text-slate-300 hover:bg-[#16202C] cursor-pointer disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => void handleSavePhone()}
+                                disabled={savingPhone}
+                                className="flex-1 py-2.5 rounded-xl bg-[#00D284] text-black text-xs font-black shadow-md hover:bg-[#00BF76] cursor-pointer disabled:opacity-50"
+                            >
+                                {savingPhone ? 'Saving...' : 'Save & Sync to Tally'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* MODAL 1: SET CREDIT LIMIT */}
             {showCreditLimitModal && (

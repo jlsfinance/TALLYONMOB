@@ -295,6 +295,8 @@ const ledgerApi = {
     return await q;
   },
   getById: async (id) => db.from("ledgers").select("*").eq("id", id).single(),
+  updatePhone: async (companyId, ledgerId, phone) =>
+    db.from("ledgers").update({ phone }).eq("id", ledgerId).eq("company_id", companyId).select().single(),
   getGroups: async (companyId) => {
     const { data, error } = await db.from("ledgers").select("parent").eq("company_id", companyId).eq("is_deleted", false);
     if (error) return { data: [], error };
@@ -569,6 +571,16 @@ const pendingTransactionApi = {
   createPurchaseInvoice: async (companyId, invoiceData) => pendingTransactionApi.create(companyId, "Purchase", invoiceData),
   createReceipt: async (companyId, receiptData) => pendingTransactionApi.create(companyId, "Receipt", receiptData),
   createPayment: async (companyId, paymentData) => pendingTransactionApi.create(companyId, "Payment", paymentData),
+  createLedgerPhoneUpdate: async (companyId, phoneUpdateData) =>
+    pendingTransactionApi.create(companyId, "LEDGER_PHONE_UPDATE", phoneUpdateData),
+  listByType: async (companyId, transactionType, limit = 30) =>
+    db
+      .from("pending_transactions")
+      .select("*")
+      .eq("company_id", companyId)
+      .eq("transaction_type", transactionType)
+      .order("created_at", { ascending: false })
+      .limit(limit),
   updateStatus: async (id, status, tallyVoucherNumber = null, errorMessage = null) => {
     const updates = { status, error_message: errorMessage };
     if (tallyVoucherNumber) { updates.tally_voucher_number = tallyVoucherNumber; updates.synced_at = new Date().toISOString(); }

@@ -398,6 +398,7 @@ export default function TallySyncPage() {
                             <div className="divide-y divide-[#1A2634]">
                                 {queue.map((t: any) => {
                                     const vd = t.voucher_data || {};
+                                    const isPhoneUpdate = t.transaction_type === 'LEDGER_PHONE_UPDATE';
                                     return (
                                         <div key={t.id} className="flex items-center gap-2.5 sm:gap-3 py-2.5 px-3 sm:px-4">
                                             <div className="flex-1 min-w-0">
@@ -405,18 +406,19 @@ export default function TallySyncPage() {
                                                     <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                                                         t.transaction_type === 'Sales' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' :
                                                         t.transaction_type === 'Purchase' ? 'bg-orange-500/15 text-orange-400 border border-orange-500/30' :
+                                                        isPhoneUpdate ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/30' :
                                                         'bg-blue-500/15 text-blue-400 border border-blue-500/30'
                                                     }`}>
-                                                        {t.transaction_type}
+                                                        {isPhoneUpdate ? 'Phone Update' : t.transaction_type}
                                                     </span>
                                                     <p className="text-xs sm:text-sm font-bold text-white truncate">
-                                                        {vd.party_name || 'Unknown party'}
+                                                        {vd.party_name || vd.ledger_name || 'Unknown party'}
                                                     </p>
                                                 </div>
                                                 <p className="text-[10px] sm:text-xs text-slate-400 mt-0.5">
                                                     {t.created_at ? format(new Date(t.created_at), 'dd MMM yyyy, HH:mm') : ''}
                                                     {t.status === 'pending' && ' • ⏳ Waiting for PC app sync'}
-                                                    {t.status === 'synced' && ` • ✅ Tally #${t.tally_voucher_number || 'OK'}`}
+                                                    {t.status === 'synced' && (isPhoneUpdate ? ' • ✅ Updated in Tally' : ` • ✅ Tally #${t.tally_voucher_number || 'OK'}`)}
                                                     {t.status === 'processing' && (Date.now() - Date.parse(t.updated_at || t.created_at) > 15 * 60 * 1000
                                                         ? ' • Check this voucher in Tally. Cloud status could not be confirmed.'
                                                         : ' • Sending to Tally')}
@@ -425,7 +427,7 @@ export default function TallySyncPage() {
                                             </div>
                                             <div className="flex items-center gap-2 shrink-0">
                                                 <p className="text-xs sm:text-sm font-black text-white whitespace-nowrap">
-                                                    {formatCurrency(Number(vd.grand_total ?? vd.total_amount ?? 0))}
+                                                    {isPhoneUpdate ? (vd.phone || '-') : formatCurrency(Number(vd.grand_total ?? vd.total_amount ?? 0))}
                                                 </p>
                                                 <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${
                                                     t.status === 'pending' ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' :

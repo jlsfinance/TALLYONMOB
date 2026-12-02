@@ -332,6 +332,30 @@ namespace TallySyncApp.Services
 
                         if (success)
                         {
+                            if (LedgerPhoneEditXml.IsLedgerPhoneUpdate(transaction.TransactionType))
+                            {
+                                var payload = transaction.VoucherData as JObject
+                                    ?? JObject.Parse(transaction.VoucherData?.ToString() ?? "{}");
+                                var updatedPhone = LedgerPhoneEditXml.NormalizePhone(payload.Value<string>("phone"));
+                                var ledgerName = payload.Value<string>("ledger_name") ?? payload.Value<string>("party_name");
+                                var target = LedgerPhoneEditXml.ResolveTargetLedger(
+                                    context.Ledgers,
+                                    payload.Value<string>("ledger_guid"),
+                                    payload.Value<string>("master_id"),
+                                    ledgerName);
+                                if (target != null && updatedPhone != null)
+                                    target.Phone = updatedPhone;
+                                if (updatedPhone != null)
+                                {
+                                    await _apiClient.UpdateLedgerPhoneAsync(
+                                        companyId,
+                                        payload.Value<string>("ledger_id"),
+                                        ledgerName,
+                                        updatedPhone);
+                                    voucherNumber = updatedPhone;
+                                }
+                            }
+
                             var acknowledged = false;
                             for (var attempt = 0; attempt < 3 && !acknowledged; attempt++)
                             {
@@ -465,6 +489,13 @@ namespace TallySyncApp.Services
                     return (true, doc.Descendants("LASTVCHID").FirstOrDefault()?.Value ?? "OK", null);
                 }
 
+                if (LedgerPhoneEditXml.IsLedgerAlterRequest(xmlRequest))
+                {
+                    if (!LedgerPhoneEditXml.IsConfirmedAlter(doc))
+                        return (false, null, $"Ledger phone update not confirmed by Tally (created={created}, altered={altered}). Check the ledger in Tally before retrying.");
+                    return (true, "LEDGER_UPDATED", null);
+                }
+
                 // Delete import answers DELETED=1 only.
                 if (deleted == "1")
                 {
@@ -499,6 +530,10 @@ namespace TallySyncApp.Services
                 if (string.Equals(transaction.TransactionType, "VOUCHER_DELETE", StringComparison.OrdinalIgnoreCase))
                 {
                     return await GenerateDeleteVoucherXmlAsync(transaction, companyName, voucherData);
+                }
+                if (LedgerPhoneEditXml.IsLedgerPhoneUpdate(transaction.TransactionType))
+                {
+                    return await GenerateLedgerPhoneAlterXmlAsync(companyName, voucherData, ctx);
                 }
                 if (isVoucherEdit && string.IsNullOrWhiteSpace(VoucherTallyGuid(voucherData)))
                 {
@@ -1886,6 +1921,42 @@ namespace TallySyncApp.Services
 
             AppendEnvelopeEnd(xml);
             return (xml.ToString(), null);
+        }
+
+        private async Task<(string Xml, string? Error)> GenerateLedgerPhoneAlterXmlAsync(
+            string companyName, JObject voucherData, CompanyContext ctx)
+        {
+            var normalizedPhone = LedgerPhoneEditXml.NormalizePhone(voucherData.Value<string>("phone"));
+            if (normalizedPhone == null)
+                return ("", "Invalid phone number; skipped Tally ledger update.");
+
+            var ledgerName = voucherData.Value<string>("ledger_name") ?? voucherData.Value<string>("party_name");
+            var ledgerGuid = voucherData.Value<string>("ledger_guid");
+            var masterId = voucherData.Value<string>("master_id");
+
+            var target = LedgerPhoneEditXml.ResolveTargetLedger(ctx.Ledgers, ledgerGuid, masterId, ledgerName);
+            if (target == null)
+            {
+                try
+                {
+                    var refreshed = await _tallyConnector.GetLedgersAsync(companyName);
+                    if (refreshed != null)
+                    {
+                        ctx.Ledgers = refreshed;
+                        ctx.LedgersAt = DateTime.UtcNow;
+                    }
+                    target = LedgerPhoneEditXml.ResolveTargetLedger(ctx.Ledgers, ledgerGuid, masterId, ledgerName);
+                }
+                catch (Exception ex)
+                {
+                    SyncLogger.Log($"⚠️ Ledger refresh failed while resolving '{ledgerName}': {ex.Message}");
+                }
+            }
+
+            if (target == null || string.IsNullOrWhiteSpace(target.Name))
+                return ("", $"Ledger '{ledgerName ?? "Unknown"}' Tally me nahi mila; phone update nahi kiya taaki duplicate ledger na bane.");
+
+            return (LedgerPhoneEditXml.BuildAlterPhoneXml(companyName, target.Name, normalizedPhone), null);
         }
 
         /// <summary>
