@@ -59,6 +59,8 @@ jobs:
           if (!$env:SUPABASE_ANON_KEY) { throw 'SUPABASE_ANON_KEY is required' }
           $settings = Get-Content tally-windows-sync/appsettings.template.json -Raw | ConvertFrom-Json
           $settings.SyncSettings.ApiKey = $env:SUPABASE_ANON_KEY
+          $settings.AuthSettings.SupabaseAnonKey = $env:SUPABASE_ANON_KEY
+          $settings.TelemetrySettings.ApiKey = $env:SUPABASE_ANON_KEY
           $settings | ConvertTo-Json -Depth 20 | Set-Content tally-windows-sync/appsettings.json -Encoding utf8
           npm ci --prefix tally-windows-sync/whatsapp-notifier --omit=dev --no-audit --no-fund
           if ($LASTEXITCODE) { throw 'WhatsApp helper dependencies could not be installed' }
