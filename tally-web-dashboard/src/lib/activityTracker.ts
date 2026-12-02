@@ -39,21 +39,11 @@ async function flush() {
   saveQueue(queue);
 
   try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.access_token) return;
-
-    await fetch(
-      `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/track-activity`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`,
-          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
-        },
-        body: JSON.stringify({ events: batch }),
-      }
-    );
+    // The track-activity edge function is not deployed. Write straight to the table;
+    // RLS already allows authenticated users (policy: auth_all_activity_logs).
+    const rows = batch.map(e => ({ ...e, user_id: userId }));
+    const { error } = await supabase.from('user_activity_logs').insert(rows);
+    if (error) throw error;
   } catch (err) {
     // Re-queue on failure
     const currentQueue = getQueue();
