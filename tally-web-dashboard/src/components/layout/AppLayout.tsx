@@ -358,6 +358,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                         <div className="flex-1 min-w-0">
                                             <p className="text-sm font-bold text-[var(--on-surface)] truncate">{user.email?.split('@')[0]}</p>
                                             <p className="text-[10px] text-[var(--text-muted)] truncate">{user.email}</p>
+                                            <div className="mt-1.5" onClick={() => setShowMobileMenu(false)}>
+                                                <LicenseBadge compact />
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -378,6 +381,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                             <option key={c.id} value={c.id} className="bg-[var(--surface)] text-[var(--on-surface)]">{c.name}</option>
                                         ))}
                                     </select>
+                                    {selectedCompany.gstin && (
+                                        <p className="mt-1 px-1 text-[10px] font-medium text-[var(--text-muted)] truncate">
+                                            GST · {selectedCompany.gstin}
+                                        </p>
+                                    )}
                                 </div>
                             )}
 
@@ -447,20 +455,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <div className="sidebar-brand h-14 flex items-center justify-between px-4 border-b border-[var(--border)]">
                     <div className="flex items-center gap-2.5 min-w-0">
                         <SyncoraBrand theme="auto" subtitle="Cloud" iconSize={32} wordmarkHeight={14} iconOnly={!sidebarOpen} />
-                        {sidebarOpen && user && (
-                            <>
-                                <div className="w-px h-6 bg-[var(--border)] mx-1" />
-                                <div className="flex items-center gap-2 ml-auto min-w-0">
-                                    <div className="w-7 h-7 rounded-full bg-[var(--primary)] text-white flex items-center justify-center font-bold text-[10px] flex-shrink-0">
-                                        {user.email?.charAt(0).toUpperCase()}
-                                    </div>
-                                    <div className="min-w-0">
-                                        <p className="text-[10px] font-semibold text-[var(--on-surface)] truncate leading-none">{user.email?.split('@')[0]}</p>
-                                        <button onClick={() => signOut()} className="text-[8px] font-medium text-red-500 hover:underline leading-none mt-0.5">Sign Out</button>
-                                    </div>
-                                </div>
-                            </>
-                        )}
                     </div>
                     <button
                         onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -469,6 +463,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                         {sidebarOpen ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
                     </button>
                 </div>
+
+                {/* User Profile Card (Desktop) */}
+                {sidebarOpen && user && (
+                    <div className="sidebar-profile mx-3 mt-3 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-container)]">
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-lg bg-[var(--primary)] text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
+                                {user.email?.charAt(0).toUpperCase()}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-2">
+                                    <p className="text-xs font-bold text-[var(--on-surface)] truncate">{user.email?.split('@')[0]}</p>
+                                    <button onClick={() => signOut()} className="text-[10px] font-medium text-red-500 hover:underline shrink-0">Sign Out</button>
+                                </div>
+                                <div className="mt-1.5">
+                                    <LicenseBadge compact />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* Company Selector (Desktop) */}
                 {sidebarOpen && selectedCompany && (
@@ -549,7 +563,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 data-native-feedback
                                 aria-label="Open menu"
                             >
-                                <Menu size={22} />
+                                <Menu size={20} />
                             </button>
                             <SafeLink
                                 to="/select-company"
@@ -560,8 +574,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 <span className="g-topbar-company-name">
                                     {selectedCompany?.name || 'Select company'}
                                 </span>
-                                <ChevronDown size={16} className="g-topbar-company-caret" />
+                                <ChevronDown size={15} className="g-topbar-company-caret" />
                             </SafeLink>
+                            <div className="dashboard-fy-selector" aria-label="Financial year">
+                                <button type="button" data-native-feedback onClick={() => stepFY(-1)} aria-label="Previous Financial Year">‹</button>
+                                <select aria-label="Select financial year" value={selectedFY} onChange={(event) => setSelectedFY(event.target.value)}>
+                                    {Array.from({ length: 21 }, (_, index) => {
+                                        const year = getFYStartYear(selectedFY) + 5 - index;
+                                        const fy = `FY ${year}-${String(year + 1).slice(2)}`;
+                                        return <option key={fy} value={fy}>{fy.replace(/^FY 20(\d{2})-(\d{2})$/, 'FY $1-$2')}</option>;
+                                    })}
+                                </select>
+                                <button type="button" data-native-feedback onClick={() => stepFY(1)} aria-label="Next Financial Year">›</button>
+                            </div>
                             <div className="g-topbar-actions">
                                 <button
                                     type="button"
@@ -570,7 +595,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                     data-native-feedback
                                     aria-label="Search"
                                 >
-                                    <Search size={20} />
+                                    <Search size={18} />
                                 </button>
                                 <ReminderBell userId={user?.id} companyId={selectedCompany?.id} variant="mobile" />
                                 <button
@@ -582,25 +607,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 >
                                     {(user?.email?.charAt(0) || 'S').toUpperCase()}
                                 </button>
-                            </div>
-                        </div>
-                        <div className="g-topbar-chips">
-                            <div className="dashboard-fy-selector" aria-label="Financial year">
-                                <button type="button" data-native-feedback onClick={() => stepFY(-1)} aria-label="Previous Financial Year">‹</button>
-                                <select aria-label="Select financial year" value={selectedFY} onChange={(event) => setSelectedFY(event.target.value)}>
-                                    {Array.from({ length: 21 }, (_, index) => {
-                                        const year = getFYStartYear(selectedFY) + 5 - index;
-                                        const fy = `FY ${year}-${String(year + 1).slice(2)}`;
-                                        return <option key={fy} value={fy}>{fy}</option>;
-                                    })}
-                                </select>
-                                <button type="button" data-native-feedback onClick={() => stepFY(1)} aria-label="Next Financial Year">›</button>
-                            </div>
-                            <div className="g-topbar-chips-right">
-                                <LicenseBadge compact />
-                                {selectedCompany?.gstin ? (
-                                    <span className="g-gst-pill">GST · {selectedCompany.gstin}</span>
-                                ) : null}
                             </div>
                         </div>
                     </header>
@@ -648,7 +654,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     </div>
 
                     <div className="flex items-center gap-3">
-                        <LicenseBadge />
                         {pendingOffline > 0 && (
                             <span className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/10 text-amber-600 text-[10px] font-bold">
                                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />

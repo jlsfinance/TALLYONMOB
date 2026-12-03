@@ -165,12 +165,52 @@ html:not(.dark) .parties-screen [class~="text-sky-400"],
 html:not(.dark) .parties-screen [class~="text-cyan-300"],
 html:not(.dark) .parties-screen [class~="text-cyan-400"] { color: #087c94; }
 html:not(.dark) .parties-screen [class~="text-rose-400"] { color: #bc3550; }
+.license-badge-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.license-badge-compact__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+.license-badge-compact--active {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.license-badge-compact--trial {
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.license-badge-compact--expired {
+  background: var(--error-bg);
+  color: var(--error);
+}
+.license-badge-compact--suspended {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.license-badge-compact--none {
+  background: var(--surface-container);
+  color: var(--on-surface-variant);
+}
 @media (max-width: 767px) {
   .g-topbar.dashboard-mobile-header {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: max(6px, env(safe-area-inset-top)) 12px 10px;
+    gap: 0;
+    padding: max(6px, env(safe-area-inset-top)) 8px 6px;
     background: var(--background);
     color: var(--on-surface);
     border-bottom: 0;
@@ -179,15 +219,16 @@ html:not(.dark) .parties-screen [class~="text-rose-400"] { color: #bc3550; }
   .g-topbar-row {
     display: flex;
     align-items: center;
-    gap: 4px;
-    min-height: 48px;
+    flex-wrap: nowrap;
+    gap: 3px;
+    min-height: 46px;
   }
   .g-topbar-icon-btn {
     display: grid;
     place-items: center;
     flex: none;
-    width: 40px;
-    height: 40px;
+    width: 34px;
+    height: 34px;
     border-radius: 999px;
     color: var(--on-surface-variant);
     background: transparent;
@@ -200,11 +241,11 @@ html:not(.dark) .parties-screen [class~="text-rose-400"] { color: #bc3550; }
   .g-topbar-company {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     flex: 1 1 auto;
     min-width: 0;
-    min-height: 40px;
-    padding: 4px 8px;
+    min-height: 36px;
+    padding: 4px 4px;
     border-radius: 999px;
     color: var(--on-surface);
     text-decoration: none;
@@ -217,8 +258,8 @@ html:not(.dark) .parties-screen [class~="text-rose-400"] { color: #bc3550; }
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 18px;
-    font-weight: 500;
+    font-size: 16px;
+    font-weight: 600;
     line-height: 1.25;
     letter-spacing: -.015em;
     color: var(--on-surface);
@@ -230,47 +271,37 @@ html:not(.dark) .parties-screen [class~="text-rose-400"] { color: #bc3550; }
   .g-topbar-actions {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 0;
     flex: none;
+  }
+  .g-topbar-actions .reminder-bell--mobile .reminder-bell__button {
+    width: 34px;
+    height: 34px;
   }
   .g-topbar-avatar {
     display: grid;
     place-items: center;
     flex: none;
-    width: 32px;
-    height: 32px;
-    margin-left: 4px;
+    width: 28px;
+    height: 28px;
+    margin-left: 2px;
     border-radius: 999px;
     background: var(--primary-container);
     color: var(--on-primary-container);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     transition: transform 150ms ease;
   }
   .g-topbar-avatar:active {
     transform: scale(.94);
   }
-  .g-topbar-chips {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 0 4px;
-  }
-  .g-topbar-chips-right {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    overflow: hidden;
-  }
   .dashboard-fy-selector {
     display: flex;
     align-items: center;
     flex: none;
-    gap: 2px;
-    height: 32px;
-    padding: 0 4px;
+    gap: 0;
+    height: 30px;
+    padding: 0 2px;
     border: 0;
     border-radius: 999px;
     background: var(--surface-container);
@@ -279,85 +310,30 @@ html:not(.dark) .parties-screen [class~="text-rose-400"] { color: #bc3550; }
   .dashboard-fy-selector button {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: 22px;
+    height: 26px;
     border-radius: 999px;
     color: var(--primary);
-    font-size: 18px;
+    font-size: 16px;
     line-height: 1;
   }
   .dashboard-fy-selector button:active {
     background: var(--surface-variant);
   }
   .dashboard-fy-selector select {
-    max-width: 108px;
-    padding: 0 2px;
+    max-width: 78px;
+    padding: 0;
     border: 0;
     outline: 0;
     background: transparent;
     color: var(--on-surface);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: 11.5px;
+    font-weight: 600;
     cursor: pointer;
   }
   .dashboard-fy-selector option {
     background: var(--surface);
     color: var(--on-surface);
-  }
-  .license-badge-compact {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    flex: none;
-    height: 28px;
-    padding: 0 10px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1;
-    white-space: nowrap;
-    text-decoration: none;
-  }
-  .license-badge-compact__dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: currentColor;
-  }
-  .license-badge-compact--active {
-    background: var(--success-bg);
-    color: var(--success);
-  }
-  .license-badge-compact--trial {
-    background: var(--primary-container);
-    color: var(--on-primary-container);
-  }
-  .license-badge-compact--expired {
-    background: var(--error-bg);
-    color: var(--error);
-  }
-  .license-badge-compact--suspended {
-    background: var(--warning-bg);
-    color: var(--warning);
-  }
-  .license-badge-compact--none {
-    background: var(--surface-container);
-    color: var(--on-surface-variant);
-  }
-  .g-gst-pill {
-    display: inline-flex;
-    align-items: center;
-    height: 28px;
-    padding: 0 10px;
-    border-radius: 999px;
-    background: var(--surface-container);
-    color: var(--on-surface-variant);
-    font-size: 11px;
-    font-weight: 500;
-    max-width: 145px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 }
 
