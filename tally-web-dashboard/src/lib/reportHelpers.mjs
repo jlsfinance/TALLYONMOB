@@ -2,6 +2,55 @@ const MS_PER_DAY = 86400000;
 
 const round2 = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
+export function normalizePartyName(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function collectGroupHierarchy(groups = [], rootName = '') {
+  const normalizedRoot = normalizePartyName(rootName);
+  const visited = new Set();
+  if (!normalizedRoot) return visited;
+
+  const childrenByParent = new Map();
+  for (const group of groups || []) {
+    const name = normalizePartyName(group?.name);
+    const parent = normalizePartyName(group?.parent_group);
+    if (!name || !parent) continue;
+    if (!childrenByParent.has(parent)) childrenByParent.set(parent, []);
+    childrenByParent.get(parent).push(name);
+  }
+
+  const queue = [normalizedRoot];
+  visited.add(normalizedRoot);
+  while (queue.length > 0) {
+    const current = queue.shift();
+    const children = childrenByParent.get(current) || [];
+    for (const child of children) {
+      if (!visited.has(child)) {
+        visited.add(child);
+        queue.push(child);
+      }
+    }
+  }
+  return visited;
+}
+
+export function isLedgerInPartyGroup(ledger, reportType, groupSet) {
+  const p1 = normalizePartyName(ledger?.parent);
+  const p2 = normalizePartyName(ledger?.parent_group);
+  if (groupSet && groupSet.size > 0) {
+    if ((p1 && groupSet.has(p1)) || (p2 && groupSet.has(p2))) {
+      return true;
+    }
+  }
+  // Fallback when ledger_groups hierarchy was not synced yet
+  if (!groupSet || groupSet.size <= 1) {
+    const keyword = reportType === 'payable' ? 'creditor' : 'debtor';
+    return (p1 && p1.includes(keyword)) || (p2 && p2.includes(keyword));
+  }
+  return false;
+}
+
 export const AGE_BUCKET_RANGES = [
   { id: 'current', min: 0, max: 30 },
   { id: '31-60', min: 31, max: 60 },

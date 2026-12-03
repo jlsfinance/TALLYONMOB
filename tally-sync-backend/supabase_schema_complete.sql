@@ -513,6 +513,39 @@ CREATE TRIGGER update_companies_updated_at BEFORE UPDATE ON companies
 CREATE TRIGGER update_ledgers_updated_at BEFORE UPDATE ON ledgers
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+-- Keep legacy vch_date/party_ledger_name/amount in sync with report columns
+CREATE OR REPLACE FUNCTION public.sync_voucher_date_alias()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.vch_date IS NULL AND NEW.voucher_date IS NOT NULL THEN
+        NEW.vch_date := NEW.voucher_date;
+    ELSIF NEW.voucher_date IS NULL AND NEW.vch_date IS NOT NULL THEN
+        NEW.voucher_date := NEW.vch_date;
+    END IF;
+
+    IF NEW.party_ledger_name IS NULL AND NEW.party_name IS NOT NULL THEN
+        NEW.party_ledger_name := NEW.party_name;
+    ELSIF NEW.party_name IS NULL AND NEW.party_ledger_name IS NOT NULL THEN
+        NEW.party_name := NEW.party_ledger_name;
+    END IF;
+
+    IF NEW.amount IS NULL AND NEW.total_amount IS NOT NULL THEN
+        NEW.amount := NEW.total_amount;
+    ELSIF NEW.total_amount IS NULL AND NEW.amount IS NOT NULL THEN
+        NEW.total_amount := NEW.amount;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER trg_sync_voucher_date_alias
+    BEFORE INSERT OR UPDATE ON vouchers
+    FOR EACH ROW EXECUTE FUNCTION public.sync_voucher_date_alias();
+
 CREATE TRIGGER update_vouchers_updated_at BEFORE UPDATE ON vouchers
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 

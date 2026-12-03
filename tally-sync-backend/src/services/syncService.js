@@ -117,25 +117,34 @@ class SyncService {
                     raw_data: item.rawData || item
                 };
 
-            case 'vouchers':
+            case 'vouchers': {
+                const voucherDate = item.voucherDate || item.voucher_date || item.vchDate || item.vch_date || item.date || null;
+                const partyName = item.partyName || item.party_name || item.partyLedgerName || item.party_ledger_name || null;
+                const totalAmount = parseFloat(item.totalAmount ?? item.total_amount ?? item.amount) || 0;
+
                 return {
                     ...base,
-                    voucher_number: item.voucherNumber || item.number,
-                    voucher_type: item.voucherType || item.type,
-                    vch_date: item.vchDate || item.date,
-                    reference_number: item.referenceNumber,
-                    reference_date: item.referenceDate,
-                    party_ledger_id: item.partyLedgerId,
-                    party_ledger_name: item.partyLedgerName || item.partyName,
-                    amount: parseFloat(item.amount) || 0,
-                    is_invoice: item.isInvoice || false,
-                    is_cancelled: item.isCancelled || false,
+                    voucher_number: item.voucherNumber || item.voucher_number || item.number,
+                    voucher_type: item.voucherType || item.voucher_type || item.type,
+                    vch_date: voucherDate,
+                    voucher_date: voucherDate,
+                    reference_number: item.referenceNumber || item.reference_number,
+                    reference_date: item.referenceDate || item.reference_date,
+                    party_ledger_id: item.partyLedgerId || item.party_ledger_id,
+                    party_ledger_name: partyName,
+                    party_name: partyName,
+                    amount: totalAmount,
+                    total_amount: totalAmount,
+                    is_invoice: item.isInvoice ?? item.is_invoice ?? false,
+                    is_cancelled: item.isCancelled ?? item.is_cancelled ?? false,
+                    is_deleted: item.isDeleted ?? item.is_deleted ?? false,
                     narration: item.narration,
                     guid: item.guid,
-                    master_id: item.masterId,
-                    alter_id: item.alterId,
+                    master_id: item.masterId || item.master_id,
+                    alter_id: item.alterId || item.alter_id,
                     raw_data: item.rawData || item
                 };
+            }
 
             case 'sales':
                 return {

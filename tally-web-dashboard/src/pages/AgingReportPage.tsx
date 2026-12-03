@@ -2,7 +2,12 @@ import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { readAllPages } from '@/lib/readAllPages.mjs';
-import { calculatePartyAging } from '@/lib/reportHelpers.mjs';
+import {
+    calculatePartyAging,
+    collectGroupHierarchy,
+    isLedgerInPartyGroup,
+    normalizePartyName,
+} from '@/lib/reportHelpers.mjs';
 import { GlassCard, Badge, Button, Spinner } from '@/components/ui/GlassUI';
 import {
     Calendar, TrendingUp, TrendingDown, Users, Filter,
@@ -43,58 +48,78 @@ export default function AgeingReportPage() {
     const loadAgeingData = async () => {
         setLoading(true);
         try {
-            // Fetch all parties (Sundry Debtors for Receivable, Sundry Creditors for Payable)
             const groupName = reportType === 'receivable' ? 'Sundry Debtors' : 'Sundry Creditors';
 
-            const { data: ledgers, error: ledgersError } = await readAllPages(() =>
+            let ledgerGroups: any[] = [];
+            const { data: groupRows, error: groupError } = await readAllPages(() =>
+                supabase
+                    .from('ledger_groups')
+                    .select('id, name, parent_group')
+                    .eq('company_id', selectedCompany.id)
+                    .order('id', { ascending: true })
+            );
+            if (!groupError && groupRows) {
+                ledgerGroups = groupRows;
+            }
+            const groupSet = collectGroupHierarchy(ledgerGroups, groupName);
+
+            const { data: allLedgers, error: ledgersError } = await readAllPages(() =>
                 supabase
                     .from('ledgers')
-                    .select('id, name, phone, opening_balance, parent')
+                    .select('id, name, phone, opening_balance, parent, parent_group')
                     .eq('company_id', selectedCompany.id)
                     .eq('is_deleted', false)
-                    .in('parent', [groupName, groupName.toLowerCase(), groupName.toUpperCase()])
                     .order('id', { ascending: true })
             );
             if (ledgersError) throw ledgersError;
 
-            const partyNames = Array.from(
-                new Set((ledgers || []).map((l: any) => l.name).filter(Boolean))
+            const ledgers = (allLedgers || []).filter((l: any) =>
+                isLedgerInPartyGroup(l, reportType, groupSet)
             );
-            if (partyNames.length === 0) {
+            if (ledgers.length === 0) {
                 setParties([]);
                 return;
             }
 
-            // Fetch all non-deleted vouchers for these parties in chunks without hitting the 1000-row cap
-            const vouchers: any[] = [];
-            for (let i = 0; i < partyNames.length; i += 100) {
-                const chunk = partyNames.slice(i, i + 100);
-                const { data: chunkVouchers, error: vouchersError } = await readAllPages(() =>
-                    supabase
-                        .from('vouchers')
-                        .select('id, party_name, voucher_type, voucher_date, total_amount, voucher_number')
-                        .eq('company_id', selectedCompany.id)
-                        .in('party_name', chunk)
-                        .lte('voucher_date', asOnDate)
-                        .or('is_deleted.is.null,is_deleted.eq.false')
-                        .order('voucher_date', { ascending: true })
-                        .order('id', { ascending: true })
-                );
-                if (vouchersError) throw vouchersError;
-                if (chunkVouchers) vouchers.push(...chunkVouchers);
+            const ledgersById = new Map<string, any>();
+            const ledgerIdByNormName = new Map<string, string>();
+            for (const ledger of ledgers) {
+                const id = String(ledger.id);
+                ledgersById.set(id, ledger);
+                const normName = normalizePartyName(ledger.name);
+                if (normName && !ledgerIdByNormName.has(normName)) {
+                    ledgerIdByNormName.set(normName, id);
+                }
             }
 
-            const vouchersByParty = new Map<string, any[]>();
-            for (const v of vouchers) {
-                const key = String(v.party_name || '');
-                if (!vouchersByParty.has(key)) vouchersByParty.set(key, []);
-                vouchersByParty.get(key)!.push(v);
+            // Fetch all non-deleted vouchers up to asOnDate without hitting the 1000-row cap
+            const { data: vouchers, error: vouchersError } = await readAllPages(() =>
+                supabase
+                    .from('vouchers')
+                    .select('id, party_name, party_ledger_id, voucher_type, voucher_date, total_amount, voucher_number')
+                    .eq('company_id', selectedCompany.id)
+                    .lte('voucher_date', asOnDate)
+                    .or('is_deleted.is.null,is_deleted.eq.false')
+                    .order('voucher_date', { ascending: true })
+                    .order('id', { ascending: true })
+            );
+            if (vouchersError) throw vouchersError;
+
+            const vouchersByLedgerId = new Map<string, any[]>();
+            for (const v of (vouchers || [])) {
+                const byId = v.party_ledger_id != null ? String(v.party_ledger_id) : '';
+                const matchedId = (byId && ledgersById.has(byId))
+                    ? byId
+                    : ledgerIdByNormName.get(normalizePartyName(v.party_name));
+                if (!matchedId) continue;
+                if (!vouchersByLedgerId.has(matchedId)) vouchersByLedgerId.set(matchedId, []);
+                vouchersByLedgerId.get(matchedId)!.push(v);
             }
 
             // Calculate outstanding for each party with age buckets and carried-forward advances
             const partyData: any[] = [];
-            for (const ledger of (ledgers || [])) {
-                const partyVouchers = vouchersByParty.get(String(ledger.name || '')) || [];
+            for (const ledger of ledgers) {
+                const partyVouchers = vouchersByLedgerId.get(String(ledger.id)) || [];
                 const { buckets, total, advance, unpaidVouchers } = calculatePartyAging({
                     ledger,
                     vouchers: partyVouchers,

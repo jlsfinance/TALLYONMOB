@@ -1,6 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getGstMonthDateRange, calculatePartyAging } from '../src/lib/reportHelpers.mjs';
+import {
+  getGstMonthDateRange,
+  calculatePartyAging,
+  normalizePartyName,
+  collectGroupHierarchy,
+  isLedgerInPartyGroup,
+} from '../src/lib/reportHelpers.mjs';
+
+test('normalizePartyName trims, collapses spaces, and lowercases', () => {
+  assert.equal(normalizePartyName('  ABC   Traders  '), 'abc traders');
+  assert.equal(normalizePartyName('Satyam  General\tStore'), 'satyam general store');
+  assert.equal(normalizePartyName(null), '');
+});
+
+test('collectGroupHierarchy resolves multi-level sub-groups and handles cycles safely', () => {
+  const groups = [
+    { name: 'Tour Sunday', parent_group: 'Sundry Debtors' },
+    { name: 'Debtor Punasa', parent_group: 'Tour Sunday' },
+    { name: 'Debtor Bhinmal', parent_group: 'Sundry Debtors' },
+    { name: 'Sundry Creditors', parent_group: 'Current Liabilities' },
+    { name: 'Cycle A', parent_group: 'Cycle B' },
+    { name: 'Cycle B', parent_group: 'Cycle A' },
+  ];
+
+  const debtorsTree = collectGroupHierarchy(groups, 'Sundry Debtors');
+  assert.equal(debtorsTree.has('sundry debtors'), true);
+  assert.equal(debtorsTree.has('tour sunday'), true);
+  assert.equal(debtorsTree.has('debtor punasa'), true);
+  assert.equal(debtorsTree.has('debtor bhinmal'), true);
+  assert.equal(debtorsTree.has('sundry creditors'), false);
+
+  const cyclicTree = collectGroupHierarchy(groups, 'Cycle A');
+  assert.equal(cyclicTree.has('cycle a'), true);
+  assert.equal(cyclicTree.has('cycle b'), true);
+
+  assert.equal(isLedgerInPartyGroup({ parent: 'Debtor Punasa' }, 'receivable', debtorsTree), true);
+  assert.equal(isLedgerInPartyGroup({ parent: 'Sundry Creditors' }, 'receivable', debtorsTree), false);
+  // Fallback when ledger_groups table has no child rows
+  assert.equal(isLedgerInPartyGroup({ parent: 'DEBTOR BHINMAL' }, 'receivable', new Set(['sundry debtors'])), true);
+  assert.equal(isLedgerInPartyGroup({ parent: 'Creditor Local' }, 'payable', new Set(['sundry creditors'])), true);
+});
 
 test('getGstMonthDateRange returns exact calendar boundaries without timezone shift', () => {
   assert.deepEqual(getGstMonthDateRange('2026-04'), {

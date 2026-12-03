@@ -1558,9 +1558,18 @@ namespace TallySyncApp.Services
                 {
                     string vType = GetElementValue(vNode, "VOUCHERTYPENAME") ?? GetElementValue(vNode, "VCHTYPE") ?? GetElementValue(vNode, "DSPVCHTYPE") ?? "Unknown";
                     vNum = GetElementValue(vNode, "VOUCHERNUMBER") ?? GetElementValue(vNode, "VCHNO") ?? GetElementValue(vNode, "DSPVCHNUMBER") ?? "0";
-                    DateTime vDate = ParseDate(GetElementValue(vNode, "DATE") ?? GetElementValue(vNode, "DSPVCHDATE"));
-                    
-                    if (vDate == DateTime.MinValue) vDate = defaultDate;
+                    string? rawDate = GetElementValue(vNode, "DATE");
+                    string? rawDspDate = GetElementValue(vNode, "DSPVCHDATE");
+                    string? rawEffectiveDate = GetElementValue(vNode, "EFFECTIVEDATE");
+                    DateTime? parsedVDate = TallyDateParser.ResolveVoucherDate(rawDate, rawDspDate, rawEffectiveDate);
+                    if (!parsedVDate.HasValue)
+                    {
+                        string? rawMasterId = GetElementValue(vNode, "MASTERID")?.Trim() ?? GetElementValue(vNode, "GUID")?.Trim();
+                        string rawDateSample = rawDate ?? rawDspDate ?? rawEffectiveDate ?? "<missing>";
+                        SyncLogger.Log($"⚠️ Skipping voucher with missing/unparseable date: Type='{vType}', No='{vNum}', MasterId='{rawMasterId ?? "?"}', RawDate='{rawDateSample.Trim()}'");
+                        continue;
+                    }
+                    DateTime vDate = parsedVDate.Value;
 
                     // Parse Ledger Entries (Face of Voucher only, exclude Item Allocations)
                     var ledgerEntries = new List<VoucherLedgerEntry>();

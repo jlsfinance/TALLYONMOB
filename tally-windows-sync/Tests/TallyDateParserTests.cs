@@ -12,6 +12,23 @@ public class TallyDateParserTests
         Assert.Equal(new DateTime(2026, 4, 30), TallyDateParser.ParseOrNull("30-Apr-2026"));
     }
 
+    [Fact]
+    public void ParseOrNullPrioritizesIndianDayMonthOrderOverUsMonthDay()
+    {
+        Assert.Equal(new DateTime(2026, 1, 4), TallyDateParser.ParseOrNull("04/01/2026"));
+        Assert.Equal(new DateTime(2026, 1, 4), TallyDateParser.ParseOrNull("4-1-2026"));
+        Assert.Equal(new DateTime(2026, 1, 4), TallyDateParser.ParseOrNull("04/01/26"));
+        Assert.Equal(new DateTime(2026, 4, 30), TallyDateParser.ParseOrNull("30-Apr-2026"));
+    }
+
+    [Fact]
+    public void ResolveVoucherDateFallsBackAcrossDateFieldsAndReturnsNullWhenAllInvalid()
+    {
+        Assert.Equal(new DateTime(2026, 1, 4), TallyDateParser.ResolveVoucherDate("", "04/01/2026", "20260430"));
+        Assert.Equal(new DateTime(2026, 4, 30), TallyDateParser.ResolveVoucherDate(null, "bad-date", "20260430"));
+        Assert.Null(TallyDateParser.ResolveVoucherDate(null, "", "not-a-date"));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
