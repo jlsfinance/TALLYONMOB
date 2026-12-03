@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { syncHistoryApi, companyApi, supabase } from '@/lib/supabase';
-import { RefreshCw, Trash2, CheckCircle, XCircle, Clock, ArrowLeft, AlertTriangle, FileEdit, Monitor } from 'lucide-react';
-import { GlassCard, MetricCard } from '@/components/ui/GlassUI';
+import { RefreshCw, Trash2, CheckCircle, XCircle, Clock, ArrowLeft, AlertTriangle, FileEdit } from 'lucide-react';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
 import toast from 'react-hot-toast';
 
@@ -101,11 +100,6 @@ export default function SyncHistoryPage() {
         }
     };
 
-    const handleDeleteSync = async (sync: any) => {
-        setSelectedSync(sync);
-        setShowDeleteModal(true);
-    };
-
     const confirmDeleteSync = async () => {
         if (!selectedSync) return;
 
@@ -152,230 +146,439 @@ export default function SyncHistoryPage() {
         });
     };
 
+    const getDurationSec = (sync: any) => {
+        if (!sync?.completed_at || !sync?.started_at) return null;
+        return Math.max(0, Math.round((new Date(sync.completed_at).getTime() - new Date(sync.started_at).getTime()) / 1000));
+    };
+
+    const getTxnDisplay = (txn: any) => {
+        const isPhoneUpdate = txn.transaction_type === 'LEDGER_PHONE_UPDATE';
+        const badgeLabel = isPhoneUpdate ? 'PHONE' : txn.voucher_data?.is_modification ? 'EDIT' : 'NEW';
+        const badgeTone = isPhoneUpdate
+            ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20'
+            : txn.voucher_data?.is_modification
+                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20'
+                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20';
+        const title = isPhoneUpdate
+            ? (txn.voucher_data?.ledger_name || txn.voucher_data?.party_name || 'Ledger')
+            : (txn.voucher_data?.party_name || txn.voucher_data?.ledger_name || 'Unknown Party');
+        const subtitle = isPhoneUpdate
+            ? `Phone · ${txn.voucher_data?.phone || '-'}`
+            : `${txn.voucher_data?.voucher_type_name || 'Voucher'}${txn.voucher_data?.grand_total != null ? ` · ₹${Number(txn.voucher_data.grand_total).toLocaleString('en-IN')}` : ''}`;
+        const statusTone =
+            txn.status === 'pending'
+                ? 'bg-[var(--warning-bg)] text-[var(--warning)]'
+                : txn.status === 'synced'
+                    ? 'bg-[var(--success-bg)] text-[var(--success)]'
+                    : 'bg-[var(--error-bg)] text-[var(--error)]';
+        return { badgeLabel, badgeTone, title, subtitle, statusTone };
+    };
+
     if (!selectedCompany) return null;
 
     return (
-        <div className="space-y-6">
+        <div className="sync-status-page space-y-3 md:space-y-5 max-w-6xl mx-auto">
             <HeaderPortal type="title">
-                <div className="flex items-center gap-4">
-                    <button onClick={() => navigate(-1)} className="p-1.5 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)] text-[var(--on-surface-variant)] hover:text-[var(--primary)] transition-colors">
+                <div className="flex items-center gap-2 md:gap-3 min-w-0">
+                    <button
+                        type="button"
+                        onClick={() => navigate(-1)}
+                        aria-label="Go back"
+                        className="sync-status-back-btn p-1.5 rounded-lg bg-[var(--surface-container)] border border-[var(--border)] text-[var(--on-surface-variant)] hover:text-[var(--primary)] transition-colors shrink-0"
+                    >
                         <ArrowLeft size={16} />
                     </button>
-                    <div>
-                        <h1 className="text-sm md:text-xl font-bold text-[var(--on-surface)]">Sync Status</h1>
-                        <p className="hidden md:block text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest mt-0.5">{selectedCompany.name}</p>
+                    <div className="min-w-0">
+                        <h1 className="text-sm md:text-lg font-bold text-[var(--on-surface)] truncate leading-tight">Sync Status</h1>
+                        <p className="hidden md:block text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mt-0.5 truncate">{selectedCompany.name}</p>
                     </div>
                 </div>
             </HeaderPortal>
 
             <HeaderPortal type="actions">
-                <button
-                    onClick={() => setShowDeleteAllModal(true)}
-                    className="px-3 py-1.5 bg-red-500 text-white text-[10px] font-black uppercase tracking-widest rounded-xl shadow-lg shadow-red-500/20 hover:bg-red-600 transition-colors flex items-center gap-2"
-                >
-                    <Trash2 size={14} />
-                    Reset Data
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                        type="button"
+                        onClick={loadData}
+                        disabled={loading || !!deleting}
+                        aria-label="Refresh sync status"
+                        className="sync-status-refresh-btn p-2 rounded-xl bg-[var(--surface-container)] border border-[var(--border)] text-[var(--on-surface-variant)] hover:text-[var(--primary)] transition-colors disabled:opacity-50"
+                    >
+                        <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setShowDeleteAllModal(true)}
+                        className="sync-status-reset-btn px-2.5 sm:px-3 py-1.5 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 text-[11px] font-bold rounded-full md:rounded-xl hover:bg-red-500 hover:text-white transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                        <Trash2 size={13} />
+                        <span className="sm:hidden">Reset</span>
+                        <span className="hidden sm:inline">Reset Data</span>
+                    </button>
+                </div>
             </HeaderPortal>
 
             {/* Tab Switcher */}
-            <div className="flex p-1 bg-white/5 rounded-xl w-fit border border-white/10">
+            <div className="grid grid-cols-2 w-full md:w-fit p-1 rounded-xl bg-[var(--surface-container)] border border-[var(--border)] gap-1">
                 <button
+                    type="button"
                     onClick={() => setActiveTab('sync')}
-                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${activeTab === 'sync' ? 'bg-blue-600 text-white shadow-lg' : 'text-gray-400 hover:text-white'}`}
+                    className={`px-3 py-2 rounded-lg text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                        activeTab === 'sync'
+                            ? 'bg-[var(--surface)] text-[var(--primary)] font-semibold shadow-sm border border-[var(--border)]'
+                            : 'text-[var(--text-muted)] font-medium hover:text-[var(--on-surface)]'
+                    }`}
                 >
-                    <RefreshCw size={16} /> Sync History
+                    <RefreshCw size={14} /> Sync History
                 </button>
                 <button
+                    type="button"
                     onClick={() => setActiveTab('audit')}
-                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2 ${activeTab === 'audit' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-400 hover:text-white'}`}
+                    className={`px-3 py-2 rounded-lg text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                        activeTab === 'audit'
+                            ? 'bg-[var(--surface)] text-[var(--primary)] font-semibold shadow-sm border border-[var(--border)]'
+                            : 'text-[var(--text-muted)] font-medium hover:text-[var(--on-surface)]'
+                    }`}
                 >
-                    <FileEdit size={16} /> Web Audit Log
+                    <FileEdit size={14} /> Web Audit Log
                 </button>
             </div>
 
             {activeTab === 'sync' ? (
                 <>
-                    {/* Stats */}
+                    {/* Compact Unified Stats Tile */}
                     {stats && (
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                            <MetricCard title="Total Syncs" value={stats.totalSyncs?.toString()} icon={<RefreshCw size={20} />} color="info" />
-                            <MetricCard title="Successful" value={stats.successCount?.toString()} icon={<CheckCircle size={20} />} color="success" />
-                            <MetricCard title="Failed" value={stats.failedCount?.toString()} icon={<XCircle size={20} />} color="warning" />
-                            <MetricCard title="Records Synced" value={stats.totalRecordsSynced?.toLocaleString()} icon={<RefreshCw size={20} />} color="primary" />
+                        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+                            <div className="grid grid-cols-2 md:grid-cols-4">
+                                <div className="p-3 md:p-4 min-w-0 border-r border-b md:border-b-0 border-[var(--border)]">
+                                    <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+                                        <span>Total Syncs</span>
+                                        <RefreshCw size={14} className="text-[var(--primary)] shrink-0" />
+                                    </div>
+                                    <p className="text-lg md:text-2xl font-bold tabular-nums text-[var(--on-surface)] mt-1">
+                                        {Number(stats.totalSyncs || 0).toLocaleString('en-IN')}
+                                    </p>
+                                </div>
+                                <div className="p-3 md:p-4 min-w-0 border-b md:border-b-0 md:border-r border-[var(--border)]">
+                                    <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+                                        <span>Successful</span>
+                                        <CheckCircle size={14} className="text-[var(--success)] shrink-0" />
+                                    </div>
+                                    <p className="text-lg md:text-2xl font-bold tabular-nums text-[var(--success)] mt-1">
+                                        {Number(stats.successCount || 0).toLocaleString('en-IN')}
+                                    </p>
+                                </div>
+                                <div className="p-3 md:p-4 min-w-0 border-r border-[var(--border)]">
+                                    <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+                                        <span>Failed</span>
+                                        <XCircle size={14} className={stats.failedCount > 0 ? 'text-[var(--error)] shrink-0' : 'text-[var(--text-muted)] shrink-0'} />
+                                    </div>
+                                    <p className={`text-lg md:text-2xl font-bold tabular-nums mt-1 ${stats.failedCount > 0 ? 'text-[var(--error)]' : 'text-[var(--on-surface)]'}`}>
+                                        {Number(stats.failedCount || 0).toLocaleString('en-IN')}
+                                    </p>
+                                </div>
+                                <div className="p-3 md:p-4 min-w-0">
+                                    <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[var(--text-muted)]">
+                                        <span>Records Synced</span>
+                                        <RefreshCw size={14} className="text-[var(--primary)] shrink-0" />
+                                    </div>
+                                    <p className="text-lg md:text-2xl font-bold tabular-nums text-[var(--on-surface)] mt-1">
+                                        {Number(stats.totalRecordsSynced || 0).toLocaleString('en-IN')}
+                                    </p>
+                                </div>
+                            </div>
+                            {stats.lastSync?.started_at && (
+                                <div className="px-3 md:px-4 py-2 bg-[var(--surface-container)] border-t border-[var(--border)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                                    <span className="truncate">
+                                        Last sync: <strong className="font-semibold text-[var(--on-surface)]">{formatDate(stats.lastSync.started_at)}</strong>
+                                    </span>
+                                    <span
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                                            stats.lastSync.status === 'completed'
+                                                ? 'bg-[var(--success-bg)] text-[var(--success)]'
+                                                : 'bg-[var(--error-bg)] text-[var(--error)]'
+                                        }`}
+                                    >
+                                        {stats.lastSync.status || 'unknown'}
+                                    </span>
+                                </div>
+                            )}
                         </div>
                     )}
 
-                    {/* Sync History Table */}
-                    <GlassCard className="p-0 overflow-hidden">
-                        <div className="px-6 py-4 border-b border-white/5 bg-white/[0.02]">
-                            <h2 className="font-semibold text-white">Incoming Syncs (from Tally)</h2>
-                            <p className="text-xs text-gray-500">History of data pushed from Tally Desktop App</p>
+                    {/* Sync History List / Table */}
+                    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+                        <div className="px-4 md:px-6 py-3 md:py-4 border-b border-[var(--border)] bg-[var(--surface-container)]">
+                            <h2 className="text-sm md:text-base font-semibold text-[var(--on-surface)]">Incoming Syncs (from Tally)</h2>
+                            <p className="text-xs text-[var(--text-muted)]">History of data pushed from Tally Desktop App</p>
                         </div>
-                        {/* Existing Table Code... */}
+
                         {loading ? (
-                            <div className="flex flex-col items-center justify-center py-16">
-                                <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mb-4" />
-                                <p className="text-gray-500">Loading...</p>
+                            <div className="flex flex-col items-center justify-center py-14">
+                                <div className="w-7 h-7 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin mb-3" />
+                                <p className="text-xs text-[var(--text-muted)]">Loading sync history...</p>
                             </div>
                         ) : syncHistory.length === 0 ? (
-                            <div className="text-center py-16 text-gray-500">
-                                <RefreshCw size={48} className="mx-auto mb-4 opacity-30" />
-                                <p className="font-medium">No sync history found</p>
+                            <div className="text-center py-14 px-4 text-[var(--text-muted)]">
+                                <RefreshCw size={40} className="mx-auto mb-3 opacity-35" />
+                                <p className="text-sm font-medium text-[var(--on-surface)]">No sync history found</p>
+                                <p className="text-xs mt-1">Data batches synced from your Windows connector will appear here.</p>
                             </div>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full">
-                                    <thead className="bg-white/[0.02] text-left text-xs text-gray-500 uppercase tracking-wider">
-                                        <tr>
-                                            <th className="px-6 py-4">Date/Time</th>
-                                            <th className="px-6 py-4">Type</th>
-                                            <th className="px-6 py-4">Status</th>
-                                            <th className="px-6 py-4 text-right">Vouchers</th>
-                                            <th className="px-6 py-4 text-right">Ledgers</th>
-                                            <th className="px-6 py-4 text-right">Total</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-white/5">
-                                        {syncHistory.map((sync: any) => (
-                                            <tr key={sync.id} className="hover:bg-white/[0.02] transition-colors">
-                                                <td className="px-6 py-4">
-                                                    <p className="font-medium text-white">{formatDate(sync.started_at)}</p>
-                                                    {sync.completed_at && (
-                                                        <p className="text-xs text-gray-500 flex items-center gap-1">
-                                                            <Clock size={10} />
-                                                            {Math.round((new Date(sync.completed_at).getTime() - new Date(sync.started_at).getTime()) / 1000)}s
-                                                        </p>
-                                                    )}
-                                                </td>
-                                                <td className="px-6 py-4">
-                                                    <span className="px-2 py-1 rounded-lg text-xs font-bold bg-white/5 text-gray-300 border border-white/10 uppercase">
-                                                        {sync.sync_type}
-                                                    </span>
-                                                </td>
-                                                <td className="px-6 py-4">
-                                                    <span className={`px-2 py-1 rounded-lg text-xs font-bold border ${sync.status === 'completed' ? 'text-green-400 border-green-500/20 bg-green-500/10' : 'text-red-400 border-red-500/20 bg-red-500/10'}`}>
+                            <>
+                                {/* Mobile Cards */}
+                                <div className="md:hidden divide-y divide-[var(--border)]">
+                                    {syncHistory.map((sync: any) => {
+                                        const durationSec = getDurationSec(sync);
+                                        const isCompleted = sync.status === 'completed';
+                                        return (
+                                            <div key={sync.id} className="p-3.5">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <p className="text-xs font-semibold text-[var(--on-surface)]">{formatDate(sync.started_at)}</p>
+                                                        {durationSec !== null && (
+                                                            <p className="text-[11px] text-[var(--text-muted)] flex items-center gap-1 mt-0.5">
+                                                                <Clock size={10} />
+                                                                {durationSec}s
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    <span
+                                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                                                            isCompleted
+                                                                ? 'bg-[var(--success-bg)] text-[var(--success)]'
+                                                                : 'bg-[var(--error-bg)] text-[var(--error)]'
+                                                        }`}
+                                                    >
                                                         {sync.status}
                                                     </span>
-                                                </td>
-                                                <td className="px-6 py-4 text-right text-gray-400">{sync.vouchers_synced}</td>
-                                                <td className="px-6 py-4 text-right text-gray-400">{sync.ledgers_synced}</td>
-                                                <td className="px-6 py-4 text-right text-white font-bold">{sync.total_records}</td>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2 mt-2.5">
+                                                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-[var(--surface-container)] border border-[var(--border)] text-[var(--on-surface-variant)]">
+                                                        {sync.sync_type || 'sync'}
+                                                    </span>
+                                                    <div className="flex items-center gap-3 text-xs text-[var(--text-muted)] tabular-nums">
+                                                        <span>Vch <strong className="text-[var(--on-surface)] font-semibold">{sync.vouchers_synced ?? 0}</strong></span>
+                                                        <span>Ldg <strong className="text-[var(--on-surface)] font-semibold">{sync.ledgers_synced ?? 0}</strong></span>
+                                                        <span>Total <strong className="text-[var(--on-surface)] font-bold">{sync.total_records ?? 0}</strong></span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Desktop Table */}
+                                <div className="hidden md:block overflow-x-auto">
+                                    <table className="w-full">
+                                        <thead className="bg-[var(--surface-container)] text-left text-xs text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border)]">
+                                            <tr>
+                                                <th className="px-6 py-3.5">Date/Time</th>
+                                                <th className="px-6 py-3.5">Type</th>
+                                                <th className="px-6 py-3.5">Status</th>
+                                                <th className="px-6 py-3.5 text-right">Vouchers</th>
+                                                <th className="px-6 py-3.5 text-right">Ledgers</th>
+                                                <th className="px-6 py-3.5 text-right">Total</th>
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                                        </thead>
+                                        <tbody className="divide-y divide-[var(--border)]">
+                                            {syncHistory.map((sync: any) => {
+                                                const durationSec = getDurationSec(sync);
+                                                const isCompleted = sync.status === 'completed';
+                                                return (
+                                                    <tr key={sync.id} className="hover:bg-[var(--surface-hover)] transition-colors">
+                                                        <td className="px-6 py-4">
+                                                            <p className="font-medium text-sm text-[var(--on-surface)]">{formatDate(sync.started_at)}</p>
+                                                            {durationSec !== null && (
+                                                                <p className="text-xs text-[var(--text-muted)] flex items-center gap-1 mt-0.5">
+                                                                    <Clock size={10} />
+                                                                    {durationSec}s
+                                                                </p>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-6 py-4">
+                                                            <span className="px-2 py-1 rounded-lg text-xs font-bold bg-[var(--surface-container)] text-[var(--on-surface-variant)] border border-[var(--border)] uppercase">
+                                                                {sync.sync_type || 'sync'}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-6 py-4">
+                                                            <span
+                                                                className={`px-2 py-1 rounded-full text-xs font-bold ${
+                                                                    isCompleted
+                                                                        ? 'bg-[var(--success-bg)] text-[var(--success)]'
+                                                                        : 'bg-[var(--error-bg)] text-[var(--error)]'
+                                                                }`}
+                                                            >
+                                                                {sync.status}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-6 py-4 text-right tabular-nums text-sm text-[var(--on-surface-variant)]">{sync.vouchers_synced ?? 0}</td>
+                                                        <td className="px-6 py-4 text-right tabular-nums text-sm text-[var(--on-surface-variant)]">{sync.ledgers_synced ?? 0}</td>
+                                                        <td className="px-6 py-4 text-right tabular-nums text-sm text-[var(--on-surface)] font-bold">{sync.total_records ?? 0}</td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
                         )}
-                    </GlassCard>
+                    </div>
                 </>
             ) : (
-                <GlassCard className="p-0 overflow-hidden">
-                    <div className="px-6 py-4 border-b border-white/5 bg-white/[0.02]">
-                        <h2 className="font-semibold text-white">Web Audit Log (Pending Push)</h2>
-                        <p className="text-xs text-gray-500">Edits made on Web Dashboard waiting to sync to Tally</p>
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+                    <div className="px-4 md:px-6 py-3 md:py-4 border-b border-[var(--border)] bg-[var(--surface-container)]">
+                        <h2 className="text-sm md:text-base font-semibold text-[var(--on-surface)]">Web Audit Log (Pending Push)</h2>
+                        <p className="text-xs text-[var(--text-muted)]">Edits made on Web Dashboard waiting to sync to Tally</p>
                     </div>
 
                     {loading ? (
-                        <div className="flex flex-col items-center justify-center py-16">
-                            <div className="w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mb-4" />
-                            <p className="text-gray-500">Loading Log...</p>
+                        <div className="flex flex-col items-center justify-center py-14">
+                            <div className="w-7 h-7 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin mb-3" />
+                            <p className="text-xs text-[var(--text-muted)]">Loading Log...</p>
                         </div>
                     ) : pendingTxns.length === 0 ? (
-                        <div className="text-center py-16 text-gray-500">
-                            <FileEdit size={48} className="mx-auto mb-4 opacity-30" />
-                            <p className="font-medium">No pending edits found</p>
-                            <p className="text-sm">Edits made here appear until Tally syncs them.</p>
+                        <div className="text-center py-14 px-4 text-[var(--text-muted)]">
+                            <FileEdit size={40} className="mx-auto mb-3 opacity-35" />
+                            <p className="text-sm font-medium text-[var(--on-surface)]">No pending edits found</p>
+                            <p className="text-xs mt-1">Edits made here appear until Tally syncs them.</p>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full">
-                                <thead className="bg-white/[0.02] text-left text-xs text-gray-500 uppercase tracking-wider">
-                                    <tr>
-                                        <th className="px-6 py-4">Date</th>
-                                        <th className="px-6 py-4">Action</th>
-                                        <th className="px-6 py-4">Details</th>
-                                        <th className="px-6 py-4">Sync Status</th>
-                                        <th className="px-6 py-4">Error/Reason</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-white/5">
-                                    {pendingTxns.map((txn: any) => (
-                                        <tr key={txn.id} className="hover:bg-white/[0.02] transition-colors">
-                                            <td className="px-6 py-4">
-                                                <p className="font-medium text-white">{formatDate(txn.created_at)}</p>
-                                                <p className="text-xs text-gray-500">{txn.id.slice(0, 8)}...</p>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <div className="flex flex-col gap-1">
-                                                    <span className={`
-                                                        px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest w-fit
-                                                        ${txn.voucher_data?.is_modification ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' : 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'}
-                                                    `}>
-                                                        {txn.voucher_data?.is_modification ? 'EDIT' : 'NEW'}
+                        <>
+                            {/* Mobile Cards */}
+                            <div className="md:hidden divide-y divide-[var(--border)]">
+                                {pendingTxns.map((txn: any) => {
+                                    const { badgeLabel, badgeTone, title, subtitle, statusTone } = getTxnDisplay(txn);
+                                    return (
+                                        <div key={txn.id} className="p-3.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border shrink-0 ${badgeTone}`}>
+                                                        {badgeLabel}
                                                     </span>
-                                                    <span className="text-[10px] font-bold text-gray-500 uppercase tracking-tighter">
-                                                        {txn.transaction_type?.replace('_', ' ')}
+                                                    <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase truncate">
+                                                        {txn.transaction_type?.replace(/_/g, ' ')}
                                                     </span>
                                                 </div>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <div className="text-sm text-gray-300">
-                                                    <p className="font-bold text-white">{txn.voucher_data?.party_name || 'Unknown Party'}</p>
-                                                    <p className="text-xs">
-                                                        {txn.voucher_data?.voucher_type_name} ? ₹{txn.voucher_data?.grand_total?.toLocaleString('en-IN')}
-                                                    </p>
-                                                    {txn.voucher_data?.original_voucher_number && (
-                                                        <p className="text-[10px] text-gray-500">Ref: #{txn.voucher_data.original_voucher_number}</p>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <span className={`
-                                                    px-2 py-1 rounded-lg text-xs font-bold border flex items-center gap-1 w-fit
-                                                    ${txn.status === 'pending' ? 'bg-yellow-500/10 border-yellow-500/20 text-yellow-500' : ''}
-                                                    ${txn.status === 'synced' ? 'bg-green-500/10 border-green-500/20 text-green-500' : ''}
-                                                    ${txn.status === 'failed' ? 'bg-red-500/10 border-red-500/20 text-red-500' : ''}
-                                                `}>
-                                                    {txn.status === 'pending' && <Clock size={12} />}
-                                                    {txn.status === 'synced' && <CheckCircle size={12} />}
-                                                    {txn.status === 'failed' && <XCircle size={12} />}
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 shrink-0 ${statusTone}`}>
+                                                    {txn.status === 'pending' && <Clock size={11} />}
+                                                    {txn.status === 'synced' && <CheckCircle size={11} />}
+                                                    {txn.status === 'failed' && <XCircle size={11} />}
                                                     {txn.status?.toUpperCase()}
                                                 </span>
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                {txn.error_message ? (
-                                                    <p className="text-xs text-red-400 max-w-[200px]">{txn.error_message}</p>
-                                                ) : (
-                                                    <span className="text-gray-600">-</span>
+                                            </div>
+                                            <div className="mt-2">
+                                                <p className="text-[13px] font-semibold text-[var(--on-surface)] break-words">{title}</p>
+                                                <p className="text-xs text-[var(--text-muted)] mt-0.5 break-words">{subtitle}</p>
+                                                {txn.voucher_data?.original_voucher_number && (
+                                                    <p className="text-[10px] text-[var(--text-muted)] mt-0.5">Ref: #{txn.voucher_data.original_voucher_number}</p>
                                                 )}
-                                            </td>
+                                            </div>
+                                            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                                                <span>{formatDate(txn.created_at)}</span>
+                                                <span className="font-mono">#{txn.id?.slice(0, 8)}</span>
+                                            </div>
+                                            {txn.error_message && (
+                                                <div className="mt-2 p-2 rounded-lg bg-[var(--error-bg)] text-[var(--error)] text-[11px] break-words">
+                                                    {txn.error_message}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Desktop Table */}
+                            <div className="hidden md:block overflow-x-auto">
+                                <table className="w-full">
+                                    <thead className="bg-[var(--surface-container)] text-left text-xs text-[var(--text-muted)] uppercase tracking-wider border-b border-[var(--border)]">
+                                        <tr>
+                                            <th className="px-6 py-3.5">Date</th>
+                                            <th className="px-6 py-3.5">Action</th>
+                                            <th className="px-6 py-3.5">Details</th>
+                                            <th className="px-6 py-3.5">Sync Status</th>
+                                            <th className="px-6 py-3.5">Error/Reason</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-[var(--border)]">
+                                        {pendingTxns.map((txn: any) => {
+                                            const { badgeLabel, badgeTone, title, subtitle, statusTone } = getTxnDisplay(txn);
+                                            return (
+                                                <tr key={txn.id} className="hover:bg-[var(--surface-hover)] transition-colors">
+                                                    <td className="px-6 py-4">
+                                                        <p className="font-medium text-sm text-[var(--on-surface)]">{formatDate(txn.created_at)}</p>
+                                                        <p className="text-xs text-[var(--text-muted)] font-mono mt-0.5">{txn.id?.slice(0, 8)}...</p>
+                                                    </td>
+                                                    <td className="px-6 py-4">
+                                                        <div className="flex flex-col gap-1">
+                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border w-fit ${badgeTone}`}>
+                                                                {badgeLabel}
+                                                            </span>
+                                                            <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-tighter">
+                                                                {txn.transaction_type?.replace(/_/g, ' ')}
+                                                            </span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-6 py-4">
+                                                        <div className="text-sm">
+                                                            <p className="font-semibold text-[var(--on-surface)]">{title}</p>
+                                                            <p className="text-xs text-[var(--text-muted)]">{subtitle}</p>
+                                                            {txn.voucher_data?.original_voucher_number && (
+                                                                <p className="text-[10px] text-[var(--text-muted)] mt-0.5">Ref: #{txn.voucher_data.original_voucher_number}</p>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-6 py-4">
+                                                        <span className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 w-fit ${statusTone}`}>
+                                                            {txn.status === 'pending' && <Clock size={12} />}
+                                                            {txn.status === 'synced' && <CheckCircle size={12} />}
+                                                            {txn.status === 'failed' && <XCircle size={12} />}
+                                                            {txn.status?.toUpperCase()}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-6 py-4">
+                                                        {txn.error_message ? (
+                                                            <p className="text-xs text-[var(--error)] max-w-[220px] break-words">{txn.error_message}</p>
+                                                        ) : (
+                                                            <span className="text-[var(--text-muted)]">-</span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </>
                     )}
-                </GlassCard>
+                </div>
             )}
 
-            {/* Existing Delete Modal Code... */}
+            {/* Delete Single Sync Modal */}
             {showDeleteModal && selectedSync && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <div className="bg-[#121214] border border-white/10 rounded-3xl p-6 max-w-md w-full">
-                        <h3 className="text-lg font-bold text-white mb-2">Delete This Sync?</h3>
-                        <p className="text-gray-400 mb-4">
-                            This will delete <strong className="text-white">{selectedSync.vouchers_synced || 0} vouchers</strong> from this sync batch.
+                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl md:rounded-3xl p-5 md:p-6 max-w-md w-full text-[var(--on-surface)] shadow-xl">
+                        <h3 className="text-lg font-bold mb-2">Delete This Sync?</h3>
+                        <p className="text-sm text-[var(--text-muted)] mb-4">
+                            This will delete <strong className="text-[var(--on-surface)]">{selectedSync.vouchers_synced || 0} vouchers</strong> from this sync batch.
                         </p>
-                        <div className="bg-orange-500/10 border border-orange-500/20 rounded-xl p-3 mb-4 flex items-start gap-2">
-                            <AlertTriangle size={16} className="text-orange-400 shrink-0 mt-0.5" />
-                            <p className="text-sm text-orange-400">This action cannot be undone. Re-sync to recover data.</p>
+                        <div className="bg-[var(--warning-bg)] rounded-xl p-3 mb-4 flex items-start gap-2">
+                            <AlertTriangle size={16} className="text-[var(--warning)] shrink-0 mt-0.5" />
+                            <p className="text-xs sm:text-sm text-[var(--warning)]">This action cannot be undone. Re-sync to recover data.</p>
                         </div>
                         <div className="flex gap-3">
-                            <button onClick={() => setShowDeleteModal(false)} className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white hover:bg-white/10 transition-colors">
+                            <button
+                                type="button"
+                                onClick={() => setShowDeleteModal(false)}
+                                className="flex-1 px-4 py-2.5 text-sm font-semibold bg-[var(--surface-container)] border border-[var(--border)] rounded-xl text-[var(--on-surface)] hover:bg-[var(--surface-hover)] transition-colors"
+                            >
                                 Cancel
                             </button>
-                            <button onClick={confirmDeleteSync} className="flex-1 px-4 py-3 bg-red-500 text-white rounded-xl hover:bg-red-600 transition-colors">
+                            <button
+                                type="button"
+                                onClick={confirmDeleteSync}
+                                className="flex-1 px-4 py-2.5 text-sm font-semibold bg-red-600 text-white rounded-xl hover:bg-red-700 transition-colors"
+                            >
                                 Delete Sync
                             </button>
                         </div>
@@ -386,29 +589,37 @@ export default function SyncHistoryPage() {
             {/* Delete All Modal */}
             {showDeleteAllModal && (
                 <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <div className="bg-[#121214] border border-white/10 rounded-3xl p-6 max-w-md w-full">
-                        <h3 className="text-lg font-bold text-red-400 mb-2 flex items-center gap-2">
+                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl md:rounded-3xl p-5 md:p-6 max-w-md w-full text-[var(--on-surface)] shadow-xl">
+                        <h3 className="text-lg font-bold text-[var(--error)] mb-2 flex items-center gap-2">
                             <AlertTriangle size={20} />
                             Delete ALL Data?
                         </h3>
-                        <p className="text-gray-400 mb-4">
-                            This will permanently delete <strong className="text-white">ALL</strong> data for <strong className="text-white">{selectedCompany.name}</strong>:
+                        <p className="text-sm text-[var(--text-muted)] mb-3">
+                            This will permanently delete <strong className="text-[var(--on-surface)]">ALL</strong> data for <strong className="text-[var(--on-surface)]">{selectedCompany.name}</strong>:
                         </p>
-                        <ul className="text-sm text-gray-400 mb-4 space-y-1">
-                            <li>? All vouchers</li>
-                            <li>? All sales & purchases</li>
-                            <li>? All ledgers</li>
-                            <li>? All stock items</li>
-                            <li>? All sync history</li>
+                        <ul className="list-disc pl-5 text-sm text-[var(--text-muted)] mb-4 space-y-1">
+                            <li>All vouchers</li>
+                            <li>All sales &amp; purchases</li>
+                            <li>All ledgers</li>
+                            <li>All stock items</li>
+                            <li>All sync history</li>
                         </ul>
-                        <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3 mb-4">
-                            <p className="text-sm text-red-400">Run "Sync Now" in Windows App to re-sync everything after deleting.</p>
+                        <div className="bg-[var(--error-bg)] rounded-xl p-3 mb-4">
+                            <p className="text-xs sm:text-sm text-[var(--error)]">Run &ldquo;Sync Now&rdquo; in Windows App to re-sync everything after deleting.</p>
                         </div>
                         <div className="flex gap-3">
-                            <button onClick={() => setShowDeleteAllModal(false)} className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white hover:bg-white/10 transition-colors">
+                            <button
+                                type="button"
+                                onClick={() => setShowDeleteAllModal(false)}
+                                className="flex-1 px-4 py-2.5 text-sm font-semibold bg-[var(--surface-container)] border border-[var(--border)] rounded-xl text-[var(--on-surface)] hover:bg-[var(--surface-hover)] transition-colors"
+                            >
                                 Cancel
                             </button>
-                            <button onClick={handleDeleteAllData} className="flex-1 px-4 py-3 bg-red-500 text-white rounded-xl hover:bg-red-600 transition-colors">
+                            <button
+                                type="button"
+                                onClick={handleDeleteAllData}
+                                className="flex-1 px-4 py-2.5 text-sm font-semibold bg-red-600 text-white rounded-xl hover:bg-red-700 transition-colors"
+                            >
                                 Delete Everything
                             </button>
                         </div>

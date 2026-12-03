@@ -611,7 +611,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                         </div>
                     </header>
                 ) : (
-                    <header className={`standard-mobile-header ${location.pathname.startsWith('/invoice/') ? 'invoice-mobile-header' : ''} ${location.pathname === '/vouchers' ? 'voucher-mobile-header' : ''} ${(location.pathname === '/reports' || location.pathname.startsWith('/reports/')) ? 'reports-mobile-header' : ''} md:hidden sticky top-0 z-50 h-14 flex items-center gap-1.5 px-2 bg-white dark:bg-[#1E1E2E] border-b border-[var(--border)]`}>
+                    <header className={`standard-mobile-header ${location.pathname.startsWith('/invoice/') ? 'invoice-mobile-header' : ''} ${location.pathname === '/vouchers' ? 'voucher-mobile-header' : ''} ${(location.pathname === '/reports' || location.pathname.startsWith('/reports/')) ? 'reports-mobile-header' : ''} ${location.pathname === '/sync-history' ? 'sync-status-mobile-header' : ''} md:hidden sticky top-0 z-50 h-14 flex items-center gap-1.5 px-2 bg-white dark:bg-[#1E1E2E] border-b border-[var(--border)]`}>
                         <button onClick={() => setShowMobileMenu(true)} className="p-1.5 rounded-lg hover:bg-[var(--surface-container)] text-[var(--on-surface)] transition-colors shrink-0">
                             <Menu size={18} />
                         </button>
