@@ -45,6 +45,7 @@ namespace TallySyncApp.Services
         private CompanyMappingStore? _mappingStore;
         private readonly object _mappingStoreLock = new object();
         private readonly HashSet<string> _declinedDataPathsThisSession = new(StringComparer.OrdinalIgnoreCase);
+        private readonly LedgerSyncTracker _ledgerSyncTracker = new();
 
         /// <summary>
         /// UI prompt callback invoked when an open Tally company comes from a different folder
@@ -1298,7 +1299,11 @@ namespace TallySyncApp.Services
                         // Moved to top of loop
                         // lastVoucherAlterId/lastLedgerAlterId already fetched
                         
-                        if (companyForceResync) AddLog("⚠️ FORCE RESYNC ENABLED: Ignoring tracking IDs");
+                        if (companyForceResync)
+                        {
+                            AddLog("⚠️ FORCE RESYNC ENABLED: Ignoring tracking IDs");
+                            _ledgerSyncTracker.Clear(company.Id);
+                        }
                         
                         if (isFirstSync)
                         {
@@ -1312,6 +1317,7 @@ namespace TallySyncApp.Services
                             {
                                 if (!await UploadListAsync("ledgers", allLedgers, "id"))
                                     throw new IOException("Ledger master upload incomplete; repair will retry next sync.");
+                                _ledgerSyncTracker.MarkUploaded(company.Id, allLedgers);
                                 if (repairLedgerMasters) await _apiClient.RetireLedgerPlaceholdersAsync(company.Id);
                                 ledgersSynced += allLedgers.Count;
                                 AddLog($"✅ Synced {allLedgers.Count} historical ledgers");
@@ -1430,15 +1436,12 @@ namespace TallySyncApp.Services
                             AddLog($"🔄 Incremental sync (ALTERID > {lastVoucherAlterId})");
                             UpdateStatus(SyncState.Syncing, "Checking for modifications...");
                             
-                            // Calculate total to sync first (for progress bar)
-                            int totalToSync = 0;
-                            List<Ledger> finalLedgers = new List<Ledger>();
-
-                            // 1. Check Ledgers - Always attempt fetch (use 0 for first incremental pass)
-                            finalLedgers = repairLedgerMasters
-                                ? await _tallyConnector!.GetLedgersAsync(company.Name)
-                                : await _tallyConnector!.GetModifiedLedgersAsync(company.Name, lastLedgerAlterId);
-                            totalToSync += finalLedgers.Count;
+                            // 1. Check Ledgers - Snapshot diff catches party updates even when cloud ALTERID is higher than Tally
+                            var allCurrentLedgers = await _tallyConnector!.GetLedgersAsync(company.Name);
+                            List<Ledger> finalLedgers = _ledgerSyncTracker.SelectLedgersToUpload(
+                                company.Id,
+                                allCurrentLedgers,
+                                forceAll: repairLedgerMasters || lastLedgerAlterId == 0);
                             
                             // Each indexed payload batch must have complete ALTERID coverage.
                             using var indexExtractor = new TallyFastExtractor($"http://{_settings.TallySettings.Host}:{_settings.TallySettings.Port}", TALLY_BATCH_SIZE, 40);
@@ -1452,20 +1455,19 @@ namespace TallySyncApp.Services
                             {
                                 if (!await UploadListAsync("ledgers", finalLedgers, "id"))
                                     throw new IOException("Ledger master upload incomplete; repair will retry next sync.");
+                                _ledgerSyncTracker.MarkUploaded(company.Id, allCurrentLedgers);
                                 if (repairLedgerMasters) await _apiClient.RetireLedgerPlaceholdersAsync(company.Id);
                                 ledgersSynced += finalLedgers.Count;
                                 Status.ProcessedRecords += finalLedgers.Count;
-                                AddLog($"📝 Updated {finalLedgers.Count} modified ledgers");
+                                AddLog($"📝 Updated {finalLedgers.Count} party ledgers");
                                 foreach (var l in finalLedgers.Take(3))
                                 {
                                     AddLog($"   → {l.Name} (ALTERID: {l.AlterId})");
                                 }
                             }
-                            else if (lastLedgerAlterId == 0)
+                            else if (allCurrentLedgers.Count > 0)
                             {
-                                // First time for ledgers - full sync (no ALTERID data yet)
-                                AddLog($"📝 No ALTERID data for ledgers yet - performing full ledger sync");
-                                await SyncDataTypeAsync("ledgers", async () => await _tallyConnector!.GetLedgersAsync(company.Name));
+                                AddLog("✅ Party ledgers up to date (0 changes).");
                             }
                             
                             if (changedIds.Count > 0)
