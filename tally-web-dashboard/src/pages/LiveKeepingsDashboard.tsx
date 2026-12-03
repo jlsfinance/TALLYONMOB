@@ -342,29 +342,58 @@ export default memo(function LiveKeepingsDashboard() {
             <div className="block md:hidden g-home">
                 {isLoading && !dashboard ? (
                     <div className="g-home-skeleton" role="status" aria-label="Loading business overview">
-                        <div className="g-home-skel-block h-44" />
-                        <div className="grid grid-cols-2 gap-2.5">
-                            <div className="g-home-skel-block h-24" />
-                            <div className="g-home-skel-block h-24" />
-                            <div className="g-home-skel-block h-24" />
-                            <div className="g-home-skel-block h-24" />
-                        </div>
-                        <div className="g-home-skel-block h-36" />
-                        <div className="g-home-skel-block h-64" />
+                        <div className="g-home-skel-block h-56" />
+                        <div className="g-home-skel-block h-28" />
+                        <div className="g-home-skel-block h-52" />
                     </div>
                 ) : (
                     <>
-                        {/* 1. HERO BUSINESS OVERVIEW CARD */}
+                        {/* 1. UNIFIED BUSINESS SUMMARY TILE */}
                         {(() => {
                             const salesTotal = dashboard?.totalSales || 0;
                             const purchaseTotal = dashboard?.totalPurchases || 0;
                             const ratioTotal = salesTotal + purchaseTotal;
                             const salesShare = ratioTotal > 0 ? Math.max(8, Math.min(92, Math.round((salesTotal / ratioTotal) * 100))) : 0;
+                            const metricCells = [
+                                {
+                                    label: 'Receivables',
+                                    value: formatCompact(dashboard?.receivables || 0),
+                                    sub: `${dashboard?.debtorCount || 0} debtors`,
+                                    icon: <ArrowDownLeft size={13} />,
+                                    tone: 'g-home-metric-icon--receivable',
+                                    onClick: () => navigate('/aging-report'),
+                                },
+                                {
+                                    label: 'Payables',
+                                    value: formatCompact(dashboard?.payables || 0),
+                                    sub: `${dashboard?.creditorCount || 0} creditors`,
+                                    icon: <ArrowUpRight size={13} />,
+                                    tone: 'g-home-metric-icon--payable',
+                                    onClick: () => navigate('/ledgers'),
+                                },
+                                {
+                                    label: 'Receipts (In)',
+                                    value: formatCompact(dashboard?.totalReceipts || 0),
+                                    sub: 'Collections',
+                                    icon: <TrendingUp size={13} />,
+                                    tone: 'g-home-metric-icon--receipt',
+                                    onClick: () => navigate('/vouchers', { state: { type: 'Receipt' } }),
+                                },
+                                {
+                                    label: 'Payments (Out)',
+                                    value: formatCompact(dashboard?.totalPayments || 0),
+                                    sub: 'Outflow',
+                                    icon: <TrendingDown size={13} />,
+                                    tone: 'g-home-metric-icon--payment',
+                                    onClick: () => navigate('/vouchers', { state: { type: 'Payment' } }),
+                                },
+                            ];
+
                             return (
-                                <section className="g-home-hero" aria-label="Sales and purchase summary">
-                                    <div className="g-home-hero__top">
+                                <section className="g-home-summary-tile" aria-label="Business summary">
+                                    <div className="g-home-summary-tile__bar">
                                         <div className="g-home-hero__status-group">
-                                            <span className="g-home-hero__eyebrow">Total sales</span>
+                                            <span className="g-home-summary-tile__fy">{formatFYRange(selectedFY)}</span>
                                             <button
                                                 type="button"
                                                 data-native-feedback
@@ -382,144 +411,96 @@ export default memo(function LiveKeepingsDashboard() {
                                             className="g-home-text-btn"
                                         >
                                             <span>Analytics</span>
-                                            <ChevronRight size={15} />
+                                            <ChevronRight size={14} />
                                         </button>
                                     </div>
 
-                                    <button
-                                        type="button"
-                                        data-native-feedback
-                                        onClick={() => navigate('/sales')}
-                                        className="g-home-hero__sales-btn"
-                                    >
-                                        <span className="g-home-hero__figure">{formatCompact(salesTotal)}</span>
-                                        <div className="g-home-hero__subrow">
-                                            <span className="g-home-hero__sub">{dashboard?.salesCount || 0} invoices · {formatFYRange(selectedFY)}</span>
-                                            {(dashboard?.todaySales || 0) > 0 && (
-                                                <span className="g-home-hero__today-pill">Today {formatCompact(dashboard?.todaySales || 0)}</span>
-                                            )}
-                                        </div>
-                                    </button>
-
-                                    <div className="g-home-hero__divider" />
-
-                                    <button
-                                        type="button"
-                                        data-native-feedback
-                                        onClick={() => navigate('/purchases')}
-                                        className="g-home-hero__purchase-btn"
-                                    >
-                                        <div className="g-home-hero__purchase-row">
-                                            <div className="g-home-hero__purchase-label">
-                                                <strong>Total purchase</strong>
-                                                <span>{dashboard?.purchaseCount || 0} purchase bills</span>
+                                    <div className="g-home-tile-grid g-home-tile-grid--hero">
+                                        <button
+                                            type="button"
+                                            data-native-feedback
+                                            onClick={() => navigate('/sales')}
+                                            className="g-home-tile-cell g-home-tile-cell--hero"
+                                        >
+                                            <div className="g-home-tile-head">
+                                                <span className="g-home-tile-label">Total sales</span>
+                                                {(dashboard?.todaySales || 0) > 0 && (
+                                                    <span className="g-home-tile-today">Today {formatCompact(dashboard?.todaySales || 0)}</span>
+                                                )}
                                             </div>
-                                            <span className="g-home-hero__purchase-amt">{formatCompact(purchaseTotal)}</span>
-                                        </div>
-                                        <div className="g-home-ratio-bar" aria-hidden="true">
-                                            <div className="g-home-ratio-bar__sales" style={{ width: `${salesShare}%` }} />
-                                        </div>
-                                    </button>
+                                            <span className="g-home-tile-value g-home-tile-value--hero">{formatCompact(salesTotal)}</span>
+                                            <span className="g-home-tile-sub">{dashboard?.salesCount || 0} bills</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            data-native-feedback
+                                            onClick={() => navigate('/purchases')}
+                                            className="g-home-tile-cell g-home-tile-cell--hero"
+                                        >
+                                            <div className="g-home-tile-head">
+                                                <span className="g-home-tile-label">Total purchase</span>
+                                            </div>
+                                            <span className="g-home-tile-value g-home-tile-value--hero">{formatCompact(purchaseTotal)}</span>
+                                            <span className="g-home-tile-sub">{dashboard?.purchaseCount || 0} bills</span>
+                                        </button>
+                                    </div>
+
+                                    <div className="g-home-ratio-bar" aria-hidden="true">
+                                        <div className="g-home-ratio-bar__sales" style={{ width: `${salesShare}%` }} />
+                                    </div>
+
+                                    <div className="g-home-tile-grid g-home-tile-grid--metrics">
+                                        {metricCells.map((item) => (
+                                            <button
+                                                key={item.label}
+                                                type="button"
+                                                data-native-feedback
+                                                onClick={item.onClick}
+                                                className="g-home-tile-cell"
+                                            >
+                                                <div className="g-home-tile-head">
+                                                    <span className="g-home-tile-label">{item.label}</span>
+                                                    <span className={`g-home-metric-icon ${item.tone}`} aria-hidden="true">
+                                                        {item.icon}
+                                                    </span>
+                                                </div>
+                                                <span className="g-home-tile-value">{item.value}</span>
+                                                <span className="g-home-tile-sub">{item.sub}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className="g-home-tile-notes">
+                                        <button
+                                            type="button"
+                                            data-native-feedback
+                                            onClick={() => navigate('/vouchers', { state: { type: 'Debit Note' } })}
+                                            className="g-home-tile-note"
+                                        >
+                                            <span className="truncate">
+                                                <span className="g-home-tile-note__label">Debit notes</span>
+                                                <span className="g-home-tile-note__count">({dashboard?.debitNoteCount || 0})</span>
+                                            </span>
+                                            <span className="g-home-tile-note__val">{formatCompact(dashboard?.debitNoteTotal || 0)}</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            data-native-feedback
+                                            onClick={() => navigate('/vouchers', { state: { type: 'Credit Note' } })}
+                                            className="g-home-tile-note"
+                                        >
+                                            <span className="truncate">
+                                                <span className="g-home-tile-note__label">Credit notes</span>
+                                                <span className="g-home-tile-note__count">({dashboard?.creditNoteCount || 0})</span>
+                                            </span>
+                                            <span className="g-home-tile-note__val">{formatCompact(dashboard?.creditNoteTotal || 0)}</span>
+                                        </button>
+                                    </div>
                                 </section>
                             );
                         })()}
-
-                        {/* 2. CORE CASH & BALANCES (2x2 M3 Tonal Cards + Notes Strip) */}
-                        <section className="space-y-2.5" aria-label="Cash and party balances">
-                            <div className="g-home-metrics">
-                                <button
-                                    type="button"
-                                    data-native-feedback
-                                    onClick={() => navigate('/aging-report')}
-                                    className="g-home-metric-card"
-                                >
-                                    <div className="g-home-metric-card__head">
-                                        <span className="g-home-metric-card__title">Receivables</span>
-                                        <span className="g-home-metric-icon g-home-metric-icon--receivable" aria-hidden="true">
-                                            <ArrowDownLeft size={17} />
-                                        </span>
-                                    </div>
-                                    <span className="g-home-metric-card__value">{formatCurrency(dashboard?.receivables || 0)}</span>
-                                    <span className="g-home-metric-card__sub">{dashboard?.debtorCount || 0} debtors</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    data-native-feedback
-                                    onClick={() => navigate('/ledgers')}
-                                    className="g-home-metric-card"
-                                >
-                                    <div className="g-home-metric-card__head">
-                                        <span className="g-home-metric-card__title">Payables</span>
-                                        <span className="g-home-metric-icon g-home-metric-icon--payable" aria-hidden="true">
-                                            <ArrowUpRight size={17} />
-                                        </span>
-                                    </div>
-                                    <span className="g-home-metric-card__value">{formatCompact(dashboard?.payables || 0)}</span>
-                                    <span className="g-home-metric-card__sub">{dashboard?.creditorCount || 0} creditors</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    data-native-feedback
-                                    onClick={() => navigate('/vouchers', { state: { type: 'Receipt' } })}
-                                    className="g-home-metric-card"
-                                >
-                                    <div className="g-home-metric-card__head">
-                                        <span className="g-home-metric-card__title">Receipts (In)</span>
-                                        <span className="g-home-metric-icon g-home-metric-icon--receipt" aria-hidden="true">
-                                            <TrendingUp size={17} />
-                                        </span>
-                                    </div>
-                                    <span className="g-home-metric-card__value">{formatCompact(dashboard?.totalReceipts || 0)}</span>
-                                    <span className="g-home-metric-card__sub">Collections &amp; inflow</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    data-native-feedback
-                                    onClick={() => navigate('/vouchers', { state: { type: 'Payment' } })}
-                                    className="g-home-metric-card"
-                                >
-                                    <div className="g-home-metric-card__head">
-                                        <span className="g-home-metric-card__title">Payments (Out)</span>
-                                        <span className="g-home-metric-icon g-home-metric-icon--payment" aria-hidden="true">
-                                            <TrendingDown size={17} />
-                                        </span>
-                                    </div>
-                                    <span className="g-home-metric-card__value">{formatCompact(dashboard?.totalPayments || 0)}</span>
-                                    <span className="g-home-metric-card__sub">RTGS · NEFT · Cheque</span>
-                                </button>
-                            </div>
-
-                            <div className="g-home-notes-strip">
-                                <button
-                                    type="button"
-                                    data-native-feedback
-                                    onClick={() => navigate('/vouchers', { state: { type: 'Debit Note' } })}
-                                    className="g-home-note-pill"
-                                >
-                                    <span className="g-home-note-pill__meta">
-                                        <span className="g-home-note-pill__label">Debit notes</span>
-                                        <span className="g-home-note-pill__sub">{dashboard?.debitNoteCount || 0} in FY</span>
-                                    </span>
-                                    <span className="g-home-note-pill__val">{formatCompact(dashboard?.debitNoteTotal || 0)}</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    data-native-feedback
-                                    onClick={() => navigate('/vouchers', { state: { type: 'Credit Note' } })}
-                                    className="g-home-note-pill"
-                                >
-                                    <span className="g-home-note-pill__meta">
-                                        <span className="g-home-note-pill__label">Credit notes</span>
-                                        <span className="g-home-note-pill__sub">{dashboard?.creditNoteCount || 0} in FY</span>
-                                    </span>
-                                    <span className="g-home-note-pill__val">{formatCompact(dashboard?.creditNoteTotal || 0)}</span>
-                                </button>
-                            </div>
-                        </section>
 
                         {/* 3. QUICK ACTIONS — 4x2 Google Pay Style Grid */}
                         <section className="g-home-actions" aria-label="Quick actions">
@@ -528,14 +509,14 @@ export default memo(function LiveKeepingsDashboard() {
                             </div>
                             <div className="g-home-actions-grid">
                                 {[
-                                    { label: 'New invoice', icon: <Plus size={22} />, path: '/create-invoice', primary: true },
-                                    { label: 'Day book', icon: <Clock size={21} />, path: '/day-book' },
-                                    { label: 'Parties', icon: <Landmark size={21} />, path: '/ledgers' },
-                                    { label: 'GST reports', icon: <Receipt size={21} />, path: '/gst-reports' },
-                                    { label: 'Purchase', icon: <Package size={21} />, path: '/create-voucher?type=Purchase' },
-                                    { label: 'Stock', icon: <Box size={21} />, path: '/stock' },
-                                    { label: 'P&L report', icon: <BarChart3 size={21} />, path: '/profit-loss' },
-                                    { label: 'Sync status', icon: <RefreshCw size={21} />, path: '/sync-history' },
+                                    { label: 'New invoice', icon: <Plus size={19} />, path: '/create-invoice', primary: true },
+                                    { label: 'Day book', icon: <Clock size={18} />, path: '/day-book' },
+                                    { label: 'Parties', icon: <Landmark size={18} />, path: '/ledgers' },
+                                    { label: 'GST reports', icon: <Receipt size={18} />, path: '/gst-reports' },
+                                    { label: 'Purchase', icon: <Package size={18} />, path: '/create-voucher?type=Purchase' },
+                                    { label: 'Stock', icon: <Box size={18} />, path: '/stock' },
+                                    { label: 'P&L report', icon: <BarChart3 size={18} />, path: '/profit-loss' },
+                                    { label: 'Sync status', icon: <RefreshCw size={18} />, path: '/sync-history' },
                                 ].map((action) => (
                                     <button
                                         key={action.path}
@@ -716,94 +697,103 @@ export default memo(function LiveKeepingsDashboard() {
             {/* ======================================================== */}
             {/* 🖥️ DESKTOP / PC VIEW (Executive Dashboard System)        */}
             {/* ======================================================== */}
-            <div className="hidden md:block space-y-4 pb-20">
+            <div className="hidden md:block space-y-3 pb-16">
                 <HeaderPortal type="title"><h1 className="dashboard-desktop-title" title={selectedCompany?.name || 'Company'}>{selectedCompany?.name || 'Company'} <span>Dashboard</span></h1></HeaderPortal>
                 <HeaderPortal type="filters"><div className="dashboard-desktop-controls"><div className="dashboard-desktop-fy" aria-label="Financial year"><button onClick={() => stepFY(-1)} aria-label="Previous financial year">‹</button><span>{formatFYRange(selectedFY)}</span><button onClick={() => stepFY(1)} aria-label="Next financial year">›</button></div>{pendingCount > 0 ? <button className="dashboard-desktop-refresh" onClick={() => navigate('/tally-sync')}><AlertTriangle size={14}/><span>{pendingCount} Pending Sync</span></button> : <button className="dashboard-desktop-refresh" onClick={() => refetch()} aria-label="Refresh dashboard"><RefreshCw size={14} className={isLoading ? 'animate-spin' : ''}/><span>Refresh</span></button>}</div></HeaderPortal>
 
-                {/* 2. TOP 4 EXECUTIVE KPI METRIC CARDS */}
-                <div className="dashboard-metrics grid grid-cols-3 gap-2">
-                    {/* Total Sales */}
-                    <div
-                        onClick={() => navigate('/sales')}
-                        className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-emerald-500/50 transition-all cursor-pointer group shadow-xs"
-                    >
-                        <div className="flex items-center justify-between text-slate-400 mb-1.5">
-                            <span className="text-[10px] font-black uppercase tracking-wider">Total Sales</span>
-                            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <TrendingUp size={16} />
+                {/* 2. UNIFIED SINGLE-TILE EXECUTIVE KPI METRICS */}
+                <div className="dashboard-metrics grid grid-cols-3 xl:grid-cols-6">
+                    {[
+                        {
+                            label: 'Total Sales',
+                            value: formatCompact(dashboard?.totalSales || 0),
+                            valueTone: 'text-white',
+                            footerLeft: `${dashboard?.salesCount || 0} bills`,
+                            footerRight: (dashboard?.todaySales || 0) > 0 ? `Today: ${formatCompact(dashboard.todaySales)}` : '',
+                            footerRightTone: 'text-emerald-400 font-bold',
+                            icon: <TrendingUp size={13} />,
+                            iconTone: 'bg-emerald-500/10 text-emerald-400',
+                            onClick: () => navigate('/sales'),
+                        },
+                        {
+                            label: 'Total Purchases',
+                            value: formatCompact(dashboard?.totalPurchases || 0),
+                            valueTone: 'text-white',
+                            footerLeft: `${dashboard?.purchaseCount || 0} inward bills`,
+                            footerRight: '',
+                            footerRightTone: '',
+                            icon: <Package size={13} />,
+                            iconTone: 'bg-blue-500/10 text-blue-400',
+                            onClick: () => navigate('/purchases'),
+                        },
+                        {
+                            label: 'Receivables',
+                            value: formatCompact(dashboard?.receivables || 0),
+                            valueTone: 'text-amber-400',
+                            footerLeft: `${dashboard?.debtorCount || 0} debtors`,
+                            footerRight: 'Aging →',
+                            footerRightTone: 'text-amber-400 font-bold',
+                            icon: <Clock size={13} />,
+                            iconTone: 'bg-amber-500/10 text-amber-400',
+                            onClick: () => navigate('/aging-report'),
+                        },
+                        {
+                            label: 'Payables',
+                            value: formatCompact(dashboard?.payables || 0),
+                            valueTone: 'text-rose-400',
+                            footerLeft: `${dashboard?.creditorCount || 0} creditors`,
+                            footerRight: 'Ledgers →',
+                            footerRightTone: 'text-rose-400 font-bold',
+                            icon: <Wallet size={13} />,
+                            iconTone: 'bg-rose-500/10 text-rose-400',
+                            onClick: () => navigate('/ledgers'),
+                        },
+                        {
+                            label: 'Debit Note',
+                            value: formatCompact(dashboard?.debitNoteTotal || 0),
+                            valueTone: 'text-white',
+                            footerLeft: `${dashboard?.debitNoteCount || 0} notes in FY`,
+                            footerRight: '',
+                            footerRightTone: '',
+                            icon: <FileText size={13} />,
+                            iconTone: 'bg-indigo-500/10 text-indigo-400',
+                            onClick: () => navigate('/vouchers', { state: { type: 'Debit Note' } }),
+                        },
+                        {
+                            label: 'Credit Note',
+                            value: formatCompact(dashboard?.creditNoteTotal || 0),
+                            valueTone: 'text-white',
+                            footerLeft: `${dashboard?.creditNoteCount || 0} notes in FY`,
+                            footerRight: '',
+                            footerRightTone: '',
+                            icon: <Receipt size={13} />,
+                            iconTone: 'bg-teal-500/10 text-teal-400',
+                            onClick: () => navigate('/vouchers', { state: { type: 'Credit Note' } }),
+                        },
+                    ].map((kpi) => (
+                        <button
+                            key={kpi.label}
+                            type="button"
+                            onClick={kpi.onClick}
+                            className="text-left transition-all cursor-pointer group"
+                        >
+                            <div className="flex items-center justify-between text-slate-400 gap-1.5">
+                                <span className="text-[10px] font-black uppercase tracking-wider truncate">{kpi.label}</span>
+                                <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${kpi.iconTone}`}>
+                                    {kpi.icon}
+                                </div>
                             </div>
-                        </div>
-                        <p className="text-xl font-black text-white tracking-tight">
-                            {formatCompact(dashboard?.totalSales || 0)}
-                        </p>
-                        <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
-                            <span>{dashboard?.salesCount || 0} sales bills in FY</span>
-                            {dashboard?.todaySales > 0 && (
-                                <span className="text-emerald-400 font-bold">Today: {formatCompact(dashboard.todaySales)}</span>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Total Purchases */}
-                    <div
-                        onClick={() => navigate('/purchases')}
-                        className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-blue-500/50 transition-all cursor-pointer group shadow-xs"
-                    >
-                        <div className="flex items-center justify-between text-slate-400 mb-1.5">
-                            <span className="text-[10px] font-black uppercase tracking-wider">Total Purchases</span>
-                            <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <Package size={16} />
+                            <p className={`text-lg font-black tracking-tight tabular-nums ${kpi.valueTone}`}>
+                                {kpi.value}
+                            </p>
+                            <div className="flex items-center justify-between gap-1 text-[10.5px] text-slate-400 mt-0.5 truncate">
+                                <span className="truncate">{kpi.footerLeft}</span>
+                                {kpi.footerRight && (
+                                    <span className={`shrink-0 ${kpi.footerRightTone}`}>{kpi.footerRight}</span>
+                                )}
                             </div>
-                        </div>
-                        <p className="text-2xl font-black text-white tracking-tight">
-                            {formatCompact(dashboard?.totalPurchases || 0)}
-                        </p>
-                        <p className="text-[11px] text-slate-400 mt-1 truncate">
-                            {dashboard?.purchaseCount || 0} purchase inward bills
-                        </p>
-                    </div>
-
-                    {/* Receivables */}
-                    <div
-                        onClick={() => navigate('/aging-report')}
-                        className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-amber-500/50 transition-all cursor-pointer group shadow-xs"
-                    >
-                        <div className="flex items-center justify-between text-slate-400 mb-1.5">
-                            <span className="text-[10px] font-black uppercase tracking-wider">Receivables (To Collect)</span>
-                            <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <Clock size={16} />
-                            </div>
-                        </div>
-                        <p className="text-2xl font-black text-amber-400 tracking-tight">
-                            {formatCompact(dashboard?.receivables || 0)}
-                        </p>
-                        <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
-                            <span>Outstanding from debtors</span>
-                            <span className="text-amber-400 text-[10px] font-bold">Aging →</span>
-                        </div>
-                    </div>
-
-                    {/* Payables */}
-                    <div
-                        onClick={() => navigate('/ledgers')}
-                        className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38] hover:border-rose-500/50 transition-all cursor-pointer group shadow-xs"
-                    >
-                        <div className="flex items-center justify-between text-slate-400 mb-1.5">
-                            <span className="text-[10px] font-black uppercase tracking-wider">Payables (To Pay)</span>
-                            <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-                                <Wallet size={16} />
-                            </div>
-                        </div>
-                        <p className="text-2xl font-black text-rose-400 tracking-tight">
-                            {formatCompact(dashboard?.payables || 0)}
-                        </p>
-                        <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
-                            <span>Due to sundry suppliers</span>
-                            <span className="text-rose-400 text-[10px] font-bold">Ledgers →</span>
-                        </div>
-                    </div>
-                    <button onClick={() => navigate('/vouchers', { state: { type: 'Debit Note' } })} className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] text-left"><span className="text-[10px] font-bold uppercase text-slate-400">Debit Note</span><p className="text-lg font-black text-white">{formatCompact(dashboard?.debitNoteTotal || 0)}</p><span className="text-xs text-slate-400">{dashboard?.debitNoteCount || 0} notes in FY</span></button>
-                    <button onClick={() => navigate('/vouchers', { state: { type: 'Credit Note' } })} className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] text-left"><span className="text-[10px] font-bold uppercase text-slate-400">Credit Note</span><p className="text-lg font-black text-white">{formatCompact(dashboard?.creditNoteTotal || 0)}</p><span className="text-xs text-slate-400">{dashboard?.creditNoteCount || 0} notes in FY</span></button>
+                        </button>
+                    ))}
                 </div>
                 {/* 3. NAVIGATION PILL TABS BAR */}
                 <div className="flex items-center justify-between border-b border-[#1E2B38] pb-2 overflow-x-auto gap-2">
@@ -845,10 +835,10 @@ export default memo(function LiveKeepingsDashboard() {
 
                 {/* 4. EXECUTIVE OVERVIEW (Desktop) */}
                 {activeTab === 'overview' && (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                         {/* Quick Access Shortcuts Grid */}
-                        <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38]">
-                            <div className="flex items-center justify-between mb-3">
+                        <div className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38]">
+                            <div className="flex items-center justify-between mb-2">
                                 <span className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                                     <Sparkles size={14} className="text-[#00E599]" /> Quick Access & Modules
                                 </span>
@@ -859,9 +849,9 @@ export default memo(function LiveKeepingsDashboard() {
                                     <button
                                         key={idx}
                                         onClick={() => navigate(item.path)}
-                                        className="p-3 rounded-xl bg-[#0B1118] border border-[#1A2634] hover:border-[#00E599]/40 hover:bg-[#14202B] flex flex-col items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer group"
+                                        className="p-2 rounded-xl bg-[#0B1118] border border-[#1A2634] hover:border-[#00E599]/40 hover:bg-[#14202B] flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer group"
                                     >
-                                        <div className={`p-2 rounded-lg border ${item.color} group-hover:scale-110 transition-transform`}>
+                                        <div className={`p-1.5 rounded-lg border ${item.color} group-hover:scale-110 transition-transform`}>
                                             {item.icon}
                                         </div>
                                         <span className="text-[11px] font-bold text-slate-300 group-hover:text-white text-center leading-tight">
@@ -873,11 +863,11 @@ export default memo(function LiveKeepingsDashboard() {
                         </div>
 
                         {/* 2-Column Split */}
-                        <div className="grid grid-cols-3 gap-4">
+                        <div className="grid grid-cols-3 gap-3">
                             {/* LEFT COLUMN: Cash Pulse & Recent Vouchers */}
-                            <div className="col-span-2 space-y-4">
-                                <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38]">
-                                    <div className="flex items-center justify-between mb-3">
+                            <div className="col-span-2 space-y-3">
+                                <div className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38]">
+                                    <div className="flex items-center justify-between mb-2">
                                         <span className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                                             <Landmark size={14} className="text-cyan-400" /> Cash Flow & Operating Liquidity
                                         </span>
@@ -885,24 +875,24 @@ export default memo(function LiveKeepingsDashboard() {
                                             View Details →
                                         </button>
                                     </div>
-                                    <div className="grid grid-cols-3 gap-2.5">
-                                        <div className="p-3 rounded-xl bg-[#0B1118] border border-[#1A2634]">
+                                    <div className="grid grid-cols-3 gap-2">
+                                        <div className="p-2.5 rounded-xl bg-[#0B1118] border border-[#1A2634]">
                                             <span className="text-[10px] font-bold uppercase text-slate-400">Total Inflow (Receipts)</span>
-                                            <p className="text-lg font-black text-emerald-400 mt-1">
+                                            <p className="text-lg font-black text-emerald-400 mt-0.5">
                                                 {formatCompact(dashboard?.totalReceipts || 0)}
                                             </p>
                                             <span className="text-[10px] text-slate-500">{dashboard?.receiptsCount || 0} collections</span>
                                         </div>
-                                        <div className="p-3 rounded-xl bg-[#0B1118] border border-[#1A2634]">
+                                        <div className="p-2.5 rounded-xl bg-[#0B1118] border border-[#1A2634]">
                                             <span className="text-[10px] font-bold uppercase text-slate-400">Total Outflow (Payments)</span>
-                                            <p className="text-lg font-black text-amber-400 mt-1">
+                                            <p className="text-lg font-black text-amber-400 mt-0.5">
                                                 {formatCompact(dashboard?.totalPayments || 0)}
                                             </p>
                                             <span className="text-[10px] text-slate-500">{dashboard?.paymentsCount || 0} expenses paid</span>
                                         </div>
-                                        <div className="p-3 rounded-xl bg-[#0B1118] border border-[#1A2634]">
+                                        <div className="p-2.5 rounded-xl bg-[#0B1118] border border-[#1A2634]">
                                             <span className="text-[10px] font-bold uppercase text-slate-400">Net Operating Flow</span>
-                                            <p className={`text-lg font-black mt-1 ${
+                                            <p className={`text-lg font-black mt-0.5 ${
                                                 (dashboard?.totalReceipts || 0) >= (dashboard?.totalPayments || 0)
                                                     ? 'text-emerald-400'
                                                     : 'text-rose-400'
