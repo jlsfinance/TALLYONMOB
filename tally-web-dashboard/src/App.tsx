@@ -18,6 +18,7 @@ import './App.css';
 import './native-skeleton.css';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { queryClient } from './lib/queryClient';
+import { getPartyMobileNumbersDestination, PARTY_MOBILE_NUMBERS_NEXT, PARTY_MOBILE_NUMBERS_PATH } from './lib/partyMobileNumbersNavigation';
 
 function stringifyLazyError(value: unknown): string {
     if (value instanceof Error) {
@@ -201,9 +202,12 @@ function RouteLoader() {
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
     const { user, loading, selectedCompany } = useAuth() as any;
     const location = useLocation();
+    const fromPartyMobileNumbers = location.pathname === PARTY_MOBILE_NUMBERS_PATH;
+    const choosingCompanyForPartyNumbers = location.pathname === '/select-company'
+        && getPartyMobileNumbersDestination(location.search);
 
     if (loading) return <RouteLoader />;
-    if (!user) return <Navigate to="/login" replace />;
+    if (!user) return <Navigate to={fromPartyMobileNumbers || choosingCompanyForPartyNumbers ? `/login${PARTY_MOBILE_NUMBERS_NEXT}` : '/login'} replace />;
 
     if (!selectedCompany &&
         location.pathname !== '/select-company' &&
@@ -211,7 +215,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
         location.pathname !== '/onboarding' &&
         location.pathname !== '/admin' &&
         location.pathname !== '/') {
-        return <Navigate to="/select-company" replace />;
+        return <Navigate to={fromPartyMobileNumbers ? `/select-company${PARTY_MOBILE_NUMBERS_NEXT}` : '/select-company'} replace />;
     }
 
     return <>{children}</>;
@@ -414,7 +418,7 @@ function AppContent() {
                                     <Route path="/dashboard-3d" element={<Dashboard3DPage />} />
                                     <Route path="/ledgers" element={<LedgersPage />} />
                                     <Route path="/ledgers/:id" element={<LedgerDetailPage />} />
-                                    <Route path="/party-mobile-numbers" element={<PermissionRoute permission="Ledgers:View"><PartyMobileNumbersPage /></PermissionRoute>} />
+                                    <Route path={PARTY_MOBILE_NUMBERS_PATH} element={<PermissionRoute permission="Ledgers:View"><PartyMobileNumbersPage /></PermissionRoute>} />
                                     <Route path="/vouchers" element={<VouchersPage />} />
                                     <Route path="/vouchers/:voucherId" element={<VoucherDetailPage />} />
                                     <Route path="/sales" element={<SalesPage />} />

@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useSafeNavigate } from '@/hooks/useSafeNavigate';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -9,6 +10,7 @@ import toast from 'react-hot-toast';
 import { AuthContextType } from '@/contexts/types';
 import { supabase } from '@/lib/insforge';
 import { APP_INFO } from '@/config/appInfo';
+import { getPartyMobileNumbersDestination } from '@/lib/partyMobileNumbersNavigation';
 
 // Row-list design (like the approved mock) with full dark-mode support.
 // Selection, delete and refresh logic unchanged.
@@ -16,6 +18,8 @@ import { APP_INFO } from '@/config/appInfo';
 export default function SelectCompanyPage() {
     const { companies, selectCompany, deleteCompany, refreshCompanies, appMode, signOut } = useAuth() as AuthContextType;
     const { navigate } = useSafeNavigate();
+    const { search } = useLocation();
+    const destination = getPartyMobileNumbersDestination(search);
     const { isDark } = useTheme();
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQ, setSearchQ] = useState('');
@@ -76,7 +80,7 @@ export default function SelectCompanyPage() {
 
     const handleSelect = (company: any) => {
         selectCompany(company);
-        navigate('/dashboard');
+        navigate(destination || '/dashboard');
     };
 
     const handleDelete = async (e: React.MouseEvent, id: string) => {
