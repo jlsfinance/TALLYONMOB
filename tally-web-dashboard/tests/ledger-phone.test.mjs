@@ -107,3 +107,16 @@ test('matchesLedgerPhoneTx matches by ledger_id and falls back to case-insensiti
     false
   );
 });
+
+test('a same-name ledger cannot inherit a sync result for another persisted ledger', () => {
+  assert.equal(matchesLedgerPhoneTx(
+    {
+      transaction_type: LEDGER_PHONE_UPDATE_TYPE,
+      voucher_data: {
+        ledger_id: '11111111-1111-4111-8111-111111111111',
+        ledger_name: 'Same Party',
+      },
+    },
+    { id: '22222222-2222-4222-8222-222222222222', name: 'Same Party' },
+  ), false);
+});

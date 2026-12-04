@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
 import { ledgerApi, supabase } from '../lib/insforge';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Users, Search, Wallet, CreditCard, Building2,
@@ -352,6 +352,11 @@ export default function LedgersPage() {
             </HeaderPortal>
 
             <main className="max-w-7xl mx-auto px-2 sm:px-4 pt-2.5 space-y-3.5">
+                {can('Ledgers:View') && (
+                    <Link to="/party-mobile-numbers" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#23355e] bg-[#131e36] px-3 text-sm font-semibold text-slate-200">
+                        <Phone size={16} className="text-cyan-400" aria-hidden="true" /> Party Mobile Numbers
+                    </Link>
+                )}
                 {/* 4-Card Financial Metric Strip (Stitch High-End Fintech UI) */}
                 <section className="parties-metrics grid grid-cols-2 md:grid-cols-4 gap-2.5">
                     {/* Metric 1: Total Parties */}

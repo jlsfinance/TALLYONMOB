@@ -8,13 +8,9 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFY } from '@/contexts/FYContext';
-import { supabase as insforgeClient, ledgerApi, pendingTransactionApi } from '@/lib/supabase';
-import {
-    LEDGER_PHONE_UPDATE_TYPE,
-    normalizeLedgerPhone,
-    buildLedgerPhoneUpdatePayload,
-    matchesLedgerPhoneTx,
-} from '@/lib/ledgerPhone.mjs';
+import { supabase as insforgeClient } from '@/lib/supabase';
+import { useLedgerPhoneUpdates } from '@/hooks/useLedgerPhoneUpdates';
+import { LedgerPhoneSyncStatus } from '@/components/ledger/LedgerPhoneSyncStatus';
 import { format, subDays, startOfMonth, endOfMonth, subMonths } from 'date-fns';
 import toast from 'react-hot-toast';
 import {
@@ -32,6 +28,12 @@ function formatCurrency(amount: number) {
 }
 
 export default function LedgerDetailPage() {
+    const { id } = useParams();
+    const { selectedCompany } = useAuth() as any;
+    return <LedgerDetail key={JSON.stringify([selectedCompany?.id, id])} />;
+}
+
+function LedgerDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
     const { selectedCompany, user } = useAuth() as any;
@@ -84,8 +86,7 @@ export default function LedgerDetailPage() {
     const [phoneInput, setPhoneInput] = useState('');
     const [phoneError, setPhoneError] = useState<string | null>(null);
     const [savingPhone, setSavingPhone] = useState(false);
-    const [phoneSyncTx, setPhoneSyncTx] = useState<any>(null);
-    const [retryingPhoneSync, setRetryingPhoneSync] = useState(false);
+    const phoneUpdates = useLedgerPhoneUpdates(selectedCompany?.id);
     const [creditLimit, setCreditLimit] = useState(() => {
         try {
             return (JSON.parse(localStorage.getItem('tallylink_credit_limits') || '{}')[id || '']) || 0;
@@ -180,32 +181,6 @@ export default function LedgerDetailPage() {
     useEffect(() => {
         loadLedgerDetails();
     }, [loadLedgerDetails]);
-
-    useEffect(() => {
-        let cancelled = false;
-        const companyId = selectedCompany?.id;
-        if (!companyId || (!ledger?.id && !ledger?.name)) {
-            setPhoneSyncTx(null);
-            return;
-        }
-        (async () => {
-            try {
-                const { data, error } = await pendingTransactionApi.listByType(
-                    companyId,
-                    LEDGER_PHONE_UPDATE_TYPE,
-                    25
-                );
-                if (cancelled || error || !Array.isArray(data)) return;
-                const matched = data.find((tx: any) => matchesLedgerPhoneTx(tx, ledger));
-                setPhoneSyncTx(matched || null);
-            } catch {
-                // Non-fatal for roles without queue read access
-            }
-        })();
-        return () => {
-            cancelled = true;
-        };
-    }, [selectedCompany?.id, ledger?.id, ledger?.name]);
 
     // Helper to parse quantity and unit cleanly (e.g. "30.00 PAIR" -> 30, "PAIR")
     const parseQtyAndUnit = (rawQty: any, rawUnit?: string) => {
@@ -507,83 +482,24 @@ export default function LedgerDetailPage() {
     };
 
     const handleSavePhone = async () => {
-        const normalized = normalizeLedgerPhone(phoneInput);
-        if (!normalized.valid || !normalized.phone) {
-            setPhoneError(normalized.error || 'Enter a valid phone number');
-            return;
-        }
-        if (!selectedCompany?.id || !ledger) {
-            toast.error('Company or ledger details are missing');
-            return;
-        }
-
+        if (savingPhone) return;
         setSavingPhone(true);
         setPhoneError(null);
         try {
-            const isUuidLedger = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-                String(ledger.id || '')
-            );
-            if (isUuidLedger) {
-                const { error: ledgerErr } = await ledgerApi.updatePhone(
-                    selectedCompany.id,
-                    ledger.id,
-                    normalized.phone
-                );
-                if (ledgerErr) {
-                    const msg = ledgerErr.message || 'Could not update phone number';
-                    setPhoneError(msg);
-                    toast.error(msg);
-                    return;
-                }
-            }
-
-            setLedger((prev: any) => (prev ? { ...prev, phone: normalized.phone } : prev));
-
-            const payload = buildLedgerPhoneUpdatePayload({
-                ledger,
-                phone: normalized.phone,
-                previousPhone: phone || null,
-            });
-            const { data: queuedTx, error: queueErr } = await pendingTransactionApi.createLedgerPhoneUpdate(
-                selectedCompany.id,
-                payload
-            );
-
-            if (queueErr) {
-                setShowPhoneModal(false);
-                toast(`Phone saved in app, but could not queue Tally sync: ${queueErr.message}`, {
-                    icon: '⚠️',
-                });
+            const result = await phoneUpdates.savePhone(ledger, phoneInput);
+            if (result.error !== undefined) {
+                setPhoneError(result.error);
                 return;
             }
-
-            setPhoneSyncTx(queuedTx || { status: 'pending', voucher_data: payload });
+            setLedger((prev: any) => prev ? { ...prev, phone: result.phone } : prev);
             setShowPhoneModal(false);
-            toast.success('Phone saved & queued to sync with Tally');
-        } catch (err: any) {
-            const msg = err?.message || 'Failed to save phone number';
-            setPhoneError(msg);
-            toast.error(msg);
+            if (result.queueError) {
+                toast('Phone saved in app. Tally sync could not be queued.', { icon: '⚠️' });
+            } else {
+                toast.success('Phone update queued to sync with Tally');
+            }
         } finally {
             setSavingPhone(false);
-        }
-    };
-
-    const handleRetryPhoneSync = async () => {
-        if (!phoneSyncTx?.id || retryingPhoneSync) return;
-        setRetryingPhoneSync(true);
-        try {
-            const { data, error } = await pendingTransactionApi.retry(phoneSyncTx.id);
-            if (error) {
-                toast.error(error.message || 'Could not queue retry');
-                return;
-            }
-            setPhoneSyncTx(data || { ...phoneSyncTx, status: 'pending', error_message: null });
-            toast.success('Queued for Tally sync retry');
-        } catch (err: any) {
-            toast.error(err?.message || 'Could not queue retry');
-        } finally {
-            setRetryingPhoneSync(false);
         }
     };
 
@@ -661,55 +577,10 @@ export default function LedgerDetailPage() {
         }
     };
 
-    const renderPhoneSyncBadge = () => {
-        if (!phoneSyncTx) return null;
-        if (phoneSyncTx.status === 'synced') {
-            return (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                    ✓ Synced to Tally
-                </span>
-            );
-        }
-        if (phoneSyncTx.status === 'failed') {
-            const rawError = String(phoneSyncTx.error_message || '');
-            const errorDetail =
-                rawError.includes('LEDGER_PHONE_UPDATE') && rawError.toLowerCase().includes('supported')
-                    ? 'Update PC Connector to v3.2.43+ and tap Retry.'
-                    : rawError;
-            return (
-                <div className="flex flex-col items-end gap-1">
-                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                        <span
-                            title={rawError || 'Could not push phone number to Tally'}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-500 dark:text-rose-400 border border-rose-500/25"
-                        >
-                            ✗ Tally sync failed
-                        </span>
-                        {phoneSyncTx.id && (
-                            <button
-                                type="button"
-                                onClick={() => void handleRetryPhoneSync()}
-                                disabled={retryingPhoneSync}
-                                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-[#1E2B38] text-slate-800 dark:text-emerald-400 border border-slate-300 dark:border-emerald-500/30 hover:opacity-90 cursor-pointer disabled:opacity-50"
-                            >
-                                {retryingPhoneSync ? 'Retrying...' : 'Retry'}
-                            </button>
-                        )}
-                    </div>
-                    {errorDetail && (
-                        <span className="text-[10px] text-rose-600 dark:text-rose-300 text-right max-w-[230px] leading-snug">
-                            {errorDetail}
-                        </span>
-                    )}
-                </div>
-            );
-        }
-        return (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">
-                ⏳ Syncing to Tally
-            </span>
-        );
-    };
+    const renderPhoneSyncBadge = () => (
+        <LedgerPhoneSyncStatus update={phoneUpdates.getStatus(ledger)}
+            onRetry={update => phoneUpdates.retryPhone(ledger.id, update)} />
+    );
 
     if (loading && !ledger) {
         return (

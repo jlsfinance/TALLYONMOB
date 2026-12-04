@@ -77,6 +77,7 @@ const TallyDataViewerPage = lazyPage('TallyDataViewerPage', () => import('./page
 const LiveKeepingsDashboard = lazyPage('LiveKeepingsDashboard', () => import('./pages/LiveKeepingsDashboard'));
 const LedgersPage = lazyPage('LedgersPage', () => import('./pages/LedgersPage'));
 const LedgerDetailPage = lazyPage('LedgerDetailPage', () => import('./pages/LedgerDetailPage'));
+const PartyMobileNumbersPage = lazyPage('PartyMobileNumbersPage', () => import('./pages/PartyMobileNumbersPage'));
 const SalesPage = lazyPage('SalesPage', () => import('./pages/SalesPage'));
 const InvoiceDetailPage = lazyPage('InvoiceDetailPage', () => import('./pages/InvoiceDetailPage'));
 const PurchasesPage = lazyPage('PurchasesPage', () => import('./pages/PurchasesPage'));
@@ -413,6 +414,7 @@ function AppContent() {
                                     <Route path="/dashboard-3d" element={<Dashboard3DPage />} />
                                     <Route path="/ledgers" element={<LedgersPage />} />
                                     <Route path="/ledgers/:id" element={<LedgerDetailPage />} />
+                                    <Route path="/party-mobile-numbers" element={<PermissionRoute permission="Ledgers:View"><PartyMobileNumbersPage /></PermissionRoute>} />
                                     <Route path="/vouchers" element={<VouchersPage />} />
                                     <Route path="/vouchers/:voucherId" element={<VoucherDetailPage />} />
                                     <Route path="/sales" element={<SalesPage />} />

@@ -1,5 +1,5 @@
 import { readAllPages } from './readAllPages.mjs';
-﻿import { createClient } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
 
 const SUPABASE_URL = String(import.meta.env.VITE_SUPABASE_URL || "").trim();
@@ -294,6 +294,13 @@ const ledgerApi = {
     if (parentGroup) q = q.eq("parent", parentGroup);
     return await q;
   },
+  listPartyContacts: async (companyId) =>
+    readAllPages(() => db.from("ledgers")
+      .select("id,name,phone,parent,parent_group,master_id")
+      .eq("company_id", companyId).eq("is_deleted", false).order("name").order("id")),
+  listGroupHierarchy: async (companyId) =>
+    readAllPages(() => db.from("ledger_groups").select("name,parent_group")
+      .eq("company_id", companyId).order("id")),
   getById: async (id) => db.from("ledgers").select("*").eq("id", id).single(),
   updatePhone: async (companyId, ledgerId, phone) =>
     db.from("ledgers").update({ phone }).eq("id", ledgerId).eq("company_id", companyId).select().single(),
@@ -573,14 +580,14 @@ const pendingTransactionApi = {
   createPayment: async (companyId, paymentData) => pendingTransactionApi.create(companyId, "Payment", paymentData),
   createLedgerPhoneUpdate: async (companyId, phoneUpdateData) =>
     pendingTransactionApi.create(companyId, "LEDGER_PHONE_UPDATE", phoneUpdateData),
-  listByType: async (companyId, transactionType, limit = 30) =>
+  listByType: async (companyId, transactionType) => readAllPages(() =>
     db
       .from("pending_transactions")
-      .select("*")
+      .select("id,transaction_type,status,created_at,voucher_data,error_message")
       .eq("company_id", companyId)
       .eq("transaction_type", transactionType)
       .order("created_at", { ascending: false })
-      .limit(limit),
+      .order("id", { ascending: false })),
   updateStatus: async (id, status, tallyVoucherNumber = null, errorMessage = null) => {
     const updates = { status, error_message: errorMessage };
     if (tallyVoucherNumber) { updates.tally_voucher_number = tallyVoucherNumber; updates.synced_at = new Date().toISOString(); }

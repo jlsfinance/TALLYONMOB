@@ -23,7 +23,7 @@ import {
     Bot, UserX, MessageCircle, ClipboardList, Truck, MapPin,
     Palette, CreditCard, ScanLine, Database, ShieldCheck,
     Repeat, Globe, FileSpreadsheet, Settings, Search, Crown,
-    Mail, Link, CheckCircle, Command, Clock, Receipt, Briefcase, Download
+    Mail, Link, CheckCircle, Command, Clock, Receipt, Briefcase, Download, Phone
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import SafeLink from '../common/SafeLink';
@@ -36,6 +36,7 @@ const routePrefetchMap: Record<string, () => Promise<any>> = {
     '/dashboard': () => import('../../pages/LiveKeepingsDashboard'),
     '/vouchers': () => import('../../pages/VouchersPage'),
     '/ledgers': () => import('../../pages/LedgersPage'),
+    '/party-mobile-numbers': () => import('../../pages/PartyMobileNumbersPage'),
     '/sales': () => import('../../pages/SalesPage'),
     '/reports': () => import('../../pages/ReportsPage'),
     '/purchases': () => import('../../pages/PurchasesPage'),
@@ -123,7 +124,8 @@ function SidebarAccountActions({ collapsed = false, onNavigate }: { collapsed?: 
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-    const { user, companies, selectedCompany, selectCompany, signOut, appMode, isSuperAdmin } = useAuth() as any;
+    const { user, companies, selectedCompany, selectCompany, signOut, appMode, isSuperAdmin, can } = useAuth() as any;
+    const canViewPartyNumbers = can('Ledgers:View');
     useDueReminders(user?.id, selectedCompany?.id);
     const { selectedFY, setSelectedFY, stepFY } = useFY();
     const { isDark, toggleTheme } = useTheme();
@@ -239,6 +241,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     { to: '/day-book', icon: <Clock size={18} />, label: 'Day Book' },
                     { to: '/reports', icon: <BarChart3 size={18} />, label: 'Reports' },
                     { to: '/ledgers', icon: <Users size={18} />, label: t('nav.parties') },
+                    ...(canViewPartyNumbers ? [{ to: '/party-mobile-numbers', icon: <Phone size={18} />, label: 'Party Mobile Numbers' }] : []),
                 ]
             },
             {
@@ -307,7 +310,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }
 
         return groups;
-    }, [homePath, isAdmin, isSuperAdmin, t, selectedCompany?.id]);
+    }, [homePath, isAdmin, isSuperAdmin, t, selectedCompany?.id, canViewPartyNumbers]);
 
     const navGroups = tallyNavGroups;
 

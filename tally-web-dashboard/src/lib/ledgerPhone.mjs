@@ -1,5 +1,9 @@
 export const LEDGER_PHONE_UPDATE_TYPE = 'LEDGER_PHONE_UPDATE';
 
+export function isPersistedLedgerId(id) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');
+}
+
 const PHONE_INVALID_ERROR =
   'Enter a valid 7–15 digit phone number (e.g. 9876543210 or +91 9876543210)';
 
@@ -55,8 +59,9 @@ export function matchesLedgerPhoneTx(tx, ledger) {
   }
 
   const vd = tx.voucher_data && typeof tx.voucher_data === 'object' ? tx.voucher_data : {};
-  if (vd.ledger_id && ledger.id && vd.ledger_id === ledger.id) {
-    return true;
+  if (vd.ledger_id && ledger.id) {
+    if (vd.ledger_id === ledger.id) return true;
+    if (isPersistedLedgerId(vd.ledger_id) && isPersistedLedgerId(ledger.id)) return false;
   }
 
   const targetName = String(ledger.name || '').trim().toLowerCase();
