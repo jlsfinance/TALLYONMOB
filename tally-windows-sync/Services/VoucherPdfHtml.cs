@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using TallySyncApp.Models;
 
 namespace TallySyncApp.Services
@@ -18,9 +19,35 @@ namespace TallySyncApp.Services
 
         private static string Esc(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 
-        private static bool IsInvoice(Voucher v) =>
+        internal static bool IsInvoice(Voucher v) =>
             v.VoucherType.Contains("sales", StringComparison.OrdinalIgnoreCase) ||
-            v.VoucherType.Contains("purchase", StringComparison.OrdinalIgnoreCase);
+            v.VoucherType.Contains("purchase", StringComparison.OrdinalIgnoreCase) ||
+            (v.InventoryEntries.Count > 0 && IsStockNote(v));
+
+        private static bool IsCreditNote(Voucher v) =>
+            v.VoucherType.Contains("credit note", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsStockNote(Voucher v) =>
+            IsCreditNote(v) || v.VoucherType.Contains("debit note", StringComparison.OrdinalIgnoreCase);
+
+        internal static void EnrichFromMasters(Voucher v, Ledger? party, IReadOnlyDictionary<string, StockItem> stock)
+        {
+            v.InvoiceDetails.PartyAddress ??= party?.Address;
+            v.InvoiceDetails.PartyGstin ??= party?.Gstin;
+            v.InvoiceDetails.PartyState ??= party?.State;
+            bool gstPosted = v.LedgerEntries.Any(entry => GstComponent(entry.LedgerName) != null && entry.Amount != 0);
+            foreach (var item in v.InventoryEntries)
+            {
+                if (!stock.TryGetValue(item.StockItemName.Trim(), out var master)) continue;
+                if (string.IsNullOrWhiteSpace(item.Unit) && !string.Equals(master.BaseUnit?.Trim(), "Not Applicable", StringComparison.OrdinalIgnoreCase))
+                    item.Unit = master.BaseUnit?.Trim();
+                if (!VoucherInvoiceXml.IsHsn(item.HsnCode) && VoucherInvoiceXml.IsHsn(master.HsnCode))
+                    item.HsnCode = master.HsnCode;
+                if (gstPosted && item.InvoiceTaxRate == null)
+                    item.InvoiceTaxRate = master.GstHistory.Where(slab => !slab.Inherits && slab.From.Date <= v.VoucherDate.Date)
+                        .OrderByDescending(slab => slab.From).FirstOrDefault()?.Rate;
+            }
+        }
 
         private static bool IsTaxLine(string ledger) =>
             TaxKeywords.Any(k => ledger.Contains(k, StringComparison.OrdinalIgnoreCase));
@@ -28,7 +55,7 @@ namespace TallySyncApp.Services
         private static bool IsRoundOffLine(string ledger) =>
             ledger.Contains("round", StringComparison.OrdinalIgnoreCase);
 
-        public static string Build(Company company, Voucher v)
+        public static string Build(Company company, Voucher v, VoucherInvoiceBankDetails? bankDetails = null)
         {
             // Tally can repeat the same ledger line; the cloud stores one copy, so the PDF does too.
             var ledgers = v.LedgerEntries
@@ -52,9 +79,13 @@ namespace TallySyncApp.Services
             sb.Append(".items{margin-top:12px;border:1px solid #cfd8dc}");
             sb.Append(".items th{background:#eef3f5;font-size:9.5px;text-transform:uppercase;letter-spacing:.03em;");
             sb.Append("padding:5px 4px;text-align:left;border-bottom:1px solid #cfd8dc}");
-            sb.Append(".items td{padding:5px 4px;border-bottom:1px solid #eceff1}");
-            sb.Append(".num{text-align:right;white-space:nowrap}");
-            sb.Append(".totals{margin-top:8px}");
+            sb.Append(".items td{padding:5px 4px;border-bottom:1px solid #eceff1;overflow-wrap:anywhere}");
+            sb.Append(".items thead{display:table-header-group}.items tr{break-inside:avoid}");
+            sb.Append(".num,.items .num{text-align:right;white-space:nowrap}");
+            sb.Append(".totals{margin-top:8px;break-inside:avoid}.section-title{margin:12px 0 4px;font-size:11px;font-weight:700}");
+            sb.Append(".tax-summary{margin-top:0}.tax-summary tfoot{font-weight:700;background:#eef3f5}");
+            sb.Append(".invoice-footer{margin-top:12px;border-top:1px solid #cfd8dc;break-inside:avoid}");
+            sb.Append(".invoice-footer td{padding:7px 3px;vertical-align:top;overflow-wrap:anywhere}");
             sb.Append(".totals td{padding:3px 4px}");
             sb.Append(".totals .row{border-top:1px solid #eceff1}");
             sb.Append(".totals .grand{border-top:2px solid #0B7A5A;font-size:13px;font-weight:700}");
@@ -65,7 +96,7 @@ namespace TallySyncApp.Services
             AppendHeader(sb, company, v);
 
             if (IsInvoice(v))
-                AppendInvoiceBody(sb, company, v, ledgers);
+                AppendInvoiceBody(sb, company, v, ledgers, bankDetails);
             else
                 AppendVoucherBody(sb, v, ledgers);
 
@@ -89,76 +120,187 @@ namespace TallySyncApp.Services
             if (details.Count > 0) sb.Append($"<div class='muted'>{string.Join(" &nbsp;|&nbsp; ", details)}</div>");
 
             sb.Append("</td><td style='width:36%;text-align:right'>");
-            sb.Append($"<div class='title'>{(IsInvoice(v) ? "TAX INVOICE" : v.VoucherType.ToUpperInvariant())}</div>");
+            string title = IsInvoice(v) && !IsStockNote(v) ? "TAX INVOICE" : v.VoucherType.ToUpperInvariant();
+            sb.Append($"<div class='title'>{Esc(title)}</div>");
             sb.Append("</td></tr></table>");
         }
 
-        private static void AppendInvoiceBody(StringBuilder sb, Company company, Voucher v, List<VoucherLedgerEntry> ledgers)
+        private static void AppendInvoiceBody(StringBuilder sb, Company company, Voucher v,
+            List<VoucherLedgerEntry> ledgers, VoucherInvoiceBankDetails? bankDetails)
         {
-            sb.Append("<table class='meta'><tr>");
-            sb.Append("<td style='width:62%'>");
-            sb.Append("<div class='lbl'>Bill To</div>");
+            bool purchase = v.VoucherType.Contains("purchase", StringComparison.OrdinalIgnoreCase);
+            sb.Append($"<table class='meta'><tr><td style='width:62%'><div class='lbl'>{(purchase ? "Supplier" : "Bill To")}</div>");
             sb.Append($"<div class='party'>{Esc(v.PartyName ?? "-")}</div>");
-            if (!string.IsNullOrWhiteSpace(v.Narration)) sb.Append($"<div class='muted'>{Esc(v.Narration)}</div>");
-            sb.Append("</td>");
-            sb.Append("<td style='width:38%;text-align:right'>");
+            AppendDetail(sb, null, v.InvoiceDetails.PartyAddress);
+            AppendDetail(sb, "GSTIN", v.InvoiceDetails.PartyGstin);
+            AppendDetail(sb, "State", v.InvoiceDetails.PartyState);
+            AppendDetail(sb, "Place of Supply", v.InvoiceDetails.PlaceOfSupply);
+            AppendDetail(sb, "Narration", v.Narration);
+            sb.Append("</td><td style='width:38%;text-align:right'>");
             sb.Append($"<div class='muted'>Invoice No: <b>{Esc(v.VoucherType)} / {Esc(v.VoucherNumber)}</b></div>");
-            sb.Append($"<div class='muted'>Date: <b>{v.VoucherDate:dd-MM-yyyy}</b></div>");
-            sb.Append("</td>");
-            sb.Append("</tr></table>");
+            sb.Append($"<div class='muted'>Date: <b>{v.VoucherDate:dd-MM-yyyy}</b></div></td></tr></table>");
 
             var items = v.InventoryEntries;
-            bool showTax = items.Any(i => i.TaxRate.HasValue && i.TaxRate.Value > 0);
-
-            sb.Append("<table class='items'><colgroup><col style='width:5%'><col><col style='width:12%'>");
-            sb.Append("<col style='width:12%'><col style='width:12%'>");
-            if (showTax) sb.Append("<col style='width:8%'>");
-            sb.Append("<col style='width:15%'></colgroup><tr><th>#</th><th>Description of Goods</th>");
-            sb.Append("<th>HSN/SAC</th><th class='num'>Qty</th><th class='num'>Rate</th>");
-            if (showTax) sb.Append("<th class='num'>GST%</th>");
-            sb.Append("<th class='num'>Amount</th></tr>");
+            var adjustments = InvoiceAdjustments(v, ledgers, purchase || IsCreditNote(v));
+            var postedItemRate = items.Count == 1 && Rate(items[0]) == null
+                ? InferSinglePostedGstRate(items[0], adjustments) : null;
+            bool showActual = items.Any(i => i.ActualQuantity.HasValue && i.BilledQuantity.HasValue
+                && Math.Abs(i.BilledQuantity.Value) != Math.Abs(i.ActualQuantity.Value));
+            sb.Append("<table class='items'><colgroup><col style='width:4%'><col><col style='width:10%'>");
+            if (showActual) sb.Append("<col style='width:10%'>");
+            sb.Append("<col style='width:11%'><col style='width:11%'><col style='width:8%'><col style='width:8%'>");
+            sb.Append("<col style='width:8%'><col style='width:14%'></colgroup>");
+            sb.Append("<thead><tr><th>#</th><th>Description of Goods</th><th>HSN/SAC</th>");
+            if (showActual) sb.Append("<th class='num'>Actual Qty</th>");
+            sb.Append("<th class='num'>Billed Qty</th><th class='num'>Rate</th><th>Per</th><th class='num'>Disc %</th>");
+            sb.Append("<th class='num'>GST%</th><th class='num'>Amount</th></tr></thead><tbody>");
 
             if (items.Count == 0)
+                sb.Append($"<tr><td colspan='{(showActual ? 9 : 8)}'>{Esc(v.Narration ?? "Voucher amount")}</td><td class='num'>{v.TotalAmount:N2}</td></tr>");
+
+            for (var i = 0; i < items.Count; i++)
             {
-                sb.Append($"<tr><td>-</td><td>{Esc(v.Narration ?? "Voucher amount")}</td><td></td><td></td><td></td>");
-                if (showTax) sb.Append("<td></td>");
-                sb.Append($"<td class='num'>{v.TotalAmount:N2}</td></tr>");
+                var item = items[i];
+                sb.Append($"<tr><td>{i + 1}</td><td>{Esc(item.StockItemName)}</td><td>{Display(item.HsnCode)}</td>");
+                if (showActual) sb.Append($"<td class='num'>{Math.Abs(item.ActualQuantity ?? item.Quantity):0.###}</td>");
+                sb.Append($"<td class='num'>{Math.Abs(item.BilledQuantity ?? item.Quantity):0.###}</td><td class='num'>{Math.Abs(item.Rate):N2}</td>");
+                sb.Append($"<td>{Display(item.RateUnit ?? item.BilledUnit ?? item.Unit)}</td><td class='num'>{item.DiscountPercent:0.##}</td>");
+                sb.Append($"<td class='num'>{(Rate(item) ?? postedItemRate)?.ToString("0.##") ?? "-"}</td><td class='num'>{item.Amount:N2}</td></tr>");
             }
-            else
-            {
-                int row = 1;
-                foreach (var item in items)
-                {
-                    sb.Append("<tr>");
-                    sb.Append($"<td>{row++}</td>");
-                    sb.Append($"<td>{Esc(item.StockItemName)}</td>");
-                    sb.Append($"<td>{Esc(item.HsnCode)}</td>");
-                    sb.Append($"<td class='num'>{item.Quantity:N2}{(string.IsNullOrWhiteSpace(item.Unit) ? "" : " " + Esc(item.Unit))}</td>");
-                    sb.Append($"<td class='num'>{item.Rate:N2}</td>");
-                    if (showTax) sb.Append($"<td class='num'>{(item.TaxRate.HasValue ? item.TaxRate.Value.ToString("0.##") : "-")}</td>");
-                    sb.Append($"<td class='num'>{item.Amount:N2}</td>");
-                    sb.Append("</tr>");
-                }
-            }
-            sb.Append("</table>");
+            sb.Append("</tbody></table>");
 
-            var taxLines = ledgers
-                .Where(e => IsTaxLine(e.LedgerName) && !IsRoundOffLine(e.LedgerName))
-                .ToList();
-            decimal taxTotal = taxLines.Sum(e => e.Amount);
-            decimal roundOff = ledgers.Where(e => IsRoundOffLine(e.LedgerName)).Sum(e => e.Amount);
-            decimal taxable = items.Count > 0 ? items.Sum(i => i.Amount) : v.TotalAmount - taxTotal - roundOff;
+            decimal taxable = items.Count > 0 ? items.Sum(i => i.Amount) : v.TotalAmount - adjustments.Sum(x => x.Signed);
 
-            sb.Append("<table class='totals' style='width:46%;margin-left:auto'><colgroup><col><col style='width:40%'></colgroup>");
-            sb.Append($"<tr class='row'><td>Taxable Value</td><td class='num'>{taxable:N2}</td></tr>");
-            foreach (var line in taxLines)
-                sb.Append($"<tr class='row'><td>{Esc(line.LedgerName)}</td><td class='num'>{line.Amount:N2}</td></tr>");
-            if (roundOff != 0)
-                sb.Append($"<tr class='row'><td>Round Off</td><td class='num'>{roundOff:N2}</td></tr>");
-            sb.Append($"<tr class='grand'><td>Total</td><td class='num'>₹{v.TotalAmount:N2}</td></tr>");
-            sb.Append("</table>");
+            sb.Append("<table class='totals' style='width:57%;margin-left:auto'><colgroup><col><col style='width:40%'></colgroup>");
+            AddTotal(sb, "Taxable Value", taxable);
+            foreach (var entry in adjustments)
+                AddTotal(sb, IsRoundOffLine(entry.LedgerName) ? "Round Off" : entry.LedgerName, entry.Signed);
+            var difference = Math.Round(v.TotalAmount - taxable - adjustments.Sum(x => x.Signed), 2);
+            if (difference != 0) AddTotal(sb, "Unallocated voucher balance", difference);
+            sb.Append($"<tr class='grand'><td>Total</td><td class='num'>₹{v.TotalAmount:N2}</td></tr></table>");
 
+            AppendTaxSummary(sb, items, adjustments, postedItemRate);
             sb.Append($"<div class='words'><b>Amount in Words:</b> {Esc(AmountInWords(v.TotalAmount))}</div>");
+            sb.Append("<table class='invoice-footer'><tr><td>");
+            if (bankDetails?.HasDetails == true)
+            {
+                sb.Append("<b>Bank Details</b>");
+                AppendDetail(sb, "Bank", bankDetails.Name);
+                AppendDetail(sb, "Account", bankDetails.Account);
+                AppendDetail(sb, "IFSC", bankDetails.Ifsc);
+                AppendDetail(sb, "Branch", bankDetails.Branch);
+            }
+            sb.Append($"</td><td style='text-align:right'><b>For {Esc(company.Name)}</b><div class='muted'>Authorized Signatory</div></td></tr></table>");
+        }
+
+        // Sales credits and purchase debits add to the total. A sales return reverses that polarity.
+        private static List<(string LedgerName, decimal Signed)> InvoiceAdjustments(
+            Voucher v, List<VoucherLedgerEntry> ledgers, bool positiveIsDebit) =>
+            ledgers.Where(entry => entry.Amount != 0
+                && !string.Equals(entry.LedgerName.Trim(), v.PartyName?.Trim(), StringComparison.OrdinalIgnoreCase)
+                && (IsTaxLine(entry.LedgerName) || IsRoundOffLine(entry.LedgerName)
+                    || (!v.InvoiceDetails.ItemLedgerNames.Contains(entry.LedgerName.Trim()) && !IsBaseLedger(entry.LedgerName)
+                        && (v.InventoryEntries.Count > 0 || IsNamedAdjustment(entry.LedgerName)))))
+                .Select(entry => (entry.LedgerName, Signed: entry.IsDebit == positiveIsDebit ? entry.Amount : -entry.Amount))
+                .ToList();
+
+        private static string Display(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : Esc(value);
+
+        private static void AppendDetail(StringBuilder sb, string? label, string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            sb.Append($"<div class='muted'>{(label == null ? "" : label + ": ")}{Esc(value)}</div>");
+        }
+
+        private static bool IsBaseLedger(string name) =>
+            Regex.IsMatch(name.Trim(), @"\A(?:sales?|purchases?)(?:\s+(?:accounts?|return|@?\d+(?:\.\d+)?%?))*\z", RegexOptions.IgnoreCase)
+            || name.Contains("sales return", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("purchase return", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsNamedAdjustment(string name) =>
+            Regex.IsMatch(name, @"discount|freight|packing|shipping|delivery|charges", RegexOptions.IgnoreCase);
+
+        private static void AddTotal(StringBuilder sb, string name, decimal amount) =>
+            sb.Append($"<tr class='row'><td>{Esc(name)}</td><td class='num'>{amount:N2}</td></tr>");
+
+        private static decimal? Rate(VoucherInventoryEntry item) => item.InvoiceTaxRate ?? item.TaxRate;
+
+        private static string? GstComponent(string ledger)
+        {
+            var name = ledger.ToUpperInvariant();
+            if (name.Contains("CGST")) return "CGST";
+            if (name.Contains("SGST") || name.Contains("UTGST")) return "SGST / UTGST";
+            if (name.Contains("IGST")) return "IGST";
+            return null;
+        }
+
+        private static decimal? InferSinglePostedGstRate(VoucherInventoryEntry item,
+            List<(string LedgerName, decimal Signed)> adjustments)
+        {
+            decimal taxable = item.InvoiceTaxableValue ?? item.Amount;
+            if (taxable <= 0 || adjustments.Where(row => !IsTaxLine(row.LedgerName) && !IsRoundOffLine(row.LedgerName))
+                    .Sum(row => row.Signed) != 0
+                || adjustments.Any(row => IsTaxLine(row.LedgerName) && GstComponent(row.LedgerName) == null)) return null;
+
+            var taxes = adjustments.Where(row => GstComponent(row.LedgerName) != null)
+                .GroupBy(row => GstComponent(row.LedgerName)!)
+                .ToDictionary(group => group.Key, group => group.Sum(row => row.Signed));
+            bool integrated = taxes.Count == 1 && taxes.ContainsKey("IGST");
+            bool local = taxes.Count == 2 && taxes.TryGetValue("CGST", out var cgst)
+                && taxes.TryGetValue("SGST / UTGST", out var sgst) && cgst == sgst;
+            if ((!integrated && !local) || taxes.Values.Any(amount => amount <= 0)) return null;
+
+            var rate = Math.Round(taxes.Values.Sum() * 100 / taxable, 2, MidpointRounding.AwayFromZero);
+            var expected = Math.Round(taxable * rate / (integrated ? 100 : 200), 2, MidpointRounding.AwayFromZero);
+            return rate is > 0 and <= 100 && taxes.Values.All(amount => amount == expected) ? rate : null;
+        }
+
+        private static void AppendTaxSummary(StringBuilder sb, List<VoucherInventoryEntry> items,
+            List<(string LedgerName, decimal Signed)> adjustments, decimal? postedItemRate)
+        {
+            var taxes = adjustments.Where(x => GstComponent(x.LedgerName) != null)
+                .GroupBy(x => GstComponent(x.LedgerName)!)
+                .Select(g => (Name: g.Key, Total: g.Sum(row => row.Signed))).ToList();
+            if (items.Count == 0 || (taxes.Count == 0 && !items.Any(i => Rate(i).HasValue))) return;
+
+            var rows = items.GroupBy(i => (Hsn: i.HsnCode, Rate: Rate(i) ?? postedItemRate))
+                .Select(g => (g.Key.Hsn, g.Key.Rate, Taxable: g.Sum(i => i.InvoiceTaxableValue ?? i.Amount))).ToList();
+            // Use line rates only when they reconcile to the posted tax ledgers.
+            var allocations = new List<decimal[]>();
+            foreach (var tax in taxes)
+            {
+                var amounts = rows.Select(row => Math.Round(row.Taxable * (row.Rate ?? 0m)
+                    / (tax.Name == "IGST" ? 100m : 200m), 2, MidpointRounding.AwayFromZero)).ToArray();
+                var residual = tax.Total - amounts.Sum();
+                if (rows.Any(row => !row.Rate.HasValue) || Math.Abs(residual) > Math.Max(.02m, .01m * rows.Count))
+                    Array.Clear(amounts);
+                else
+                    amounts[Array.IndexOf(amounts, amounts.Max())] += residual;
+                allocations.Add(amounts);
+            }
+
+            sb.Append("<div class='section-title'>HSN-wise Tax Summary</div><table class='items tax-summary'><thead>");
+            sb.Append("<tr><th>HSN/SAC</th><th class='num'>GST%</th><th class='num'>Taxable Value</th>");
+            foreach (var tax in taxes) sb.Append($"<th class='num'>{tax.Name}</th>");
+            sb.Append("</tr></thead><tbody>");
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                sb.Append($"<tr><td>{Display(row.Hsn)}</td><td class='num'>{row.Rate?.ToString("0.##") ?? "-"}</td><td class='num'>{row.Taxable:N2}</td>");
+                foreach (var allocation in allocations)
+                    sb.Append($"<td class='num'>{(allocation[i] == 0 ? "-" : allocation[i].ToString("N2"))}</td>");
+                sb.Append("</tr>");
+            }
+            var unallocated = taxes.Select((tax, index) => tax.Total - allocations[index].Sum()).ToList();
+            if (unallocated.Any(value => value != 0))
+            {
+                sb.Append("<tr><td colspan='3'>GST without item allocation</td>");
+                foreach (var amount in unallocated) sb.Append($"<td class='num'>{amount:N2}</td>");
+                sb.Append("</tr>");
+            }
+            sb.Append($"</tbody><tfoot><tr><td colspan='2'>Total</td><td class='num'>{rows.Sum(row => row.Taxable):N2}</td>");
+            foreach (var tax in taxes) sb.Append($"<td class='num'>{tax.Total:N2}</td>");
+            sb.Append("</tr></tfoot></table>");
         }
 
         private static void AppendVoucherBody(StringBuilder sb, Voucher v, List<VoucherLedgerEntry> ledgers)

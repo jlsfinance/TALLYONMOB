@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, ArrowDownLeft, Plus, Minus } from 'lucide-react';
+import { ArrowUpRight, ArrowDownLeft, Check, Plus, Minus } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface TransactionCardProps {
@@ -13,6 +13,7 @@ interface TransactionCardProps {
     onClick?: () => void;
     highlighted?: boolean;
     compact?: boolean;
+    whatsappSent?: boolean;
 }
 
 const TYPE_CONFIG: Record<string, { icon: typeof ArrowUpRight; color: string; bg: string }> = {
@@ -31,7 +32,7 @@ const formatCurrency = (val: any) => {
 };
 
 const TransactionCard: React.FC<TransactionCardProps> = ({
-    type, partyName, voucherNumber, date, amount, status, onClick, highlighted = false, compact = false
+    type, partyName, voucherNumber, date, amount, status, onClick, highlighted = false, compact = false, whatsappSent = false
 }) => {
     const config = TYPE_CONFIG[type] || { icon: ArrowUpRight, color: 'text-gray-500', bg: 'bg-gray-500/10' };
     const Icon = config.icon;
@@ -81,6 +82,16 @@ const TransactionCard: React.FC<TransactionCardProps> = ({
                         {status || 'SYNCED'}
                     </div>
                 </div>
+                {whatsappSent && (
+                    <span
+                        role="img"
+                        aria-label="Sent on WhatsApp"
+                        title="Sent on WhatsApp"
+                        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                    >
+                        <Check size={13} strokeWidth={2.5} aria-hidden="true" />
+                    </span>
+                )}
             </motion.div>
         );
     }

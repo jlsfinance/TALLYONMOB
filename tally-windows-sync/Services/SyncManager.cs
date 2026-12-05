@@ -36,6 +36,7 @@ namespace TallySyncApp.Services
         private string? _historicalCoverageError;
         private readonly object _syncLock = new object();
         private Dictionary<string, string> _hsnCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private Dictionary<string, StockItem> _invoiceStock = new(StringComparer.OrdinalIgnoreCase);
 
         // Vouchers created by the current incremental scan; each one gets a PDF sent to Telegram.
         private readonly List<Voucher> _vouchersToPdf = new List<Voucher>();
@@ -1104,6 +1105,7 @@ namespace TallySyncApp.Services
                         */
                         // FIX 1: HSN Cache MUST be scoped per company to avoid cross-contamination
                         _hsnCache.Clear();
+                        _invoiceStock.Clear();
                         _vouchersToPdf.Clear();
 
                         // FIX 2: Status.TotalRecords logic - Reset properly at start of company sync
@@ -1136,6 +1138,8 @@ namespace TallySyncApp.Services
                         {
                             UpdateStatus(SyncState.FetchingData, $"Caching Stock Items HSN...");
                             var stockItems = await _tallyConnector!.GetStockItemsAsync(company.Name);
+                            _invoiceStock = stockItems.GroupBy(s => s.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+                                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
                             _hsnCache = stockItems
                                 .Where(s => !string.IsNullOrEmpty(s.HsnCode))
                                 .GroupBy(s => s.Name)
@@ -1473,7 +1477,8 @@ namespace TallySyncApp.Services
                             if (changedIds.Count > 0)
                             {
                                 var saved = await SyncHistoricalVouchersFastAsync(company, hsnCache, highValueAlerts,
-                                    runToken, changedIds, pdfForEachVoucher: true, phaseLabel: "Incremental vouchers");
+                                    runToken, changedIds, pdfForEachVoucher: true, phaseLabel: "Incremental vouchers",
+                                    invoiceLedgers: allCurrentLedgers);
                                 vouchersSynced += saved.VouchersSynced;
                                 salesSynced += saved.SalesSynced;
                                 purchasesSynced += saved.PurchasesSynced;
@@ -2057,6 +2062,13 @@ namespace TallySyncApp.Services
                             success = true;
                         }
                     }
+                    else if (item.DataType == WhatsAppVoucherReceiptQueueType)
+                    {
+                        var receipt = JsonConvert.DeserializeObject<List<WhatsAppVoucherReceipt>>(item.JsonData)?.SingleOrDefault();
+                        success = receipt != null
+                            && string.Equals(receipt.OwnerId, VoucherOwnerId, StringComparison.OrdinalIgnoreCase)
+                            && await _apiClient!.RecordVoucherWhatsAppSentAsync(item.CompanyId, receipt.VoucherId, receipt.SentAt);
+                    }
                     else if (item.DataType.Contains("ledger"))
                     {
                         var data = JsonConvert.DeserializeObject<List<Ledger>>(item.JsonData);
@@ -2611,7 +2623,8 @@ namespace TallySyncApp.Services
             CancellationToken ct,
             IReadOnlyCollection<long>? onlyAlterIds = null,
             bool pdfForEachVoucher = false,
-            string phaseLabel = "Historical sync")
+            string phaseLabel = "Historical sync",
+            IReadOnlyCollection<Ledger>? invoiceLedgers = null)
         {
             int totalVouchers = 0;
             int totalSales = 0;
@@ -2650,6 +2663,8 @@ namespace TallySyncApp.Services
             Status.TotalRecords = alterIds.Count;
             Status.ProcessedRecords = 0;
 
+            var partyLedgers = invoiceLedgers?.GroupBy(l => l.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
             for (int batchNo = 0; batchNo < batchCount; batchNo++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -2686,7 +2701,16 @@ namespace TallySyncApp.Services
                     totalPurchases += saved.Purchases;
                     salesAmount += saved.SalesAmount;
 
-                    if (newVouchers != null && newVouchers.Count > 0) _vouchersToPdf.AddRange(newVouchers);
+                    if (newVouchers != null)
+                    {
+                        foreach (var voucher in newVouchers.Where(VoucherPdfHtml.IsInvoice))
+                        {
+                            Ledger? party = null;
+                            partyLedgers?.TryGetValue(voucher.PartyName?.Trim() ?? "", out party);
+                            VoucherPdfHtml.EnrichFromMasters(voucher, party, _invoiceStock);
+                        }
+                        _vouchersToPdf.AddRange(newVouchers);
+                    }
 
                     Status.ProcessedRecords = totalVouchers;
                     UpdateStatus(SyncState.Syncing, $"Saved {totalVouchers}/{alterIds.Count} vouchers with all dependent data.");
@@ -2719,6 +2743,26 @@ namespace TallySyncApp.Services
                 AddLog(line);
             }
             return (totalVouchers, totalSales, salesAmount, totalPurchases);
+        }
+
+        private const string WhatsAppVoucherReceiptQueueType = "voucher_whatsapp_receipt";
+
+        private sealed record WhatsAppVoucherReceipt(string OwnerId, string VoucherId, DateTimeOffset SentAt);
+
+        private async Task SaveWhatsAppVoucherReceiptAsync(Company company, Voucher voucher, string ownerId)
+        {
+            var receipt = new WhatsAppVoucherReceipt(ownerId, voucher.VoucherId, DateTimeOffset.UtcNow);
+            var queueId = await _offlineQueue!.EnqueueAsync(company.Id, WhatsAppVoucherReceiptQueueType, new List<WhatsAppVoucherReceipt> { receipt });
+            if (await _apiClient!.RecordVoucherWhatsAppSentAsync(company.Id, receipt.VoucherId, receipt.SentAt))
+            {
+                if (queueId > 0) await _offlineQueue.MarkCompletedAsync(queueId);
+            }
+            else
+            {
+                SyncLogger.Log(queueId > 0
+                    ? $"WhatsApp sent status queued for {voucher.VoucherType} #{voucher.VoucherNumber}."
+                    : $"Could not save WhatsApp sent status for {voucher.VoucherType} #{voucher.VoucherNumber}.");
+            }
         }
 
         private static readonly string PartySentLogPath = Path.Combine(
@@ -2804,6 +2848,8 @@ namespace TallySyncApp.Services
             int renderFailures = 0;
             var partyPhoneCache = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
             var sentPartySet = sendToParties ? LoadSentPartyVouchers() : new HashSet<string>();
+            var bankDetails = _vouchersToPdf.Any(VoucherPdfHtml.IsInvoice)
+                ? await _tallyConnector!.GetInvoiceBankDetailsAsync(company.Name) : null;
 
             AddLog($"📄 Processing {_vouchersToPdf.Count} new voucher PDF(s) (Telegram={!string.IsNullOrWhiteSpace(chatId)}, OwnerWA={!string.IsNullOrWhiteSpace(waPhone)}, PartyWA={sendToParties})...");
 
@@ -2812,7 +2858,7 @@ namespace TallySyncApp.Services
                 string? pdfPath = null;
                 try
                 {
-                    pdfPath = await VoucherPdfRenderer.RenderAsync(company, voucher, CancellationToken.None);
+                    pdfPath = await VoucherPdfRenderer.RenderAsync(company, voucher, CancellationToken.None, bankDetails);
                     var caption = $"{company.Name}\n{voucher.VoucherType} #{voucher.VoucherNumber} · {voucher.VoucherDate:dd-MM-yyyy}" +
                                   (string.IsNullOrWhiteSpace(voucher.PartyName) ? string.Empty : $"\n{voucher.PartyName}") +
                                   $"\n₹{voucher.TotalAmount:N2}";
@@ -2833,7 +2879,11 @@ namespace TallySyncApp.Services
                             voucher.PartyName,
                             voucher.TotalAmount);
                         ownerAccepted = await _apiClient.SendWhatsAppDocumentAsync(waPhone, pdfPath, ownerWaCaption, ownerCopy: true);
-                        if (ownerAccepted) waSent++;
+                        if (ownerAccepted)
+                        {
+                            waSent++;
+                            await SaveWhatsAppVoucherReceiptAsync(company, voucher, userId);
+                        }
                         else waFailed++;
                     }
 
@@ -2886,6 +2936,7 @@ namespace TallySyncApp.Services
                                 {
                                     MarkPartyVoucherSent(sentPartySet, sentKey);
                                     partySent++;
+                                    if (!ownerAccepted) await SaveWhatsAppVoucherReceiptAsync(company, voucher, userId);
                                     LogPartyPdfOutcome(voucher, "Accepted by WhatsApp helper");
                                 }
                                 else

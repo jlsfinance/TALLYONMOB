@@ -12,18 +12,52 @@ const details = (invoice, items, visibility) => {
     if (visibility.hasDiscount) columns.push({ key: 'discount', title: 'Disc %' });
     columns.push({ key: 'amount', title: 'Amount' });
     const rows = items.map(item => ({ name: item.stock_item_name || item.item_name || item.name || 'Item', hsn: item.hsn_code || '-', gst: item.gst_rate || 0, qty: item.quantity || 0, rate: money(item.rate), unit: item.unit || '', discount: item.discount_percent || item.discount || 0, amount: money(item.amount) }));
-    const totals = [ ['Taxable value', invoice.taxable_amount], ['Discount', invoice.discount_amount], ['CGST', invoice.cgst_amount], ['SGST', invoice.sgst_amount], ['IGST', invoice.igst_amount], ['Round off', invoice.round_off] ].filter(([label, value]) => label === 'Taxable value' || Number(value));
+    const totals = [
+        ['Taxable value', invoice.taxable_amount],
+        ['CGST', invoice.cgst_amount], ['SGST', invoice.sgst_amount], ['IGST', invoice.igst_amount],
+        ...(invoice.adjustments || []).map(({ label, amount }) => [label, amount]),
+        ['Round off', invoice.round_off],
+    ].filter(([label, value]) => label === 'Taxable value' || Number(value));
     return { columns, rows, totals };
 };
 
+function invoiceParties(invoice, company) {
+    const purchase = String(invoice.voucher_type || '').toLowerCase().includes('purchase');
+    const firm = {
+        name: company?.name,
+        address: company?.address,
+        gstin: company?.gstin,
+        phone: company?.phone,
+    };
+    const party = { name: invoice.party_ledger_name, address: invoice.party_address, gstin: invoice.party_gstin };
+    return {
+        purchase,
+        seller: purchase ? party : firm,
+        buyer: purchase ? firm : party,
+    };
+}
+
 export function InvoiceStyledDocument({ invoice, company, items, visibility, theme, formatDate, numberToWords, hsnSummary }) {
     const { columns, rows, totals } = details(invoice, items, visibility);
-    const purchase = String(invoice.voucher_type || '').toLowerCase().includes('purchase');
-    const seller = purchase ? invoice.party_ledger_name : company?.name;
-    const buyer = purchase ? company?.name : invoice.party_ledger_name;
+    const { purchase, seller, buyer } = invoiceParties(invoice, company);
     return <article className={`styled-invoice styled-invoice-${theme.id}`} style={{ '--style-accent': theme.color, '--style-tint': `rgb(${theme.tint.join(' ')})` }}>
-        <header className="styled-invoice-header"><div><strong>{seller || 'Company'}</strong><small>{purchase ? invoice.party_address : company?.address}</small><small>{(purchase ? invoice.party_gstin : company?.gstin) ? `GSTIN: ${purchase ? invoice.party_gstin : company.gstin}` : ''}</small></div><div className="styled-invoice-meta"><b>{purchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE'}</b><span>#{invoice.invoice_number || '—'}</span><span>{formatDate(invoice.invoice_date)}</span></div></header>
-        <div className="styled-invoice-buyer"><small>{purchase ? 'PURCHASER' : 'BILL TO'}</small><strong>{buyer || 'Cash'}</strong>{!purchase && invoice.party_address && <span>{invoice.party_address}</span>}{!purchase && invoice.party_gstin && <span>GSTIN: {invoice.party_gstin}</span>}</div>
+        <header className="styled-invoice-header">
+            <div>
+                <strong>{seller.name || 'Company'}</strong>
+                {seller.address && <small>{seller.address}</small>}
+                {seller.gstin && <small>GSTIN: {seller.gstin}</small>}
+                {seller.phone && <small>Contact: {seller.phone}</small>}
+            </div>
+            <div className="styled-invoice-meta"><b>{purchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE'}</b><span>#{invoice.invoice_number || '—'}</span><span>{formatDate(invoice.invoice_date)}</span></div>
+        </header>
+        <div className="styled-invoice-buyer">
+            <small>{purchase ? 'PURCHASER' : 'BILL TO'}</small>
+            <strong>{buyer.name || 'Cash'}</strong>
+            {buyer.address && <span>{buyer.address}</span>}
+            {buyer.gstin && <span>GSTIN: {buyer.gstin}</span>}
+            {buyer.phone && <span>Contact: {buyer.phone}</span>}
+            {invoice.place_of_supply && <span>Place of Supply: {invoice.place_of_supply}</span>}
+        </div>
         <div className="styled-invoice-table-wrap"><table><thead><tr>{columns.map(c => <th key={c.key}>{c.title}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{columns.map(c => <td key={c.key}>{row[c.key]}</td>)}</tr>)}</tbody></table></div>
         <div className="styled-invoice-bottom"><div className="styled-invoice-bank">{company?.bank_name && <><b>Bank details</b><span>{company.bank_name}</span>{company.bank_account && <span>A/C: {company.bank_account}</span>}{company.bank_ifsc && <span>IFSC: {company.bank_ifsc}</span>}</>}</div><div className="styled-invoice-totals">{totals.map(([label, value]) => <div key={label}><span>{label}</span><span>{money(value)}</span></div>)}<div className="styled-invoice-total"><b>Total</b><b>₹{money(invoice.net_amount)}</b></div></div></div>
         <p className="styled-invoice-narration"><b>Amount in words:</b> {numberToWords(invoice.net_amount)}</p>
@@ -35,28 +69,36 @@ export function InvoiceStyledDocument({ invoice, company, items, visibility, the
 export function renderStyledInvoicePDF(doc, { invoice, company, items, visibility, theme, formatDate, numberToWords, hsnSummary }) {
     const { columns, rows, totals } = details(invoice, items, visibility);
     const width = doc.internal.pageSize.getWidth(), margin = theme.id === 'green' ? 16 : 12;
-    const purchase = String(invoice.voucher_type || '').toLowerCase().includes('purchase');
-    const seller = purchase ? invoice.party_ledger_name : company?.name;
-    const buyer = purchase ? company?.name : invoice.party_ledger_name;
+    const { purchase, seller, buyer } = invoiceParties(invoice, company);
     const heading = purchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE';
-    doc.setFillColor(...theme.tint); doc.rect(margin, 12, width - 2 * margin, 28, 'F');
+    const headerHeight = seller.phone ? 33 : 28;
+    doc.setFillColor(...theme.tint); doc.rect(margin, 12, width - 2 * margin, headerHeight, 'F');
     doc.setFillColor(theme.color); doc.rect(margin, 12, width - 2 * margin, 1.5, 'F');
     const center = ['desi', 'gold', 'retro'].includes(theme.id);
     const x = center ? width / 2 : margin + 3;
     doc.setTextColor(20, 35, 45); doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
-    doc.text(doc.splitTextToSize(seller || 'Company', center ? 130 : 100), x, 19, { align: center ? 'center' : 'left', maxWidth: center ? 130 : 100 });
+    doc.text(doc.splitTextToSize(seller.name || 'Company', center ? 130 : 100), x, 19, { align: center ? 'center' : 'left', maxWidth: center ? 130 : 100 });
     doc.setFontSize(8); doc.setFont('helvetica', 'normal');
-    const address = purchase ? invoice.party_address : company?.address;
-    if (address) doc.text(doc.splitTextToSize(String(address), center ? 130 : 100).slice(0, 2), x, 25, { align: center ? 'center' : 'left' });
-    const gst = purchase ? invoice.party_gstin : company?.gstin;
-    if (gst) doc.text(`GSTIN: ${gst}`, x, 35, { align: center ? 'center' : 'left' });
+    if (seller.address) doc.text(doc.splitTextToSize(String(seller.address), center ? 130 : 100).slice(0, 2), x, 25, { align: center ? 'center' : 'left' });
+    if (seller.gstin) doc.text(`GSTIN: ${seller.gstin}`, x, 35, { align: center ? 'center' : 'left' });
+    if (seller.phone) doc.text(`Contact: ${seller.phone}`, x, 40, { align: center ? 'center' : 'left' });
     if (!center) { doc.setFont('helvetica', 'bold'); doc.text(heading, width - margin - 3, 19, { align: 'right' }); doc.setFont('helvetica', 'normal'); doc.text(`#${invoice.invoice_number || '—'} | ${formatDate(invoice.invoice_date)}`, width - margin - 3, 25, { align: 'right' }); }
-    else { doc.setFont('helvetica', 'bold'); doc.text(`${heading}  #${invoice.invoice_number || '—'}  |  ${formatDate(invoice.invoice_date)}`, width / 2, 46, { align: 'center' }); }
-    let y = center ? 54 : 47;
+    else { doc.setFont('helvetica', 'bold'); doc.text(`${heading}  #${invoice.invoice_number || '—'}  |  ${formatDate(invoice.invoice_date)}`, width / 2, headerHeight + 18, { align: 'center' }); }
+    let y = headerHeight + (center ? 26 : 19);
     doc.setFont('helvetica', 'bold'); doc.text(purchase ? 'PURCHASER' : 'BILL TO', margin, y); y += 5;
-    doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(buyer || 'Cash', 120), margin, y); y += 5;
-    if (!purchase && invoice.party_address) { const lines = doc.splitTextToSize(String(invoice.party_address), 130); doc.text(lines, margin, y); y += lines.length * 4; }
-    if (!purchase && invoice.party_gstin) { doc.text(`GSTIN: ${invoice.party_gstin}`, margin, y); y += 5; }
+    doc.setFont('helvetica', 'normal');
+    const buyerLines = [
+        buyer.name || 'Cash',
+        buyer.address,
+        buyer.gstin && `GSTIN: ${buyer.gstin}`,
+        buyer.phone && `Contact: ${buyer.phone}`,
+        invoice.place_of_supply && `Place of Supply: ${invoice.place_of_supply}`,
+    ];
+    for (const line of buyerLines.filter(Boolean)) {
+        const wrapped = doc.splitTextToSize(String(line), 130);
+        doc.text(wrapped, margin, y);
+        y += wrapped.length * 4 + 1;
+    }
     autoTable(doc, { startY: y + 2, head: [columns.map(c => c.title)], body: rows.map(row => columns.map(c => String(row[c.key] ?? ''))), theme: theme.id === 'green' ? 'striped' : 'grid', styles: { fontSize: 8, cellPadding: 2, textColor: [20, 35, 45], overflow: 'linebreak' }, headStyles: { fillColor: theme.tint, textColor: [20, 35, 45], fontStyle: 'bold' }, margin: { left: margin, right: margin, bottom: 24 }, columnStyles: { [columns.length - 1]: { halign: 'right' } } });
     y = doc.lastAutoTable.finalY + 6;
     const pageHeight = doc.internal.pageSize.getHeight();

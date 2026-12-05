@@ -66,6 +66,7 @@ namespace TallySyncApp.Tests
             Assert.Contains("27-11-2026", caption);
             Assert.Contains("12,500.50", caption);
             Assert.Contains("धन्यवाद", caption);
+            Assert.EndsWith("\n\n_Sent by Syncora App_", WhatsAppMessageFormatter.ConvertHtmlToWhatsApp(caption));
             Assert.DoesNotContain("Performance Stats", caption);
         }
 
@@ -84,6 +85,7 @@ namespace TallySyncApp.Tests
             Assert.Contains("#INV-102", sales);
             Assert.Contains("28-11-2026", sales);
             Assert.Contains("5,400.00", sales);
+            Assert.EndsWith("\n\n_Sent by Syncora App_", WhatsAppMessageFormatter.ConvertHtmlToWhatsApp(sales));
 
             var receipt = WhatsAppMessageFormatter.BuildOwnerVoucherCaption(
                 "Acme Traders",

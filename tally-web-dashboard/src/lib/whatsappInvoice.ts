@@ -305,7 +305,7 @@ export function formatFullWhatsAppMessage(
     // Footer
     lines.push('');
     lines.push('🙏 _Thank you for your business!_');
-    lines.push('📲 _Powered by TallyOnMobile_');
+    lines.push('', '_Sent by Syncora App_');
 
     return lines.join('\n');
 }

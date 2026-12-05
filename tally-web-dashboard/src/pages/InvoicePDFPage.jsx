@@ -12,6 +12,7 @@ import { Capacitor } from '@capacitor/core';
 import toast from 'react-hot-toast';
 import { removeMirroredStockEntries } from '../lib/invoiceStockEntries';
 import { masterNameKey, resolveHsn, summaryHsn } from '../lib/invoiceMasterFields.mjs';
+import { invoiceAdjustments } from '../lib/invoiceAdjustments.mjs';
 import {
     ArrowLeft, Edit, Trash2, MoreVertical, Pencil, MessageCircle, Share2, Download, Printer, Share, Settings2, X, Check
 } from 'lucide-react';
@@ -432,7 +433,6 @@ export default function InvoicePDFPage() {
                 // (e.g., 2.5% for CGST when total GST is 5%). We need to double it for intra-state.
                 let hasIntraStateLedgers = false;  // CGST+SGST = intra-state
                 let hasInterStateLedgers = false;  // IGST = inter-state
-                let invoiceDiscountFromLedger = 0;
                 if (ledgerEntries && ledgerEntries.length > 0) {
                     ledgerEntries.forEach(entry => {
                         const name = (entry.ledger_name || '').toUpperCase();
@@ -442,15 +442,11 @@ export default function InvoicePDFPage() {
                         if (name.includes('IGST')) {
                             hasInterStateLedgers = true;
                         }
-                        // Also detect discount ledger entries
-                        if (name.includes('DISCOUNT') || name.includes('DISC')) {
-                            invoiceDiscountFromLedger += Math.abs(Number(entry.amount) || 0);
-                        }
                     });
                 }
 
                 // Enrich items with GST info and handle various field name conventions
-                const enrichedItems = inventoryItems.map((item, itemIdx) => {
+                const enrichedItems = inventoryItems.map((item) => {
                     const itemName = item.item_name || item.stock_item_name || item.item_label || item.StockItemName || 'Item';
                     const master = stockLookup[itemName] || stockLookup[masterNameKey(itemName)] || {};
 
@@ -541,31 +537,14 @@ export default function InvoicePDFPage() {
                         discountVal = Math.abs(Number(String(rawDiscount).replace(/[^0-9.-]/g, '')) || 0);
                     }
 
-                    // DERIVED DISCOUNT: If discount_percent is 0 in DB but amount < rate * quantity,
-                    // Tally applied discount implicitly. Calculate from the difference.
-                    if (discountVal === 0 && quantity > 0 && rate > 0) {
+                    // Legacy rows without a stored discount can contain a net item amount.
+                    if ((rawDiscount == null || rawDiscount === '') && quantity > 0 && rate > 0) {
                         const grossAmount = Math.abs(quantity * rate);
                         const netAmount = Math.abs(amount);
                         if (grossAmount > netAmount && (grossAmount - netAmount) > 0.5) {
                             // There's an implicit discount
                             discountVal = Math.round(((grossAmount - netAmount) / grossAmount) * 100 * 100) / 100;
                         }
-                    }
-
-                    // Fallback: If still no per-item discount but invoice has a discount ledger, distribute proportionally
-                    if (discountVal === 0 && invoiceDiscountFromLedger > 0 && inventoryItems.length > 0) {
-                        const totalItemsAmount = inventoryItems.reduce((s, i) => s + Math.abs(Number(i.amount || 0)), 0);
-                        if (totalItemsAmount > 0) {
-                            const itemProportion = Math.abs(amount) / totalItemsAmount;
-                            const itemDiscountAmt = invoiceDiscountFromLedger * itemProportion;
-                            const preDiscountAmt = Math.abs(amount) + itemDiscountAmt;
-                            if (preDiscountAmt > 0) {
-                                discountVal = Math.round((itemDiscountAmt / preDiscountAmt) * 100 * 100) / 100;
-                            }
-                        }
-                    }
-
-                    if (itemIdx === 0) {
                     }
 
                     // Tally's amount is already post-discount, so taxable = amount
@@ -627,10 +606,7 @@ export default function InvoicePDFPage() {
                     igst: absNumber(voucherData.igst_amount)
                 };
                 const ledgerTax = { cgst: 0, sgst: 0, igst: 0 };
-                let discountLedgerAmount = 0;
-                let roundOffLedgerAmount = 0;
-
-                // Extract GST and Discount from ledger entries without double-counting voucher totals.
+                // Extract posted GST. Freight, packing and discounts are separate adjustments.
                 if (ledgerEntries) {
                     ledgerEntries.forEach(entry => {
                         const ledgerName = (entry.ledger_name || '').toUpperCase();
@@ -642,10 +618,6 @@ export default function InvoicePDFPage() {
                             ledgerTax.sgst += amount;
                         } else if (ledgerName.includes('IGST') || ledgerName.includes('INTEGRATED GST')) {
                             ledgerTax.igst += amount;
-                        } else if (ledgerName.includes('DISCOUNT')) {
-                            discountLedgerAmount += amount;
-                        } else if (ledgerName.includes('ROUND')) {
-                            roundOffLedgerAmount += round2(Number(entry.amount) || 0);
                         }
                     });
                 }
@@ -653,9 +625,11 @@ export default function InvoicePDFPage() {
                 const voucherTaxTotal = voucherTax.cgst + voucherTax.sgst + voucherTax.igst;
                 const ledgerTaxTotal = ledgerTax.cgst + ledgerTax.sgst + ledgerTax.igst;
                 const companyState = resolvedCompanyInfo?.state || '';
-                const partyState = voucherData.party_state || voucherData.place_of_supply || partyDetails.state || '';
+                const tallyDetails = voucherData.tally_invoice_details || {};
+                const placeOfSupply = tallyDetails.place_of_supply || voucherData.place_of_supply || '';
+                const partyState = tallyDetails.party_state || voucherData.party_state || partyDetails.state || '';
                 const companyGstin = resolvedCompanyInfo?.gstin || '';
-                const partyGstin = voucherData.party_gstin || partyDetails.gstin || '';
+                const partyGstin = tallyDetails.party_gstin || voucherData.party_gstin || partyDetails.gstin || '';
                 const explicitVoucherInterState =
                     isTrueish(voucherData.is_inter_state)
                     || isTrueish(voucherData.is_interstate)
@@ -666,7 +640,7 @@ export default function InvoicePDFPage() {
                     || (!hasIntraStateLedgers && (
                         ledgerTax.igst > 0
                         || explicitVoucherInterState
-                        || areDifferentStates(companyState, partyState, companyGstin, partyGstin)
+                        || areDifferentStates(companyState, placeOfSupply || partyState, companyGstin, partyGstin)
                     ));
 
                 const preferredTax = ledgerTaxTotal > 0 ? ledgerTax : voucherTax;
@@ -741,17 +715,18 @@ export default function InvoicePDFPage() {
                 const totalGSTAmount = cgstAmount + sgstAmount + igstAmount;
                 const netAmount = Math.abs(Number(voucherData.grand_total) || Number(voucherData.total_amount) || 0);
                 const lineItemTotal = enrichedItems.reduce((s, it) => s + absNumber(it.amount), 0);
+                const adjustments = invoiceAdjustments(ledgerEntries, voucherData.voucher_type, partyName);
+                const adjustmentTotal = adjustments.rows.reduce((sum, row) => sum + row.amount, 0);
                 let taxableAmount;
-                if (Number(voucherData.taxable_amount) > 0) taxableAmount = absNumber(voucherData.taxable_amount);
+                if (adjustments.rows.length && lineItemTotal > 0) taxableAmount = round2(lineItemTotal);
+                else if (Number(voucherData.taxable_amount) > 0) taxableAmount = absNumber(voucherData.taxable_amount);
                 else if (Number(voucherData.taxable_value) > 0) taxableAmount = absNumber(voucherData.taxable_value);
                 else taxableAmount = round2(lineItemTotal);
-                // Round-off = signed residual between the rounded grand total and
-                // (taxable + tax). This makes the bottom totals reconcile exactly:
-                //   taxable + tax + round_off == grand_total.
-                const residual = round2(netAmount - (taxableAmount + totalGSTAmount));
-                // A large unexplained difference is not a rounding adjustment.
-                const explicitRoundOff = Number(voucherData.round_off) || roundOffLedgerAmount;
-                const roundOff = Math.abs(residual) <= 10 ? residual : round2(explicitRoundOff);
+                const residual = round2(netAmount - (taxableAmount + totalGSTAmount + adjustmentTotal));
+                const roundOff = adjustments.roundOff ?? (
+                    voucherData.round_off != null ? round2(toNumber(voucherData.round_off))
+                        : Math.abs(residual) <= 10 ? residual : 0
+                );
 
                 const sale = {
                     ...voucherData,
@@ -759,18 +734,18 @@ export default function InvoicePDFPage() {
                     invoice_date: voucherData.voucher_date,
                     party_ledger_name: voucherData.party_name,
                     party_ledger_id: partyDetails.id || voucherData.party_ledger_id,
-                    party_gstin: voucherData.party_gstin || partyDetails.gstin || '',
-                    party_address: voucherData.party_address || partyDetails.address || '',
-                    party_state: voucherData.party_state || voucherData.place_of_supply || partyDetails.state || '',
+                    party_gstin: partyGstin,
+                    party_address: tallyDetails.party_address || voucherData.party_address || partyDetails.address || '',
+                    party_state: partyState,
                     party_email: partyDetails.email || '',
                     party_phone: partyDetails.phone || '',
-                    place_of_supply: voucherData.place_of_supply || '',
+                    place_of_supply: placeOfSupply,
                     net_amount: netAmount,
                     taxable_amount: taxableAmount,
                     cgst_amount: cgstAmount,
                     sgst_amount: sgstAmount,
                     igst_amount: igstAmount,
-                    discount_amount: discountLedgerAmount,
+                    adjustments: adjustments.rows,
                     round_off: roundOff,
                     voucher_type: voucherData.voucher_type || 'Sales'
                 };
@@ -790,12 +765,7 @@ export default function InvoicePDFPage() {
 
         const hasHSN = items.some(i => resolveHsn(i.hsn_code));
         const hasGST = items.some(i => Number(i.gst_rate) > 0) || Number(invoice?.cgst_amount) > 0 || Number(invoice?.igst_amount) > 0;
-        // Discount column is only shown when this invoice actually has a discount
-        // (line or ledger level). The live vouchers table lacks `discount_amount`
-        // (it's missing from the schema), so `invoice.discount_amount` (ledger-derived)
-        // is the reliable source, plus per-line discount_percent.
-        const hasDiscount = items.some(i => absNumber(i.discount_percent) > 0 || absNumber(i.discount) > 0)
-            || absNumber(invoice?.discount_amount) > 0;
+        const hasDiscount = items.some(i => absNumber(i.discount_percent) > 0 || absNumber(i.discount) > 0);
         const hasUnit = items.some(i => i.unit && i.unit.trim() !== '');
         const hasRate = items.some(i => Number(i.rate) > 0);
         const hasQty = items.some(i => Number(i.quantity) > 0);
@@ -931,24 +901,27 @@ export default function InvoicePDFPage() {
             'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
         const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
 
-        if (num === 0) return 'Zero Rupees Only';
-        num = Math.round(num);
+        const minorUnits = Math.round(absNumber(num) * 100);
+        const rupees = Math.floor(minorUnits / 100);
+        const paise = minorUnits % 100;
+        const paiseWords = paise ? ` and ${convertLessThanHundred(paise)} Paise` : '';
+        return `${wholeRupees(rupees)} Rupees${paiseWords} Only`;
 
-        const crore = Math.floor(num / 10000000);
-        const lakh = Math.floor((num % 10000000) / 100000);
-        const thousand = Math.floor((num % 100000) / 1000);
-        const hundred = Math.floor((num % 1000) / 100);
-        const remainder = Math.floor(num % 100);
-
-        let words = '';
-        if (crore > 0) words += `${convertLessThanHundred(crore)} Crore `;
-        if (lakh > 0) words += `${convertLessThanHundred(lakh)} Lakh `;
-        if (thousand > 0) words += `${convertLessThanHundred(thousand)} Thousand `;
-        if (hundred > 0) words += `${ones[hundred]} Hundred `;
-        if (remainder > 0) words += convertLessThanHundred(remainder);
-
-        words += ' Rupees Only';
-        return words.trim();
+        function wholeRupees(n) {
+            if (n === 0) return 'Zero';
+            const crore = Math.floor(n / 10000000);
+            const lakh = Math.floor((n % 10000000) / 100000);
+            const thousand = Math.floor((n % 100000) / 1000);
+            const hundred = Math.floor((n % 1000) / 100);
+            const remainder = n % 100;
+            return [
+                crore > 0 && `${wholeRupees(crore)} Crore`,
+                lakh > 0 && `${convertLessThanHundred(lakh)} Lakh`,
+                thousand > 0 && `${convertLessThanHundred(thousand)} Thousand`,
+                hundred > 0 && `${ones[hundred]} Hundred`,
+                remainder > 0 && convertLessThanHundred(remainder),
+            ].filter(Boolean).join(' ');
+        }
 
         function convertLessThanHundred(n) {
             if (n < 20) return ones[n];
@@ -1129,7 +1102,8 @@ export default function InvoicePDFPage() {
         const bandPhone = isPurchase ? companyInfo?.phone : null;
         const bandAddr = isPurchase ? companyInfo?.address : invoice?.party_address;
         const bandAddrLines = bandAddr ? doc.splitTextToSize(bandAddr, pageWidth - 2 * margin - 10) : [];
-        const partySectionH = Math.max(25, 15 + (bandAddrLines.length * 4)); // Compact dynamic height
+        const partySectionH = Math.max(25, 15 + bandAddrLines.length * 4
+            + (bandPhone ? 4 : 0) + (bandGstin || bandState ? 4 : 0) + (invoice?.place_of_supply ? 4 : 0));
 
         doc.rect(margin, y, pageWidth - 2 * margin, partySectionH);
 
@@ -1159,13 +1133,14 @@ export default function InvoicePDFPage() {
             doc.text(`Contact: ${bandPhone}`, leftX, partyY);
             partyY += 4;
         }
-        if (bandGstin) {
-            doc.text(`GSTIN/UIN: ${bandGstin}`, leftX, partyY);
+        if (bandGstin || bandState) {
+            if (bandGstin) doc.text(`GSTIN/UIN: ${bandGstin}`, leftX, partyY);
             if (bandState) {
-                doc.text(`State Name: ${bandState}`, leftX + 80, partyY);
+                doc.text(`State Name: ${bandState}`, bandGstin ? leftX + 80 : leftX, partyY);
             }
-            doc.setFont('helvetica', 'normal');
+            partyY += 4;
         }
+        if (invoice?.place_of_supply) doc.text(`Place of Supply: ${invoice.place_of_supply}`, leftX, partyY);
 
         y += partySectionH; // Move Y past party section
 
@@ -1332,7 +1307,7 @@ export default function InvoicePDFPage() {
         if (invoice?.cgst_amount) drawTaxRow('CGST Amount', invoice.cgst_amount);
         if (invoice?.sgst_amount) drawTaxRow('SGST Amount', invoice.sgst_amount);
         if (invoice?.igst_amount) drawTaxRow('IGST Amount', invoice.igst_amount);
-        if (invoice?.discount_amount) drawTaxRow('Discount', -Math.abs(invoice.discount_amount)); // Show as negative
+        for (const { label, amount } of invoice?.adjustments || []) drawTaxRow(label, amount);
         if (invoice?.round_off) drawTaxRow('Round Off', invoice.round_off);
 
         // Grand Total Line
@@ -1736,6 +1711,7 @@ export default function InvoicePDFPage() {
                                                         <p className="text-[9px] font-black uppercase truncate">{companyInfo?.name}</p>
                                                         {companyInfo?.gstin && <p className="text-[7px]"><span className="font-semibold">GSTIN:</span> {companyInfo.gstin}</p>}
                                                         {companyInfo?.state && <p className="text-[7px]">{companyInfo.state}</p>}
+                                                        {companyInfo?.phone && <p className="text-[7px]">Contact: {companyInfo.phone}</p>}
                                                     </>
                                                 )}
                                             </div>
@@ -1861,6 +1837,12 @@ export default function InvoicePDFPage() {
                                             <span className="text-[7px] shrink-0 ml-1">{invoice.party_state || invoice.place_of_supply}</span>
                                         )}
                                     </div>
+                                    <div className="md:hidden px-1 text-[8px]">
+                                        {isPurchaseVch && companyInfo?.phone && <p>Contact: {companyInfo.phone}</p>}
+                                        {!isPurchaseVch && invoice.party_address && (
+                                            <p className="whitespace-pre-wrap break-words">{invoice.party_address}</p>
+                                        )}
+                                    </div>
                                     {/* Desktop: Full details */}
                                     <div className="hidden md:block">
                                         <div className="bg-gray-100 px-2 py-1 text-[10px] font-bold border-b border-black uppercase">{isPurchaseVch ? 'Firm Details (Purchaser)' : 'Buyer (Bill to)'}</div>
@@ -1894,25 +1876,31 @@ export default function InvoicePDFPage() {
                                             )}
                                         </div>
                                     </div>
+                                    {invoice.place_of_supply && (
+                                        <p className="px-1 py-0.5 text-[8px] md:px-2 md:text-[10px]">
+                                            <span className="font-semibold">Place of Supply:</span> {invoice.place_of_supply}
+                                        </p>
+                                    )}
                                 </div>
 
                                 {/* Items Table - Tally Style: only show columns that have data */}
-                                <div className="flex-grow flex flex-col border-b-2 border-black relative overflow-x-auto">
+                                <div className="flex-grow border-b-2 border-black relative overflow-x-auto">
+                                  <div className="min-w-[310px] md:min-w-[480px] h-full flex flex-col">
                                     {/* Table Header */}
-                                    <div className={`flex text-[7px] md:text-[10px] font-bold border-b border-black text-center bg-gray-50 ${isMobile ? 'overflow-x-auto' : 'min-w-[400px]'}`}>
+                                    <div className="flex text-[7px] md:text-[10px] font-bold border-b border-black text-center bg-gray-50">
                                         <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black">#</div>
                                         <div className="flex-1 min-w-[60px] p-0.5 md:p-1.5 border-r border-black text-left">Description</div>
-                                        {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black hidden sm:block">HSN</div>}
-                                        {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black hidden md:block">GST</div>}
+                                        {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black">HSN</div>}
+                                        {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black">GST</div>}
                                         {columnVisibility.hasQty && <div className="w-7 md:w-14 p-0.5 md:p-1.5 border-r border-black">Qty</div>}
                                         {columnVisibility.hasRate && <div className="w-10 md:w-20 p-0.5 md:p-1.5 border-r border-black">Rate</div>}
                                         {columnVisibility.hasUnit && <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black">Per</div>}
-                                        {columnVisibility.hasDiscount && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black hidden lg:block">Disc</div>}
+                                        {columnVisibility.hasDiscount && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black">Disc %</div>}
                                         <div className="w-12 md:w-24 p-0.5 md:p-1.5 text-right">Amount</div>
                                     </div>
 
                                     {/* Table Body - Rows */}
-                                    <div className={`flex-grow text-[8px] md:text-[10px] relative ${isMobile ? '' : 'min-w-[400px]'}`}>
+                                    <div className="flex-grow text-[8px] md:text-[10px] relative">
                                         {items.map((item, idx) => {
                                             const hsnData = hsnSummary.find(h => h.hsn === summaryHsn(item.hsn_code));
                                             const displayGstRate = item.gst_rate > 0 ? item.gst_rate : (hsnData?.gst_rate || 0);
@@ -1928,12 +1916,12 @@ export default function InvoicePDFPage() {
                                                             {item.stock_item_name}
                                                         </span>
                                                     </div>
-                                                    {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black text-center hidden sm:block">{item.hsn_code || ''}</div>}
-                                                    {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black text-center hidden md:block">{displayGstRate > 0 ? `${displayGstRate}%` : ''}</div>}
+                                                    {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black text-center">{item.hsn_code || ''}</div>}
+                                                    {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black text-center">{displayGstRate > 0 ? `${displayGstRate}%` : ''}</div>}
                                                     {columnVisibility.hasQty && <div className="w-7 md:w-14 p-0.5 md:p-1.5 border-r border-black text-center font-bold">{item.quantity}</div>}
                                                     {columnVisibility.hasRate && <div className="w-10 md:w-20 p-0.5 md:p-1.5 border-r border-black text-right">{formatNumber(item.rate)}</div>}
                                                     {columnVisibility.hasUnit && <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black text-center">{item.unit}</div>}
-                                                    {columnVisibility.hasDiscount && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black text-right hidden lg:block">
+                                                    {columnVisibility.hasDiscount && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black text-right">
                                                         {(Number(item.discount) > 0 || Number(item.discount_percent) > 0) ? (item.discount || item.discount_percent) + '%' : ''}
                                                     </div>}
                                                     <div className="w-12 md:w-24 p-0.5 md:p-1.5 text-right font-bold">{formatNumber(item.amount)}</div>
@@ -1946,14 +1934,15 @@ export default function InvoicePDFPage() {
                                     <div className="flex border-t-2 border-black font-bold text-[8px] md:text-[10px] bg-gray-50">
                                         <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black text-center"></div>
                                         <div className="flex-1 min-w-[60px] p-0.5 md:p-1.5 border-r border-black text-right font-bold">Total</div>
-                                        {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black hidden sm:block"></div>}
-                                        {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black hidden md:block"></div>}
+                                        {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black"></div>}
+                                        {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black"></div>}
                                         {columnVisibility.hasQty && <div className="w-7 md:w-14 p-0.5 md:p-1.5 border-r border-black text-center font-bold">{totalQty}</div>}
                                         {columnVisibility.hasRate && <div className="w-10 md:w-20 p-0.5 md:p-1.5 border-r border-black"></div>}
-                                        {columnVisibility.hasUnit && <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black hidden md:block"></div>}
-                                        {columnVisibility.hasDiscount && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black hidden lg:block"></div>}
+                                        {columnVisibility.hasUnit && <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black"></div>}
+                                        {columnVisibility.hasDiscount && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black"></div>}
                                         <div className="w-12 md:w-24 p-0.5 md:p-1.5 text-right font-bold">{formatNumber(invoice.taxable_amount)}</div>
                                     </div>
+                                  </div>
                                 </div>
 
                                 {/* Bottom Section: Words & Tax Breakdown */}
@@ -1984,6 +1973,12 @@ export default function InvoicePDFPage() {
                                                 <span className="font-semibold px-1 md:px-2">{formatNumber(invoice.igst_amount)}</span>
                                             </div>
                                         )}
+                                        {(invoice.adjustments || []).map(({ label, amount }) => (
+                                            <div key={label} className="flex justify-between p-0.5 md:p-1.5 border-b border-dotted border-gray-400">
+                                                <span className="italic px-1 md:px-2">{label}</span>
+                                                <span className="font-semibold px-1 md:px-2">{formatNumber(amount)}</span>
+                                            </div>
+                                        ))}
                                         {columnVisibility.hasRoundOff && (
                                             <div className="flex justify-between p-0.5 md:p-1.5 border-b border-dotted border-gray-400">
                                                 <span className="italic px-1 md:px-2">Round Off</span>

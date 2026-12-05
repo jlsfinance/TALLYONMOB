@@ -261,7 +261,7 @@ namespace TallySyncApp.Services
             <COMPUTE>CmpDest:$Destination</COMPUTE>
             <COMPUTE>VarCurPath:##SVCurrentPath</COMPUTE>
             <COMPUTE>SysCurPath:$$SysInfo:CurrentPath</COMPUTE>
-            <FETCH>NAME, GUID, COMPANYNUMBER, STARTINGFROM, BOOKSFROM, LASTVOUCHERDATE, DIRECTORY, PATH, DESTINATION, ADDRESS.LIST, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, LEDGERPHONE, LEDGERMOBILE, EMAIL, LEDGEREMAIL, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH</FETCH>
+            <FETCH>NAME, GUID, COMPANYNUMBER, STARTINGFROM, BOOKSFROM, LASTVOUCHERDATE, DIRECTORY, PATH, DESTINATION, ADDRESS.LIST, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, MOBILENO, MOBILENUMBER, LEDGERPHONE, LEDGERMOBILE, EMAIL, LEDGEREMAIL, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -367,7 +367,9 @@ namespace TallySyncApp.Services
                         compGstin ??= await FetchTaxUnitGstinAsync(name);
 
                         // Extract phone
-                        var compPhone = GetElementValue(comp, "PHONENUMBER") ?? GetElementValue(comp, "LEDGERPHONE") ?? GetElementValue(comp, "LEDGERMOBILE");
+                        var compPhone = new[] { "PHONENUMBER", "MOBILENO", "MOBILENUMBER", "LEDGERPHONE", "LEDGERMOBILE" }
+                            .Select(field => GetElementValue(comp, field)?.Trim())
+                            .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
 
                         // Extract email
                         var compEmail = GetElementValue(comp, "EMAIL") ?? GetElementValue(comp, "LEDGEREMAIL");
@@ -764,6 +766,23 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Get all ledgers from Tally (paginated, 100 per page)
         /// </summary>
+        internal async Task<VoucherInvoiceBankDetails?> GetInvoiceBankDetailsAsync(string companyName)
+        {
+            var request = $@"
+<ENVELOPE>
+  <HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>Syncora Invoice Banks</ID></HEADER>
+  <BODY><DESC>
+    <STATICVARIABLES><SVCURRENTCOMPANY>{EscapeXml(companyName)}</SVCURRENTCOMPANY><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT></STATICVARIABLES>
+    <TDL><TDLMESSAGE><COLLECTION NAME=""Syncora Invoice Banks"">
+      <TYPE>Ledger</TYPE><CHILDOF>$$GroupBank</CHILDOF><BELONGSTO>Yes</BELONGSTO>
+      <FETCH>NAME, PARENT, BANKNAME, BANKACNO, BANKACCOUNTNUMBER, ACCOUNTNUMBER, IFSCODE, IFSC, BANKBRANCH, BANKBRANCHNAME, BRANCHNAME, BANKDETAILS.LIST</FETCH>
+    </COLLECTION></TDLMESSAGE></TDL>
+  </DESC></BODY>
+</ENVELOPE>";
+            var response = await SendRequestAsync(request, companyName, 20);
+            return VoucherInvoiceXml.ReadCompanyBank(response);
+        }
+
         public async Task<List<Ledger>> GetLedgersAsync(string? companyName = null)
         {
             return await FetchPagedLedgersAsync(companyName);
@@ -863,6 +882,7 @@ namespace TallySyncApp.Services
                             OpeningBalance = LedgerMasterXml.WebBalance(GetElementValue(ledgerElement, "OPENINGBALANCE")),
                             ClosingBalance = LedgerMasterXml.WebBalance(GetElementValue(ledgerElement, "CLOSINGBALANCE")),
                             Address = fullAddress,
+                            State = state,
                             Phone = phone,
                             Email = email,
                             Gstin = gstin,
@@ -971,6 +991,7 @@ namespace TallySyncApp.Services
                             OpeningBalance = LedgerMasterXml.WebBalance(GetElementValue(ledgerElement, "OPENINGBALANCE")),
                             ClosingBalance = LedgerMasterXml.WebBalance(GetElementValue(ledgerElement, "CLOSINGBALANCE")),
                             Address = fullAddress,
+                            State = state,
                             Phone = phone,
                             Email = email,
                             Gstin = gstin,
@@ -1338,7 +1359,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""VoucherCollection"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, PLACEOFSUPPLY, PARTYGSTIN, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
             <FILTER>AlterRange</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""AlterRange"">$$NumValue:$ALTERID &gt;= {fromAlterId} AND $$NumValue:$ALTERID &lt;= {toAlterId} AND {FullHistoryDateFilter()}</SYSTEM>
@@ -1631,6 +1652,7 @@ namespace TallySyncApp.Services
 
                     // Parse Inventory Entries
                     var inventoryEntries = new List<VoucherInventoryEntry>();
+                    var invoiceDetails = new VoucherInvoiceDetails();
                     
                     // FIX: Be more precise when selecting inventory nodes
                     var invNodes = vNode.Descendants()
@@ -1698,7 +1720,7 @@ namespace TallySyncApp.Services
                         
                         string? taxability = iDescendants.FirstOrDefault(x => x.Name.LocalName.Equals("TAXABILITY", StringComparison.OrdinalIgnoreCase))?.Value;
 
-                        inventoryEntries.Add(new VoucherInventoryEntry
+                        var item = new VoucherInventoryEntry
                         {
                             StockItemName = itemName,
                             Quantity = qty,
@@ -1709,7 +1731,11 @@ namespace TallySyncApp.Services
                             HsnCode = hsnCode,
                             TaxRate = taxRate,
                             Taxability = taxability
-                        });
+                        };
+                        VoucherInvoiceXml.ReadItem(iNode, item, stockItemHsnCache);
+                        item.TaxRate ??= item.InvoiceTaxRate;
+                        VoucherInvoiceXml.ReadItemLedgers(iNode, invoiceDetails);
+                        inventoryEntries.Add(item);
                     }
 
 
@@ -1765,6 +1791,8 @@ namespace TallySyncApp.Services
                         InventoryEntries = inventoryEntries
                     };
                     
+                    VoucherInvoiceXml.ReadParty(vNode, voucher.InvoiceDetails);
+                    voucher.InvoiceDetails.ItemLedgerNames.UnionWith(invoiceDetails.ItemLedgerNames);
                     voucher.GenerateDeterministicId(companyId);
                     vouchers.Add(voucher);
                 }

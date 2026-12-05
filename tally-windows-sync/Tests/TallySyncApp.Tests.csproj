@@ -44,8 +44,10 @@
     <Compile Include="..\Services\LicenseRequestRetry.cs" />
     <Compile Include="..\Services\EffectiveStockGst.cs" />
     <Compile Include="..\Services\VoucherPdfHtml.cs" />
+    <Compile Include="..\Services\VoucherInvoiceXml.cs" />
     <Compile Include="..\Services\VoucherEditXml.cs" />
     <Compile Include="..\Services\VoucherInventoryPayload.cs" />
+    <Compile Include="..\Services\VoucherPushXmlBuilder.cs" />
     <Compile Include="..\Models\SyncModels.cs" />
     <Compile Include="..\Models\CompanyCardItem.cs" />
     <Compile Include="..\Services\OfflineQueueService.cs" />

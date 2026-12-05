@@ -74,6 +74,8 @@ interface MonthAgg {
     end: string;
 }
 
+const VOUCHER_FIELDS = 'id, voucher_number, party_name, voucher_type, voucher_date, total_amount, grand_total, narration, created_at';
+
 // ── Main Component ─────────────────────────────────────────
 export default function VouchersPage() {
     const { selectedCompany, can } = useAuth() as any;
@@ -132,16 +134,25 @@ export default function VouchersPage() {
             if (!companyId || !selectedFy) return [];
             const { start, end } = getFyRange(selectedFy);
             const rows: any[] = [];
-            for (let fromIndex = 0; rows.length < 50000; fromIndex += 1000) {
-                const { data, error } = await supabase
+            let fields = `${VOUCHER_FIELDS}, whatsapp_sent_at`;
+            const fetchPage = (fromIndex: number) =>
+                supabase
                     .from('vouchers')
-                    .select('id, voucher_number, party_name, voucher_type, voucher_date, total_amount, grand_total, narration, created_at')
+                    .select(fields)
                     .eq('company_id', companyId)
                     .eq('is_deleted', false)
                     .gte('voucher_date', start)
                     .lte('voucher_date', end)
                     .order('voucher_date', { ascending: false })
+                    .order('id', { ascending: true })
                     .range(fromIndex, fromIndex + 999);
+            for (let fromIndex = 0; rows.length < 50000; fromIndex += 1000) {
+                let { data, error } = await fetchPage(fromIndex);
+                if (fromIndex === 0 && error && ['42703', 'PGRST204'].includes(error.code)
+                    && error.message.includes('whatsapp_sent_at')) {
+                    fields = VOUCHER_FIELDS;
+                    ({ data, error } = await fetchPage(fromIndex));
+                }
                 if (error) throw error;
                 const batch = data || [];
                 rows.push(...batch);
@@ -602,6 +613,7 @@ export default function VouchersPage() {
                                             voucherNumber={v.voucher_number}
                                             date={v.voucher_date}
                                             amount={Number(v.total_amount) || 0}
+                                            whatsappSent={Boolean(v.whatsapp_sent_at)}
                                             status={hasTallyPushMarker(v.narration) ? 'Sent to Tally' : v.sync_status || 'Synced'}
                                             onClick={() => navigate(`/invoice/${encodeURIComponent(v.id)}`, { state: { voucher: v, from: '/vouchers' } })}
                                         />

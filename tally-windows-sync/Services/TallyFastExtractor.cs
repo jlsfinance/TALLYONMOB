@@ -406,7 +406,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""LK_AlterBatch"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
             <FILTER>LK_SpecificAlterRange</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""LK_SpecificAlterRange"">{filterCondition}</SYSTEM>
@@ -513,6 +513,7 @@ namespace TallySyncApp.Services
                     // Party details
                     v.PartyName = vNode.Element("PARTYLEDGERNAME")?.Value?.Trim() ?? string.Empty;
                     v.Narration = vNode.Element("NARRATION")?.Value?.Trim();
+                    VoucherInvoiceXml.ReadParty(vNode, v.InvoiceDetails);
 
                     // Amount
                     var amtStr = vNode.Element("AMOUNT")?.Value?.Trim();
@@ -552,10 +553,16 @@ namespace TallySyncApp.Services
                         });
                     }
 
+                    if (v.TotalAmount == 0 && !string.IsNullOrWhiteSpace(v.PartyName))
+                        v.TotalAmount = v.LedgerEntries.FirstOrDefault(e =>
+                            e.LedgerName.Equals(v.PartyName, StringComparison.OrdinalIgnoreCase))?.Amount ?? 0;
+
                     // Parse Inventory Entries
                     var invNodes = vNode.Descendants().Where(e =>
                         e.Name.LocalName.Equals("ALLINVENTORYENTRIES.LIST", StringComparison.OrdinalIgnoreCase) ||
-                        e.Name.LocalName.Equals("INVENTORYENTRIES.LIST", StringComparison.OrdinalIgnoreCase));
+                        e.Name.LocalName.Equals("INVENTORYENTRIES.LIST", StringComparison.OrdinalIgnoreCase) ||
+                        e.Name.LocalName.Equals("INVENTORYENTRIESIN.LIST", StringComparison.OrdinalIgnoreCase) ||
+                        e.Name.LocalName.Equals("INVENTORYENTRIESOUT.LIST", StringComparison.OrdinalIgnoreCase));
 
                     foreach (var iNode in invNodes)
                     {
@@ -569,13 +576,17 @@ namespace TallySyncApp.Services
                         decimal.TryParse(rateStr.Split('/').FirstOrDefault() ?? "0", out var rate);
                         decimal.TryParse(iAmtStr, out var iAmt);
 
-                        v.InventoryEntries.Add(new VoucherInventoryEntry
+                        var item = new VoucherInventoryEntry
                         {
                             StockItemName = itemName,
                             Quantity = ParseDecimal(qtyStr),
                             Rate = rate,
                             Amount = Math.Abs(iAmt)
-                        });
+                        };
+                        VoucherInvoiceXml.ReadItem(iNode, item, hsnCache);
+                        item.TaxRate ??= item.InvoiceTaxRate;
+                        VoucherInvoiceXml.ReadItemLedgers(iNode, v.InvoiceDetails);
+                        v.InventoryEntries.Add(item);
                     }
 
                     list.Add(v);

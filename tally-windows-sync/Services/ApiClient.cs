@@ -7,6 +7,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using TallySyncApp.Models;
 
 namespace TallySyncApp.Services
@@ -464,6 +465,8 @@ namespace TallySyncApp.Services
                         // Remove nested data - will be synced separately to voucher_ledger_entries/voucher_stock_entries
                         dict.Remove("ledger_entries");
                         dict.Remove("inventory_entries");
+                        if (item is Voucher voucher)
+                            dict["tally_invoice_details"] = VoucherInvoiceXml.CloudPartyDetails(voucher.InvoiceDetails);
 
                         // Live vouchers uploaded from Tally must clear any stale soft-delete flag.
                         dict["is_deleted"] = false;
@@ -749,7 +752,7 @@ namespace TallySyncApp.Services
                                 ["hsn_code"] = entry.HsnCode ?? "",
                                 ["is_inward"] = isInward,
                                 ["discount_percent"] = entry.DiscountPercent,
-                                ["tax_rate"] = entry.TaxRate ?? 0m
+                                ["tax_rate"] = entry.InvoiceTaxRate ?? entry.TaxRate ?? 0m
                             };
                             AddOwnerId(stockRow);
                             allStockEntries.Add(stockRow);
@@ -1814,10 +1817,10 @@ namespace TallySyncApp.Services
                 // PostgREST needs ?on_conflict=column_name for upsert to work correctly on non-primary-key unique constraints
                 string url = $"{_supabaseUrl}/rest/v1/{table}?on_conflict={onConflict}";
                 
-                // DEBUG: Print JSON for Vouchers to catch data issues
+                // Voucher payloads include customer billing and tax details.
                 if (table == "vouchers") 
                 {
-                    SyncLogger.Log($"DEBUG UPLOAD VOUCHERS: {json}");
+                    SyncLogger.Log($"DEBUG UPLOAD VOUCHERS: {Encoding.UTF8.GetByteCount(json)} bytes");
                 }
                 
                 // DEBUG: Print JSON for Companies to catch registration issues
@@ -2557,15 +2560,49 @@ namespace TallySyncApp.Services
                 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
                 using var response = await client.PostAsync($"{_whatsappHelperUrl}/send-document", content);
-                if (response.IsSuccessStatusCode) return true;
-                var errBody = await response.Content.ReadAsStringAsync();
-                SyncLogger.Log($"⚠️ WhatsApp PDF send returned HTTP {(int)response.StatusCode}: {errBody}");
+                var body = await response.Content.ReadAsStringAsync();
+                if (response.IsSuccessStatusCode && JObject.Parse(body)["ok"] is JValue { Type: JTokenType.Boolean, Value: true })
+                    return true;
+                SyncLogger.Log($"⚠️ WhatsApp PDF send was not acknowledged (HTTP {(int)response.StatusCode}).");
             }
             catch (Exception ex)
             {
                 SyncLogger.Log($"⚠️ Failed to send WhatsApp document ({_whatsappHelperUrl}/qr): {ex.Message}");
             }
             return false;
+        }
+
+        internal async Task<bool> RecordVoucherWhatsAppSentAsync(string companyId, string voucherId, DateTimeOffset sentAt)
+        {
+            if (string.IsNullOrWhiteSpace(_userToken) || !Guid.TryParse(companyId, out var companyGuid)
+                || string.IsNullOrWhiteSpace(voucherId))
+                return false;
+
+            try
+            {
+                var scopedIds = await CompanyScopedVoucherIdsAsync(companyGuid.ToString());
+                var rowId = VoucherRowId(companyGuid.ToString(), voucherId, scopedIds);
+                var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{companyGuid}&id=eq.{rowId}&select=id";
+                AddAuthHeader();
+                using var request = new HttpRequestMessage(HttpMethod.Patch, url + "&whatsapp_sent_at=is.null")
+                {
+                    Content = new StringContent(JsonConvert.SerializeObject(new { whatsapp_sent_at = sentAt }),
+                        Encoding.UTF8, "application/json")
+                };
+                request.Headers.Add("Prefer", "return=representation");
+                using var response = await _httpClient.SendAsync(request);
+                if (!response.IsSuccessStatusCode) return false;
+                if (JArray.Parse(await response.Content.ReadAsStringAsync()).Count == 1) return true;
+
+                // A repeated acknowledgment is complete if the same voucher is already marked.
+                using var existing = await _httpClient.GetAsync(url + "&whatsapp_sent_at=not.is.null");
+                return existing.IsSuccessStatusCode && JArray.Parse(await existing.Content.ReadAsStringAsync()).Count == 1;
+            }
+            catch (Exception ex)
+            {
+                SyncLogger.Log($"WhatsApp sent status update failed: {ex.GetType().Name}");
+                return false;
+            }
         }
 
         /// <summary>

@@ -50,6 +50,9 @@ namespace TallySyncApp.Models
         [JsonProperty("pan")]
         public string? Pan { get; set; }
 
+        [JsonIgnore]
+        public string? State { get; set; }
+
         [JsonProperty("master_id")]
         public string? MasterId { get; set; }
 
@@ -109,6 +112,9 @@ namespace TallySyncApp.Models
 
         [JsonProperty("inventory_entries")]
         public List<VoucherInventoryEntry> InventoryEntries { get; set; } = new();
+
+        [JsonIgnore]
+        public VoucherInvoiceDetails InvoiceDetails { get; } = new();
 
         [JsonProperty("master_id")]
         public string? MasterId { get; set; }
@@ -196,6 +202,24 @@ namespace TallySyncApp.Models
         [JsonProperty("quantity")]
         public decimal Quantity { get; set; }
 
+        [JsonIgnore]
+        public decimal? BilledQuantity { get; set; }
+
+        [JsonIgnore]
+        public decimal? ActualQuantity { get; set; }
+
+        [JsonIgnore]
+        public string? BilledUnit { get; set; }
+
+        [JsonIgnore]
+        public string? RateUnit { get; set; }
+
+        [JsonIgnore]
+        public decimal? InvoiceTaxRate { get; set; }
+
+        [JsonIgnore]
+        public decimal? InvoiceTaxableValue { get; set; }
+
         [JsonProperty("unit")]
         public string? Unit { get; set; }
 
@@ -216,6 +240,21 @@ namespace TallySyncApp.Models
 
         [JsonProperty("taxability")]
         public string? Taxability { get; set; }
+    }
+
+    public sealed class VoucherInvoiceDetails
+    {
+        public string? PartyAddress { get; set; }
+        public string? PartyGstin { get; set; }
+        public string? PartyState { get; set; }
+        public string? PlaceOfSupply { get; set; }
+        public HashSet<string> ItemLedgerNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public sealed record VoucherInvoiceBankDetails(string? Name, string? Account, string? Ifsc, string? Branch)
+    {
+        public bool HasDetails => !string.IsNullOrWhiteSpace(Name) || !string.IsNullOrWhiteSpace(Account)
+            || !string.IsNullOrWhiteSpace(Ifsc) || !string.IsNullOrWhiteSpace(Branch);
     }
 
     /// <summary>

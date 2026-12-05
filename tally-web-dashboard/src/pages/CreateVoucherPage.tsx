@@ -8,6 +8,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { VOUCHER_TYPES, type VoucherType } from '../lib/voucherTypes';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
+import { resolvePartyStateKey, resolvePartyStateName, stateNameFromGstin } from '../lib/invoiceMasterFields.mjs';
+import { roundMoney } from '../lib/voucherEditTotals.mjs';
 import './CreateVoucherLayout.css';
 
 interface LedgerEntry {
@@ -18,11 +20,36 @@ interface LedgerEntry {
 
 interface StockEntry {
     item_name: string;
+    hsn_code: string;
     quantity: number;
     rate: number;
+    discount_type: 'PERCENTAGE' | 'AMOUNT';
+    discount_value: number;
+    discount_amount: number;
+    discount_percent: number;
     amount: number;
     unit: string;
     gst_rate: number;
+    gst_manual?: boolean;
+}
+
+function applyStockRowTotals(row: StockEntry): StockEntry {
+    const qty = Number(row.quantity) || 0;
+    const rate = Number(row.rate) || 0;
+    const gross = roundMoney(qty * rate);
+    const val = Math.max(0, Number(row.discount_value) || 0);
+    const discountAmount = row.discount_type === 'AMOUNT'
+        ? roundMoney(val)
+        : roundMoney((gross * val) / 100);
+    const discountPercent = row.discount_type === 'AMOUNT'
+        ? (gross > 0 ? roundMoney((discountAmount / gross) * 100) : 0)
+        : roundMoney(val);
+    return {
+        ...row,
+        discount_amount: discountAmount,
+        discount_percent: discountPercent,
+        amount: roundMoney(Math.max(0, gross - discountAmount)),
+    };
 }
 
 export default function CreateVoucherPage() {
@@ -133,6 +160,7 @@ export default function CreateVoucherPage() {
 
     useEffect(() => {
         setStockEntries(rows => rows.map(row => {
+            if (row.gst_manual) return row;
             const stock = allStockItems.find(s => s.name === row.item_name);
             return stock?.gst_details?.effective_rates?.length
                 ? { ...row, gst_rate: effectiveGstRate(stock, voucherDate) } : row;
@@ -140,29 +168,47 @@ export default function CreateVoucherPage() {
     }, [voucherDate, allStockItems]);
 
     const addStockEntry = () => {
-        setStockEntries([...stockEntries, { item_name: '', quantity: 1, rate: 0, amount: 0, unit: '', gst_rate: 0 }]);
+        setStockEntries([...stockEntries, {
+            item_name: '',
+            hsn_code: '',
+            quantity: 1,
+            rate: 0,
+            discount_type: 'PERCENTAGE',
+            discount_value: 0,
+            discount_amount: 0,
+            discount_percent: 0,
+            amount: 0,
+            unit: '',
+            gst_rate: 0,
+            gst_manual: false,
+        }]);
     };
 
     const updateStockEntry = (index: number, field: keyof StockEntry, value: any) => {
         const updated = [...stockEntries];
-        updated[index] = { ...updated[index], [field]: value };
-        if (field === 'quantity' || field === 'rate') {
-            updated[index].amount = updated[index].quantity * updated[index].rate;
+        let next: StockEntry = { ...updated[index], [field]: value };
+        if (field === 'gst_rate') {
+            next.gst_manual = true;
         }
+        if (field === 'quantity' || field === 'rate' || field === 'discount_type' || field === 'discount_value') {
+            next = applyStockRowTotals(next);
+        }
+        updated[index] = next;
         setStockEntries(updated);
     };
 
     const selectStockItem = (index: number, item: any) => {
         const updated = [...stockEntries];
         const itemRate = Number(item.last_sale_rate || item.rate || 0);
-        updated[index] = {
+        updated[index] = applyStockRowTotals({
             ...updated[index],
             item_name: item.name,
+            hsn_code: item.hsn_code || '',
             rate: itemRate,
             unit: item.base_unit || item.unit || item.uom || 'PC',
             gst_rate: effectiveGstRate(item, voucherDate),
-            amount: (updated[index].quantity || 1) * itemRate
-        };
+            gst_manual: false,
+        });
         setStockEntries(updated);
     };
 
@@ -171,19 +217,37 @@ export default function CreateVoucherPage() {
     };
 
     const totalAmount = useMemo(() => {
-        return isMoneyVoucher ? Number(amount) || 0 : stockEntries.reduce((sum, e) => sum + (e.amount || 0), 0);
+        return isMoneyVoucher ? Number(amount) || 0 : roundMoney(stockEntries.reduce((sum, e) => sum + (Number(e.amount) || 0), 0));
     }, [stockEntries, amount, isMoneyVoucher]);
 
-    const totalGST = useMemo(() => {
-        return stockEntries.reduce((sum, e) => sum + ((e.amount * (e.gst_rate || 0)) / 100), 0);
-    }, [stockEntries]);
-
-    const grandTotal = totalAmount + totalGST;
     const selectedParty = allLedgers.find(l => l.name === partyName);
-    const isInterState = Boolean(selectedParty?.state && selectedCompany?.state && selectedParty.state !== selectedCompany.state);
-    const cgst = isInterState ? 0 : totalGST / 2;
-    const sgst = isInterState ? 0 : totalGST / 2;
-    const igst = isInterState ? totalGST : 0;
+    const fromStateKey = resolvePartyStateKey(selectedCompany);
+    const toStateKey = resolvePartyStateKey(selectedParty);
+    const isInterState = Boolean(fromStateKey && toStateKey && fromStateKey !== toStateKey);
+
+    const { cgst, sgst, igst, totalGST } = useMemo(() => {
+        let cgstSum = 0;
+        let sgstSum = 0;
+        let igstSum = 0;
+        for (const e of stockEntries) {
+            const gst = roundMoney(((Number(e.amount) || 0) * (Number(e.gst_rate) || 0)) / 100);
+            if (isInterState) {
+                igstSum = roundMoney(igstSum + gst);
+            } else {
+                const half = roundMoney(gst / 2);
+                cgstSum = roundMoney(cgstSum + half);
+                sgstSum = roundMoney(sgstSum + roundMoney(gst - half));
+            }
+        }
+        return {
+            cgst: cgstSum,
+            sgst: sgstSum,
+            igst: igstSum,
+            totalGST: roundMoney(cgstSum + sgstSum + igstSum),
+        };
+    }, [stockEntries, isInterState]);
+
+    const grandTotal = roundMoney(totalAmount + totalGST);
     // Contra/Journal balance their own ledger entries; every other type needs a party.
     const partyRequired = !['Contra', 'Journal'].includes(voucherType);
 
@@ -202,6 +266,16 @@ export default function CreateVoucherPage() {
         }
         if (hasStockEntries && stockEntries.some(e => !e.item_name.trim() || e.quantity <= 0 || e.rate <= 0 || !Number.isFinite(e.gst_rate) || e.gst_rate < 0 || e.gst_rate > 100)) {
             toast.error('Enter item name, quantity, rate and a valid GST percentage');
+            return;
+        }
+        if (hasStockEntries && stockEntries.some(e => {
+            const gross = roundMoney((Number(e.quantity) || 0) * (Number(e.rate) || 0));
+            return !Number.isFinite(e.discount_value)
+                || e.discount_value < 0
+                || (e.discount_type === 'PERCENTAGE' && e.discount_value > 100)
+                || (e.discount_type === 'AMOUNT' && e.discount_value > gross);
+        })) {
+            toast.error('Check item discount (% must be 0-100, ₹ cannot exceed line amount)');
             return;
         }
         if (isMoneyVoucher && (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || !cashBankLedgers.some(l => l.name === cashBankLedger))) {
@@ -223,13 +297,42 @@ export default function CreateVoucherPage() {
 
         setSaving(true);
         try {
+            const partyState = resolvePartyStateName(selectedParty);
+            const companyState = resolvePartyStateName(selectedCompany)
+                || stateNameFromGstin(selectedCompany?.gstin || selectedCompany?.gst_number);
+            const normalizedItems = stockEntries.filter(e => e.item_name).map(e => {
+                const calculated = applyStockRowTotals(e);
+                const gross = roundMoney((Number(calculated.quantity) || 0) * (Number(calculated.rate) || 0));
+                return {
+                    ...calculated,
+                    stock_item_name: calculated.item_name,
+                    stock_item: calculated.item_name,
+                    gross_amount: gross,
+                    taxable_amount: calculated.amount,
+                    discount: calculated.discount_percent,
+                };
+            });
+            const normalizedLedgerEntries = ledgerEntries.filter(e => e.ledger_name).map(e => ({
+                ...e,
+                is_debit: e.type === 'Dr',
+            }));
+
             const voucherData = {
                 voucher_type: voucherType,
+                voucher_type_name: voucherType,
                 voucher_date: voucherDate,
                 voucher_number: voucherNumber || `MOBILE-${Date.now()}`,
                 party_name: partyName,
                 narration,
+                tax_mode: isInterState ? 'inter' : 'intra',
+                place_of_supply: partyState || undefined,
+                party_state: partyState || undefined,
+                state: partyState || undefined,
+                company_state: companyState || undefined,
+                party_gstin: selectedParty?.gstin || undefined,
+                party_address: selectedParty?.address || undefined,
                 total_amount: totalAmount,
+                taxable_amount: totalAmount,
                 gst_amount: totalGST,
                 cgst_amount: cgst,
                 sgst_amount: sgst,
@@ -238,8 +341,8 @@ export default function CreateVoucherPage() {
                 amount: isMoneyVoucher ? Number(amount) : grandTotal,
                 cash_bank_ledger: cashBankLedger.trim(),
                 purchase_ledger: purchaseLedger || undefined,
-                stock_entries: stockEntries.filter(e => e.item_name),
-                ledger_entries: ledgerEntries.filter(e => e.ledger_name),
+                stock_entries: normalizedItems,
+                ledger_entries: normalizedLedgerEntries,
                 source: 'mobile'
             };
 
@@ -485,7 +588,7 @@ export default function CreateVoucherPage() {
                                     <X size={16} />
                                 </button>
                             </div>
-                            <div className="voucher-item-fields grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <div className="voucher-item-fields grid grid-cols-2 gap-3 sm:grid-cols-5">
                                 <div>
                                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Qty</label>
                                     <input
@@ -505,6 +608,28 @@ export default function CreateVoucherPage() {
                                     />
                                 </div>
                                 <div>
+                                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Discount</label>
+                                    <div className="mt-1 flex items-center gap-1">
+                                        <select
+                                            aria-label={`Discount type for item ${i + 1}`}
+                                            value={entry.discount_type}
+                                            onChange={(e) => updateStockEntry(i, 'discount_type', e.target.value as 'PERCENTAGE' | 'AMOUNT')}
+                                            className="bg-[#16202C] border border-[#22334C] rounded-xl py-2 px-1.5 text-xs font-bold text-slate-200 outline-none focus:border-[#00E599]"
+                                        >
+                                            <option value="PERCENTAGE">%</option>
+                                            <option value="AMOUNT">₹</option>
+                                        </select>
+                                        <input
+                                            type="number" min="0" step="0.01" inputMode="decimal"
+                                            value={entry.discount_value || ''}
+                                            placeholder="0"
+                                            aria-label={`Discount for item ${i + 1}`}
+                                            onChange={(e) => updateStockEntry(i, 'discount_value', Number(e.target.value) || 0)}
+                                            className="min-w-0 flex-1 bg-[#16202C] border border-[#22334C] rounded-xl py-2 px-2.5 text-xs font-bold text-white outline-none focus:border-[#00E599] transition-colors"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
                                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">GST %</label>
                                     <input
                                         type="number" min="0" max="100" step="0.01" inputMode="decimal"
@@ -518,6 +643,9 @@ export default function CreateVoucherPage() {
                                     <p className="mt-1 px-1 py-2 text-xs sm:text-sm font-black font-mono text-[#00E599]">
                                         {formatCurrency(entry.amount)}
                                     </p>
+                                    {entry.discount_amount > 0 && (
+                                        <p className="px-1 text-[10px] text-slate-400">Disc -{formatCurrency(entry.discount_amount)}</p>
+                                    )}
                                 </div>
                             </div>
                             <div className="mt-3 flex items-center justify-between border-t border-[#1E2B38] pt-2 text-xs">

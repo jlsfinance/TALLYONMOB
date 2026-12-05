@@ -1,5 +1,6 @@
 using TallySyncApp.Models;
 using TallySyncApp.Services;
+using System.Xml.Linq;
 
 public class VoucherPdfHtmlTests
 {
@@ -119,8 +120,8 @@ public class VoucherPdfHtmlTests
 
         string html = VoucherPdfHtml.Build(new Company { Name = "MGS" }, voucher);
 
-        Assert.Equal(1, CountOccurrences(html, "CGST"));
-        Assert.Equal(1, CountOccurrences(html, "SGST"));
+        Assert.Equal(1, CountOccurrences(html, "<td>CGST</td>"));
+        Assert.Equal(1, CountOccurrences(html, "<td>SGST</td>"));
         Assert.Contains("237.50", html);
     }
 
@@ -133,6 +134,95 @@ public class VoucherPdfHtmlTests
             index += needle.Length;
         }
         return count;
+    }
+
+    [Fact]
+    public void SalesAndStockCreditNotesPrintTheBilledFieldsAndSignedAdjustments()
+    {
+        var source = XElement.Parse("""
+            <VOUCHER>
+              <ADDRESS.LIST><ADDRESS>12 Demo Street</ADDRESS></ADDRESS.LIST>
+              <PARTYPINCODE>302001</PARTYPINCODE><PARTYGSTIN>08TESTGST</PARTYGSTIN>
+              <STATENAME>Rajasthan</STATENAME><PLACEOFSUPPLY>Rajasthan</PLACEOFSUPPLY>
+              <ALLINVENTORYENTRIES.LIST>
+                <ACTUALQTY>3 pcs</ACTUALQTY><BILLEDQTY>2 pcs</BILLEDQTY><RATE>100/pcs</RATE>
+                <DISCOUNT>5%</DISCOUNT><GSTHSNNAME>6403</GSTHSNNAME>
+                <RATEDETAILS.LIST><GSTRATEDUTYHEAD>Central Tax</GSTRATEDUTYHEAD><GSTRATE>9</GSTRATE></RATEDETAILS.LIST>
+                <RATEDETAILS.LIST><GSTRATEDUTYHEAD>State Tax</GSTRATEDUTYHEAD><GSTRATE>9</GSTRATE></RATEDETAILS.LIST>
+                <ACCOUNTINGALLOCATIONS.LIST><LEDGERNAME>Local Sales Master</LEDGERNAME></ACCOUNTINGALLOCATIONS.LIST>
+              </ALLINVENTORYENTRIES.LIST>
+            </VOUCHER>
+            """);
+        var stock = new VoucherInventoryEntry { StockItemName = "Test item", Rate = 100, Quantity = 3, Amount = 190 };
+        var itemXml = source.Element("ALLINVENTORYENTRIES.LIST")!;
+        VoucherInvoiceXml.ReadItem(itemXml, stock, null);
+        var voucher = new Voucher
+        {
+            VoucherType = "Credit Note", VoucherNumber = "TEST-1", PartyName = "Test buyer",
+            TotalAmount = 223.70m, InventoryEntries = [stock],
+            LedgerEntries =
+            [
+                new() { LedgerName = "Test buyer", Amount = 223.70m },
+                new() { LedgerName = "Local Sales Master", Amount = 190m, IsDebit = true },
+                new() { LedgerName = "Bill Discount", Amount = 10m },
+                new() { LedgerName = "Freight", Amount = 8m, IsDebit = true },
+                new() { LedgerName = "Packing", Amount = 2m, IsDebit = true },
+                new() { LedgerName = "CGST", Amount = 17.10m, IsDebit = true },
+                new() { LedgerName = "SGST", Amount = 17.10m, IsDebit = true },
+                new() { LedgerName = "Round Off", Amount = .50m }
+            ]
+        };
+        VoucherInvoiceXml.ReadParty(source, voucher.InvoiceDetails);
+        VoucherInvoiceXml.ReadItemLedgers(itemXml, voucher.InvoiceDetails);
+        var html = VoucherPdfHtml.Build(new Company { Name = "Fixture Company" }, voucher,
+            new VoucherInvoiceBankDetails("Fixture Bank", "00000001", "TEST0000001", "Fixture Branch"));
+        Assert.Contains("CREDIT NOTE", html);
+        Assert.Contains("Actual Qty", html);
+        Assert.Contains("Billed Qty", html);
+        Assert.Contains("<td class='num'>3</td><td class='num'>2</td>", html);
+        Assert.Contains("<td>pcs</td><td class='num'>5</td><td class='num'>18</td>", html);
+        Assert.Contains("<td>6403</td>", html);
+        Assert.Contains("Bill Discount</td><td class='num'>-10.00", html);
+        Assert.Contains("Freight</td><td class='num'>8.00", html);
+        Assert.Contains("Packing</td><td class='num'>2.00", html);
+        Assert.Contains("Round Off</td><td class='num'>-0.50", html);
+        Assert.Contains("HSN-wise Tax Summary", html);
+        Assert.Contains("12 Demo Street, 302001", html);
+        Assert.Contains("Place of Supply: Rajasthan", html);
+        Assert.Contains("Bank: Fixture Bank", html);
+        Assert.Contains("IFSC: TEST0000001", html);
+        Assert.Contains("Authorized Signatory", html);
+        Assert.DoesNotContain("Unallocated voucher balance", html);
+        Assert.DoesNotContain("GST without item allocation", html);
+
+        stock.InvoiceTaxRate = null;
+        var fromPostedTax = VoucherPdfHtml.Build(new Company { Name = "Fixture Company" }, voucher);
+        Assert.Contains("<td>pcs</td><td class='num'>5</td><td class='num'>18</td>", fromPostedTax);
+        Assert.DoesNotContain("GST without item allocation", fromPostedTax);
+
+        voucher.LedgerEntries.Single(entry => entry.LedgerName == "Freight").Amount = 11;
+        var ambiguousTaxBase = VoucherPdfHtml.Build(new Company { Name = "Fixture Company" }, voucher);
+        Assert.Contains("<td>pcs</td><td class='num'>5</td><td class='num'>-</td>", ambiguousTaxBase);
+        Assert.Contains("GST without item allocation", ambiguousTaxBase);
+    }
+
+    [Fact]
+    public void UsesOnlyAnUnambiguousCompanyBankOnCustomerDocuments()
+    {
+        var response = XDocument.Parse("""
+            <ENVELOPE><BODY><DATA><COLLECTION>
+              <LEDGER NAME="Customer"><PARENT>Sundry Debtors</PARENT><BANKACNO>123</BANKACNO><IFSCODE>CUST0000001</IFSCODE></LEDGER>
+              <LEDGER NAME="Operating Bank"><PARENT>Bank Accounts</PARENT><BANKACNO>456</BANKACNO><IFSCODE>TEST0000001</IFSCODE></LEDGER>
+            </COLLECTION></DATA></BODY></ENVELOPE>
+            """);
+        var bank = VoucherInvoiceXml.ReadCompanyBank(response);
+        Assert.Equal("Operating Bank", bank?.Name);
+        Assert.Equal("456", bank?.Account);
+
+        response.Descendants("COLLECTION").Single().Add(XElement.Parse("""
+            <LEDGER NAME="Second Bank"><PARENT>Bank Accounts</PARENT><BANKACNO>789</BANKACNO><IFSCODE>TEST0000002</IFSCODE></LEDGER>
+            """));
+        Assert.Null(VoucherInvoiceXml.ReadCompanyBank(response));
     }
 
     [Theory]

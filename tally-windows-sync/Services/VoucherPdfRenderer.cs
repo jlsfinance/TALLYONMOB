@@ -15,11 +15,12 @@ namespace TallySyncApp.Services
     /// </summary>
     internal static class VoucherPdfRenderer
     {
-        internal static async Task<string> RenderAsync(Company company, Voucher voucher, CancellationToken ct)
+        internal static async Task<string> RenderAsync(Company company, Voucher voucher, CancellationToken ct,
+            VoucherInvoiceBankDetails? bankDetails = null)
         {
             string pdfPath = Path.Combine(Path.GetTempPath(), $"syncora-voucher-{Guid.NewGuid():N}.pdf");
             string htmlPath = Path.Combine(Path.GetTempPath(), $"syncora-voucher-{Guid.NewGuid():N}.html");
-            await File.WriteAllTextAsync(htmlPath, VoucherPdfHtml.Build(company, voucher), ct);
+            await File.WriteAllTextAsync(htmlPath, VoucherPdfHtml.Build(company, voucher, bankDetails), ct);
 
             try
             {

@@ -209,6 +209,10 @@ public class VoucherBatchJournalTests
         };
         // Normal cloud serialization must continue to exclude separately uploaded allocations.
         Assert.DoesNotContain("UTR-1", JsonConvert.SerializeObject(voucher));
+        voucher.InvoiceDetails.PartyAddress = "Voucher billing address";
+        voucher.InvoiceDetails.PartyGstin = "08ABCDE1234F1Z0";
+        voucher.InvoiceDetails.PartyState = "Rajasthan";
+        voucher.InvoiceDetails.PlaceOfSupply = "Gujarat";
         var path = NewDatabase();
         using (var journal = new VoucherBatchJournal(path))
         {
@@ -226,6 +230,12 @@ public class VoucherBatchJournalTests
             Assert.Equal("INV-1", Assert.Single(ledger.BillAllocations).Name);
             Assert.Equal("UTR-1", Assert.Single(ledger.BankAllocations).InstrumentNumber);
             Assert.Equal(159.75m, ledger.Amount);
+            var party = VoucherInvoiceXml.CloudPartyDetails(restored.InvoiceDetails);
+            Assert.NotNull(party);
+            Assert.Equal("Voucher billing address", party["party_address"]);
+            Assert.Equal("08ABCDE1234F1Z0", party["party_gstin"]);
+            Assert.Equal("Rajasthan", party["party_state"]);
+            Assert.Equal("Gujarat", party["place_of_supply"]);
             return Task.CompletedTask;
         }, default);
         Assert.Equal(250, restarted.GetCheckpoint("owner", "company"));

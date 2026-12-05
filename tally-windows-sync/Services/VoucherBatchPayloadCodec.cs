@@ -8,8 +8,8 @@ using TallySyncApp.Models;
 namespace TallySyncApp.Services;
 
 /// <summary>
-/// Allocations are JsonIgnore on the cloud transport models (they upload separately),
-/// but MUST survive in the local write-ahead payload for a complete replay.
+/// Separately uploaded allocations and invoice details must survive in the local
+/// write-ahead payload for a complete replay.
 /// Keep the network model's normal serialization unchanged.
 /// </summary>
 public static class VoucherBatchPayloadCodec
@@ -19,8 +19,9 @@ public static class VoucherBatchPayloadCodec
         protected override JsonProperty CreateProperty(MemberInfo member, MemberSerialization serialization)
         {
             var property = base.CreateProperty(member, serialization);
-            if (member.DeclaringType == typeof(VoucherLedgerEntry) &&
-                member.Name is nameof(VoucherLedgerEntry.BillAllocations) or nameof(VoucherLedgerEntry.BankAllocations))
+            if ((member.DeclaringType == typeof(VoucherLedgerEntry) &&
+                 member.Name is nameof(VoucherLedgerEntry.BillAllocations) or nameof(VoucherLedgerEntry.BankAllocations))
+                || (member.DeclaringType == typeof(Voucher) && member.Name == nameof(Voucher.InvoiceDetails)))
                 property.Ignored = false;
             return property;
         }

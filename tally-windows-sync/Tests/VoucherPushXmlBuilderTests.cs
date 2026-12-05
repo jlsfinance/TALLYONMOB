@@ -1,0 +1,409 @@
+using System.Globalization;
+using System.Xml.Linq;
+using Newtonsoft.Json.Linq;
+using TallySyncApp.Models;
+using TallySyncApp.Services;
+
+namespace TallySyncApp.Tests;
+
+public class VoucherPushXmlBuilderTests
+{
+    private static VoucherPushContext CreateContext()
+    {
+        var ctx = new VoucherPushContext
+        {
+            Ledgers = new List<Ledger>
+            {
+                new() { Name = "Jaipur Customer", ParentGroup = "Sundry Debtors", Gstin = "08AAAAA0000A1Z5", State = "Rajasthan", Address = "MI Road\nJaipur, Rajasthan" },
+                new() { Name = "Gujarat Buyer", ParentGroup = "Sundry Debtors", Gstin = "24BBBBB0000B1Z5", State = "Gujarat", Address = "Ring Road\nSurat, Gujarat" },
+                new() { Name = "Supplier Co", ParentGroup = "Sundry Creditors", Gstin = "08CCCCC0000C1Z5", State = "Rajasthan", Address = "Industrial Area, Kota" },
+                new() { Name = "Sales", ParentGroup = "Sales Accounts" },
+                new() { Name = "Purchase", ParentGroup = "Purchase Accounts" },
+                new() { Name = "CGST", ParentGroup = "Duties & Taxes" },
+                new() { Name = "SGST", ParentGroup = "Duties & Taxes" },
+                new() { Name = "IGST", ParentGroup = "Duties & Taxes" },
+                new() { Name = "Test Freight", ParentGroup = "Direct Incomes" },
+                new() { Name = "Test Packing", ParentGroup = "Direct Incomes" },
+                new() { Name = "Test Bill Discount", ParentGroup = "Indirect Expenses" },
+                new() { Name = "Round Off", ParentGroup = "Indirect Expenses" },
+                new() { Name = "Cash", ParentGroup = "Cash-in-Hand" },
+                new() { Name = "HDFC Bank", ParentGroup = "Bank Accounts" },
+                new() { Name = "Office Rent", ParentGroup = "Indirect Expenses" },
+            },
+            StockUnits = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Shoe A"] = "PCS",
+                ["Shoe B"] = "PCS",
+                ["Steel Rod"] = "KG",
+            },
+            StockGstSlabs = new Dictionary<string, List<GstRateSlab>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Steel Rod"] = new() { new() { From = new DateTime(2020, 1, 1), Rate = 18m } },
+                ["Exempt Item"] = new() { new() { From = new DateTime(2020, 1, 1), Rate = 0m } },
+            },
+        };
+        return ctx;
+    }
+
+    private static XDocument AssertBalancedVoucher(string xml, bool isInvoiceView)
+    {
+        Assert.False(string.IsNullOrWhiteSpace(xml));
+        var doc = XDocument.Parse(xml);
+        var voucher = doc.Descendants("VOUCHER").Single();
+
+        if (isInvoiceView)
+        {
+            Assert.Empty(voucher.Elements("ALLLEDGERENTRIES.LIST"));
+        }
+
+        var entries = voucher.Elements(isInvoiceView ? "LEDGERENTRIES.LIST" : "ALLLEDGERENTRIES.LIST").ToList();
+        Assert.True(entries.Count >= (isInvoiceView ? 1 : 2), "Expected face ledger entries");
+
+        decimal sum = 0m;
+        foreach (var entry in entries)
+        {
+            var elements = entry.Elements().Select(e => e.Name.LocalName).ToList();
+            var deemedIdx = elements.IndexOf("ISDEEMEDPOSITIVE");
+            var amtIdx = elements.IndexOf("AMOUNT");
+            Assert.True(deemedIdx >= 0 && amtIdx > deemedIdx, "ISDEEMEDPOSITIVE must precede AMOUNT");
+
+            var deemed = entry.Element("ISDEEMEDPOSITIVE")!.Value.Trim();
+            var amount = decimal.Parse(entry.Element("AMOUNT")!.Value.Trim(), CultureInfo.InvariantCulture);
+            if (amount < 0m) Assert.Equal("Yes", deemed);
+            else if (amount > 0m) Assert.Equal("No", deemed);
+
+            sum += amount;
+        }
+
+        if (isInvoiceView)
+        {
+            foreach (var alloc in voucher.Elements("ALLINVENTORYENTRIES.LIST").Elements("ACCOUNTINGALLOCATIONS.LIST"))
+            {
+                var deemed = alloc.Element("ISDEEMEDPOSITIVE")!.Value.Trim();
+                var amount = decimal.Parse(alloc.Element("AMOUNT")!.Value.Trim(), CultureInfo.InvariantCulture);
+                if (amount < 0m) Assert.Equal("Yes", deemed);
+                else if (amount > 0m) Assert.Equal("No", deemed);
+                sum += amount;
+            }
+        }
+
+        Assert.Equal(0m, sum);
+        return doc;
+    }
+
+    [Fact]
+    public void TenVoucherCreateAndEditMatrixProducesBalancedValidXml()
+    {
+        var ctx = CreateContext();
+        var d = new DateTime(2026, 12, 1);
+
+        // 1. Sales #1: 2 items with per-item % (10%) and ₹ (₹25) discount
+        var sales1 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Jaipur Customer",
+          "cgst_amount": 18.30,
+          "sgst_amount": 18.30,
+          "grand_total": 341.60,
+          "stock_entries": [
+            { "item_name": "Shoe A", "hsn_code": "6403", "quantity": 2, "rate": 100, "discount_type": "PERCENTAGE", "discount_value": 10, "discount_amount": 20, "taxable_amount": 180, "amount": 180, "gst_rate": 12 },
+            { "item_name": "Shoe B", "hsn_code": "6404", "quantity": 1, "rate": 150, "discount_type": "AMOUNT", "discount_value": 25, "discount_amount": 25, "taxable_amount": 125, "amount": 125, "gst_rate": 12 }
+          ]
+        }
+        """);
+        var (xml1, err1) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", sales1, d, "Jaipur Customer", "", "Sales", ctx, "g-1");
+        Assert.Null(err1);
+        var doc1 = AssertBalancedVoucher(xml1, isInvoiceView: true);
+        var inv1 = doc1.Descendants("ALLINVENTORYENTRIES.LIST").ToList();
+        Assert.Equal(2, inv1.Count);
+        Assert.Equal("10", inv1[0].Element("DISCOUNT")?.Value);
+        Assert.Equal("180", inv1[0].Element("AMOUNT")?.Value);
+        Assert.Equal("16.67", inv1[1].Element("DISCOUNT")?.Value);
+        Assert.Equal("125", inv1[1].Element("AMOUNT")?.Value);
+
+        // 2. Sales #2: Edited HSN persists into Tally XML and VoucherEditXml.Apply
+        var sales2 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Jaipur Customer",
+          "cgst_amount": 9,
+          "sgst_amount": 9,
+          "grand_total": 118,
+          "inventory_entries": [
+            { "stock_item_name": "Shoe A", "hsn_code": "640399", "quantity": 1, "rate": 100, "taxable_amount": 100, "amount": 100, "gst_rate": 18 }
+          ]
+        }
+        """);
+        var (xml2, err2) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", sales2, d, "Jaipur Customer", "", "Sales", ctx, "g-2");
+        Assert.Null(err2);
+        var altered2 = VoucherEditXml.Apply(xml2, "1678a8ac-2a68-43e8-b044-54d95352050f-00000035", "53", "70", "k1", "Alter", "20261201");
+        var doc2 = AssertBalancedVoucher(altered2, isInvoiceView: true);
+        Assert.Equal("Alter", doc2.Descendants("VOUCHER").Single().Attribute("Action")?.Value);
+        Assert.Equal("640399", doc2.Descendants("ALLINVENTORYENTRIES.LIST").Single().Element("GSTHSNNAME")?.Value);
+
+        // 3. Sales #3: Saved 12% line on an 18% stock master is honored (not rejected or overwritten)
+        var sales3 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Jaipur Customer",
+          "cgst_amount": 6,
+          "sgst_amount": 6,
+          "grand_total": 112,
+          "inventory_entries": [
+            { "stock_item_name": "Steel Rod", "hsn_code": "7214", "quantity": 1, "rate": 100, "taxable_amount": 100, "amount": 100, "gst_rate": 12 }
+          ]
+        }
+        """);
+        var (xml3, err3) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", sales3, d, "Jaipur Customer", "", "Sales", ctx, "g-3");
+        Assert.Null(err3);
+        var doc3 = AssertBalancedVoucher(xml3, isInvoiceView: true);
+        var rates3 = doc3.Descendants("RATEDETAILS.LIST").Select(r => r.Element("GSTRATE")?.Value).ToList();
+        Assert.Equal(new[] { "6", "6" }, rates3);
+
+        // 4. Sales #4: Party changed to Gujarat -> Place of Supply, State, GSTIN, Billing Address, IGST, company state intact
+        var sales4 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Gujarat Buyer",
+          "company_state": "Rajasthan",
+          "place_of_supply": "Gujarat",
+          "party_state": "Gujarat",
+          "party_gstin": "24BBBBB0000B1Z5",
+          "party_address": "Ring Road\nSurat, Gujarat",
+          "igst_amount": 18,
+          "grand_total": 118,
+          "inventory_entries": [
+            { "stock_item_name": "Steel Rod", "hsn_code": "7214", "quantity": 1, "rate": 100, "taxable_amount": 100, "amount": 100, "gst_rate": 18 }
+          ]
+        }
+        """);
+        var (xml4, err4) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", sales4, d, "Gujarat Buyer", "", "Sales", ctx, "g-4");
+        Assert.Null(err4);
+        var doc4 = AssertBalancedVoucher(xml4, isInvoiceView: true);
+        var v4 = doc4.Descendants("VOUCHER").Single();
+        Assert.Equal("Gujarat", v4.Element("PLACEOFSUPPLY")?.Value);
+        Assert.Equal("Gujarat", v4.Element("STATENAME")?.Value);
+        Assert.Equal("Gujarat", v4.Element("CONSIGNEESTATENAME")?.Value);
+        Assert.Equal("Rajasthan", v4.Element("CMPGSTSTATE")?.Value);
+        Assert.Equal("24BBBBB0000B1Z5", v4.Element("PARTYGSTIN")?.Value);
+        Assert.Equal(new[] { "Ring Road", "Surat, Gujarat" }, v4.Element("ADDRESS.LIST")!.Elements("ADDRESS").Select(e => e.Value).ToArray());
+        Assert.Equal(new[] { "Ring Road", "Surat, Gujarat" }, v4.Element("BASICBUYERADDRESS.LIST")!.Elements("BASICBUYERADDRESS").Select(e => e.Value).ToArray());
+        Assert.Equal("IGST", doc4.Descendants("RATEDETAILS.LIST").Single().Element("GSTRATEDUTYHEAD")?.Value);
+
+        // 5. Sales #5: Freight ₹8 + Packing ₹2 preserved across date-only edit (total ₹364)
+        var sales5 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-02",
+          "party_name": "Jaipur Customer",
+          "cgst_amount": 27,
+          "sgst_amount": 27,
+          "freight_amount": 8,
+          "packing_amount": 2,
+          "grand_total": 364,
+          "inventory_entries": [
+            { "stock_item_name": "Steel Rod", "quantity": 3, "rate": 100, "taxable_amount": 300, "amount": 300, "gst_rate": 18 }
+          ]
+        }
+        """);
+        var (xml5, err5) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", sales5, new DateTime(2026, 12, 2), "Jaipur Customer", "", "Sales", ctx, "g-5");
+        Assert.Null(err5);
+        var altered5 = VoucherEditXml.Apply(xml5, "1678a8ac-2a68-43e8-b044-54d95352050f-00000035", "54", "71", "k2", "Alter", "20261201");
+        var doc5 = AssertBalancedVoucher(altered5, isInvoiceView: true);
+        Assert.Equal("20261201", doc5.Descendants("VOUCHER").Single().Attribute("DATE")?.Value);
+        Assert.Equal("20261202", doc5.Descendants("VOUCHER").Single().Element("DATE")?.Value);
+        Assert.Contains(doc5.Descendants("LEDGERENTRIES.LIST"), e => e.Element("LEDGERNAME")?.Value == "Test Freight" && e.Element("AMOUNT")?.Value == "8");
+        Assert.Contains(doc5.Descendants("LEDGERENTRIES.LIST"), e => e.Element("LEDGERNAME")?.Value == "Test Packing" && e.Element("AMOUNT")?.Value == "2");
+        Assert.Contains(doc5.Descendants("LEDGERENTRIES.LIST"), e => e.Element("LEDGERNAME")?.Value == "Jaipur Customer" && e.Element("AMOUNT")?.Value == "-364");
+
+        // 6. Sales #6: Round-off deduction -₹0.25 uses ISDEEMEDPOSITIVE=Yes and balances cleanly
+        var sales6 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Jaipur Customer",
+          "cgst_amount": 27,
+          "sgst_amount": 27,
+          "round_off": -0.25,
+          "grand_total": 353.75,
+          "inventory_entries": [
+            { "stock_item_name": "Steel Rod", "quantity": 3, "rate": 100, "taxable_amount": 300, "amount": 300, "gst_rate": 18 }
+          ]
+        }
+        """);
+        var (xml6, err6) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", sales6, d, "Jaipur Customer", "", "Sales", ctx, "g-6");
+        Assert.Null(err6);
+        var doc6 = AssertBalancedVoucher(xml6, isInvoiceView: true);
+        var round6 = doc6.Descendants("LEDGERENTRIES.LIST").Single(e => e.Element("LEDGERNAME")?.Value == "Round Off");
+        Assert.Equal("Yes", round6.Element("ISDEEMEDPOSITIVE")?.Value);
+        Assert.Equal("-0.25", round6.Element("AMOUNT")?.Value);
+
+        // 7. Sales #7: Combined Freight ₹8 + Packing ₹2 + Bill Discount ₹10 + Round Off -₹0.50 (total ₹223.70)
+        var sales7 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Jaipur Customer",
+          "cgst_amount": 17.10,
+          "sgst_amount": 17.10,
+          "freight_amount": 8,
+          "packing_amount": 2,
+          "discount_amount": 10,
+          "round_off": -0.50,
+          "grand_total": 223.70,
+          "inventory_entries": [
+            { "stock_item_name": "Steel Rod", "quantity": 1, "rate": 190, "taxable_amount": 190, "amount": 190, "gst_rate": 18 }
+          ]
+        }
+        """);
+        var (xml7, err7) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", sales7, d, "Jaipur Customer", "", "Sales", ctx, "g-7");
+        Assert.Null(err7);
+        AssertBalancedVoucher(xml7, isInvoiceView: true);
+
+        // 8. Sales #8: Mixed rates (5% + 12%) + positive round off +₹0.25 + item discount
+        var sales8 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Jaipur Customer",
+          "cgst_amount": 7.75,
+          "sgst_amount": 7.75,
+          "round_off": 0.25,
+          "grand_total": 195.75,
+          "inventory_entries": [
+            { "stock_item_name": "Shoe A", "quantity": 1, "rate": 100, "discount_type": "PERCENTAGE", "discount_value": 10, "taxable_amount": 90, "amount": 90, "gst_rate": 5 },
+            { "stock_item_name": "Shoe B", "quantity": 1, "rate": 90, "taxable_amount": 90, "amount": 90, "gst_rate": 12 }
+          ]
+        }
+        """);
+        var (xml8, err8) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", sales8, d, "Jaipur Customer", "", "Sales", ctx, "g-8");
+        Assert.Null(err8);
+        var doc8 = AssertBalancedVoucher(xml8, isInvoiceView: true);
+        var round8 = doc8.Descendants("LEDGERENTRIES.LIST").Single(e => e.Element("LEDGERNAME")?.Value == "Round Off");
+        Assert.Equal("No", round8.Element("ISDEEMEDPOSITIVE")?.Value);
+        Assert.Equal("0.25", round8.Element("AMOUNT")?.Value);
+
+        // 9. Receipt #9: Changed Cash/Bank account to HDFC Bank
+        var receipt9 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Jaipur Customer",
+          "cash_bank_ledger": "HDFC Bank",
+          "amount": 2500
+        }
+        """);
+        var (cashBank9, cashBankErr9) = VoucherPushXmlBuilder.ResolveCashBankLedger(ctx, receipt9);
+        Assert.Null(cashBankErr9);
+        Assert.Equal("HDFC Bank", cashBank9);
+        var (xml9, err9) = VoucherPushXmlBuilder.BuildMoneyVoucherXml("Demo Co", "Receipt", receipt9, d, "Jaipur Customer", "Edited receipt", cashBank9, ctx, "g-9");
+        Assert.Null(err9);
+        var doc9 = AssertBalancedVoucher(xml9, isInvoiceView: false);
+        Assert.Contains(doc9.Descendants("ALLLEDGERENTRIES.LIST"), e => e.Element("LEDGERNAME")?.Value == "HDFC Bank" && e.Element("AMOUNT")?.Value == "-2500");
+
+        // 10. Journal #10: 1 Dr + 1 Cr entry edited and balanced
+        var journal10 = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "entries": [
+            { "ledger_name": "Office Rent", "is_debit": true, "amount": 1500 },
+            { "ledger_name": "Cash", "is_debit": false, "amount": 1500 }
+          ]
+        }
+        """);
+        var (xml10, err10) = VoucherPushXmlBuilder.BuildJournalVoucherXml("Demo Co", journal10, d, "Edited journal", ctx, "g-10");
+        Assert.Null(err10);
+        AssertBalancedVoucher(xml10, isInvoiceView: false);
+    }
+
+    [Fact]
+    public void PurchaseCreditNoteAndDebitNoteSupportHsnAdjustmentsAndPolarity()
+    {
+        var ctx = CreateContext();
+        var d = new DateTime(2026, 12, 1);
+        var payload = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Supplier Co",
+          "cgst_amount": 9,
+          "sgst_amount": 9,
+          "freight_amount": 8,
+          "packing_amount": 2,
+          "discount_amount": 10,
+          "round_off": -0.50,
+          "grand_total": 117.50,
+          "inventory_entries": [
+            { "stock_item_name": "Shoe A", "hsn_code": "6403", "quantity": 1, "rate": 100, "taxable_amount": 100, "amount": 100, "gst_rate": 18 }
+          ]
+        }
+        """);
+
+        var (pXml, pErr) = VoucherPushXmlBuilder.BuildPurchaseVoucherXml("Demo Co", payload, d, "Supplier Co", "", "Purchase", ctx, "p-1");
+        Assert.Null(pErr);
+        var pDoc = AssertBalancedVoucher(pXml, isInvoiceView: true);
+        Assert.Equal("6403", pDoc.Descendants("ALLINVENTORYENTRIES.LIST").Single().Element("GSTHSNNAME")?.Value);
+
+        var (cnXml, cnErr) = VoucherPushXmlBuilder.BuildCreditNoteVoucherXml("Demo Co", payload, d, "Jaipur Customer", "", "Sales", ctx, "cn-1");
+        Assert.Null(cnErr);
+        AssertBalancedVoucher(cnXml, isInvoiceView: true);
+
+        var (dnXml, dnErr) = VoucherPushXmlBuilder.BuildDebitNoteVoucherXml("Demo Co", payload, d, "Supplier Co", "", "Purchase", ctx, "dn-1");
+        Assert.Null(dnErr);
+        AssertBalancedVoucher(dnXml, isInvoiceView: true);
+    }
+
+    [Fact]
+    public void RejectsMismatchedMasterGstUnbalancedTotalsAndUnknownExplicitCashBank()
+    {
+        var ctx = CreateContext();
+        var d = new DateTime(2026, 12, 1);
+
+        // Exempt 0% master item with 18% GST mismatch (when gst_rate doesn't match sent tax)
+        var badGst = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Jaipur Customer",
+          "cgst_amount": 9,
+          "sgst_amount": 9,
+          "grand_total": 118,
+          "inventory_entries": [
+            { "stock_item_name": "Exempt Item", "quantity": 1, "rate": 100, "taxable_amount": 100, "amount": 100 }
+          ]
+        }
+        """);
+        var (_, gstErr) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", badGst, d, "Jaipur Customer", "", "Sales", ctx, "bad-gst");
+        Assert.NotNull(gstErr);
+
+        // Unbalanced grand_total (e.g. freight omitted in grand_total) is blocked instead of posting unbalanced XML
+        var badTotal = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "party_name": "Jaipur Customer",
+          "cgst_amount": 27,
+          "sgst_amount": 27,
+          "freight_amount": 8,
+          "packing_amount": 2,
+          "grand_total": 354,
+          "inventory_entries": [
+            { "stock_item_name": "Steel Rod", "quantity": 3, "rate": 100, "taxable_amount": 300, "amount": 300, "gst_rate": 18 }
+          ]
+        }
+        """);
+        var (_, totalErr) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", badTotal, d, "Jaipur Customer", "", "Sales", ctx, "bad-tot");
+        Assert.Contains("balance mismatch", totalErr, StringComparison.OrdinalIgnoreCase);
+
+        // Unknown explicit Cash/Bank ledger is rejected rather than silently falling back to Cash
+        var badBank = JObject.Parse("""{ "cash_bank_ledger": "Missing Bank", "amount": 100 }""");
+        var (bank, bankErr) = VoucherPushXmlBuilder.ResolveCashBankLedger(ctx, badBank);
+        Assert.Null(bank);
+        Assert.NotNull(bankErr);
+
+        // Unbalanced Journal is rejected
+        var badJournal = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-01",
+          "entries": [
+            { "ledger_name": "Office Rent", "is_debit": true, "amount": 1500 },
+            { "ledger_name": "Cash", "is_debit": false, "amount": 1000 }
+          ]
+        }
+        """);
+        var (_, journalErr) = VoucherPushXmlBuilder.BuildJournalVoucherXml("Demo Co", badJournal, d, "", ctx, "bad-j");
+        Assert.Contains("balance nahi", journalErr, StringComparison.OrdinalIgnoreCase);
+    }
+}

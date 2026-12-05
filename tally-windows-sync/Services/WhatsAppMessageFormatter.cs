@@ -9,6 +9,8 @@ namespace TallySyncApp.Services
     /// </summary>
     public static class WhatsAppMessageFormatter
     {
+        private const string VoucherFooter = "\n\n_Sent by Syncora App_";
+
         public static string NormalizePhone(string? raw)
         {
             if (string.IsNullOrWhiteSpace(raw))
@@ -115,7 +117,7 @@ namespace TallySyncApp.Services
                    $"📅 *तारीख:* {voucherDate:dd-MM-yyyy}\n" +
                    $"💰 *कुल रकम:* *₹{totalAmount:N2}*\n\n" +
                    $"{copy.CheckLine} किसी भी बात या हिसाब-किताब के लिए बेझिझक कॉल या मैसेज करें।\n" +
-                   "हमारे साथ जुड़े रहने के लिए दिल से धन्यवाद! 🤝";
+                   "हमारे साथ जुड़े रहने के लिए दिल से धन्यवाद! 🤝" + VoucherFooter;
         }
 
         public static string BuildOwnerVoucherCaption(
@@ -135,7 +137,7 @@ namespace TallySyncApp.Services
                    $"🔢 *नंबर:* #{voucherNumber}\n" +
                    $"📅 *तारीख:* {voucherDate:dd-MM-yyyy}\n" +
                    $"💰 *कुल रकम:* *₹{totalAmount:N2}*\n\n" +
-                   "PDF कॉपी साथ में भेज दी है। ✅";
+                   "PDF कॉपी साथ में भेज दी है। ✅" + VoucherFooter;
         }
 
         public static string ConvertHtmlToWhatsApp(string? html)
