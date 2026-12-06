@@ -185,9 +185,9 @@
   /* "Continue with Google" secondary, matching radius. */
   .syncora-login.login-screen .login-google { border-radius: 12px; min-height: 48px; font-weight: 600; }
 
-  /* Quiet links, accent on emphasis. */
+  /* Quiet links, accent on emphasis. (extra scope beats Android M3 base) */
   .syncora-login.login-screen .login-switch strong { color: var(--apple-accent); }
-  .syncora-login.login-screen .login-switch button { color: var(--apple-accent); }
+  .syncora-login.login-screen .login-card .login-switch button { color: var(--apple-accent); }
 
   /* Apple-app accent recolor of the Android Material-3 base on this screen only. */
   html[data-platform="android"] .syncora-login.login-screen { --primary: var(--apple-accent); }
