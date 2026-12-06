@@ -118,3 +118,81 @@
   .syncora-login.login-screen .login-card { animation: none; }
   .syncora-login.login-screen :is(.login-google,.login-field,.login-submit) { transition: none; }
 }
+
+/* ===== Apple-style native app login — mobile + Android only; web layout unchanged. ===== */
+@media (max-width: 767px) {
+  /* Apple system font stack (SF on iOS/macOS, fallbacks elsewhere). */
+  .syncora-login.login-screen.entry-screen {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+      "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+    /* Apple accent (systemBlue). */
+    --apple-accent: #007AFF;
+  }
+  .dark .syncora-login.login-screen.entry-screen { --apple-accent: #0A84FF; }
+
+  /* Calm solid background — no marketing gradients. */
+  .syncora-login.login-screen.entry-screen { background: var(--entry-bg); }
+
+  /* Hide website-style framing inside the app. */
+  .syncora-login.login-screen .entry-eyebrow { display: none; }
+  .syncora-login.login-screen .login-card::before { display: none; }
+  .syncora-login.login-screen .login-features { display: none; }
+  .syncora-login.login-screen .login-intro { display: none; }
+
+  /* Flat grouped card, Apple-like rounded rect, no heavy shadow. */
+  .syncora-login.login-screen .login-card {
+    border: 0;
+    border-radius: 16px;
+    box-shadow: none;
+    background: var(--entry-surface);
+    animation: none;
+  }
+
+  /* Tighter, native header. */
+  .syncora-login.login-screen .login-card-header { margin-bottom: 16px; text-align: center; }
+  .syncora-login.login-screen .login-card-header h2 { font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+  .syncora-login.login-screen .login-card-header p { font-size: 13px; }
+
+  /* Apple-style rounded inputs, no inner icons weight, comfortable height. */
+  .syncora-login.login-screen .login-card .login-field {
+    border-radius: 10px;
+    min-height: 48px;
+    border: 1px solid var(--entry-border);
+    background: var(--login-field);
+  }
+  .syncora-login.login-screen .login-card .login-field:focus-within {
+    border: 1px solid var(--apple-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--apple-accent) 22%, transparent);
+    color: var(--apple-accent);
+  }
+  .syncora-login.login-screen .login-form label { font-weight: 500; }
+
+  /* Solid full-width primary action — no gradient. */
+  .syncora-login.login-screen .login-card button.login-submit,
+  .syncora-login.login-screen .login-card button.login-submit:hover:not(:disabled) {
+    border-radius: 12px;
+    background: var(--apple-accent);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .dark .syncora-login.login-screen .login-card button.login-submit,
+  .dark .syncora-login.login-screen .login-card button.login-submit:hover:not(:disabled) {
+    background: var(--apple-accent); color: #fff;
+  }
+
+  /* "Continue with Google" secondary, matching radius. */
+  .syncora-login.login-screen .login-google { border-radius: 12px; min-height: 48px; font-weight: 600; }
+
+  /* Quiet links, accent on emphasis. */
+  .syncora-login.login-screen .login-switch strong { color: var(--apple-accent); }
+  .syncora-login.login-screen .login-switch button { color: var(--apple-accent); }
+
+  /* Apple-app accent recolor of the Android Material-3 base on this screen only. */
+  html[data-platform="android"] .syncora-login.login-screen { --primary: var(--apple-accent); }
+
+  /* Respect notch / home-indicator safe areas inside the app. */
+  .syncora-login.login-screen .entry-topbar { padding-top: max(8px, env(safe-area-inset-top)); }
+  .syncora-login.login-screen .login-back { margin-bottom: max(8px, env(safe-area-inset-bottom)); }
+}
