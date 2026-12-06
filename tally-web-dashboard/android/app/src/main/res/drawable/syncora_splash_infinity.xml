@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Animated-vector splash icon: draws the SYNCORA infinity. Android 12+ (API 31) animates; older APIs show it static. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/syncora_infinity_vector">
+
+    <target
+        android:name="infinity"
+        android:animation="@animator/syncora_infinity_draw" />
+
+    <target
+        android:name="separator"
+        android:animation="@animator/syncora_separator_draw" />
+
+</animated-vector>

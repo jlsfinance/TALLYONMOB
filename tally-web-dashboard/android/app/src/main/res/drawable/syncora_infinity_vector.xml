@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Standalone SYNCORA infinity ribbon (viewport 620x354), trim-path draw animation. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="165dp"
+    android:viewportWidth="620"
+    android:viewportHeight="354">
+
+    <!-- Infinity ribbon; trimPathEnd 0 -> 1 draws it in. -->
+    <path
+        android:name="infinity"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#B4A9FF"
+        android:strokeWidth="56"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:trimPathStart="0"
+        android:trimPathEnd="0"
+        android:pathData="M309 179 L243 109 C214 79 184 64 148 64 C87 64 43 112 43 177 C43 243 87 289 149 289 C187 289 219 270 249 240 L376 115 C410 81 437 66 476 66 C535 66 577 113 577 176 C577 239 534 285 474 285 C433 285 402 266 371 238 Z" />
+
+    <!-- SYNCORA sync separator: dark underlay + cyan accent on top. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#10122D"
+        android:strokeWidth="84"
+        android:strokeLineCap="round"
+        android:pathData="M255 234 L365 125" />
+
+    <path
+        android:name="separator"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#83E8FF"
+        android:strokeWidth="56"
+        android:strokeLineCap="round"
+        android:trimPathStart="0"
+        android:trimPathEnd="0"
+        android:pathData="M255 234 L365 125" />
+</vector>

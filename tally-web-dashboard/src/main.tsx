@@ -50,13 +50,20 @@ window.addEventListener('unhandledrejection', (event) => {
 
 let bootSplashDismissed = false
 let nativeSplashHidden = false
+// Keep the native splash up long enough for the animated infinity icon to play.
+const NATIVE_SPLASH_MIN_MS = 1100
+let nativeSplashShownAt = Date.now()
 
 export function dismissNativeSplash() {
     if (Capacitor.isNativePlatform() && !nativeSplashHidden) {
-        nativeSplashHidden = true
-        void import('@capacitor/splash-screen')
-            .then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 240 }))
-            .catch(() => {})
+        const wait = Math.max(0, NATIVE_SPLASH_MIN_MS - (Date.now() - nativeSplashShownAt))
+        window.setTimeout(() => {
+            if (nativeSplashHidden) return
+            nativeSplashHidden = true
+            void import('@capacitor/splash-screen')
+                .then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 240 }))
+                .catch(() => {})
+        }, wait)
     }
 
     if (bootSplashDismissed) return
@@ -73,6 +80,7 @@ export function dismissNativeSplash() {
 const isAndroidExperience = document.documentElement.dataset.platform === 'android'
 if (Capacitor.isNativePlatform() || isAndroidExperience) {
     let appReady = false
+    nativeSplashShownAt = Date.now()
 
     const finishSplashTransition = () => {
         requestAnimationFrame(() => {
@@ -88,25 +96,14 @@ if (Capacitor.isNativePlatform() || isAndroidExperience) {
         finishSplashTransition()
     }, { once: true })
 
-    // Reveal the WebView progress overlay smoothly once the shell has mounted.
-    if (Capacitor.isNativePlatform()) {
-        requestAnimationFrame(() => {
-            if (!nativeSplashHidden) {
-                nativeSplashHidden = true
-                void import('@capacitor/splash-screen')
-                    .then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 240 }))
-                    .catch(() => {})
-            }
-        })
-    }
-
     // Safety ceiling so the splash can never stall on slow connections.
+    // (native splash still holds NATIVE_SPLASH_MIN_MS so the animated infinity finishes.)
     window.setTimeout(() => {
         if (!appReady) {
             appReady = true
             finishSplashTransition()
         }
-    }, 1400)
+    }, 1500)
 }
 
 if (Capacitor.isNativePlatform()) {
