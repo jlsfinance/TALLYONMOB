@@ -209,21 +209,22 @@ namespace TallySyncApp.Services
                             continue;
                         }
 
-                        // Generate Tally XML
-                        var (tallyXml, generateError) = await GenerateTallyVoucherXmlAsync(transaction, companyName, context);
                         string? expectedEditGuid = null;
                         string? expectedEditMasterId = null;
+                        JObject? parsedEditData = null;
+                        (string? VchKey, string? MasterId, string? AlterId, string? Date, XElement? Voucher) identity = default;
 
-                        if (!string.IsNullOrEmpty(tallyXml) && IsVoucherEdit(transaction))
+                        if (IsVoucherEdit(transaction))
                         {
-                            var editData = transaction.VoucherData as JObject ?? new JObject();
-                            var editGuid = VoucherTallyGuid(editData);
-                            var identity = editGuid == null
+                            parsedEditData = transaction.VoucherData as JObject ?? JObject.Parse(transaction.VoucherData?.ToString() ?? "{}");
+                            var editGuid = VoucherTallyGuid(parsedEditData);
+                            identity = editGuid == null
                                 ? default
-                                : await LookupVoucherIdentityAsync(companyName, ParseVoucherDate(editData) ?? DateTime.Today, editGuid);
+                                : await LookupVoucherIdentityAsync(companyName, ParseVoucherDate(parsedEditData) ?? DateTime.Today, editGuid, includeEditFields: true);
 
                             // Alter without MASTERID/ALTERID silently creates a duplicate voucher, so stop here.
-                            if (string.IsNullOrWhiteSpace(identity.MasterId) || string.IsNullOrWhiteSpace(identity.AlterId) || string.IsNullOrWhiteSpace(identity.VchKey))
+                            if (identity.Voucher == null || string.IsNullOrWhiteSpace(identity.MasterId)
+                                || string.IsNullOrWhiteSpace(identity.AlterId) || string.IsNullOrWhiteSpace(identity.VchKey))
                             {
                                 await _apiClient.UpdatePendingTransactionStatusAsync(
                                     transaction.Id, "failed", null,
@@ -232,10 +233,16 @@ namespace TallySyncApp.Services
                                 continue;
                             }
 
-                            tallyXml = VoucherEditXml.Apply(tallyXml, editGuid, identity.MasterId, identity.AlterId, identity.VchKey, "Alter", identity.Date);
+                            VoucherEditXml.ValidateOriginal(identity.Voucher,
+                                parsedEditData.Value<string>("voucher_type_name") ?? parsedEditData.Value<string>("voucher_type"),
+                                parsedEditData.Value<string>("original_alter_id"), identity.AlterId);
                             expectedEditGuid = editGuid;
                             expectedEditMasterId = identity.MasterId;
                         }
+                        var (tallyXml, generateError) = await GenerateTallyVoucherXmlAsync(transaction, companyName, context);
+                        if (expectedEditGuid != null && !string.IsNullOrEmpty(tallyXml))
+                            tallyXml = VoucherEditXml.Apply(tallyXml, expectedEditGuid, identity.MasterId, identity.AlterId,
+                                identity.VchKey, "Alter", identity.Date, identity.Voucher, parsedEditData);
                         
                         if (string.IsNullOrEmpty(tallyXml))
                         {
@@ -251,10 +258,14 @@ namespace TallySyncApp.Services
                         if (success && expectedEditGuid != null)
                         {
                             var afterEdit = await LookupVoucherIdentityAsync(companyName, DateTime.Today, expectedEditGuid);
-                            if (afterEdit.MasterId != expectedEditMasterId)
+                            if (afterEdit.MasterId != expectedEditMasterId || afterEdit.AlterId == null || afterEdit.AlterId == identity.AlterId)
                             {
                                 success = false;
                                 errorMessage = "Tally alteration response received, but original GUID/Master ID could not be verified afterwards. Check Tally before retrying.";
+                            }
+                            else
+                            {
+                                voucherNumber = afterEdit.Voucher?.Element("VOUCHERNUMBER")?.Value.Trim() ?? voucherNumber;
                             }
                         }
 
@@ -282,6 +293,68 @@ namespace TallySyncApp.Services
                                         updatedPhone);
                                     voucherNumber = updatedPhone;
                                 }
+                            }
+                            else if (MasterPushXmlBuilder.IsPartyCreate(transaction.TransactionType))
+                            {
+                                var payload = transaction.VoucherData as JObject
+                                    ?? JObject.Parse(transaction.VoucherData?.ToString() ?? "{}");
+                                var partyName = payload.Value<string>("name")
+                                    ?? payload.Value<string>("party_name")
+                                    ?? payload.Value<string>("ledger_name")
+                                    ?? "";
+                                try
+                                {
+                                    var refreshed = await _tallyConnector.GetLedgersAsync(companyName);
+                                    if (refreshed != null && refreshed.Count > 0)
+                                    {
+                                        context.Ledgers = refreshed;
+                                        context.LedgersAt = DateTime.UtcNow;
+                                        var createdLedger = refreshed.FirstOrDefault(l =>
+                                            string.Equals(l.Name?.Trim(), partyName.Trim(), StringComparison.OrdinalIgnoreCase));
+                                        if (createdLedger != null)
+                                        {
+                                            await _apiClient.SyncDataAsync(companyId, "ledgers", new List<Ledger> { createdLedger }, "id");
+                                            voucherNumber = createdLedger.Name ?? partyName;
+                                        }
+                                    }
+                                }
+                                catch (Exception syncEx)
+                                {
+                                    SyncLogger.Log($"⚠️ Created ledger '{partyName}' in Tally, cloud refresh will catch up: {syncEx.Message}");
+                                }
+                                if (string.IsNullOrWhiteSpace(voucherNumber) || voucherNumber == "OK" || voucherNumber == "MASTER_CREATED")
+                                    voucherNumber = partyName;
+                            }
+                            else if (MasterPushXmlBuilder.IsStockItemCreate(transaction.TransactionType))
+                            {
+                                var payload = transaction.VoucherData as JObject
+                                    ?? JObject.Parse(transaction.VoucherData?.ToString() ?? "{}");
+                                var itemName = payload.Value<string>("name")
+                                    ?? payload.Value<string>("stock_item_name")
+                                    ?? payload.Value<string>("item_name")
+                                    ?? "";
+                                context.UnitsAt = DateTime.MinValue;
+                                context = await GetContextAsync(companyName);
+                                try
+                                {
+                                    var refreshed = await _tallyConnector.GetStockItemsAsync(companyName);
+                                    if (refreshed != null && refreshed.Count > 0)
+                                    {
+                                        var createdItem = refreshed.FirstOrDefault(i =>
+                                            string.Equals(i.Name?.Trim(), itemName.Trim(), StringComparison.OrdinalIgnoreCase));
+                                        if (createdItem != null)
+                                        {
+                                            await _apiClient.SyncDataAsync(companyId, "stock_items", new List<StockItem> { createdItem }, "id");
+                                            voucherNumber = createdItem.Name ?? itemName;
+                                        }
+                                    }
+                                }
+                                catch (Exception syncEx)
+                                {
+                                    SyncLogger.Log($"⚠️ Created stock item '{itemName}' in Tally, cloud refresh will catch up: {syncEx.Message}");
+                                }
+                                if (string.IsNullOrWhiteSpace(voucherNumber) || voucherNumber == "OK" || voucherNumber == "MASTER_CREATED")
+                                    voucherNumber = itemName;
                             }
 
                             var acknowledged = false;
@@ -351,7 +424,7 @@ namespace TallySyncApp.Services
                     }
 
                     var body = await response.Content.ReadAsStringAsync();
-                    var doc = XDocument.Parse(body);
+                    var doc = XDocument.Parse(TallyFastExtractor.SanitizeXml(body));
 
                     var error = doc.Descendants("LINEERROR").FirstOrDefault()?.Value ??
                                doc.Descendants("ERROR").FirstOrDefault()?.Value;
@@ -409,7 +482,7 @@ namespace TallySyncApp.Services
                 var altered = doc.Descendants("ALTERED").FirstOrDefault()?.Value;
                 var deleted = doc.Descendants("DELETED").FirstOrDefault()?.Value;
 
-                if (XDocument.Parse(xmlRequest).Descendants("VOUCHER").Any(v => v.Attributes().Any(a =>
+                if (XDocument.Parse(TallyFastExtractor.SanitizeXml(xmlRequest)).Descendants("VOUCHER").Any(v => v.Attributes().Any(a =>
                     a.Name.LocalName.Equals("Action", StringComparison.OrdinalIgnoreCase) && a.Value.Equals("Alter", StringComparison.OrdinalIgnoreCase))))
                 {
                     if (!VoucherEditXml.IsConfirmedAlter(doc))
@@ -422,6 +495,16 @@ namespace TallySyncApp.Services
                     if (!LedgerPhoneEditXml.IsConfirmedAlter(doc))
                         return (false, null, $"Ledger phone update not confirmed by Tally (created={created}, altered={altered}). Check the ledger in Tally before retrying.");
                     return (true, "LEDGER_UPDATED", null);
+                }
+
+                if (MasterPushXmlBuilder.IsMasterCreateRequest(xmlRequest))
+                {
+                    var createdCount = int.TryParse(created, out var cVal) ? cVal : 0;
+                    var alteredCount = int.TryParse(altered, out var aVal) ? aVal : 0;
+                    if (createdCount >= 1 || alteredCount >= 1)
+                        return (true, "MASTER_CREATED", null);
+                    var masterExceptions = doc.Descendants("EXCEPTIONS").FirstOrDefault()?.Value ?? "0";
+                    return (false, null, $"Tally master create not confirmed (created={created}, altered={altered}, exceptions={masterExceptions})");
                 }
 
                 // Delete import answers DELETED=1 only.
@@ -462,6 +545,14 @@ namespace TallySyncApp.Services
                 if (LedgerPhoneEditXml.IsLedgerPhoneUpdate(transaction.TransactionType))
                 {
                     return await GenerateLedgerPhoneAlterXmlAsync(companyName, voucherData, ctx);
+                }
+                if (MasterPushXmlBuilder.IsPartyCreate(transaction.TransactionType))
+                {
+                    return await GeneratePartyCreateXmlAsync(companyName, voucherData, ctx);
+                }
+                if (MasterPushXmlBuilder.IsStockItemCreate(transaction.TransactionType))
+                {
+                    return await GenerateStockItemCreateXmlAsync(companyName, voucherData);
                 }
                 if (isVoucherEdit && string.IsNullOrWhiteSpace(VoucherTallyGuid(voucherData)))
                 {
@@ -566,10 +657,7 @@ namespace TallySyncApp.Services
                         return GenerateMoneyVoucherXml(companyName, "Payment", voucherData, voucherDate, party, narration, cashBank, ctx, guid);
                     }
                     case "CONTRA":
-                    {
-                        var party = await EnsurePartyLedgerAsync(companyName, ctx, partyName, "Sundry Debtors");
-                        return GenerateContraVoucherXml(companyName, voucherData, voucherDate, narration, party, ctx, guid);
-                    }
+                        return GenerateContraVoucherXml(companyName, voucherData, voucherDate, narration, string.Empty, ctx, guid);
                     case "JOURNAL":
                     case "JOURNALS":
                         return GenerateJournalVoucherXml(companyName, voucherData, voucherDate, narration, ctx, guid);
@@ -716,10 +804,11 @@ namespace TallySyncApp.Services
         /// Tally's alter and delete imports both address the voucher by VCHKEY + MASTERID + ALTERID,
         /// none of which the cloud stores — so they are read live from Tally for the voucher's date.
         /// </summary>
-        private async Task<(string? VchKey, string? MasterId, string? AlterId, string? Date)> LookupVoucherIdentityAsync(
-            string companyName, DateTime date, string guid)
+        private async Task<(string? VchKey, string? MasterId, string? AlterId, string? Date, XElement? Voucher)> LookupVoucherIdentityAsync(
+            string companyName, DateTime date, string guid, bool includeEditFields = false)
         {
             if (!System.Text.RegularExpressions.Regex.IsMatch(guid, @"\A[0-9a-fA-F-]+\z")) return default;
+            var editFields = includeEditFields ? ", " + VoucherEditXml.EditFetch + ", " + VoucherInvoiceXml.PartyFetch : "";
             var request = $@"<ENVELOPE>
   <HEADER>
     <VERSION>1</VERSION>
@@ -739,7 +828,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""SyncoraVoucherIdentity"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>GUID, VCHKEY, MASTERID, ALTERID, DATE</FETCH>
+            <FETCH>GUID, VCHKEY, MASTERID, ALTERID, DATE, VOUCHERNUMBER{editFields}</FETCH>
             <FILTER>SyncoraIdentityGuid</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""SyncoraIdentityGuid"">$GUID = ""{EscapeXml(guid)}""</SYSTEM>
@@ -760,7 +849,8 @@ namespace TallySyncApp.Services
                 (voucher.Attribute("VCHKEY")?.Value ?? voucher.Element("VCHKEY")?.Value)?.Trim(),
                 voucher.Element("MASTERID")?.Value?.Trim(),
                 voucher.Element("ALTERID")?.Value?.Trim(),
-                voucher.Element("DATE")?.Value?.Trim());
+                voucher.Element("DATE")?.Value?.Trim(),
+                voucher);
         }
 
         private (string Xml, string? Error) GenerateMoneyVoucherXml(string companyName, string voucherType, JObject data,
@@ -809,6 +899,58 @@ namespace TallySyncApp.Services
                 return ("", $"Ledger '{ledgerName ?? "Unknown"}' Tally me nahi mila; phone update nahi kiya taaki duplicate ledger na bane.");
 
             return (LedgerPhoneEditXml.BuildAlterPhoneXml(companyName, target.Name, normalizedPhone), null);
+        }
+
+        private async Task<(string Xml, string? Error)> GeneratePartyCreateXmlAsync(
+            string companyName, JObject voucherData, CompanyContext ctx)
+        {
+            var (_, resolvedName, buildError) = MasterPushXmlBuilder.BuildCreateLedgerXml(companyName, voucherData);
+            if (buildError != null || string.IsNullOrWhiteSpace(resolvedName))
+                return ("", buildError ?? "Party name is required.");
+
+            try
+            {
+                var refreshed = await _tallyConnector.GetLedgersAsync(companyName);
+                if (refreshed != null && refreshed.Count > 0)
+                {
+                    ctx.Ledgers = refreshed;
+                    ctx.LedgersAt = DateTime.UtcNow;
+                }
+            }
+            catch (Exception ex)
+            {
+                SyncLogger.Log($"⚠️ Could not refresh ledgers before create check: {ex.Message}");
+            }
+
+            if (ctx.Ledgers.Any(l => string.Equals(l.Name?.Trim(), resolvedName.Trim(), StringComparison.OrdinalIgnoreCase)))
+                return ("", $"Party '{resolvedName}' already exists in Tally.");
+
+            var (xml, _, err) = MasterPushXmlBuilder.BuildCreateLedgerXml(companyName, voucherData);
+            return (xml, err);
+        }
+
+        private async Task<(string Xml, string? Error)> GenerateStockItemCreateXmlAsync(
+            string companyName, JObject voucherData)
+        {
+            var existingItems = await _tallyConnector.GetStockItemsAsync(companyName) ?? new List<StockItem>();
+            var existingUnits = await _tallyConnector.GetUnitsAsync(companyName) ?? new List<UnitOfMeasure>();
+            var existingGroups = await _tallyConnector.GetStockGroupsAsync(companyName) ?? new List<TallyStockGroup>();
+            var existingCats = await _tallyConnector.GetStockCategoriesAsync(companyName) ?? new List<TallyStockCategory>();
+
+            var (xml, resolvedName, buildError) = MasterPushXmlBuilder.BuildCreateStockItemXml(
+                companyName,
+                voucherData,
+                existingUnits.Select(u => u.Name),
+                existingGroups.Select(g => g.Name),
+                existingCats.Select(c => c.Name));
+
+            if (buildError != null || string.IsNullOrWhiteSpace(resolvedName))
+                return ("", buildError ?? "Stock item name is required.");
+
+            if (existingItems.Any(i => string.Equals(i.Name?.Trim(), resolvedName.Trim(), StringComparison.OrdinalIgnoreCase)))
+                return ("", $"Stock item '{resolvedName}' already exists in Tally.");
+
+            return (xml, null);
         }
 
         private static string EscapeXml(string value) =>

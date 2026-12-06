@@ -68,6 +68,7 @@ internal static class VoucherPushXmlBuilder
         public string? Cgst;
         public string? Sgst;
         public string? Igst;
+        public string? Cess;
         public string? Error;
     }
 
@@ -243,6 +244,9 @@ internal static class VoucherPushXmlBuilder
         cgst = RoundMoney(cgst);
         sgst = RoundMoney(sgst);
         igst = RoundMoney(igst);
+        var cess = RoundMoney(data.Value<decimal?>("cess_amount") ??
+            items.Sum(item => item.Value<decimal?>("cess_amount") ?? 0m));
+        if (cess < 0m) return ("", "Cess amount cannot be negative.");
 
         var freight = RoundMoney(data["freight_amount"]?.Value<decimal?>() ?? data["freight"]?.Value<decimal?>() ?? data["freightAmount"]?.Value<decimal?>() ?? 0m);
         var packing = RoundMoney(data["packing_amount"]?.Value<decimal?>() ?? data["packing"]?.Value<decimal?>() ?? data["packingAmount"]?.Value<decimal?>() ?? 0m);
@@ -257,7 +261,7 @@ internal static class VoucherPushXmlBuilder
         var (gstError, useExplicitItemRates) = ValidateItemGst(ctx, items, date, cgst, sgst, igst);
         if (gstError != null) return ("", gstError);
 
-        var tax = ResolveTaxLedgers(ctx, data, isInputTax, cgst, sgst, igst);
+        var tax = ResolveTaxLedgers(ctx, data, isInputTax, cgst, sgst, igst, cess);
         if (tax.Error != null) return ("", tax.Error);
 
         var adjustmentError = ResolveAdjustments(ctx, data, freight, packing, billDiscount, roundOff,
@@ -298,6 +302,21 @@ internal static class VoucherPushXmlBuilder
             data["billing_address"]?.ToString(),
             data["customerAddress"]?.ToString(),
             partyLedger?.Address);
+        var partyPincode = FirstNonEmpty(
+            data["party_pincode"]?.ToString(),
+            partyLedger?.PartyDetails?.GetValueOrDefault("pincode")?.ToString());
+        var partyMailingName = FirstNonEmpty(
+            data["party_mailing_name"]?.ToString(),
+            partyName)!;
+        var consigneeName = FirstNonEmpty(data["consignee_name"]?.ToString(), partyName)!;
+        var consigneeGstin = FirstNonEmpty(data["consignee_gstin"]?.ToString());
+        var consigneeState = FirstNonEmpty(data["consignee_state"]?.ToString(), partyState)!;
+        var consigneePincode = FirstNonEmpty(data["consignee_pincode"]?.ToString());
+        var consigneeCountry = FirstNonEmpty(data["consignee_country"]?.ToString(), country)!;
+        var consigneeAddress = data.ContainsKey("consignee_address")
+            ? data["consignee_address"]?.ToString()
+            : null;
+        var hasExplicitConsigneeAddress = data.ContainsKey("consignee_address");
         var companyState = FirstNonEmpty(data["company_state"]?.ToString());
         var gstRegType = FirstNonEmpty(data["gst_registration_type"]?.ToString(), "Regular")!;
         var voucherNumber = data["voucher_number"]?.ToString() ?? data["invoiceNumber"]?.ToString() ?? "";
@@ -313,6 +332,8 @@ internal static class VoucherPushXmlBuilder
             if (string.IsNullOrWhiteSpace(itemName)) continue;
 
             var qty = item["quantity"]?.Value<decimal?>() ?? item["qty"]?.Value<decimal?>() ?? 0m;
+            var actualQty = item["actual_quantity"]?.Value<decimal?>() ?? qty;
+            var billedQty = item["billed_quantity"]?.Value<decimal?>() ?? qty;
             var rate = item["rate"]?.Value<decimal?>() ?? 0m;
             var gross = RoundMoney(qty * rate);
             var (itemDiscountPct, itemDiscountAmt) = ResolveItemDiscount(item, gross);
@@ -351,12 +372,34 @@ internal static class VoucherPushXmlBuilder
 
             var itemDeemedPositive = isPurchaseOrCreditNote ? "Yes" : "No";
             var signedTaxable = isPurchaseOrCreditNote ? -taxable : taxable;
+            var godownName = FirstNonEmpty(item["godown_name"]?.ToString(), "Main Location")!;
+            var batchName = FirstNonEmpty(item["batch_name"]?.ToString(), "Primary Batch")!;
+            var mfgDate = TallyDate(item["mfg_date"]?.ToString());
+            var expiryRaw = FirstNonEmpty(item["expiry_date"]?.ToString());
+            var expiryDate = TallyDate(expiryRaw) ?? expiryRaw;
+            var trackingNumber = FirstNonEmpty(item["tracking_number"]?.ToString());
+            var orderNumber = FirstNonEmpty(item["order_number"]?.ToString());
+            var itemDesc = item["item_description"]?.ToString();
+            var itemCostCentre = FirstNonEmpty(item["cost_centre"]?.ToString());
+            var itemCostCategory = FirstNonEmpty(item["cost_category"]?.ToString(), "Primary Cost Category")!;
 
             itemsXml.AppendLine("            <ALLINVENTORYENTRIES.LIST>");
             itemsXml.AppendLine($"              <STOCKITEMNAME>{EscapeXml(itemName)}</STOCKITEMNAME>");
             if (!string.IsNullOrEmpty(hsnCode))
             {
                 itemsXml.AppendLine($"              <GSTHSNNAME>{EscapeXml(hsnCode)}</GSTHSNNAME>");
+            }
+            if (!string.IsNullOrWhiteSpace(itemDesc))
+            {
+                var descLines = itemDesc.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+                if (descLines.Length > 0)
+                {
+                    itemsXml.AppendLine("              <BASICUSERDESCRIPTION.LIST TYPE=\"String\">");
+                    foreach (var line in descLines)
+                        itemsXml.AppendLine($"                <BASICUSERDESCRIPTION>{EscapeXml(line)}</BASICUSERDESCRIPTION>");
+                    itemsXml.AppendLine("              </BASICUSERDESCRIPTION.LIST>");
+                }
             }
             itemsXml.AppendLine($"              <ISDEEMEDPOSITIVE>{itemDeemedPositive}</ISDEEMEDPOSITIVE>");
             itemsXml.AppendLine($"              <RATE>{Rate(rate, unit)}</RATE>");
@@ -365,21 +408,47 @@ internal static class VoucherPushXmlBuilder
                 itemsXml.AppendLine($"              <DISCOUNT>{Fmt(itemDiscountPct)}</DISCOUNT>");
             }
             itemsXml.AppendLine($"              <AMOUNT>{Fmt(signedTaxable)}</AMOUNT>");
-            itemsXml.AppendLine($"              <ACTUALQTY>{Qty(qty, unit)}</ACTUALQTY>");
-            itemsXml.AppendLine($"              <BILLEDQTY>{Qty(qty, unit)}</BILLEDQTY>");
+            itemsXml.AppendLine($"              <ACTUALQTY>{Qty(actualQty, unit)}</ACTUALQTY>");
+            itemsXml.AppendLine($"              <BILLEDQTY>{Qty(billedQty, unit)}</BILLEDQTY>");
             itemsXml.AppendLine("              <BATCHALLOCATIONS.LIST>");
-            itemsXml.AppendLine("                <GODOWNNAME>Main Location</GODOWNNAME>");
-            itemsXml.AppendLine("                <BATCHNAME>Primary Batch</BATCHNAME>");
+            itemsXml.AppendLine($"                <GODOWNNAME>{EscapeXml(godownName)}</GODOWNNAME>");
+            itemsXml.AppendLine($"                <BATCHNAME>{EscapeXml(batchName)}</BATCHNAME>");
+            if (!string.IsNullOrEmpty(mfgDate))
+                itemsXml.AppendLine($"                <MFDON>{EscapeXml(mfgDate)}</MFDON>");
+            if (!string.IsNullOrEmpty(expiryDate))
+                itemsXml.AppendLine($"                <EXPIRYPERIOD>{EscapeXml(expiryDate)}</EXPIRYPERIOD>");
+            if (!string.IsNullOrEmpty(trackingNumber))
+                itemsXml.AppendLine($"                <TRACKINGNUMBER>{EscapeXml(trackingNumber)}</TRACKINGNUMBER>");
+            if (!string.IsNullOrEmpty(orderNumber))
+                itemsXml.AppendLine($"                <ORDERNO>{EscapeXml(orderNumber)}</ORDERNO>");
             itemsXml.AppendLine($"                <AMOUNT>{Fmt(signedTaxable)}</AMOUNT>");
-            itemsXml.AppendLine($"                <ACTUALQTY>{Qty(qty, unit)}</ACTUALQTY>");
-            itemsXml.AppendLine($"                <BILLEDQTY>{Qty(qty, unit)}</BILLEDQTY>");
+            itemsXml.AppendLine($"                <ACTUALQTY>{Qty(actualQty, unit)}</ACTUALQTY>");
+            itemsXml.AppendLine($"                <BILLEDQTY>{Qty(billedQty, unit)}</BILLEDQTY>");
             itemsXml.AppendLine("              </BATCHALLOCATIONS.LIST>");
+            if (!string.IsNullOrEmpty(itemCostCentre))
+            {
+                var ccNames = itemCostCentre.Split(',').Select(c => c.Trim()).Where(c => c.Length > 0).ToArray();
+                if (ccNames.Length > 0)
+                {
+                    itemsXml.AppendLine("              <CATEGORYALLOCATIONS.LIST>");
+                    itemsXml.AppendLine($"                <CATEGORY>{EscapeXml(itemCostCategory)}</CATEGORY>");
+                    foreach (var ccName in ccNames)
+                    {
+                        itemsXml.AppendLine("                <COSTCENTREALLOCATIONS.LIST>");
+                        itemsXml.AppendLine($"                  <NAME>{EscapeXml(ccName)}</NAME>");
+                        if (ccNames.Length == 1)
+                            itemsXml.AppendLine($"                  <AMOUNT>{Fmt(signedTaxable)}</AMOUNT>");
+                        itemsXml.AppendLine("                </COSTCENTREALLOCATIONS.LIST>");
+                    }
+                    itemsXml.AppendLine("              </CATEGORYALLOCATIONS.LIST>");
+                }
+            }
             itemsXml.AppendLine("              <ACCOUNTINGALLOCATIONS.LIST>");
             itemsXml.AppendLine($"                <LEDGERNAME>{EscapeXml(accountLedger)}</LEDGERNAME>");
             itemsXml.AppendLine($"                <ISDEEMEDPOSITIVE>{itemDeemedPositive}</ISDEEMEDPOSITIVE>");
             itemsXml.AppendLine($"                <AMOUNT>{Fmt(signedTaxable)}</AMOUNT>");
             itemsXml.AppendLine("              </ACCOUNTINGALLOCATIONS.LIST>");
-            AppendItemGstRates(itemsXml, itemGstRate, isInterState);
+            AppendItemGstRates(itemsXml, itemGstRate, isInterState, item.Value<decimal?>("cess_rate") ?? 0m);
             itemsXml.AppendLine("            </ALLINVENTORYENTRIES.LIST>");
         }
 
@@ -390,7 +459,7 @@ internal static class VoucherPushXmlBuilder
                 : (data["subtotal"]?.Value<decimal?>() ?? data["taxable_amount"]?.Value<decimal?>() ?? 0m));
         }
 
-        var expectedGrandTotal = RoundMoney(itemsTaxableSum + cgst + sgst + igst + freight + packing - billDiscount + roundOff);
+        var expectedGrandTotal = RoundMoney(itemsTaxableSum + cgst + sgst + igst + cess + freight + packing - billDiscount + roundOff);
         var rawGrandTotal = data["grand_total"]?.Value<decimal?>();
         if (rawGrandTotal.HasValue && rawGrandTotal.Value != 0m && Math.Abs(rawGrandTotal.Value - expectedGrandTotal) > 0.01m)
         {
@@ -398,6 +467,7 @@ internal static class VoucherPushXmlBuilder
         }
         var grandTotal = expectedGrandTotal;
 
+        var effectiveDate = TallyDate(data["effective_date"]?.ToString()) ?? date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var xml = new StringBuilder();
         AppendEnvelopeStart(xml, companyName, voucherType, "Invoice Voucher View", guid);
         xml.AppendLine($"            <DATE>{date:yyyyMMdd}</DATE>");
@@ -411,28 +481,41 @@ internal static class VoucherPushXmlBuilder
         {
             xml.AppendLine($"            <PARTYGSTIN>{EscapeXml(partyGstin)}</PARTYGSTIN>");
         }
+        if (!string.IsNullOrEmpty(partyPincode))
+        {
+            xml.AppendLine($"            <PARTYPINCODE>{EscapeXml(partyPincode)}</PARTYPINCODE>");
+        }
         xml.AppendLine($"            <VOUCHERTYPENAME>{EscapeXml(voucherType)}</VOUCHERTYPENAME>");
         xml.AppendLine($"            <PARTYNAME>{EscapeXml(partyName)}</PARTYNAME>");
         xml.AppendLine($"            <PARTYLEDGERNAME>{EscapeXml(partyName)}</PARTYLEDGERNAME>");
         AppendIdentity(xml, guid, voucherType, voucherNumber);
         xml.AppendLine($"            <BASICBUYERNAME>{EscapeXml(partyName)}</BASICBUYERNAME>");
-        xml.AppendLine($"            <PARTYMAILINGNAME>{EscapeXml(partyName)}</PARTYMAILINGNAME>");
-        xml.AppendLine($"            <CONSIGNEEMAILINGNAME>{EscapeXml(partyName)}</CONSIGNEEMAILINGNAME>");
-        xml.AppendLine($"            <CONSIGNEESTATENAME>{EscapeXml(partyState)}</CONSIGNEESTATENAME>");
+        xml.AppendLine($"            <PARTYMAILINGNAME>{EscapeXml(partyMailingName)}</PARTYMAILINGNAME>");
+        xml.AppendLine($"            <CONSIGNEEMAILINGNAME>{EscapeXml(consigneeName)}</CONSIGNEEMAILINGNAME>");
+        if (!string.IsNullOrEmpty(consigneeGstin))
+        {
+            xml.AppendLine($"            <CONSIGNEEGSTIN>{EscapeXml(consigneeGstin)}</CONSIGNEEGSTIN>");
+        }
+        xml.AppendLine($"            <CONSIGNEESTATENAME>{EscapeXml(consigneeState)}</CONSIGNEESTATENAME>");
+        if (!string.IsNullOrEmpty(consigneePincode))
+        {
+            xml.AppendLine($"            <CONSIGNEEPINCODE>{EscapeXml(consigneePincode)}</CONSIGNEEPINCODE>");
+        }
         if (!string.IsNullOrEmpty(companyState))
         {
             xml.AppendLine($"            <CMPGSTSTATE>{EscapeXml(companyState)}</CMPGSTSTATE>");
         }
-        xml.AppendLine($"            <CONSIGNEECOUNTRYNAME>{EscapeXml(country)}</CONSIGNEECOUNTRYNAME>");
+        xml.AppendLine($"            <CONSIGNEECOUNTRYNAME>{EscapeXml(consigneeCountry)}</CONSIGNEECOUNTRYNAME>");
         xml.AppendLine($"            <BASICBASEPARTYNAME>{EscapeXml(partyName)}</BASICBASEPARTYNAME>");
-        AppendAddressLists(xml, partyAddress);
+        AppendAddressLists(xml, partyAddress, hasExplicitConsigneeAddress ? consigneeAddress : partyAddress);
+        AppendExtendedVoucherFields(xml, data, includeInvoiceFields: true);
         if (!string.IsNullOrWhiteSpace(narration))
         {
             xml.AppendLine($"            <NARRATION>{EscapeXml(narration)}</NARRATION>");
         }
         xml.AppendLine("            <PERSISTEDVIEW>Invoice Voucher View</PERSISTEDVIEW>");
         xml.AppendLine("            <VCHENTRYMODE>Item Invoice</VCHENTRYMODE>");
-        xml.AppendLine($"            <EFFECTIVEDATE>{date:yyyyMMdd}</EFFECTIVEDATE>");
+        xml.AppendLine($"            <EFFECTIVEDATE>{effectiveDate}</EFFECTIVEDATE>");
         xml.AppendLine("            <ISINVOICE>Yes</ISINVOICE>");
 
         xml.Append(itemsXml);
@@ -444,6 +527,8 @@ internal static class VoucherPushXmlBuilder
         xml.AppendLine($"              <ISDEEMEDPOSITIVE>{(partySigned < 0m ? "Yes" : "No")}</ISDEEMEDPOSITIVE>");
         xml.AppendLine("              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>");
         xml.AppendLine($"              <AMOUNT>{Fmt(partySigned)}</AMOUNT>");
+        AppendBillAllocations(xml, data, partyName, partySigned, allowUnmatchedForParty: true);
+        AppendCostCentreAllocations(xml, data, partyName, partySigned);
         xml.AppendLine("            </LEDGERENTRIES.LIST>");
 
         // Itemless sales/purchase ledger entry
@@ -457,7 +542,7 @@ internal static class VoucherPushXmlBuilder
             xml.AppendLine("            </LEDGERENTRIES.LIST>");
         }
 
-        AppendTaxEntries(xml, tax, debit: isPurchaseOrCreditNote, cgst, sgst, igst);
+        AppendTaxEntries(xml, tax, debit: isPurchaseOrCreditNote, cgst, sgst, igst, cess);
 
         if (freight != 0m && freightLedger != null)
             AppendAdjustmentEntry(xml, freightLedger, isPurchaseOrCreditNote ? -freight : freight);
@@ -560,32 +645,328 @@ internal static class VoucherPushXmlBuilder
         xml.AppendLine("            </LEDGERENTRIES.LIST>");
     }
 
-    private static void AppendAddressLists(StringBuilder xml, string? partyAddress)
+    private static void AppendAddressLists(StringBuilder xml, string? partyAddress, string? consigneeAddress)
     {
-        if (string.IsNullOrWhiteSpace(partyAddress)) return;
-        var lines = partyAddress
-            .Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim())
-            .Where(l => l.Length > 0)
-            .ToArray();
-        if (lines.Length == 0) return;
+        static string[] SplitLines(string? raw) => string.IsNullOrWhiteSpace(raw)
+            ? Array.Empty<string>()
+            : raw.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim())
+                .Where(l => l.Length > 0)
+                .ToArray();
 
-        xml.AppendLine("            <ADDRESS.LIST TYPE=\"String\">");
-        foreach (var line in lines)
+        var partyLines = SplitLines(partyAddress);
+        if (partyLines.Length > 0)
         {
-            xml.AppendLine($"              <ADDRESS>{EscapeXml(line)}</ADDRESS>");
+            xml.AppendLine("            <ADDRESS.LIST TYPE=\"String\">");
+            foreach (var line in partyLines)
+                xml.AppendLine($"              <ADDRESS>{EscapeXml(line)}</ADDRESS>");
+            xml.AppendLine("            </ADDRESS.LIST>");
         }
-        xml.AppendLine("            </ADDRESS.LIST>");
-        xml.AppendLine("            <BASICBUYERADDRESS.LIST TYPE=\"String\">");
-        foreach (var line in lines)
+
+        var consigneeLines = SplitLines(consigneeAddress);
+        if (consigneeLines.Length > 0)
         {
-            xml.AppendLine($"              <BASICBUYERADDRESS>{EscapeXml(line)}</BASICBUYERADDRESS>");
+            xml.AppendLine("            <BASICBUYERADDRESS.LIST TYPE=\"String\">");
+            foreach (var line in consigneeLines)
+                xml.AppendLine($"              <BASICBUYERADDRESS>{EscapeXml(line)}</BASICBUYERADDRESS>");
+            xml.AppendLine("            </BASICBUYERADDRESS.LIST>");
         }
-        xml.AppendLine("            </BASICBUYERADDRESS.LIST>");
+    }
+
+    private static string? TallyDate(string? raw)
+    {
+        var s = raw?.Trim();
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        if (s.Length >= 8 && System.Text.RegularExpressions.Regex.IsMatch(s, @"^\d{8}$")) return s;
+        if (DateTime.TryParseExact(s.Length >= 10 ? s[..10] : s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var iso))
+            return iso.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+            return parsed.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        return null;
+    }
+
+    private static void AppendTagIfPresent(StringBuilder xml, string tag, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            xml.AppendLine($"            <{tag}>{EscapeXml(value.Trim())}</{tag}>");
+    }
+
+    private static void AppendExtendedVoucherFields(StringBuilder xml, JObject data, bool includeInvoiceFields)
+    {
+        AppendTagIfPresent(xml, "REFERENCE", data["reference_number"]?.ToString());
+        AppendTagIfPresent(xml, "REFERENCEDATE", TallyDate(data["reference_date"]?.ToString()));
+        if (data["is_optional"] != null && data["is_optional"]!.Type != JTokenType.Null)
+            xml.AppendLine($"            <ISOPTIONAL>{(data.Value<bool?>("is_optional") == true ? "Yes" : "No")}</ISOPTIONAL>");
+        if (data["is_post_dated"] != null && data["is_post_dated"]!.Type != JTokenType.Null)
+            xml.AppendLine($"            <ISPOSTDATED>{(data.Value<bool?>("is_post_dated") == true ? "Yes" : "No")}</ISPOSTDATED>");
+        AppendTagIfPresent(xml, "VOUCHERNUMBERSERIES", data["voucher_number_series"]?.ToString());
+
+        if (!includeInvoiceFields) return;
+
+        // Dispatch & Transport
+        AppendTagIfPresent(xml, "BASICSHIPDOCUMENTNO", data["dispatch_doc_no"]?.ToString());
+        AppendTagIfPresent(xml, "BASICSHIPPEDBY", data["dispatch_through"]?.ToString());
+        AppendTagIfPresent(xml, "BASICFINALDESTINATION", data["destination"]?.ToString());
+        AppendTagIfPresent(xml, "CARRIERNAME", data["carrier_name"]?.ToString());
+        AppendTagIfPresent(xml, "BILLOFLADINGNO", data["lr_number"]?.ToString());
+        AppendTagIfPresent(xml, "BILLOFLADINGDATE", TallyDate(data["lr_date"]?.ToString()));
+        AppendTagIfPresent(xml, "BASICSHIPVESSELNO", data["vehicle_number"]?.ToString());
+        AppendTagIfPresent(xml, "DISPATCHFROMNAME", data["dispatch_from_name"]?.ToString());
+        AppendTagIfPresent(xml, "DISPATCHFROMPLACE", data["dispatch_from_place"]?.ToString());
+        AppendTagIfPresent(xml, "DISPATCHFROMSTATENAME", data["dispatch_from_state"]?.ToString());
+        AppendTagIfPresent(xml, "DISPATCHFROMPINCODE", data["dispatch_from_pincode"]?.ToString());
+        AppendTagIfPresent(xml, "BILLTOPLACE", data["bill_to_place"]?.ToString());
+        AppendTagIfPresent(xml, "SHIPTOPLACE", data["ship_to_place"]?.ToString());
+
+        var delNote = FirstNonEmpty(data["delivery_note"]?.ToString());
+        var delDate = TallyDate(data["delivery_note_date"]?.ToString());
+        if (delNote != null || delDate != null)
+        {
+            xml.AppendLine("            <INVOICEDELNOTES.LIST>");
+            if (delNote != null) xml.AppendLine($"              <BASICSHIPDELIVERYNOTE>{EscapeXml(delNote)}</BASICSHIPDELIVERYNOTE>");
+            if (delDate != null) xml.AppendLine($"              <BASICSHIPPINGDATE>{EscapeXml(delDate)}</BASICSHIPPINGDATE>");
+            xml.AppendLine("            </INVOICEDELNOTES.LIST>");
+        }
+
+        // Order & Delivery Terms
+        AppendTagIfPresent(xml, "BASICDUEDATEOFPYMT", data["payment_terms"]?.ToString());
+        AppendTagIfPresent(xml, "BASICORDERREF", data["other_references"]?.ToString());
+        var orderNo = FirstNonEmpty(data["buyers_order_number"]?.ToString());
+        var orderDate = TallyDate(data["buyers_order_date"]?.ToString());
+        if (orderNo != null || orderDate != null)
+        {
+            xml.AppendLine("            <INVOICEORDERLIST.LIST>");
+            if (orderNo != null) xml.AppendLine($"              <BASICPURCHASEORDERNO>{EscapeXml(orderNo)}</BASICPURCHASEORDERNO>");
+            if (orderDate != null) xml.AppendLine($"              <BASICORDERDATE>{EscapeXml(orderDate)}</BASICORDERDATE>");
+            xml.AppendLine("            </INVOICEORDERLIST.LIST>");
+        }
+        var termsRaw = data["terms_of_delivery"]?.ToString();
+        if (!string.IsNullOrWhiteSpace(termsRaw))
+        {
+            var termLines = termsRaw.Split(new[] { ";", "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim()).Where(l => l.Length > 0).ToArray();
+            if (termLines.Length > 0)
+            {
+                xml.AppendLine("            <BASICORDERTERMS.LIST TYPE=\"String\">");
+                foreach (var term in termLines)
+                    xml.AppendLine($"              <BASICORDERTERMS>{EscapeXml(term)}</BASICORDERTERMS>");
+                xml.AppendLine("            </BASICORDERTERMS.LIST>");
+            }
+        }
+
+        // Credit/Debit Note Origin, GST Statutory, Export/Import & e-Invoice
+        AppendTagIfPresent(xml, "ORIGINALVCHNUMBER", data["original_invoice_number"]?.ToString());
+        AppendTagIfPresent(xml, "ORIGINALVCHDATE", TallyDate(data["original_invoice_date"]?.ToString()));
+        AppendTagIfPresent(xml, "GSTNATUREOFRETURN", data["gst_nature_of_return"]?.ToString());
+        if (data["is_reverse_charge"] != null && data["is_reverse_charge"]!.Type != JTokenType.Null)
+            xml.AppendLine($"            <ISREVERSECHARGEAPPLICABLE>{(data.Value<bool?>("is_reverse_charge") == true ? "Yes" : "No")}</ISREVERSECHARGEAPPLICABLE>");
+        if (data["is_ecommerce_supply"] != null && data["is_ecommerce_supply"]!.Type != JTokenType.Null)
+            xml.AppendLine($"            <ISECOMMERCESUPPLY>{(data.Value<bool?>("is_ecommerce_supply") == true ? "Yes" : "No")}</ISECOMMERCESUPPLY>");
+        AppendTagIfPresent(xml, "ECOMMERCEGSTIN", data["ecommerce_gstin"]?.ToString());
+        AppendTagIfPresent(xml, "GSTSUPPLYTYPE", data["gst_supply_type"]?.ToString());
+        AppendTagIfPresent(xml, "SHIPPINGBILLNO", data["shipping_bill_no"]?.ToString());
+        AppendTagIfPresent(xml, "SHIPPINGBILLDATE", TallyDate(data["shipping_bill_date"]?.ToString()));
+        AppendTagIfPresent(xml, "PORTCODE", data["port_code"]?.ToString());
+        AppendTagIfPresent(xml, "LUTNUMBER", data["lut_number"]?.ToString());
+        AppendTagIfPresent(xml, "LUTDATEOFISSUE", TallyDate(data["lut_date"]?.ToString()));
+        AppendTagIfPresent(xml, "LUTEXPIRYDATE", TallyDate(data["lut_expiry_date"]?.ToString()));
+        AppendTagIfPresent(xml, "BONDNUMBER", data["bond_number"]?.ToString());
+        AppendTagIfPresent(xml, "BILLOFENTRYNO", data["bill_of_entry_no"]?.ToString());
+        AppendTagIfPresent(xml, "BILLOFENTRYDATE", TallyDate(data["bill_of_entry_date"]?.ToString()));
+        AppendTagIfPresent(xml, "IRN", data["irn"]?.ToString());
+        AppendTagIfPresent(xml, "IRNACKNO", data["irn_ack_no"]?.ToString());
+        AppendTagIfPresent(xml, "IRNACKDATE", TallyDate(data["irn_ack_date"]?.ToString()));
+        AppendTagIfPresent(xml, "IRNQRCODE", data["irn_qr_code"]?.ToString());
+        if (data["irn_cancelled"] != null && data["irn_cancelled"]!.Type != JTokenType.Null)
+            xml.AppendLine($"            <IRNCANCELLED>{(data.Value<bool?>("irn_cancelled") == true ? "Yes" : "No")}</IRNCANCELLED>");
+        AppendTagIfPresent(xml, "IRNCANCELDATE", TallyDate(data["irn_cancel_date"]?.ToString()));
+        AppendTagIfPresent(xml, "IRNCANCELREASON", data["irn_cancel_reason"]?.ToString());
+        AppendTagIfPresent(xml, "IRNIRPSOURCE", data["irn_irp_source"]?.ToString());
+
+        // E-Way Bill
+        var ewbNo = FirstNonEmpty(data["eway_bill_number"]?.ToString());
+        var ewbDate = TallyDate(data["eway_bill_date"]?.ToString());
+        var ewbDocType = FirstNonEmpty(data["eway_doc_type"]?.ToString());
+        var ewbSubType = FirstNonEmpty(data["eway_sub_type"]?.ToString());
+        var ewbConsignorPlace = FirstNonEmpty(data["eway_consignor_place"]?.ToString());
+        var ewbConsignorPin = FirstNonEmpty(data["eway_consignor_pincode"]?.ToString());
+        var ewbConsigneePlace = FirstNonEmpty(data["eway_consignee_place"]?.ToString());
+        var ewbConsigneePin = FirstNonEmpty(data["eway_consignee_pincode"]?.ToString());
+        var ewbDistance = FirstNonEmpty(data["eway_distance_km"]?.ToString());
+        var ewbMode = FirstNonEmpty(data["eway_transport_mode"]?.ToString());
+        var ewbTrName = FirstNonEmpty(data["eway_transporter_name"]?.ToString());
+        var ewbTrId = FirstNonEmpty(data["eway_transporter_id"]?.ToString());
+        var ewbDocNo = FirstNonEmpty(data["eway_doc_no"]?.ToString());
+        var ewbVehNo = FirstNonEmpty(data["eway_vehicle_number"]?.ToString());
+        var ewbVehType = FirstNonEmpty(data["eway_vehicle_type"]?.ToString());
+        var ewbDocDate = TallyDate(data["eway_doc_date"]?.ToString() ?? data["lr_date"]?.ToString());
+
+        var hasTransport = ewbDistance != null || ewbMode != null || ewbTrName != null || ewbTrId != null
+            || ewbDocNo != null || ewbVehNo != null || ewbVehType != null;
+        if (ewbNo != null || ewbDate != null || ewbDocType != null || ewbSubType != null
+            || ewbConsignorPlace != null || ewbConsignorPin != null || ewbConsigneePlace != null || ewbConsigneePin != null
+            || hasTransport)
+        {
+            xml.AppendLine("            <EWAYBILLDETAILS.LIST>");
+            if (ewbNo != null) xml.AppendLine($"              <BILLNUMBER>{EscapeXml(ewbNo)}</BILLNUMBER>");
+            if (ewbDate != null) xml.AppendLine($"              <BILLDATE>{EscapeXml(ewbDate)}</BILLDATE>");
+            if (ewbDocType != null) xml.AppendLine($"              <DOCUMENTTYPE>{EscapeXml(ewbDocType)}</DOCUMENTTYPE>");
+            if (ewbSubType != null) xml.AppendLine($"              <SUBTYPE>{EscapeXml(ewbSubType)}</SUBTYPE>");
+            if (ewbConsignorPlace != null) xml.AppendLine($"              <CONSIGNORPLACE>{EscapeXml(ewbConsignorPlace)}</CONSIGNORPLACE>");
+            if (ewbConsignorPin != null) xml.AppendLine($"              <CONSIGNORPINCODE>{EscapeXml(ewbConsignorPin)}</CONSIGNORPINCODE>");
+            if (ewbConsigneePlace != null) xml.AppendLine($"              <CONSIGNEEPLACE>{EscapeXml(ewbConsigneePlace)}</CONSIGNEEPLACE>");
+            if (ewbConsigneePin != null) xml.AppendLine($"              <CONSIGNEEPINCODE>{EscapeXml(ewbConsigneePin)}</CONSIGNEEPINCODE>");
+            if (hasTransport)
+            {
+                xml.AppendLine("              <TRANSPORTDETAILS.LIST>");
+                if (ewbDistance != null) xml.AppendLine($"                <DISTANCE>{EscapeXml(ewbDistance)}</DISTANCE>");
+                if (ewbMode != null) xml.AppendLine($"                <TRANSPORTMODE>{EscapeXml(ewbMode)}</TRANSPORTMODE>");
+                if (ewbTrName != null) xml.AppendLine($"                <TRANSPORTERNAME>{EscapeXml(ewbTrName)}</TRANSPORTERNAME>");
+                if (ewbTrId != null) xml.AppendLine($"                <TRANSPORTERID>{EscapeXml(ewbTrId)}</TRANSPORTERID>");
+                if (ewbDocNo != null) xml.AppendLine($"                <DOCUMENTNUMBER>{EscapeXml(ewbDocNo)}</DOCUMENTNUMBER>");
+                if (ewbDocDate != null) xml.AppendLine($"                <DOCUMENTDATE>{EscapeXml(ewbDocDate)}</DOCUMENTDATE>");
+                if (ewbVehNo != null) xml.AppendLine($"                <VEHICLENUMBER>{EscapeXml(ewbVehNo)}</VEHICLENUMBER>");
+                if (ewbVehType != null) xml.AppendLine($"                <VEHICLETYPE>{EscapeXml(ewbVehType)}</VEHICLETYPE>");
+                xml.AppendLine("              </TRANSPORTDETAILS.LIST>");
+            }
+            xml.AppendLine("            </EWAYBILLDETAILS.LIST>");
+        }
+    }
+
+    private static void AppendBillAllocations(StringBuilder xml, JObject data, string ledgerName, decimal signedAmount, bool allowUnmatchedForParty = false)
+    {
+        var bills = data["bill_allocations"] as JArray;
+        if (bills == null || bills.Count == 0) return;
+
+        var matched = bills.OfType<JObject>().Where(b =>
+        {
+            var ln = b["ledger_name"]?.ToString()?.Trim();
+            if (string.IsNullOrEmpty(ln)) return allowUnmatchedForParty;
+            return string.Equals(ln, ledgerName.Trim(), StringComparison.OrdinalIgnoreCase);
+        }).ToList();
+
+        foreach (var b in matched)
+        {
+            var billName = FirstNonEmpty(b["bill_name"]?.ToString(), b["name"]?.ToString());
+            var billType = FirstNonEmpty(b["bill_type"]?.ToString(), "New Ref")!;
+            if (billName == null && billType == "On Account") billName = "On Account";
+            if (string.IsNullOrWhiteSpace(billName)) continue;
+
+            var rawAmt = b["amount"]?.Value<decimal?>() ?? 0m;
+            var absAmt = rawAmt > 0m ? RoundMoney(rawAmt) : (matched.Count == 1 ? Math.Abs(signedAmount) : 0m);
+            if (absAmt <= 0m) continue;
+
+            var creditPeriod = FirstNonEmpty(b["credit_period"]?.ToString(), b["bill_credit_period"]?.ToString());
+            xml.AppendLine("              <BILLALLOCATIONS.LIST>");
+            xml.AppendLine($"                <NAME>{EscapeXml(billName)}</NAME>");
+            xml.AppendLine($"                <BILLTYPE>{EscapeXml(billType)}</BILLTYPE>");
+            if (!string.IsNullOrEmpty(creditPeriod))
+                xml.AppendLine($"                <BILLCREDITPERIOD>{EscapeXml(creditPeriod)}</BILLCREDITPERIOD>");
+            xml.AppendLine($"                <AMOUNT>{(signedAmount < 0m ? "-" : "")}{Fmt(absAmt)}</AMOUNT>");
+            xml.AppendLine("              </BILLALLOCATIONS.LIST>");
+        }
+    }
+
+    private static void AppendCostCentreAllocations(StringBuilder xml, JObject data, string ledgerName, decimal signedAmount)
+    {
+        var rows = data["cost_centre_allocations"] as JArray;
+        if (rows == null || rows.Count == 0) return;
+
+        var matched = rows.OfType<JObject>().Where(c =>
+        {
+            var ln = c["ledger_name"]?.ToString()?.Trim();
+            var cc = c["cost_centre"]?.ToString()?.Trim();
+            return !string.IsNullOrEmpty(cc) && (string.IsNullOrEmpty(ln) || string.Equals(ln, ledgerName.Trim(), StringComparison.OrdinalIgnoreCase));
+        }).ToList();
+
+        if (matched.Count == 0) return;
+
+        foreach (var group in matched.GroupBy(c => FirstNonEmpty(c["category"]?.ToString(), "Primary Cost Category")!))
+        {
+            xml.AppendLine("              <CATEGORYALLOCATIONS.LIST>");
+            xml.AppendLine($"                <CATEGORY>{EscapeXml(group.Key)}</CATEGORY>");
+            foreach (var c in group)
+            {
+                var ccName = c["cost_centre"]!.ToString().Trim();
+                var rawAmt = c["amount"]?.Value<decimal?>() ?? 0m;
+                var absAmt = rawAmt > 0m ? RoundMoney(rawAmt) : Math.Abs(signedAmount);
+                xml.AppendLine("                <COSTCENTREALLOCATIONS.LIST>");
+                xml.AppendLine($"                  <NAME>{EscapeXml(ccName)}</NAME>");
+                xml.AppendLine($"                  <AMOUNT>{(signedAmount < 0m ? "-" : "")}{Fmt(absAmt)}</AMOUNT>");
+                xml.AppendLine("                </COSTCENTREALLOCATIONS.LIST>");
+            }
+            xml.AppendLine("              </CATEGORYALLOCATIONS.LIST>");
+        }
+    }
+
+    private static void AppendBankAllocations(StringBuilder xml, JObject data, DateTime date, string ledgerName, decimal signedAmount, bool allowFallbackFromTopLevel)
+    {
+        var rows = data["bank_allocations"] as JArray;
+        var matched = rows?.OfType<JObject>().Where(b =>
+        {
+            var ln = b["ledger_name"]?.ToString()?.Trim();
+            return string.IsNullOrEmpty(ln) || string.Equals(ln, ledgerName.Trim(), StringComparison.OrdinalIgnoreCase);
+        }).ToList() ?? new List<JObject>();
+
+        if (matched.Count == 0 && allowFallbackFromTopLevel)
+        {
+            var topTx = FirstNonEmpty(data["transaction_type"]?.ToString());
+            var topInst = FirstNonEmpty(data["instrument_number"]?.ToString());
+            var topDate = TallyDate(data["instrument_date"]?.ToString());
+            var topBank = FirstNonEmpty(data["bank_name"]?.ToString());
+            var topFav = FirstNonEmpty(data["payment_favouring"]?.ToString());
+            var topMode = FirstNonEmpty(data["transfer_mode"]?.ToString());
+            var topIfsc = FirstNonEmpty(data["ifsc_code"]?.ToString());
+            var topAcct = FirstNonEmpty(data["account_number"]?.ToString());
+            var topCross = FirstNonEmpty(data["cheque_cross_comment"]?.ToString());
+            if (topTx != null || topInst != null || topDate != null || topBank != null || topFav != null || topMode != null || topIfsc != null || topAcct != null || topCross != null)
+            {
+                var synthetic = new JObject();
+                if (topTx != null) synthetic["transaction_type"] = topTx;
+                if (topInst != null) synthetic["instrument_number"] = topInst;
+                if (topDate != null) synthetic["instrument_date"] = topDate;
+                if (topBank != null) synthetic["bank_name"] = topBank;
+                if (topFav != null) synthetic["payment_favouring"] = topFav;
+                if (topMode != null) synthetic["transfer_mode"] = topMode;
+                if (topIfsc != null) synthetic["ifsc_code"] = topIfsc;
+                if (topAcct != null) synthetic["account_number"] = topAcct;
+                if (topCross != null) synthetic["cheque_cross_comment"] = topCross;
+                matched.Add(synthetic);
+            }
+        }
+
+        foreach (var b in matched)
+        {
+            var txType = FirstNonEmpty(b["transaction_type"]?.ToString(), "Inter Bank Transfer")!;
+            var instNo = FirstNonEmpty(b["instrument_number"]?.ToString());
+            var instDate = TallyDate(b["instrument_date"]?.ToString());
+            var bankName = FirstNonEmpty(b["bank_name"]?.ToString());
+            var favouring = FirstNonEmpty(b["payment_favouring"]?.ToString());
+            var transferMode = FirstNonEmpty(b["transfer_mode"]?.ToString());
+            var ifsc = FirstNonEmpty(b["ifsc_code"]?.ToString());
+            var acct = FirstNonEmpty(b["account_number"]?.ToString());
+            var cross = FirstNonEmpty(b["cheque_cross_comment"]?.ToString());
+            var rawAmt = b["amount"]?.Value<decimal?>() ?? 0m;
+            var absAmt = rawAmt > 0m ? RoundMoney(rawAmt) : Math.Abs(signedAmount);
+
+            xml.AppendLine("              <BANKALLOCATIONS.LIST>");
+            xml.AppendLine($"                <DATE>{date:yyyyMMdd}</DATE>");
+            xml.AppendLine($"                <TRANSACTIONTYPE>{EscapeXml(txType)}</TRANSACTIONTYPE>");
+            if (instDate != null) xml.AppendLine($"                <INSTRUMENTDATE>{EscapeXml(instDate)}</INSTRUMENTDATE>");
+            if (instNo != null) xml.AppendLine($"                <INSTRUMENTNUMBER>{EscapeXml(instNo)}</INSTRUMENTNUMBER>");
+            if (bankName != null) xml.AppendLine($"                <BANKNAME>{EscapeXml(bankName)}</BANKNAME>");
+            if (favouring != null) xml.AppendLine($"                <PAYMENTFAVOURING>{EscapeXml(favouring)}</PAYMENTFAVOURING>");
+            if (cross != null) xml.AppendLine($"                <CHEQUECROSSCOMMENT>{EscapeXml(cross)}</CHEQUECROSSCOMMENT>");
+            if (ifsc != null) xml.AppendLine($"                <IFSCODE>{EscapeXml(ifsc)}</IFSCODE>");
+            if (acct != null) xml.AppendLine($"                <ACCOUNTNUMBER>{EscapeXml(acct)}</ACCOUNTNUMBER>");
+            if (transferMode != null) xml.AppendLine($"                <TRANSFERMODE>{EscapeXml(transferMode)}</TRANSFERMODE>");
+            xml.AppendLine($"                <AMOUNT>{(signedAmount < 0m ? "-" : "")}{Fmt(absAmt)}</AMOUNT>");
+            xml.AppendLine("              </BANKALLOCATIONS.LIST>");
+        }
     }
 
     private static TaxLedgerNames ResolveTaxLedgers(VoucherPushContext ctx, JObject data, bool isInput,
-        decimal cgst, decimal sgst, decimal igst)
+        decimal cgst, decimal sgst, decimal igst, decimal cess)
     {
         var result = new TaxLedgerNames();
 
@@ -632,6 +1013,11 @@ internal static class VoucherPushXmlBuilder
             }
         }
 
+        if (cess > 0m)
+        {
+            result.Cess = Resolve(data.Value<string>("cess_ledger"), "Cess");
+            if (result.Cess == null) result.Error = "No Cess tax ledger found in Tally (Duties & Taxes).";
+        }
         return result;
     }
 
@@ -751,10 +1137,8 @@ internal static class VoucherPushXmlBuilder
             : (null, false);
     }
 
-    private static void AppendItemGstRates(StringBuilder xml, decimal itemGstRate, bool interState)
+    private static void AppendItemGstRates(StringBuilder xml, decimal itemGstRate, bool interState, decimal cessRate)
     {
-        if (itemGstRate <= 0m) return;
-
         void RateEntry(string head, decimal rate)
         {
             xml.AppendLine("              <RATEDETAILS.LIST>");
@@ -764,19 +1148,20 @@ internal static class VoucherPushXmlBuilder
             xml.AppendLine("              </RATEDETAILS.LIST>");
         }
 
-        if (interState)
+        if (itemGstRate > 0m && interState)
         {
             RateEntry("IGST", itemGstRate);
         }
-        else
+        else if (itemGstRate > 0m)
         {
             RateEntry("CGST", itemGstRate / 2m);
             RateEntry("SGST/UTGST", itemGstRate / 2m);
         }
+        if (cessRate > 0m) RateEntry("Cess", cessRate);
     }
 
     private static void AppendTaxEntries(StringBuilder xml, TaxLedgerNames tax, bool debit,
-        decimal cgst, decimal sgst, decimal igst)
+        decimal cgst, decimal sgst, decimal igst, decimal cess)
     {
         void Entry(string name, decimal amount)
         {
@@ -791,6 +1176,7 @@ internal static class VoucherPushXmlBuilder
         if (cgst > 0m && tax.Cgst != null) Entry(tax.Cgst, cgst);
         if (sgst > 0m && tax.Sgst != null) Entry(tax.Sgst, sgst);
         if (igst > 0m && tax.Igst != null) Entry(tax.Igst, igst);
+        if (cess > 0m && tax.Cess != null) Entry(tax.Cess, cess);
     }
 
     public static (string Xml, string? Error) BuildMoneyVoucherXml(string companyName, string voucherType, JObject data,
@@ -815,6 +1201,7 @@ internal static class VoucherPushXmlBuilder
                 ?? partyName ?? "";
         }
 
+        var effectiveDate = TallyDate(data["effective_date"]?.ToString()) ?? date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var xml = new StringBuilder();
         AppendEnvelopeStart(xml, companyName, voucherType, "Accounting Voucher View", guid);
         xml.AppendLine($"            <DATE>{date:yyyyMMdd}</DATE>");
@@ -822,10 +1209,11 @@ internal static class VoucherPushXmlBuilder
         xml.AppendLine($"            <VOUCHERTYPENAME>{EscapeXml(voucherType)}</VOUCHERTYPENAME>");
         xml.AppendLine($"            <PARTYLEDGERNAME>{EscapeXml(party)}</PARTYLEDGERNAME>");
         AppendIdentity(xml, guid, voucherType, data["voucher_number"]?.ToString());
+        AppendExtendedVoucherFields(xml, data, includeInvoiceFields: false);
         xml.AppendLine("            <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>");
         xml.AppendLine("            <HASCASHFLOW>Yes</HASCASHFLOW>");
         xml.AppendLine("            <ISINVOICE>No</ISINVOICE>");
-        xml.AppendLine($"            <EFFECTIVEDATE>{date:yyyyMMdd}</EFFECTIVEDATE>");
+        xml.AppendLine($"            <EFFECTIVEDATE>{effectiveDate}</EFFECTIVEDATE>");
         if (!string.IsNullOrWhiteSpace(narration))
         {
             xml.AppendLine($"            <NARRATION>{EscapeXml(narration)}</NARRATION>");
@@ -838,11 +1226,25 @@ internal static class VoucherPushXmlBuilder
                 : entries.List;
             foreach (var entry in lines)
             {
+                var signedAmt = entry.IsDebit ? -entry.Amount : entry.Amount;
+                var ledgerMeta = ctx.Ledgers.FirstOrDefault(l =>
+                    string.Equals(l.Name?.Trim(), entry.Ledger.Trim(), StringComparison.OrdinalIgnoreCase));
+                var isCashOrBank = string.Equals(ledgerMeta?.ParentGroup?.Trim(), "Bank Accounts", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(ledgerMeta?.ParentGroup?.Trim(), "Cash-in-Hand", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(ledgerMeta?.ParentGroup?.Trim(), "Bank OD Accounts", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(ledgerMeta?.ParentGroup?.Trim(), "Bank OCC A/c", StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrWhiteSpace(cashBankLedger) && string.Equals(entry.Ledger, cashBankLedger.Trim(), StringComparison.OrdinalIgnoreCase));
+
                 xml.AppendLine("            <ALLLEDGERENTRIES.LIST>");
                 xml.AppendLine($"              <LEDGERNAME>{EscapeXml(entry.Ledger)}</LEDGERNAME>");
                 xml.AppendLine($"              <ISDEEMEDPOSITIVE>{(entry.IsDebit ? "Yes" : "No")}</ISDEEMEDPOSITIVE>");
                 xml.AppendLine("              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>");
                 xml.AppendLine($"              <AMOUNT>{(entry.IsDebit ? "-" : "")}{Fmt(entry.Amount)}</AMOUNT>");
+                if (string.Equals(entry.Ledger, party, StringComparison.OrdinalIgnoreCase))
+                    AppendBillAllocations(xml, data, entry.Ledger, signedAmt, allowUnmatchedForParty: true);
+                if (isCashOrBank)
+                    AppendBankAllocations(xml, data, date, entry.Ledger, signedAmt, allowFallbackFromTopLevel: true);
+                AppendCostCentreAllocations(xml, data, entry.Ledger, signedAmt);
                 xml.AppendLine("            </ALLLEDGERENTRIES.LIST>");
             }
         }
@@ -857,6 +1259,8 @@ internal static class VoucherPushXmlBuilder
             xml.AppendLine("              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>");
             xml.AppendLine("              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>");
             xml.AppendLine($"              <AMOUNT>{Fmt(amount)}</AMOUNT>");
+            AppendBillAllocations(xml, data, party, amount, allowUnmatchedForParty: true);
+            AppendCostCentreAllocations(xml, data, party, amount);
             xml.AppendLine("            </ALLLEDGERENTRIES.LIST>");
 
             xml.AppendLine("            <ALLLEDGERENTRIES.LIST>");
@@ -864,6 +1268,8 @@ internal static class VoucherPushXmlBuilder
             xml.AppendLine("              <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>");
             xml.AppendLine("              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>");
             xml.AppendLine($"              <AMOUNT>-{Fmt(amount)}</AMOUNT>");
+            AppendBankAllocations(xml, data, date, cashBankLedger, -amount, allowFallbackFromTopLevel: true);
+            AppendCostCentreAllocations(xml, data, cashBankLedger, -amount);
             xml.AppendLine("            </ALLLEDGERENTRIES.LIST>");
         }
         else
@@ -873,6 +1279,8 @@ internal static class VoucherPushXmlBuilder
             xml.AppendLine("              <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>");
             xml.AppendLine("              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>");
             xml.AppendLine($"              <AMOUNT>-{Fmt(amount)}</AMOUNT>");
+            AppendBillAllocations(xml, data, party, -amount, allowUnmatchedForParty: true);
+            AppendCostCentreAllocations(xml, data, party, -amount);
             xml.AppendLine("            </ALLLEDGERENTRIES.LIST>");
 
             xml.AppendLine("            <ALLLEDGERENTRIES.LIST>");
@@ -880,6 +1288,8 @@ internal static class VoucherPushXmlBuilder
             xml.AppendLine("              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>");
             xml.AppendLine("              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>");
             xml.AppendLine($"              <AMOUNT>{Fmt(amount)}</AMOUNT>");
+            AppendBankAllocations(xml, data, date, cashBankLedger, amount, allowFallbackFromTopLevel: true);
+            AppendCostCentreAllocations(xml, data, cashBankLedger, amount);
             xml.AppendLine("            </ALLLEDGERENTRIES.LIST>");
         }
 
@@ -946,9 +1356,11 @@ internal static class VoucherPushXmlBuilder
         if (missing.Count > 0)
             return ("", $"Tally me ye ledger nahi mile: {string.Join(", ", missing)}");
 
-        var transferMode = data["transfer_mode"]?.ToString() ?? "NEFT";
-        var favouring = data["payment_favouring"]?.ToString() ?? "Self";
+        var isEdit = data.Value<bool?>("is_modification") == true;
+        var transferMode = data.Value<string>("transfer_mode") ?? (isEdit ? null : "NEFT");
+        var favouring = data.Value<string>("payment_favouring") ?? (isEdit ? null : "Self");
 
+        var effectiveDate = TallyDate(data["effective_date"]?.ToString()) ?? date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var xml = new StringBuilder();
         AppendEnvelopeStart(xml, companyName, "Contra", "Accounting Voucher View", guid);
         xml.AppendLine($"            <DATE>{date:yyyyMMdd}</DATE>");
@@ -957,13 +1369,15 @@ internal static class VoucherPushXmlBuilder
         if (!string.IsNullOrWhiteSpace(partyName))
             xml.AppendLine($"            <PARTYLEDGERNAME>{EscapeXml(partyName)}</PARTYLEDGERNAME>");
         AppendIdentity(xml, guid, "Contra", data["voucher_number"]?.ToString());
+        AppendExtendedVoucherFields(xml, data, includeInvoiceFields: false);
         xml.AppendLine("            <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>");
-        xml.AppendLine($"            <EFFECTIVEDATE>{date:yyyyMMdd}</EFFECTIVEDATE>");
+        xml.AppendLine($"            <EFFECTIVEDATE>{effectiveDate}</EFFECTIVEDATE>");
         if (!string.IsNullOrWhiteSpace(narration))
         {
             xml.AppendLine($"            <NARRATION>{EscapeXml(narration)}</NARRATION>");
         }
 
+        var hasExplicitBankAllocations = (data["bank_allocations"] as JArray)?.Count > 0;
         foreach (var entry in entries)
         {
             var ledgerName = TallyLedgerName(ctx, entry["ledger_name"]?.ToString() ?? "");
@@ -974,21 +1388,38 @@ internal static class VoucherPushXmlBuilder
             var ledger = ctx.Ledgers.FirstOrDefault(l =>
                 string.Equals(l.Name?.Trim(), ledgerName.Trim(), StringComparison.OrdinalIgnoreCase));
             var isBank = string.Equals(ledger?.ParentGroup?.Trim(), "Bank Accounts", StringComparison.OrdinalIgnoreCase);
+            var signedAmt = isDebit ? -amount : amount;
 
             xml.AppendLine("            <ALLLEDGERENTRIES.LIST>");
             xml.AppendLine($"              <LEDGERNAME>{EscapeXml(ledgerName)}</LEDGERNAME>");
             xml.AppendLine($"              <ISDEEMEDPOSITIVE>{(isDebit ? "Yes" : "No")}</ISDEEMEDPOSITIVE>");
             xml.AppendLine($"              <AMOUNT>{(isDebit ? "-" : "")}{Fmt(amount)}</AMOUNT>");
-            if (isBank)
+            if (hasExplicitBankAllocations)
+            {
+                AppendBankAllocations(xml, data, date, ledgerName, signedAmt, allowFallbackFromTopLevel: isBank);
+            }
+            else if (isBank && !string.IsNullOrWhiteSpace(transferMode))
             {
                 xml.AppendLine("              <BANKALLOCATIONS.LIST>");
                 xml.AppendLine($"                <DATE>{date:yyyyMMdd}</DATE>");
-                xml.AppendLine("                <TRANSACTIONTYPE>Inter Bank Transfer</TRANSACTIONTYPE>");
-                xml.AppendLine($"                <PAYMENTFAVOURING>{EscapeXml(favouring)}</PAYMENTFAVOURING>");
+                xml.AppendLine($"                <TRANSACTIONTYPE>{EscapeXml(FirstNonEmpty(data["transaction_type"]?.ToString(), "Inter Bank Transfer")!)}</TRANSACTIONTYPE>");
+                if (!string.IsNullOrWhiteSpace(data["instrument_number"]?.ToString()))
+                    xml.AppendLine($"                <INSTRUMENTNUMBER>{EscapeXml(data["instrument_number"]!.ToString().Trim())}</INSTRUMENTNUMBER>");
+                if (TallyDate(data["instrument_date"]?.ToString()) is string instDate)
+                    xml.AppendLine($"                <INSTRUMENTDATE>{EscapeXml(instDate)}</INSTRUMENTDATE>");
+                if (!string.IsNullOrWhiteSpace(data["bank_name"]?.ToString()))
+                    xml.AppendLine($"                <BANKNAME>{EscapeXml(data["bank_name"]!.ToString().Trim())}</BANKNAME>");
+                if (!string.IsNullOrWhiteSpace(favouring))
+                    xml.AppendLine($"                <PAYMENTFAVOURING>{EscapeXml(favouring)}</PAYMENTFAVOURING>");
+                if (!string.IsNullOrWhiteSpace(data["ifsc_code"]?.ToString()))
+                    xml.AppendLine($"                <IFSCODE>{EscapeXml(data["ifsc_code"]!.ToString().Trim())}</IFSCODE>");
+                if (!string.IsNullOrWhiteSpace(data["account_number"]?.ToString()))
+                    xml.AppendLine($"                <ACCOUNTNUMBER>{EscapeXml(data["account_number"]!.ToString().Trim())}</ACCOUNTNUMBER>");
                 xml.AppendLine($"                <TRANSFERMODE>{EscapeXml(transferMode)}</TRANSFERMODE>");
                 xml.AppendLine($"                <AMOUNT>{(isDebit ? "-" : "")}{Fmt(amount)}</AMOUNT>");
                 xml.AppendLine("              </BANKALLOCATIONS.LIST>");
             }
+            AppendCostCentreAllocations(xml, data, ledgerName, signedAmt);
             xml.AppendLine("            </ALLLEDGERENTRIES.LIST>");
         }
 
@@ -1030,14 +1461,16 @@ internal static class VoucherPushXmlBuilder
         if (Math.Abs(dr - cr) > 0.01m)
             return ("", $"Journal entries balance nahi hain (Dr {Fmt(dr)} vs Cr {Fmt(cr)}).");
 
+        var effectiveDate = TallyDate(data["effective_date"]?.ToString()) ?? date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var xml = new StringBuilder();
         AppendEnvelopeStart(xml, companyName, "Journal", "Accounting Voucher View", guid);
         xml.AppendLine($"            <DATE>{date:yyyyMMdd}</DATE>");
         xml.AppendLine($"            <VCHSTATUSDATE>{date:yyyyMMdd}</VCHSTATUSDATE>");
         xml.AppendLine("            <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME>");
         AppendIdentity(xml, guid, "Journal", data["voucher_number"]?.ToString());
+        AppendExtendedVoucherFields(xml, data, includeInvoiceFields: false);
         xml.AppendLine("            <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>");
-        xml.AppendLine($"            <EFFECTIVEDATE>{date:yyyyMMdd}</EFFECTIVEDATE>");
+        xml.AppendLine($"            <EFFECTIVEDATE>{effectiveDate}</EFFECTIVEDATE>");
         if (!string.IsNullOrWhiteSpace(narration))
         {
             xml.AppendLine($"            <NARRATION>{EscapeXml(narration)}</NARRATION>");
@@ -1045,10 +1478,13 @@ internal static class VoucherPushXmlBuilder
 
         foreach (var entry in resolved)
         {
+            var signedAmt = entry.IsDebit ? -entry.Amount : entry.Amount;
             xml.AppendLine("            <ALLLEDGERENTRIES.LIST>");
             xml.AppendLine($"              <LEDGERNAME>{EscapeXml(entry.Ledger)}</LEDGERNAME>");
             xml.AppendLine($"              <ISDEEMEDPOSITIVE>{(entry.IsDebit ? "Yes" : "No")}</ISDEEMEDPOSITIVE>");
             xml.AppendLine($"              <AMOUNT>{(entry.IsDebit ? "-" : "")}{Fmt(entry.Amount)}</AMOUNT>");
+            AppendBillAllocations(xml, data, entry.Ledger, signedAmt);
+            AppendCostCentreAllocations(xml, data, entry.Ledger, signedAmt);
             xml.AppendLine("            </ALLLEDGERENTRIES.LIST>");
         }
 

@@ -41,7 +41,7 @@ export function computeItemDiscount(quantity, rate, discountType = 'PERCENTAGE',
   };
 }
 
-export function calculateVoucherEdit(items, { taxMode = 'intra', roundOff = 0, billDiscount = 0, freight = 0, packing = 0, autoRound = false } = {}) {
+export function calculateVoucherEdit(items, { taxMode = 'intra', roundOff = 0, billDiscount = 0, freight = 0, packing = 0, unallocatedCess = 0, autoRound = false } = {}) {
   const lines = items.map(item => {
     const quantity = Number(item.quantity), rate = Number(item.rate), gstRate = Number(item.gst_rate);
     const discountType = String(item.discount_type || item.discountType || 'PERCENTAGE').toUpperCase() === 'AMOUNT' ? 'AMOUNT' : 'PERCENTAGE';
@@ -54,20 +54,26 @@ export function calculateVoucherEdit(items, { taxMode = 'intra', roundOff = 0, b
     const gst = roundMoney(disc.taxable_amount * gstRate / 100);
     const cgst = taxMode === 'intra' ? roundMoney(gst / 2) : 0;
     const sgst = taxMode === 'intra' ? roundMoney(gst - cgst) : 0;
-    return { ...item, quantity, rate, ...disc, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: taxMode === 'inter' ? gst : 0, gst_amount: gst };
+    const cessRate = item.cess_rate == null || item.cess_rate === '' ? null : Number(item.cess_rate);
+    const cess = cessRate == null ? Number(item.cess_amount ?? 0) : roundMoney(disc.taxable_amount * cessRate / 100);
+    if ((cessRate != null && (!Number.isFinite(cessRate) || cessRate < 0)) || !Number.isFinite(cess) || cess < 0)
+      throw new Error('Check item Cess rate and amount.');
+    return { ...item, quantity, rate, ...disc, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: taxMode === 'inter' ? gst : 0, gst_amount: gst, cess_rate: cessRate, cess_amount: roundMoney(cess) };
   });
   const sum = key => roundMoney(lines.reduce((total, line) => total + line[key], 0));
   const taxable = sum('taxable_amount'), cgst = sum('cgst_amount'), sgst = sum('sgst_amount'), igst = sum('igst_amount');
+  if (!Number.isFinite(Number(unallocatedCess)) || Number(unallocatedCess) < 0) throw new Error('Check the voucher Cess amount.');
+  const cess = roundMoney(sum('cess_amount') + Number(unallocatedCess));
   const freightAmt = roundMoney(Number(freight || 0));
   const packingAmt = roundMoney(Number(packing || 0));
   if (!Number.isFinite(freightAmt) || !Number.isFinite(packingAmt)) throw new Error('Check freight and packing amounts.');
   const discountVal = Number(billDiscount || 0);
   const maxDiscount = roundMoney(taxable + Math.max(0, freightAmt) + Math.max(0, packingAmt));
   if (!Number.isFinite(discountVal) || discountVal < 0 || discountVal > maxDiscount) throw new Error('Bill discount must be between zero and the taxable value.');
-  const beforeRound = roundMoney(taxable + cgst + sgst + igst + freightAmt + packingAmt - discountVal);
+  const beforeRound = roundMoney(taxable + cgst + sgst + igst + cess + freightAmt + packingAmt - discountVal);
   const rounding = autoRound ? roundMoney(Math.round(beforeRound) - beforeRound) : roundMoney(Number(roundOff));
   if (!Number.isFinite(rounding)) throw new Error('Check round off amount.');
   return { lines, taxable_amount: taxable, subtotal: taxable, item_discount_amount: sum('discount_amount'), cgst_amount: cgst, sgst_amount: sgst,
-    igst_amount: igst, gst_amount: roundMoney(cgst + sgst + igst), freight_amount: freightAmt, packing_amount: packingAmt, discount_amount: roundMoney(discountVal), round_off: rounding,
+    igst_amount: igst, gst_amount: roundMoney(cgst + sgst + igst), cess_amount: cess, unallocated_cess: roundMoney(unallocatedCess), freight_amount: freightAmt, packing_amount: packingAmt, discount_amount: roundMoney(discountVal), round_off: rounding,
     total_amount: roundMoney(beforeRound + rounding), grand_total: roundMoney(beforeRound + rounding), tax_mode: taxMode };
 }

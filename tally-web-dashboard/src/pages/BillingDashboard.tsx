@@ -457,9 +457,7 @@ export default function BillingDashboard() {
                         ) : (
                             <div className="divide-y divide-[var(--border)]">
                                 {recentInvoices.map((invoice) => {
-                                    const invoiceTarget = invoice.status === 'synced' && invoice.id
-                                        ? `/invoice/${encodeURIComponent(invoice.id)}`
-                                        : `/vouchers/${encodeURIComponent(invoice.id)}`;
+                                    const invoiceTarget = `/invoice/${encodeURIComponent(invoice.id)}`;
 
                                     return (
                                     <SafeLink

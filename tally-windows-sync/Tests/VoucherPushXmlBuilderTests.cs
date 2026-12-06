@@ -45,6 +45,25 @@ public class VoucherPushXmlBuilderTests
         return ctx;
     }
 
+    [Fact]
+    public void InvoiceCessIsPostedAndBalancesWithThePartyTotal()
+    {
+        var context = CreateContext();
+        context.Ledgers.Add(new Ledger { Name = "GST Cess", ParentGroup = "Duties & Taxes" });
+        var data = JObject.Parse("""
+          {"grand_total":130,"cgst_amount":9,"sgst_amount":9,"cess_amount":12,
+           "inventory_entries":[{"stock_item_name":"Shoe A","quantity":1,"rate":100,"taxable_amount":100,"gst_rate":18,"cess_rate":12}]}
+          """);
+        var (xml, error) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", data, new DateTime(2026, 12, 6),
+            "Jaipur Customer", "Cess test", "Sales", context, "cess-test");
+        Assert.Null(error);
+        var document = AssertBalancedVoucher(xml, true);
+        Assert.Contains(document.Descendants("RATEDETAILS.LIST"), row =>
+            row.Element("GSTRATEDUTYHEAD")?.Value == "Cess" && row.Element("GSTRATE")?.Value == "12");
+        Assert.Contains(document.Descendants("LEDGERENTRIES.LIST"), row =>
+            row.Element("LEDGERNAME")?.Value == "GST Cess" && row.Element("AMOUNT")?.Value == "12");
+    }
+
     private static XDocument AssertBalancedVoucher(string xml, bool isInvoiceView)
     {
         Assert.False(string.IsNullOrWhiteSpace(xml));
@@ -405,5 +424,167 @@ public class VoucherPushXmlBuilderTests
         """);
         var (_, journalErr) = VoucherPushXmlBuilder.BuildJournalVoucherXml("Demo Co", badJournal, d, "", ctx, "bad-j");
         Assert.Contains("balance nahi", journalErr, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ExtendedTallyFieldsPopulateAcrossInvoiceMoneyContraAndJournal()
+    {
+        var ctx = CreateContext();
+        var d = new DateTime(2026, 12, 6);
+
+        var salesFull = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-06",
+          "effective_date": "2026-12-06",
+          "reference_number": "REF-EXT-01",
+          "reference_date": "2026-12-05",
+          "is_optional": true,
+          "is_post_dated": false,
+          "party_name": "Jaipur Customer",
+          "party_mailing_name": "Jaipur Customer Pvt Ltd",
+          "party_pincode": "302022",
+          "party_country": "India",
+          "party_gstin": "08AAAAA0000A1Z5",
+          "party_state": "Rajasthan",
+          "place_of_supply": "Rajasthan",
+          "gst_registration_type": "Regular",
+          "party_address": "Plot 88, RIICO\nJaipur",
+          "consignee_name": "Jaipur Warehouse",
+          "consignee_gstin": "08AAAAA0000A1Z5",
+          "consignee_state": "Rajasthan",
+          "consignee_pincode": "302029",
+          "consignee_country": "India",
+          "consignee_address": "Warehouse 14\nSitapura, Jaipur",
+          "delivery_note": "DN-101",
+          "delivery_note_date": "2026-12-05",
+          "dispatch_doc_no": "DOC-202",
+          "dispatch_through": "VRL Roadways",
+          "destination": "Jaipur Depot",
+          "carrier_name": "VRL Logistics",
+          "lr_number": "LR-555",
+          "lr_date": "2026-12-05",
+          "vehicle_number": "RJ14GA1122",
+          "dispatch_from_name": "Factory A",
+          "dispatch_from_place": "Sitapura",
+          "dispatch_from_state": "Rajasthan",
+          "dispatch_from_pincode": "302022",
+          "bill_to_place": "Jaipur",
+          "ship_to_place": "Sitapura",
+          "buyers_order_number": "PO-888",
+          "buyers_order_date": "2026-12-04",
+          "payment_terms": "30 Days",
+          "other_references": "REF-OTHER-9",
+          "terms_of_delivery": "Ex-Factory; Freight Paid",
+          "eway_bill_number": "181002345678",
+          "eway_bill_date": "2026-12-06",
+          "eway_doc_type": "Tax Invoice",
+          "eway_sub_type": "Supply",
+          "eway_distance_km": "45",
+          "eway_transport_mode": "1 - Road",
+          "eway_transporter_name": "VRL Logistics",
+          "eway_transporter_id": "29AAACV2991F1Z1",
+          "eway_doc_no": "LR-555",
+          "eway_vehicle_number": "RJ14GA1122",
+          "eway_vehicle_type": "R - Regular",
+          "eway_consignor_place": "Jaipur",
+          "eway_consignor_pincode": "302022",
+          "eway_consignee_place": "Jaipur",
+          "eway_consignee_pincode": "302029",
+          "is_reverse_charge": true,
+          "is_ecommerce_supply": true,
+          "ecommerce_gstin": "29ABCDE1234F1Z2",
+          "gst_supply_type": "Regular",
+          "shipping_bill_no": "SB-001",
+          "shipping_bill_date": "2026-12-05",
+          "port_code": "INNSA1",
+          "lut_number": "LUT-99",
+          "lut_date": "2026-04-01",
+          "lut_expiry_date": "2027-03-31",
+          "bond_number": "BND-77",
+          "bill_of_entry_no": "BOE-12",
+          "bill_of_entry_date": "2026-12-03",
+          "irn": "irn-hash-123",
+          "irn_ack_no": "11260001",
+          "irn_ack_date": "2026-12-06",
+          "irn_qr_code": "qr-payload",
+          "bill_allocations": [
+            { "bill_name": "BILL-EXT-01", "bill_type": "New Ref", "credit_period": "30 Days", "amount": 118 }
+          ],
+          "cgst_amount": 9,
+          "sgst_amount": 9,
+          "grand_total": 118,
+          "inventory_entries": [
+            {
+              "stock_item_name": "Shoe A",
+              "hsn_code": "6403",
+              "quantity": 1,
+              "actual_quantity": 2,
+              "billed_quantity": 1,
+              "rate": 100,
+              "taxable_amount": 100,
+              "amount": 100,
+              "gst_rate": 18,
+              "item_description": "Line 1 desc\nLine 2 desc",
+              "godown_name": "Main Location",
+              "batch_name": "BATCH-A",
+              "mfg_date": "2026-12-01",
+              "expiry_date": "2027-12-01",
+              "tracking_number": "TRK-01",
+              "order_number": "ORD-01"
+            }
+          ]
+        }
+        """);
+
+        var (sXml, sErr) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", salesFull, d, "Jaipur Customer", "Line A\nLine B", "Sales", ctx, "g-full-1");
+        Assert.Null(sErr);
+        var sDoc = AssertBalancedVoucher(sXml, isInvoiceView: true);
+        var sv = sDoc.Descendants("VOUCHER").Single();
+        Assert.Equal("REF-EXT-01", sv.Element("REFERENCE")?.Value);
+        Assert.Equal("20261205", sv.Element("REFERENCEDATE")?.Value);
+        Assert.Equal("Yes", sv.Element("ISOPTIONAL")?.Value);
+        Assert.Equal("No", sv.Element("ISPOSTDATED")?.Value);
+        Assert.Equal("Jaipur Warehouse", sv.Element("CONSIGNEEMAILINGNAME")?.Value);
+        Assert.Equal("302029", sv.Element("CONSIGNEEPINCODE")?.Value);
+        Assert.Equal(new[] { "Warehouse 14", "Sitapura, Jaipur" }, sv.Element("BASICBUYERADDRESS.LIST")!.Elements("BASICBUYERADDRESS").Select(x => x.Value).ToArray());
+        Assert.Equal("DN-101", sv.Element("INVOICEDELNOTES.LIST")?.Element("BASICSHIPDELIVERYNOTE")?.Value);
+        Assert.Equal("PO-888", sv.Element("INVOICEORDERLIST.LIST")?.Element("BASICPURCHASEORDERNO")?.Value);
+        Assert.Equal("181002345678", sv.Element("EWAYBILLDETAILS.LIST")?.Element("BILLNUMBER")?.Value);
+        Assert.Equal("45", sv.Element("EWAYBILLDETAILS.LIST")?.Element("TRANSPORTDETAILS.LIST")?.Element("DISTANCE")?.Value);
+        Assert.Equal("irn-hash-123", sv.Element("IRN")?.Value);
+        Assert.Equal("SB-001", sv.Element("SHIPPINGBILLNO")?.Value);
+        Assert.Contains("Line A\nLine B", sv.Element("NARRATION")?.Value);
+
+        var inv = sv.Elements("ALLINVENTORYENTRIES.LIST").Single();
+        Assert.Equal(" 2 PCS", inv.Element("ACTUALQTY")?.Value);
+        Assert.Equal(" 1 PCS", inv.Element("BILLEDQTY")?.Value);
+        Assert.Equal(new[] { "Line 1 desc", "Line 2 desc" }, inv.Element("BASICUSERDESCRIPTION.LIST")!.Elements("BASICUSERDESCRIPTION").Select(x => x.Value).ToArray());
+        Assert.Equal("BATCH-A", inv.Element("BATCHALLOCATIONS.LIST")?.Element("BATCHNAME")?.Value);
+        Assert.Equal("TRK-01", inv.Element("BATCHALLOCATIONS.LIST")?.Element("TRACKINGNUMBER")?.Value);
+
+        var bill = sv.Descendants("BILLALLOCATIONS.LIST").Single();
+        Assert.Equal("BILL-EXT-01", bill.Element("NAME")?.Value);
+        Assert.Equal("30 Days", bill.Element("BILLCREDITPERIOD")?.Value);
+        Assert.Equal("-118", bill.Element("AMOUNT")?.Value);
+
+        var receiptFull = JObject.Parse("""
+        {
+          "voucher_date": "2026-12-06",
+          "reference_number": "RCP-REF-1",
+          "reference_date": "2026-12-06",
+          "party_name": "Jaipur Customer",
+          "cash_bank_ledger": "HDFC Bank",
+          "amount": 500,
+          "bill_allocations": [{ "bill_name": "BILL-EXT-01", "bill_type": "Agst Ref", "amount": 500 }],
+          "bank_allocations": [{ "transaction_type": "e-Fund Transfer", "instrument_number": "UTR-77", "instrument_date": "2026-12-06", "bank_name": "HDFC Bank", "transfer_mode": "IMPS", "ifsc_code": "HDFC0000001", "account_number": "123456", "amount": 500 }]
+        }
+        """);
+        var (rXml, rErr) = VoucherPushXmlBuilder.BuildMoneyVoucherXml("Demo Co", "Receipt", receiptFull, d, "Jaipur Customer", "R1\nR2", "HDFC Bank", ctx, "g-full-2");
+        Assert.Null(rErr);
+        var rDoc = AssertBalancedVoucher(rXml, isInvoiceView: false);
+        Assert.Equal("RCP-REF-1", rDoc.Descendants("VOUCHER").Single().Element("REFERENCE")?.Value);
+        Assert.Equal("UTR-77", rDoc.Descendants("BANKALLOCATIONS.LIST").Single().Element("INSTRUMENTNUMBER")?.Value);
+        Assert.Equal("IMPS", rDoc.Descendants("BANKALLOCATIONS.LIST").Single().Element("TRANSFERMODE")?.Value);
+        Assert.Equal("BILL-EXT-01", rDoc.Descendants("BILLALLOCATIONS.LIST").Single().Element("NAME")?.Value);
     }
 }

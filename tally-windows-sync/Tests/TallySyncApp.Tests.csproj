@@ -50,6 +50,7 @@
     <Compile Include="..\Services\VoucherEditXml.cs" />
     <Compile Include="..\Services\VoucherInventoryPayload.cs" />
     <Compile Include="..\Services\VoucherPushXmlBuilder.cs" />
+    <Compile Include="..\Services\MasterPushXmlBuilder.cs" />
     <Compile Include="..\Models\SyncModels.cs" />
     <Compile Include="..\Models\CompanyCardItem.cs" />
     <Compile Include="..\Services\OfflineQueueService.cs" />

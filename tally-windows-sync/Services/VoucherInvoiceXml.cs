@@ -307,7 +307,7 @@ internal static class VoucherInvoiceXml
         var ifsc = CleanOptional(Value(bankNode, "IFSCODE", "IFSC"));
         var acct = CleanOptional(Value(bankNode, "ACCOUNTNUMBER", "BANKACNO"));
         var transferMode = CleanOptional(Value(bankNode, "TRANSFERMODE"));
-        if (txType == null && instNo == null && bankName == null && favouring == null && ifsc == null && acct == null)
+        if (txType == null && instNo == null && bankName == null && favouring == null && ifsc == null && acct == null && transferMode == null)
             return null;
         var row = new Dictionary<string, object>
         {
@@ -491,7 +491,7 @@ internal static class VoucherInvoiceXml
 
         var descLines = node.Elements("BASICUSERDESCRIPTION.LIST").Elements("BASICUSERDESCRIPTION")
             .Select(d => d.Value.Trim()).Where(d => d.Length > 0).ToList();
-        if (descLines.Count > 0) item.ItemDescription = string.Join(", ", descLines);
+        if (descLines.Count > 0) item.ItemDescription = string.Join("\n", descLines);
 
         var batchNode = node.Elements("BATCHALLOCATIONS.LIST").FirstOrDefault();
         if (batchNode != null)

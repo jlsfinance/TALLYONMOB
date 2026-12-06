@@ -46,3 +46,11 @@ test('freight, packing, bill discount and negative round off stay balanced to pa
   assert.equal(r2.round_off, -0.5);
   assert.equal(r2.grand_total, 223.7);
 });
+test('Cess stays in edited totals and keeps amount-only Cess from older vouchers', () => {
+  const line = { quantity: 1, rate: 100, gst_rate: 18, cess_rate: 12 };
+  const edited = calculateVoucherEdit([line], { unallocatedCess: 3 });
+  assert.equal(edited.lines[0].cess_amount, 12);
+  assert.equal(edited.cess_amount, 15);
+  assert.equal(edited.grand_total, 133);
+  assert.equal(calculateVoucherEdit([{ ...line, cess_rate: null, cess_amount: 5 }]).grand_total, 123);
+});

@@ -1,6 +1,24 @@
 /* Parties: a compact surface with readable colours in both themes. */
-.app-shell .parties-screen { background: var(--background) !important; color: var(--on-surface); }
+.app-shell .parties-screen { background: var(--background) !important; color: var(--on-surface); max-width: 100%; overflow-x: clip; }
 .app-shell .parties-screen main { padding: 10px 10px 0; }
+html:not(.dark) .parties-screen [class~="bg-[#0f172a]/80"],
+html:not(.dark) .parties-screen [class~="bg-[#0f172a]"],
+html:not(.dark) .parties-screen [class~="bg-[#121c33]"],
+html:not(.dark) .parties-screen [class~="bg-[#142038]"],
+html:not(.dark) .parties-screen [class~="bg-[#17233d]"] {
+  background: var(--surface) !important;
+  border-color: var(--border) !important;
+}
+html:not(.dark) .parties-screen [class~="hover:bg-[#142038]"]:hover,
+html:not(.dark) .parties-screen [class~="hover:bg-[#1a2949]"]:hover {
+  background: var(--surface-hover) !important;
+}
+html:not(.dark) .parties-screen [class~="border-[#1b2848]"],
+html:not(.dark) .parties-screen [class~="border-[#23355e]"],
+html:not(.dark) .parties-screen [class~="border-[#23355a]"],
+html:not(.dark) .parties-screen [class~="border-[#223359]"] {
+  border-color: var(--border) !important;
+}
 .app-shell .parties-metrics { gap: 0 !important; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .app-shell .parties-metrics > div { background: var(--surface) !important; background-image: none !important; border: 0 !important; border-radius: 0 !important; padding: 10px !important; box-shadow: inset -1px -1px var(--border) !important; }
 .app-shell .parties-metrics > div:nth-child(2) { background: var(--success-bg) !important; }
@@ -94,7 +112,7 @@
 .app-shell .party-list-group .party-list-card { padding: 6px 10px !important; }
 .app-shell .party-list-group .party-bills { margin-top: 3px; }
 /* The document is the only vertical scroller on the ledger screen. */
-.ledger-layout, .ledger-layout > main { overflow-x: clip !important; overflow-y: visible !important; min-height: 100dvh; }
+.ledger-layout, .ledger-layout > main { overflow-x: clip !important; overflow-y: visible !important; min-height: 100dvh; max-width: 100%; }
 .ledger-layout .parties-screen { min-height: 100dvh; }
 .ledger-layout .party-list-group { overflow: clip; }
 .ledger-layout .party-list-row { min-width: 0; }

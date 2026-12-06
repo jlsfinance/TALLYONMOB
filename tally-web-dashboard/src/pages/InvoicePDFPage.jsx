@@ -21,16 +21,7 @@ import './InvoicePreview.css';
 import { InvoiceStyledDocument, renderStyledInvoicePDF, addSyncoraPDFFooter } from './InvoiceStyledDocument';
 import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemMeta, formatItemSubLine, formatShortDate } from '../lib/tallyDetails.mjs';
 import { generateQrDataUrl, useQrDataUrl } from '../lib/qrCodeDataUrl';
-
-const INVOICE_STYLES = [
-    { id: 'classic', name: 'Tally', description: 'Accounting grid', color: '#193a4a', tint: [255, 255, 255] },
-    { id: 'blue', name: 'Modern', description: 'Business blue', color: '#126ba1', tint: [232, 244, 252] },
-    { id: 'green', name: 'Minimal', description: 'Clean green', color: '#008a69', tint: [231, 247, 239] },
-    { id: 'gold', name: 'Elegant', description: 'Warm gold', color: '#ad7820', tint: [255, 247, 229] },
-    { id: 'desi', name: 'Desi', description: 'Traditional red', color: '#b33d32', tint: [255, 239, 235] },
-    { id: 'retro', name: 'Retro', description: 'Classic brown', color: '#825633', tint: [249, 242, 230] },
-    { id: 'compact', name: 'Compact', description: 'Simple neutral', color: '#576579', tint: [239, 243, 247] },
-];
+import { INVOICE_STYLES, resolveInvoiceStyleId, getInvoiceTheme } from '../lib/invoiceThemes.mjs';
 
 const toNumber = (value) => {
     const parsed = Number(value);
@@ -153,7 +144,7 @@ export default function InvoicePDFPage() {
     const [template, setTemplate] = useState('classic');
     const [templateSettingsOpen, setTemplateSettingsOpen] = useState(false);
     const [actionsOpen, setActionsOpen] = useState(false);
-    const activeTemplate = INVOICE_STYLES.find(item => item.id === template) || INVOICE_STYLES[0];
+    const activeTemplate = getInvoiceTheme(template);
     const [upiId, setUpiId] = useState('');
     const [scale, setScale] = useState(1);
     const [isMobile, setIsMobile] = useState(false);
@@ -183,7 +174,7 @@ export default function InvoicePDFPage() {
         if (id && selectedCompany?.id) {
             loadInvoice();
             const savedTemplate = localStorage.getItem(`syncora_invoice_style_${selectedCompany.id}`);
-            setTemplate(INVOICE_STYLES.some(item => item.id === savedTemplate) ? savedTemplate : 'classic');
+            setTemplate(resolveInvoiceStyleId(savedTemplate));
             const savedUpi = localStorage.getItem(`upi_${selectedCompany.id}`);
             if (savedUpi) setUpiId(savedUpi);
         }
@@ -342,8 +333,8 @@ export default function InvoicePDFPage() {
                     }
                 };
                 const [stockResult, ledgerResult, stockItemsResult] = await Promise.all([
-                    supabase.from('voucher_stock_entries').select('*').eq('is_deleted', false).eq('is_deleted', false).in('voucher_id', voucherLookupIds),
-                    supabase.from('voucher_ledger_entries').select('*').eq('is_deleted', false).eq('is_deleted', false).in('voucher_id', voucherLookupIds),
+                    supabase.from('voucher_stock_entries').select('*').eq('is_deleted', false).in('voucher_id', voucherLookupIds),
+                    supabase.from('voucher_ledger_entries').select('*').eq('is_deleted', false).in('voucher_id', voucherLookupIds),
                     loadStockMasters()
                 ]);
 
@@ -992,10 +983,9 @@ export default function InvoicePDFPage() {
     // Generate Professional PDF using jsPDF
     const generatePDF = async (action = 'download') => {
         const doc = new jsPDF('p', 'mm', 'a4');
-        const type = String(invoice?.voucher_type || '').toLowerCase();
-        const isStyledAccounting = type.includes('receipt') || type.includes('payment') || type.includes('contra') || (type.includes('journal') && items.length === 0);
-        if (template !== 'classic' && !isStyledAccounting) {
-            await renderStyledInvoicePDF(doc, { invoice, company: companyInfo, items, visibility: columnVisibility, theme: activeTemplate, formatDate, numberToWords, hsnSummary });
+        if (template !== 'classic') {
+            const pdfLedgers = ledgerLineEntries.filter(l => l.ledger_name && Math.abs(Number(l.amount) || 0) > 0);
+            await renderStyledInvoicePDF(doc, { invoice, company: companyInfo, items, ledgerEntries: pdfLedgers, visibility: columnVisibility, theme: activeTemplate, formatDate, numberToWords, hsnSummary, upiId });
             await finishPDF(doc, action);
             return;
         }
@@ -1796,12 +1786,23 @@ export default function InvoicePDFPage() {
         <div className="invoice-preview-page bg-[#f8f9fa] min-h-screen pb-10 font-sans">
             {/* Header Actions Portal */}
             <HeaderPortal type="title">
-                <div className="invoice-header-title flex items-center gap-1.5">
+                <div className="invoice-header-title flex items-center gap-1.5 min-w-0">
                     <button type="button" className="invoice-preview-back" aria-label="Back" onClick={() => navigate(backTarget)}><ArrowLeft size={18} /></button>
                     <div className="min-w-0">
-                    <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none">Invoice #{invoice?.invoice_number}</h1>
-                    <p className="hidden md:block text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest mt-0.5">{invoice?.voucher_type} - {formatDate(invoice?.invoice_date)}</p>
-                    <TallyPushBadge narration={invoice?.narration} />
+                    <div className="flex items-center gap-2 flex-nowrap">
+                        <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none whitespace-nowrap">Invoice #{invoice?.invoice_number}</h1>
+                        <div className="hidden md:flex items-center gap-1.5 shrink-0">
+                            <TallyPushBadge narration={invoice?.narration} />
+                            <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                        <p className="hidden md:block text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest">{invoice?.voucher_type} - {formatDate(invoice?.invoice_date)}</p>
+                        <div className="flex md:hidden items-center gap-1.5">
+                            <TallyPushBadge narration={invoice?.narration} />
+                            <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
+                        </div>
+                    </div>
                     </div>
                 </div>
             </HeaderPortal>
@@ -1836,6 +1837,14 @@ export default function InvoicePDFPage() {
                         <span className="hidden md:inline text-[10px] font-bold uppercase tracking-wider">Download</span>
                     </button>
                     <button
+                        onClick={() => setActionsOpen(o => !o)}
+                        className="hidden md:flex p-1.5 md:p-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg md:rounded-xl items-center transition-all active:scale-95"
+                        title="Edit / delete voucher"
+                        aria-label="Edit or delete voucher"
+                    >
+                        <MoreVertical size={16} />
+                    </button>
+                    <button
                         onClick={() => setTemplateSettingsOpen(true)}
                         className="p-1.5 md:p-2 md:px-3 md:py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
                         title="Invoice settings"
@@ -1843,14 +1852,6 @@ export default function InvoicePDFPage() {
                     >
                         <Settings2 size={16} />
                         <span className="hidden md:inline text-[10px] font-bold uppercase tracking-wider">Settings</span>
-                    </button>
-                    <button
-                        onClick={() => setActionsOpen(o => !o)}
-                        className="hidden md:flex p-1.5 md:p-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg md:rounded-xl items-center transition-all active:scale-95"
-                        title="Edit / delete voucher"
-                        aria-label="Edit or delete voucher"
-                    >
-                        <MoreVertical size={16} />
                     </button>
                 </div>
             </HeaderPortal>
@@ -1882,17 +1883,16 @@ export default function InvoicePDFPage() {
                 type="button"
                 onClick={() => setActionsOpen(o => !o)}
                 aria-label="Edit or delete voucher"
-                className="md:hidden fixed bottom-24 right-4 z-[60] h-14 w-14 rounded-full bg-slate-700 text-white shadow-xl flex items-center justify-center active:scale-95"
+                className="md:hidden fixed bottom-44 right-3 z-[60] h-11 w-11 rounded-full bg-slate-700/95 text-white shadow-xl flex items-center justify-center active:scale-95"
             >
-                <Pencil size={22} />
+                <Pencil size={18} />
             </button>
 
             {/* Universal Document Preview (Scales for Mobile) */}
-            <VoucherEditHistory companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
             <div className="invoice-preview-label md:hidden"><span>INVOICE PREVIEW</span><span>#{invoice?.invoice_number || '—'}</span></div>
-            <div className="invoice-preview-document w-full flex justify-center items-start overflow-hidden">
+            <div className="invoice-preview-document w-full flex justify-center items-start overflow-x-auto pt-2">
                 <div className="relative w-full">
-                    {template !== 'classic' && !isRcpPay ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} /> : <div
+                    {template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={upiId} upiQrUrl={upiQrUrl} /> : <div
                         className={`invoice-document-style invoice-style-${activeTemplate.id} shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] bg-white border border-gray-300 printable-content text-slate-900 mx-auto`}
                         style={{
                             width: isMobile ? '100%' : `${210 * scale}mm`,
@@ -2534,9 +2534,9 @@ export default function InvoicePDFPage() {
                 <section className="invoice-settings-panel" role="dialog" aria-modal="true" aria-labelledby="invoice-settings-title" onClick={event => event.stopPropagation()}>
                     <div className="invoice-settings-heading"><div><h2 id="invoice-settings-title">Invoice settings</h2><p>Apni company ke liye style chunein</p></div><button type="button" aria-label="Close settings" onClick={() => setTemplateSettingsOpen(false)}><X size={20} /></button></div>
                     <div className="invoice-template-grid">{INVOICE_STYLES.map(item => <button type="button" className={`invoice-template-option ${item.id === template ? 'selected' : ''}`} key={item.id} onClick={() => { setTemplate(item.id); try { localStorage.setItem(`syncora_invoice_style_${selectedCompany.id}`, item.id); } catch (error) { console.error('Could not save invoice style', error); } }}>
-                        <span className="invoice-template-mini" style={{ '--template-color': item.color }}><i /><i /><i /></span><span><strong>{item.name}</strong><small>{item.description}</small></span>{item.id === template && <Check size={16} />}
+                        <span className={`invoice-template-mini invoice-template-mini-${item.id}`} style={{ '--template-color': item.color, '--template-secondary': item.secondary }}><i /><i /><i /></span><span><strong>{item.name}</strong><small>{item.subtitle || item.description}</small></span>{item.id === template && <Check size={16} />}
                     </button>)}</div>
-                    <p className="invoice-settings-note">Style isi device par company ke liye save hota hai. Receipt aur payment vouchers Tally layout mein rahenge.</p>
+                    <p className="invoice-settings-note">Style isi device par company ke liye save hota hai. Tally Default wahi rehta hai; MyBillBook, Vyapar, Busy aur Marg sabhi invoices aur Receipt/Payment vouchers par apply hote hain.</p>
                     <button type="button" className="invoice-settings-done" onClick={() => setTemplateSettingsOpen(false)}>Done</button>
                 </section>
             </div>}

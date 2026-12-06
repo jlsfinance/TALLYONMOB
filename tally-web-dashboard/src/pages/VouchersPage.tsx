@@ -29,6 +29,8 @@ const VOUCHER_TYPES = [
     { key: 'Payment', label: 'Payment', icon: <Minus size={12} className="text-amber-400" /> },
     { key: 'Journal', label: 'Journal', icon: <FileText size={12} className="text-violet-400" /> },
     { key: 'Contra', label: 'Contra', icon: <ArrowUpRight size={12} className="text-cyan-400" /> },
+    { key: 'Credit Note', label: 'Credit Note', icon: <ArrowDownLeft size={12} className="text-teal-400" /> },
+    { key: 'Debit Note', label: 'Debit Note', icon: <ArrowUpRight size={12} className="text-orange-400" /> },
 ];
 
 const DATE_RANGE_OPTIONS = [
@@ -79,6 +81,7 @@ const VOUCHER_FIELDS = 'id, voucher_number, party_name, voucher_type, voucher_da
 // ── Main Component ─────────────────────────────────────────
 export default function VouchersPage() {
     const { selectedCompany, can } = useAuth() as any;
+    const canCreateVoucher = typeof can === 'function' ? can('Vouchers:Create') : true;
     const canExportReport = typeof can === 'function' ? can('Reports:Export') : true;
     const navigate = useNavigate();
     const location = useLocation();
@@ -158,11 +161,94 @@ export default function VouchersPage() {
                 rows.push(...batch);
                 if (batch.length < 1000) break;
             }
-            return rows.map((v: any) => ({
+
+            const mappedSynced = rows.map((v: any) => ({
                 ...v,
                 total_amount: Number(v.total_amount ?? v.grand_total ?? 0),
                 sync_status: 'synced',
             }));
+            const syncedById = new Map(mappedSynced.map((v: any) => [String(v.id), v]));
+
+            const { data: pendingRows, error: pendingError } = await supabase
+                .from('pending_transactions')
+                .select('id, transaction_type, status, voucher_data, created_at, error_message')
+                .eq('company_id', companyId)
+                .in('status', ['pending', 'processing', 'failed'])
+                .order('created_at', { ascending: false });
+            if (pendingError) {
+                console.warn('[VouchersPage] failed loading pending_transactions', pendingError);
+            }
+
+            const NON_VOUCHER_TX_TYPES = new Set([
+                'LEDGER_CREATE', 'PARTY_CREATE', 'LEDGER_ALTER', 'LEDGER_UPDATE',
+                'PARTY_PHONE_UPDATE', 'LEDGER_PHONE_UPDATE',
+                'STOCK_ITEM_CREATE', 'ITEM_CREATE', 'STOCK_ITEM_ALTER', 'STOCK_ITEM_UPDATE',
+                'VOUCHER_DELETE',
+            ]);
+            const pendingCreates: any[] = [];
+            const seenEditTargets = new Set<string>();
+            for (const p of (pendingRows || [])) {
+                const rawTxType = String(p.transaction_type || '').toUpperCase();
+                if (NON_VOUCHER_TX_TYPES.has(rawTxType)) continue;
+                const vData = (p.voucher_data && typeof p.voucher_data === 'object') ? p.voucher_data : {};
+                if (vData.master_type) continue;
+                const derivedStatus = p.status === 'failed' ? 'failed' : 'pending';
+                if (p.transaction_type === 'VOUCHER_EDIT') {
+                    const targetId = String(vData.voucherId || vData.voucher_id || '');
+                    if (!targetId || seenEditTargets.has(targetId)) continue;
+                    seenEditTargets.add(targetId);
+                    const target = syncedById.get(targetId);
+                    if (target) {
+                        target.sync_status = derivedStatus;
+                        target.pending_status = p.status;
+                        target.has_pending_edit = true;
+                        target.error_message = p.error_message || target.error_message;
+                        if (vData.voucherNumber || vData.voucher_number) {
+                            target.voucher_number = vData.voucherNumber || vData.voucher_number;
+                        }
+                        if (vData.date || vData.voucher_date) {
+                            target.voucher_date = String(vData.date || vData.voucher_date).slice(0, 10);
+                        }
+                        if (vData.customerName || vData.party_name || vData.partyName) {
+                            target.party_name = vData.customerName || vData.party_name || vData.partyName;
+                        }
+                        const editedTotal = vData.grandTotal ?? vData.total_amount ?? vData.total ?? vData.amount;
+                        if (editedTotal !== undefined && editedTotal !== null && editedTotal !== '') {
+                            target.total_amount = Number(editedTotal) || 0;
+                        }
+                        if (vData.narration !== undefined) {
+                            target.narration = vData.narration;
+                        }
+                    }
+                    continue;
+                }
+
+                const vType = p.transaction_type || vData.voucherType || vData.voucher_type || 'Sales';
+                const vDate = String(vData.voucher_date || vData.date || p.created_at || '').slice(0, 10);
+                if (vDate && (vDate < start || vDate > end)) continue;
+                pendingCreates.push({
+                    id: p.id,
+                    voucher_number: vData.voucher_number || vData.voucherNumber || vData.invoiceNumber || 'PENDING',
+                    party_name: vData.party_name || vData.customerName || vData.partyName || (['Journal', 'Contra'].includes(vType) ? vType : 'Party'),
+                    voucher_type: vType,
+                    voucher_date: vDate || start,
+                    total_amount: Number(vData.grand_total ?? vData.grandTotal ?? vData.total_amount ?? vData.total ?? vData.amount ?? 0),
+                    narration: vData.narration || '',
+                    created_at: p.created_at,
+                    sync_status: derivedStatus,
+                    pending_status: p.status,
+                    error_message: p.error_message,
+                    is_pending_create: true,
+                });
+            }
+
+            const combined = [...pendingCreates, ...mappedSynced];
+            combined.sort((a: any, b: any) => {
+                const dateCmp = String(b.voucher_date || '').localeCompare(String(a.voucher_date || ''));
+                if (dateCmp !== 0) return dateCmp;
+                return String(b.created_at || b.id || '').localeCompare(String(a.created_at || a.id || ''));
+            });
+            return combined;
         },
         { enabled: !!selectedCompany?.id && !!selectedFy, staleTime: 60 * 1000, refetchInterval: 60 * 1000, refetchOnWindowFocus: false }
     );
@@ -372,7 +458,7 @@ export default function VouchersPage() {
     if (!selectedCompany) return null;
 
     return (
-        <div className="pb-24">
+        <div className="pb-24 min-w-0 w-full overflow-x-hidden">
             <HeaderPortal type="title">
                 <div>
                     <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none">Vouchers</h1>
@@ -409,6 +495,16 @@ export default function VouchersPage() {
             <HeaderPortal type="filters">
                 <div className="flex items-center gap-1.5">
                     <span className="text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-wider whitespace-nowrap">{selectedFy}</span>
+                    {canCreateVoucher && (
+                        <button
+                            type="button"
+                            onClick={() => navigate('/create-voucher')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--primary)] text-white rounded-lg text-[10px] font-bold uppercase tracking-wider hover:opacity-90 transition-opacity whitespace-nowrap"
+                        >
+                            <Plus size={12} />
+                            New Voucher
+                        </button>
+                    )}
                     {canExportReport && (
                         <button onClick={handleExportPDF}
                             className="px-2 py-1 bg-[var(--surface-variant)] text-[var(--text-muted)] border border-[var(--border)] rounded-lg text-[9px] font-bold uppercase tracking-wider hover:bg-[var(--surface-active)]">
@@ -603,7 +699,7 @@ export default function VouchersPage() {
                     <EmptyState icon={<FileText size={40} />} title="No Vouchers"
                         description={activeFilters.length > 0 ? 'Try changing or clearing filters' : 'No vouchers found for this period'} />
                 ) : (
-                    <div className="voucher-page-list">
+                    <div className="voucher-page-list min-w-0 w-full">
                         {voucherList.visible.map((v: any, index: number) => (
                                     <div key={v.id || index} className="voucher-page-row">
                                         <TransactionCard
@@ -614,8 +710,21 @@ export default function VouchersPage() {
                                             date={v.voucher_date}
                                             amount={Number(v.total_amount) || 0}
                                             whatsappSent={Boolean(v.whatsapp_sent_at)}
-                                            status={hasTallyPushMarker(v.narration) ? 'Sent to Tally' : v.sync_status || 'Synced'}
-                                            onClick={() => navigate(`/invoice/${encodeURIComponent(v.id)}`, { state: { voucher: v, from: '/vouchers' } })}
+                                            status={
+                                                v.sync_status === 'failed'
+                                                    ? 'Sync Failed'
+                                                    : v.sync_status === 'pending'
+                                                        ? 'Pending Sync'
+                                                        : hasTallyPushMarker(v.narration)
+                                                            ? 'Sent to Tally'
+                                                            : 'Synced'
+                                            }
+                                            onClick={() => navigate(
+                                                v.is_pending_create
+                                                    ? `/edit-invoice/${encodeURIComponent(v.id)}`
+                                                    : `/invoice/${encodeURIComponent(v.id)}`,
+                                                { state: { voucher: v, from: '/vouchers' } }
+                                            )}
                                         />
                                     </div>
                         ))}

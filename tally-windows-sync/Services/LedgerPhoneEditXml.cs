@@ -120,7 +120,7 @@ public static class LedgerPhoneEditXml
         if (string.IsNullOrWhiteSpace(xmlRequest)) return false;
         try
         {
-            var doc = XDocument.Parse(xmlRequest);
+            var doc = XDocument.Parse(TallyFastExtractor.SanitizeXml(xmlRequest));
             return doc.Descendants("LEDGER").Any(l => l.Attributes().Any(a =>
                 a.Name.LocalName.Equals("ACTION", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(a.Value.Trim(), "Alter", StringComparison.OrdinalIgnoreCase)));

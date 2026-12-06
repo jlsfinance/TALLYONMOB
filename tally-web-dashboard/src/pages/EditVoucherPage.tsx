@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { supabase, pendingTransactionApi } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-    ArrowLeft, Save, Trash2, Plus, X, Calendar,
+    ArrowLeft, Save, Plus, X, Calendar, Clock,
     User, FileText, IndianRupee, Package, RefreshCw,
-    AlertCircle, CheckCircle2
+    AlertCircle, ChevronDown, ChevronRight
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,6 +15,12 @@ import { effectiveGstRate } from '@/lib/effectiveGst.mjs';
 import { resolvePartyStateKey, resolvePartyStateName, stateNameFromGstin } from '@/lib/invoiceMasterFields.mjs';
 import { hydratePendingVoucher, hydrateSyncedVoucher } from '@/lib/voucherEditHydration.mjs';
 import { calculateVoucherEdit, roundMoney } from '@/lib/voucherEditTotals.mjs';
+import { makeEditAudit, revisePendingVoucher } from '@/lib/voucherEditAudit.mjs';
+import {
+    emptyExtendedFields,
+    serializeExtendedFieldsForPayload,
+} from '@/lib/voucherExtendedFields.mjs';
+import { TallyExtendedSections } from '@/components/vouchers/TallyExtendedSections';
 
 const formatCurrency = (amount: number) => new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -22,17 +29,34 @@ const formatCurrency = (amount: number) => new Intl.NumberFormat('en-IN', {
     maximumFractionDigits: 2
 }).format(Math.abs(Number(amount)) || 0);
 
+const INPUT_CLS =
+    'w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-2.5 px-3 text-sm text-[var(--on-surface)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--primary)]';
+const LABEL_CLS =
+    'text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block';
+
 interface LineItem {
     stock_item_name: string;
     hsn_code: string;
     unit: string;
     quantity: number;
+    actual_quantity?: number | null;
+    billed_quantity?: number | null;
     rate: number;
     discount_type: 'PERCENTAGE' | 'AMOUNT';
     discount_value: number;
     discount: number;
     amount: number;
     gst_rate: number | '';
+    cess_rate?: number | null;
+    cess_amount?: number;
+    item_description?: string;
+    godown_name?: string;
+    batch_name?: string;
+    mfg_date?: string;
+    expiry_date?: string;
+    tracking_number?: string;
+    order_number?: string;
+    cost_centre?: string;
 }
 
 function applyEditLineTotals(row: LineItem): LineItem {
@@ -53,34 +77,38 @@ function applyEditLineTotals(row: LineItem): LineItem {
     };
 }
 
-import { makeEditAudit, revisePendingVoucher } from '@/lib/voucherEditAudit.mjs';
 export default function EditVoucherPage() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const { selectedCompany, user, can } = useAuth() as any;
     const canEditVoucher = typeof can === 'function' ? can('Vouchers:Edit') : true;
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [voucher, setVoucher] = useState<any>(null);
-    const [isPending, setIsPending] = useState(false); // from pending_transactions
+    const [isPending, setIsPending] = useState(false);
     const [originalSnapshot, setOriginalSnapshot] = useState<any>(null);
+    const [baselineExtended, setBaselineExtended] = useState<Record<string, any>>(emptyExtendedFields);
+    const [extended, setExtended] = useState<Record<string, any>>(emptyExtendedFields);
+    const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({});
+
     const [taxMode, setTaxMode] = useState('intra');
     const [freight, setFreight] = useState(0);
     const [packing, setPacking] = useState(0);
     const [roundOff, setRoundOff] = useState(0);
     const [billDiscount, setBillDiscount] = useState(0);
     const [autoRound, setAutoRound] = useState(false);
+    const [unallocatedCess, setUnallocatedCess] = useState(0);
 
     // Editable fields
     const [partyName, setPartyName] = useState('');
     const [voucherDate, setVoucherDate] = useState('');
     const [voucherType, setVoucherType] = useState('Sales');
     const [narration, setNarration] = useState('');
-    const [placeOfSupply, setPlaceOfSupply] = useState('');
-    const [partyState, setPartyState] = useState('');
-    const [partyGstin, setPartyGstin] = useState('');
-    const [partyAddress, setPartyAddress] = useState('');
+    const [referenceNumber, setReferenceNumber] = useState('');
+    const [referenceDate, setReferenceDate] = useState('');
+    const [accountLedger, setAccountLedger] = useState('');
     const [preservedLedgers, setPreservedLedgers] = useState<{
         freightLedger?: string;
         packingLedger?: string;
@@ -91,14 +119,13 @@ export default function EditVoucherPage() {
         cgstLedger?: string;
         sgstLedger?: string;
         igstLedger?: string;
+        cessLedger?: string;
     }>({});
     const [items, setItems] = useState<LineItem[]>([]);
-    // Receipt/Payment/Journal etc. ka amount + cash/bank ledger (inventory nahi hota)
     const [amount, setAmount] = useState(0);
     const [cashBankLedger, setCashBankLedger] = useState('');
     const [accountingEntries, setAccountingEntries] = useState<any[]>([]);
 
-    // Ledger suggestions for autocomplete
     const [allLedgers, setAllLedgers] = useState<any[]>([]);
     const [cashBankLedgers, setCashBankLedgers] = useState<any[]>([]);
     const [ledgerSuggestions, setLedgerSuggestions] = useState<string[]>([]);
@@ -106,6 +133,18 @@ export default function EditVoucherPage() {
     const [stockSuggestions, setStockSuggestions] = useState<any[]>([]);
     const [showPartySuggestions, setShowPartySuggestions] = useState(false);
     const [activeStockIdx, setActiveStockIdx] = useState<number | null>(null);
+
+    const isItemVoucher = ['Sales', 'Purchase', 'Credit Note', 'Debit Note'].includes(voucherType);
+    const isPurchaseAccount = ['Purchase', 'Debit Note'].includes(voucherType);
+    const needsLedgerEntries = ['Journal', 'Contra'].includes(voucherType);
+
+    const salesLedgers = useMemo(() => allLedgers.filter(l =>
+        String(l.parent || '').trim().toLowerCase() === 'sales accounts'
+    ), [allLedgers]);
+    const purchaseLedgers = useMemo(() => allLedgers.filter(l =>
+        String(l.parent || '').trim().toLowerCase() === 'purchase accounts'
+    ), [allLedgers]);
+    const availableAccountLedgers = isPurchaseAccount ? purchaseLedgers : salesLedgers;
 
     const applyPartySelection = (nextName: string) => {
         setPartyName(nextName);
@@ -117,12 +156,18 @@ export default function EditVoucherPage() {
         const to = resolvePartyStateKey(party);
         if (from && to) setTaxMode(from === to ? 'intra' : 'inter');
         const resolvedState = resolvePartyStateName(party);
-        if (resolvedState) {
-            setPartyState(resolvedState);
-            setPlaceOfSupply(resolvedState);
-        }
-        setPartyGstin(party.gstin || party.gst_number || '');
-        setPartyAddress(party.address || '');
+        const details = (party.tally_party_details && typeof party.tally_party_details === 'object') ? party.tally_party_details : {};
+        setExtended(prev => ({
+            ...prev,
+            party_mailing_name: details.mailing_name || party.name || prev.party_mailing_name,
+            party_state: resolvedState || prev.party_state,
+            place_of_supply: resolvedState || prev.place_of_supply,
+            party_gstin: party.gstin || party.gst_number || details.gstin || prev.party_gstin,
+            gst_registration_type: details.gst_registration_type || prev.gst_registration_type,
+            party_pincode: details.pincode || prev.party_pincode,
+            party_country: details.country || prev.party_country || 'India',
+            party_address: party.address || details.address || prev.party_address,
+        }));
     };
 
     useEffect(() => {
@@ -160,7 +205,6 @@ export default function EditVoucherPage() {
         );
         setCashBankLedgers(cashBank);
 
-        // Load stock items for autocomplete
         const { data: stocks } = await supabase
             .from('stock_items')
             .select('*')
@@ -175,11 +219,11 @@ export default function EditVoucherPage() {
         try {
             const decodedId = decodeURIComponent(id!);
 
-            // Try vouchers table first
             const { data: vData, error: vError } = await supabase
                 .from('vouchers')
                 .select('*')
                 .eq('id', decodedId)
+                .eq('company_id', selectedCompany.id)
                 .single();
 
             if (vData && !vError) {
@@ -210,12 +254,9 @@ export default function EditVoucherPage() {
                 if (mastersError) throw mastersError;
 
                 const hydrated = hydrateSyncedVoucher(vData, ledgerEntries || [], stockEntries || [], masters || [], effectiveGstRate);
+                const ext = { ...(hydrated.extended || emptyExtendedFields()) };
 
-                let initialPartyState = hydrated.partyState;
-                let initialPlaceOfSupply = hydrated.placeOfSupply;
-                let initialPartyGstin = hydrated.partyGstin;
-                let initialPartyAddress = hydrated.partyAddress;
-                if (vData.party_name && (!initialPlaceOfSupply || !initialPartyGstin || !initialPartyAddress)) {
+                if (vData.party_name && (!ext.place_of_supply || !ext.party_gstin || !ext.party_address)) {
                     const { data: partyRows } = await supabase
                         .from('ledgers')
                         .select('*')
@@ -225,13 +266,15 @@ export default function EditVoucherPage() {
                     const partyRow = partyRows?.[0];
                     if (partyRow) {
                         const stateFromParty = resolvePartyStateName(partyRow);
-                        if (!initialPartyState && stateFromParty) initialPartyState = stateFromParty;
-                        if (!initialPlaceOfSupply && stateFromParty) initialPlaceOfSupply = stateFromParty;
-                        if (!initialPartyGstin) initialPartyGstin = partyRow.gstin || partyRow.gst_number || '';
-                        if (!initialPartyAddress) initialPartyAddress = partyRow.address || '';
+                        if (!ext.party_state && stateFromParty) ext.party_state = stateFromParty;
+                        if (!ext.place_of_supply && stateFromParty) ext.place_of_supply = stateFromParty;
+                        if (!ext.party_gstin) ext.party_gstin = partyRow.gstin || partyRow.gst_number || '';
+                        if (!ext.party_address) ext.party_address = partyRow.address || '';
                     }
                 }
 
+                setReferenceNumber(hydrated.referenceNumber || '');
+                setReferenceDate(hydrated.referenceDate || '');
                 setCashBankLedger(hydrated.cashBankLedger);
                 setAccountingEntries(hydrated.accountingEntries);
                 setTaxMode(hydrated.taxMode);
@@ -240,10 +283,12 @@ export default function EditVoucherPage() {
                 setRoundOff(hydrated.roundOff);
                 setBillDiscount(hydrated.billDiscount);
                 setAutoRound(hydrated.autoRound);
-                setPartyState(initialPartyState);
-                setPlaceOfSupply(initialPlaceOfSupply);
-                setPartyGstin(initialPartyGstin);
-                setPartyAddress(initialPartyAddress);
+                setUnallocatedCess(hydrated.unallocatedCess);
+                setExtended(ext);
+                setBaselineExtended(ext);
+                setAccountLedger(
+                    (['Purchase', 'Debit Note'].includes(vData.voucher_type) ? hydrated.purchaseLedger : hydrated.salesLedger) || ''
+                );
                 setPreservedLedgers({
                     freightLedger: hydrated.freightLedger,
                     packingLedger: hydrated.packingLedger,
@@ -254,41 +299,46 @@ export default function EditVoucherPage() {
                     cgstLedger: hydrated.cgstLedger,
                     sgstLedger: hydrated.sgstLedger,
                     igstLedger: hydrated.igstLedger,
+                    cessLedger: hydrated.cessLedger,
                 });
                 setOriginalSnapshot({
                     ...vData,
+                    ...ext,
+                    reference_number: hydrated.referenceNumber || '',
+                    reference_date: hydrated.referenceDate || '',
                     taxable_amount: hydrated.taxableAmount,
                     cgst_amount: hydrated.cgstAmount,
                     sgst_amount: hydrated.sgstAmount,
                     igst_amount: hydrated.igstAmount,
+                    cess_amount: hydrated.cessAmount,
                     freight_amount: hydrated.freight,
                     packing_amount: hydrated.packing,
                     round_off: hydrated.roundOff,
                     discount_amount: hydrated.billDiscount,
-                    place_of_supply: initialPlaceOfSupply,
-                    party_gstin: initialPartyGstin,
-                    party_address: initialPartyAddress,
                     cash_bank_ledger: hydrated.cashBankLedger,
                     inventory_entries: hydrated.items,
                     ledger_entries: hydrated.accountingEntries,
                 });
                 setItems(hydrated.items as LineItem[]);
             } else {
-                // Try pending_transactions
                 const { data: pData, error: pError } = await supabase
                     .from('pending_transactions')
                     .select('*')
                     .eq('id', decodedId)
+                    .eq('company_id', selectedCompany.id)
                     .single();
 
                 if (pData && !pError) {
                     const hydrated = hydratePendingVoucher(pData);
+                    const ext = { ...(hydrated.extended || emptyExtendedFields()) };
                     setVoucher(pData);
                     setIsPending(true);
                     setPartyName(hydrated.partyName);
                     setVoucherDate(hydrated.voucherDate || format(new Date(), 'yyyy-MM-dd'));
                     setVoucherType(hydrated.voucherType);
                     setNarration(hydrated.narration);
+                    setReferenceNumber(hydrated.referenceNumber || '');
+                    setReferenceDate(hydrated.referenceDate || '');
                     setAmount(hydrated.amount);
                     setCashBankLedger(hydrated.cashBankLedger);
                     setAccountingEntries(hydrated.accountingEntries);
@@ -298,10 +348,12 @@ export default function EditVoucherPage() {
                     setRoundOff(hydrated.roundOff);
                     setBillDiscount(hydrated.billDiscount);
                     setAutoRound(hydrated.autoRound);
-                    setPlaceOfSupply(hydrated.placeOfSupply);
-                    setPartyState(hydrated.partyState);
-                    setPartyGstin(hydrated.partyGstin);
-                    setPartyAddress(hydrated.partyAddress);
+                    setUnallocatedCess(hydrated.unallocatedCess);
+                    setExtended(ext);
+                    setBaselineExtended(ext);
+                    setAccountLedger(
+                        (['Purchase', 'Debit Note'].includes(hydrated.voucherType) ? hydrated.purchaseLedger : hydrated.salesLedger) || ''
+                    );
                     setPreservedLedgers({
                         freightLedger: hydrated.freightLedger,
                         packingLedger: hydrated.packingLedger,
@@ -312,6 +364,7 @@ export default function EditVoucherPage() {
                         cgstLedger: hydrated.cgstLedger,
                         sgstLedger: hydrated.sgstLedger,
                         igstLedger: hydrated.igstLedger,
+                        cessLedger: hydrated.cessLedger,
                     });
                     setItems(hydrated.items as LineItem[]);
                 } else {
@@ -352,7 +405,16 @@ export default function EditVoucherPage() {
             discount_value: 0,
             discount: 0,
             amount: 0,
-            gst_rate: 0
+            gst_rate: 0,
+            cess_rate: 0,
+            item_description: '',
+            godown_name: '',
+            batch_name: '',
+            mfg_date: '',
+            expiry_date: '',
+            tracking_number: '',
+            order_number: '',
+            cost_centre: '',
         }]);
     };
 
@@ -369,6 +431,8 @@ export default function EditVoucherPage() {
             hsn_code: stock.hsn_code || '',
             unit: stock.unit || stock.base_unit || '',
             gst_rate: effectiveGstRate(stock, voucherDate),
+            cess_rate: stock.cess_rate ?? stock.raw_data?.cess_rate ?? null,
+            cess_amount: 0,
             rate: nextRate,
         });
         setItems(newItems);
@@ -383,9 +447,9 @@ export default function EditVoucherPage() {
     };
 
     const calculation = useMemo(() => {
-        try { return { totals: calculateVoucherEdit(items, { taxMode, roundOff, billDiscount, freight, packing, autoRound }), error: '' }; }
+        try { return { totals: calculateVoucherEdit(items, { taxMode, roundOff, billDiscount, freight, packing, unallocatedCess, autoRound }), error: '' }; }
         catch (error: any) { return { totals: null, error: error.message }; }
-    }, [items, taxMode, roundOff, billDiscount, freight, packing, autoRound]);
+    }, [items, taxMode, roundOff, billDiscount, freight, packing, unallocatedCess, autoRound]);
     const totalAmount = calculation.totals?.grand_total || 0;
 
     const filteredParties = useMemo(() => {
@@ -395,8 +459,8 @@ export default function EditVoucherPage() {
             .slice(0, 8);
     }, [partyName, ledgerSuggestions]);
 
-    const isItemVoucher = ['Sales', 'Purchase', 'Credit Note', 'Debit Note'].includes(voucherType);
-    const needsLedgerEntries = ['Journal', 'Contra'].includes(voucherType);
+    const canChangeVoucherType = isPending && !voucher?.voucher_data?.is_modification
+        && !voucher?.voucher_data?.original_voucher_id;
     const accountingDebit = roundMoney(accountingEntries.filter(e => e.is_debit).reduce((sum, e) => sum + Number(e.amount || 0), 0));
     const accountingCredit = roundMoney(accountingEntries.filter(e => !e.is_debit).reduce((sum, e) => sum + Number(e.amount || 0), 0));
 
@@ -414,7 +478,7 @@ export default function EditVoucherPage() {
             return;
         }
         if (isItemVoucher && calculation.error) { toast.error(calculation.error); return; }
-        if (needsLedgerEntries && (accountingEntries.length < 2 || accountingEntries.some(e => !e.ledger_name?.trim() || Number(e.amount) <= 0) || accountingDebit !== accountingCredit)) {
+        if (needsLedgerEntries && (accountingEntries.length < 2 || accountingEntries.some(e => !e.ledger_name?.trim() || Number(e.amount) <= 0) || Math.abs(accountingDebit - accountingCredit) > 0.009)) {
             toast.error('Enter balanced debit and credit ledger entries.'); return;
         }
         if (!isItemVoucher && !needsLedgerEntries && amount <= 0) {
@@ -431,62 +495,72 @@ export default function EditVoucherPage() {
         const companyState = resolvePartyStateName(selectedCompany)
             || stateNameFromGstin(selectedCompany?.gstin || selectedCompany?.gst_number)
             || undefined;
+
+        const extPayload = serializeExtendedFieldsForPayload(extended, baselineExtended);
+
+        const resolvedSalesLedger = isPurchaseAccount ? undefined : (accountLedger || preservedLedgers.salesLedger || undefined);
+        const resolvedPurchaseLedger = isPurchaseAccount ? (accountLedger || preservedLedgers.purchaseLedger || undefined) : undefined;
+
         const amountFields = isItemVoucher
             ? {
                 ...calculation.totals,
                 lines: undefined,
                 auto_round: autoRound,
-                place_of_supply: placeOfSupply.trim() || undefined,
-                party_state: (partyState || placeOfSupply).trim() || undefined,
-                state: (partyState || placeOfSupply).trim() || undefined,
                 company_state: companyState,
-                party_gstin: partyGstin.trim() || undefined,
-                party_address: partyAddress.trim() || undefined,
                 freight_ledger: preservedLedgers.freightLedger || undefined,
                 packing_ledger: preservedLedgers.packingLedger || undefined,
                 discount_ledger: preservedLedgers.discountLedger || undefined,
                 round_off_ledger: preservedLedgers.roundOffLedger || undefined,
-                sales_ledger: preservedLedgers.salesLedger || undefined,
-                purchase_ledger: preservedLedgers.purchaseLedger || undefined,
+                sales_ledger: resolvedSalesLedger,
+                purchase_ledger: resolvedPurchaseLedger,
                 cgst_ledger: preservedLedgers.cgstLedger || undefined,
                 sgst_ledger: preservedLedgers.sgstLedger || undefined,
                 igst_ledger: preservedLedgers.igstLedger || undefined,
+                cess_ledger: preservedLedgers.cessLedger || undefined,
             }
             : needsLedgerEntries
             ? { amount: accountingDebit, total_amount: accountingDebit, grand_total: accountingDebit, ledger_entries: normalizedAccounting }
             : { amount, total_amount: amount, grand_total: amount, cash_bank_ledger: cashBankLedger || undefined, ledger_entries: [] };
+
         const lineItems = isItemVoucher
-            ? (calculation.totals?.lines || []).map((i: any) => ({
-                ...i,
-                stock_item: i.stock_item_name,
-                stock_item_name: i.stock_item_name,
-                item_name: i.stock_item_name,
-                quantity: i.quantity,
-                rate: i.rate,
-                amount: i.amount,
-                taxable_amount: i.taxable_amount,
-                gross_amount: i.gross_amount,
-                hsn_code: i.hsn_code,
-                unit: i.unit,
-                discount_type: i.discount_type,
-                discount_value: i.discount_value,
-                discount_percent: i.discount_percent,
-                discount_amount: i.discount_amount,
-                discount: i.discount
-            }))
+            ? (calculation.totals?.lines || []).map((i: any) => {
+                const row: Record<string, any> = {
+                    ...i,
+                    stock_item: i.stock_item_name,
+                    stock_item_name: i.stock_item_name,
+                    item_name: i.stock_item_name,
+                    quantity: i.quantity,
+                    rate: i.rate,
+                    amount: i.amount,
+                    taxable_amount: i.taxable_amount,
+                    gross_amount: i.gross_amount,
+                    hsn_code: i.hsn_code,
+                    unit: i.unit,
+                    discount_type: i.discount_type,
+                    discount_value: i.discount_value,
+                    discount_percent: i.discount_percent,
+                    discount_amount: i.discount_amount,
+                    discount: i.discount,
+                };
+                if (!(i.actual_quantity != null && Number(i.actual_quantity) !== Number(i.quantity))) delete row.actual_quantity;
+                if (!(i.billed_quantity != null && Number(i.billed_quantity) !== Number(i.quantity))) delete row.billed_quantity;
+                return row;
+            })
             : [];
 
         setSaving(true);
         try {
             if (isPending) {
-                // Update pending_transaction
                 if (voucher.status !== 'pending') throw new Error('Only an unsynced pending request can be changed. Open the synced voucher to edit it.');
                 const voucherData = revisePendingVoucher(voucher.voucher_data || {}, {
                     voucher_type_name: voucherType,
-                    party_name: partyName,
+                    party_name: needsLedgerEntries ? '' : partyName,
                     voucher_date: voucherDate,
-                    narration: narration,
+                    reference_number: referenceNumber.trim(),
+                    reference_date: referenceDate,
+                    narration,
                     ...amountFields,
+                    ...extPayload,
                     inventory_entries: lineItems,
                     ...(isItemVoucher ? { stock_entries: lineItems } : {})
                 }, user?.email);
@@ -498,22 +572,24 @@ export default function EditVoucherPage() {
                         voucher_data: voucherData,
                         updated_at: new Date().toISOString()
                     })
-                    .eq('id', voucher.id).eq('status', 'pending').select('id').single();
+                    .eq('id', voucher.id).eq('company_id', selectedCompany.id).eq('status', 'pending').select('id').single();
 
                 if (error) throw error;
+                await queryClient.invalidateQueries(['vouchers-all']);
                 toast.success('Pending entry updated!');
             } else {
-                // Synced voucher: queue a VOUCHER_EDIT; connector Tally me existing voucher alter karta hai.
                 const modificationData = {
                     voucher_type_name: voucherType,
-                    party_name: partyName,
+                    party_name: needsLedgerEntries ? '' : partyName,
                     voucher_date: voucherDate,
-                    narration: narration,
+                    narration,
                     ...amountFields,
+                    ...extPayload,
                     original_voucher_id: voucher.id,
                     voucher_number: voucher.voucher_number,
                     tally_guid: voucher.guid,
                     tally_master_id: voucher.master_id,
+                    original_alter_id: voucher.alter_id,
                     original_voucher_date: voucher.voucher_date,
                     is_modification: true,
                     inventory_entries: lineItems
@@ -527,7 +603,18 @@ export default function EditVoucherPage() {
                 if (queueError) throw queueError;
                 const previous = queued?.[0];
                 if (previous?.status === 'processing') throw new Error('This edit is currently syncing. Wait for it to finish before editing again.');
-                const auditedData = { ...modificationData, edit_audit: makeEditAudit(originalSnapshot || voucher, modificationData, user?.email, previous?.voucher_data?.edit_audit) };
+                const priorSnapshot = originalSnapshot || voucher;
+                const reference = { reference_number: referenceNumber.trim(), reference_date: referenceDate };
+                const referenceChanges = {
+                    ...(reference.reference_number !== String(priorSnapshot.reference_number || '').trim() ? { reference_number: reference.reference_number } : {}),
+                    ...(reference.reference_date !== String(priorSnapshot.reference_date || '').slice(0, 10) ? { reference_date: reference.reference_date } : {}),
+                };
+                const auditProposed = { ...modificationData, ...extended, ...reference };
+                const auditedData = {
+                    ...modificationData,
+                    ...referenceChanges,
+                    edit_audit: makeEditAudit(priorSnapshot, auditProposed, user?.email, previous?.voucher_data?.edit_audit)
+                };
                 if (!auditedData.edit_audit.changes.length) throw new Error('No changes to save.');
                 const request = previous
                     ? supabase.from('pending_transactions').update({ voucher_data: auditedData, updated_at: new Date().toISOString() }).eq('id', previous.id).eq('status', 'pending').select('id').single()
@@ -539,10 +626,10 @@ export default function EditVoucherPage() {
                         created_by: user?.id
                     }]);
                 const { error } = await request;
-
                 if (error) throw error;
 
-                toast.success('Edit request queued. Connector next sync par Tally me voucher alter karega.');
+                await queryClient.invalidateQueries(['vouchers-all']);
+                toast.success('Edit queued. Connector will alter this voucher in Tally on next sync.');
             }
 
             navigate(-1);
@@ -555,19 +642,20 @@ export default function EditVoucherPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen flex flex-col items-center justify-center space-y-4">
+            <div className="min-h-screen flex flex-col items-center justify-center space-y-4 bg-[var(--background)]">
                 <RefreshCw className="w-8 h-8 text-[var(--primary)] animate-spin" />
-                <p className="text-[10px] font-black uppercase tracking-[3px] text-gray-400">Loading Voucher...</p>
+                <p className="text-[10px] font-black uppercase tracking-[3px] text-[var(--text-muted)]">Loading Voucher...</p>
             </div>
         );
     }
 
     if (!voucher) {
         return (
-            <div className="p-10 text-center space-y-4">
-                <AlertCircle size={48} className="mx-auto text-gray-400" />
-                <p className="font-black text-xl uppercase tracking-tighter">Voucher Not Found</p>
+            <div className="p-10 text-center space-y-4 bg-[var(--background)]">
+                <AlertCircle size={48} className="mx-auto text-[var(--text-muted)]" />
+                <p className="font-black text-xl uppercase tracking-tighter text-[var(--on-surface)]">Voucher Not Found</p>
                 <button
+                    type="button"
                     onClick={() => navigate(-1)}
                     className="px-6 py-3 bg-[var(--primary)] text-white rounded-xl font-bold text-sm"
                 >
@@ -577,33 +665,42 @@ export default function EditVoucherPage() {
         );
     }
 
+    const displayGrandTotal = isItemVoucher ? totalAmount : needsLedgerEntries ? accountingDebit : amount;
+
     return (
         <div className="min-h-screen bg-[var(--background)] pb-32">
             {/* Header */}
-            <header className="sticky top-0 z-50 bg-[var(--background)]/80 backdrop-blur-xl border-b border-[var(--border)] px-4 py-4">
-                <div className="max-w-4xl mx-auto flex items-center justify-between">
-                    <div className="flex items-center gap-4">
+            <header className="sticky top-0 z-50 bg-[var(--background)]/85 backdrop-blur-xl border-b border-[var(--border)] px-4 py-3.5">
+                <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                         <button
+                            type="button"
                             onClick={() => navigate(-1)}
-                            className="p-2.5 rounded-2xl bg-[var(--surface-variant)] text-[var(--on-surface)]"
+                            aria-label="Back"
+                            className="p-2.5 rounded-2xl bg-[var(--surface-variant)] text-[var(--on-surface)] border border-[var(--border)] cursor-pointer shrink-0"
                         >
                             <ArrowLeft size={20} />
                         </button>
-                        <div>
-                            <h1 className="text-xl font-black text-[var(--on-surface)] tracking-tight">Edit Voucher</h1>
-                            <div className="flex items-center gap-2 mt-0.5">
-                                <span className="text-[9px] font-black uppercase tracking-widest text-[var(--text-muted)]">
-                                    {isPending ? 'â³ Pending Entry' : `#${voucher.voucher_number || 'N/A'}`}
-                                </span>
+                        <div className="min-w-0">
+                            <h1 className="text-lg sm:text-xl font-black text-[var(--on-surface)] tracking-tight truncate">Edit Voucher</h1>
+                            <div className="flex items-center gap-1.5 mt-0.5 text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
+                                {isPending ? (
+                                    <span className="inline-flex items-center gap-1 text-amber-500">
+                                        <Clock size={11} /> Pending Entry
+                                    </span>
+                                ) : (
+                                    <span>#{voucher.voucher_number || 'N/A'}</span>
+                                )}
                             </div>
                         </div>
                     </div>
                     <button
+                        type="button"
                         onClick={handleSave}
                         disabled={saving || !canEditVoucher}
-                        className="px-5 py-2.5 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-xl font-bold text-sm flex items-center gap-2 hover:opacity-90 transition-all disabled:opacity-40"
+                        className="px-4 sm:px-5 py-2.5 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 hover:opacity-90 transition-all disabled:opacity-40 cursor-pointer shrink-0"
                     >
-                        {saving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
+                        {saving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
                         {saving ? 'Saving...' : 'Save'}
                     </button>
                 </div>
@@ -611,32 +708,34 @@ export default function EditVoucherPage() {
 
             <div className="max-w-4xl mx-auto p-4 md:p-8 space-y-6">
                 {!isPending && (
-                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex gap-4 items-start animate-in fade-in slide-in-from-top-2">
-                        <div className="p-2 bg-amber-500/20 rounded-lg text-amber-500 flex-shrink-0">
-                            <AlertCircle size={20} />
+                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex gap-3 items-start">
+                        <div className="p-2 bg-amber-500/20 rounded-lg text-amber-500 shrink-0">
+                            <AlertCircle size={18} />
                         </div>
                         <div>
                             <p className="text-sm font-bold text-amber-500">Live Sync Modification</p>
-                            <p className="text-xs text-amber-500/80 mt-1 leading-relaxed">
-                                This voucher is already synced with Tally. Your edits will be saved locally
-                                and queued for synchronization. Tally Desktop app will pick these changes
-                                during the next sync cycle.
+                            <p className="text-xs text-amber-500/80 mt-0.5 leading-relaxed">
+                                Changes are queued and synced back to Tally (preserving original voucher identity and audit trail).
                             </p>
                         </div>
                     </div>
                 )}
+
                 {/* Voucher Type */}
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
-                    <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-3 block">Voucher Type</label>
+                    <label className={LABEL_CLS}>Voucher Type</label>
                     <div className="flex gap-2 flex-wrap">
                         {['Sales', 'Purchase', 'Receipt', 'Payment', 'Contra', 'Journal', 'Credit Note', 'Debit Note'].map(type => (
                             <button
                                 key={type}
+                                type="button"
+                                disabled={!canChangeVoucherType}
+                                aria-pressed={voucherType === type}
                                 onClick={() => setVoucherType(type)}
-                                className={`px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${voucherType === type
-                                    ? 'bg-[var(--primary)] text-white shadow-lg'
-                                    : 'bg-[var(--surface-variant)] text-[var(--on-surface-variant)] border border-[var(--border)]'
-                                    }`}
+                                className={`px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${voucherType === type
+                                    ? 'bg-[var(--primary)] text-white shadow-sm'
+                                    : 'bg-[var(--surface-variant)] text-[var(--on-surface)] border border-[var(--border)] opacity-70'
+                                    } ${canChangeVoucherType ? 'cursor-pointer' : 'cursor-default'}`}
                             >
                                 {type}
                             </button>
@@ -646,102 +745,143 @@ export default function EditVoucherPage() {
 
                 {/* Basic Info */}
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
-                    <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-3 block">
+                    <span className={LABEL_CLS}>
                         <FileText size={12} className="inline mr-1" /> Basic Details
-                    </label>
-                    <div className="grid md:grid-cols-2 gap-4">
-                        <div className="relative">
-                            <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block">Party / Ledger</label>
-                            <div className="relative">
-                                <User size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                                <input
-                                    type="text"
-                                    value={partyName}
-                                    onChange={e => { applyPartySelection(e.target.value); setShowPartySuggestions(true); }}
-                                    onFocus={() => setShowPartySuggestions(true)}
-                                    onBlur={() => setTimeout(() => setShowPartySuggestions(false), 200)}
-                                    className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-3 pl-11 pr-4 text-sm text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
-                                    placeholder="Party name"
-                                />
-                                <AnimatePresence>
-                                    {showPartySuggestions && filteredParties.length > 0 && (
-                                        <motion.div
-                                            initial={{ opacity: 0, y: -5 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            exit={{ opacity: 0, y: -5 }}
-                                            className="absolute top-full left-0 right-0 mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto"
-                                        >
-                                            {filteredParties.map((s, idx) => (
-                                                <button
-                                                    key={idx}
-                                                    onMouseDown={() => { applyPartySelection(s); setShowPartySuggestions(false); }}
-                                                    className="w-full text-left px-4 py-2.5 text-xs text-[var(--on-surface)] hover:bg-[var(--surface-variant)] transition-colors border-b border-[var(--border)]/20 last:border-0"
-                                                >
-                                                    {s}
-                                                </button>
-                                            ))}
-                                        </motion.div>
-                                    )}
-                                </AnimatePresence>
+                    </span>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {!needsLedgerEntries && (
+                            <div className="relative md:col-span-2">
+                                <label className={LABEL_CLS}>Party / Ledger</label>
+                                <div className="relative">
+                                    <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                                    <input
+                                        type="text"
+                                        aria-label="Party / Ledger"
+                                        value={partyName}
+                                        onChange={e => { applyPartySelection(e.target.value); setShowPartySuggestions(true); }}
+                                        onFocus={() => setShowPartySuggestions(true)}
+                                        onBlur={() => setTimeout(() => setShowPartySuggestions(false), 200)}
+                                        className={`${INPUT_CLS} pl-10`}
+                                        placeholder="Party name"
+                                    />
+                                    <AnimatePresence>
+                                        {showPartySuggestions && filteredParties.length > 0 && (
+                                            <motion.div
+                                                initial={{ opacity: 0, y: -5 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                exit={{ opacity: 0, y: -5 }}
+                                                className="absolute top-full left-0 right-0 mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto"
+                                            >
+                                                {filteredParties.map((s, idx) => (
+                                                    <button
+                                                        key={idx}
+                                                        type="button"
+                                                        onMouseDown={() => { applyPartySelection(s); setShowPartySuggestions(false); }}
+                                                        className="w-full text-left px-4 py-2.5 text-xs text-[var(--on-surface)] hover:bg-[var(--surface-variant)] transition-colors border-b border-[var(--border)]/20 last:border-0 cursor-pointer"
+                                                    >
+                                                        {s}
+                                                    </button>
+                                                ))}
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </div>
                             </div>
-                        </div>
+                        )}
+
                         <div>
-                            <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block">Date</label>
+                            <label className={LABEL_CLS}>Date</label>
                             <div className="relative">
-                                <Calendar size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                                <Calendar size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
                                 <input
                                     type="date"
+                                    aria-label="Date"
                                     value={voucherDate}
                                     onChange={e => setVoucherDate(e.target.value)}
-                                    className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-3 pl-11 pr-4 text-sm text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
+                                    className={`${INPUT_CLS} pl-10`}
                                 />
                             </div>
                         </div>
-                        {isItemVoucher && (
-                            <>
-                                <div>
-                                    <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block">Place of Supply</label>
-                                    <input
-                                        type="text"
-                                        aria-label="Place of Supply"
-                                        value={placeOfSupply}
-                                        onChange={e => { setPlaceOfSupply(e.target.value); setPartyState(e.target.value); }}
-                                        placeholder="State name (e.g. Rajasthan, Gujarat)"
-                                        className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-3 px-4 text-sm text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block">Party GSTIN</label>
-                                    <input
-                                        type="text"
-                                        aria-label="Party GSTIN"
-                                        value={partyGstin}
-                                        onChange={e => setPartyGstin(e.target.value.toUpperCase())}
-                                        placeholder="15-digit GSTIN (optional)"
-                                        className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-3 px-4 text-sm text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] uppercase"
-                                    />
-                                </div>
-                                <div className="md:col-span-2">
-                                    <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block">Billing Address</label>
-                                    <input
-                                        type="text"
-                                        aria-label="Billing Address"
-                                        value={partyAddress}
-                                        onChange={e => setPartyAddress(e.target.value)}
-                                        placeholder="Party billing address"
-                                        className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-3 px-4 text-sm text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
-                                    />
-                                </div>
-                            </>
+
+                        <div>
+                            <label className={LABEL_CLS}>Effective Date</label>
+                            <input
+                                type="date"
+                                aria-label="Effective Date"
+                                value={extended.effective_date || ''}
+                                onChange={e => setExtended(prev => ({ ...prev, effective_date: e.target.value }))}
+                                className={INPUT_CLS}
+                            />
+                        </div>
+
+                        <div>
+                            <label className={LABEL_CLS}>Reference Number</label>
+                            <input
+                                type="text"
+                                aria-label="Reference number"
+                                value={referenceNumber}
+                                onChange={e => setReferenceNumber(e.target.value)}
+                                placeholder="Ref / supplier invoice no."
+                                className={INPUT_CLS}
+                            />
+                        </div>
+
+                        <div>
+                            <label className={LABEL_CLS}>Reference Date</label>
+                            <input
+                                type="date"
+                                aria-label="Reference date"
+                                value={referenceDate}
+                                onChange={e => setReferenceDate(e.target.value)}
+                                className={INPUT_CLS}
+                            />
+                        </div>
+
+                        {isItemVoucher && availableAccountLedgers.length > 0 && (
+                            <div className="md:col-span-2">
+                                <label className={LABEL_CLS}>{isPurchaseAccount ? 'Purchase Account Ledger' : 'Sales Account Ledger'}</label>
+                                <select
+                                    aria-label="Account Ledger"
+                                    value={accountLedger}
+                                    onChange={e => setAccountLedger(e.target.value)}
+                                    className={INPUT_CLS}
+                                >
+                                    <option value="">Keep existing account</option>
+                                    {availableAccountLedgers.map(l => (
+                                        <option key={l.id} value={l.name}>{l.name}</option>
+                                    ))}
+                                </select>
+                            </div>
                         )}
+
+                        <div className="md:col-span-2 flex flex-wrap gap-5 pt-1">
+                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(extended.is_optional)}
+                                    onChange={e => setExtended(prev => ({ ...prev, is_optional: e.target.checked }))}
+                                />
+                                Optional Voucher
+                            </label>
+                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(extended.is_post_dated)}
+                                    onChange={e => setExtended(prev => ({ ...prev, is_post_dated: e.target.checked }))}
+                                />
+                                Post-Dated Voucher
+                            </label>
+                        </div>
+
                         <div className="md:col-span-2">
-                            <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block">Narration</label>
+                            <label className={LABEL_CLS}>Narration</label>
                             <textarea
+                                aria-label="Narration"
                                 value={narration}
                                 onChange={e => setNarration(e.target.value)}
-                                rows={2}
-                                placeholder="Optional notes..."
-                                className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-3 px-4 text-sm text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] resize-none"
+                                rows={3}
+                                placeholder="Optional multi-line notes..."
+                                className={`${INPUT_CLS} resize-y`}
                             />
                         </div>
                     </div>
@@ -749,177 +889,323 @@ export default function EditVoucherPage() {
 
                 {/* Line Items */}
                 {isItemVoucher && (
-                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
-                        <div className="flex items-center justify-between mb-4">
-                            <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest">
+                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <span className={LABEL_CLS}>
                                 <Package size={12} className="inline mr-1" /> Line Items ({items.length})
-                            </label>
+                            </span>
                             <button
+                                type="button"
                                 onClick={addItem}
-                                className="flex items-center gap-1.5 text-xs text-[var(--primary)] font-bold hover:underline"
+                                className="flex items-center gap-1.5 text-xs text-[var(--primary)] font-bold hover:underline cursor-pointer"
                             >
                                 <Plus size={14} /> Add Item
                             </button>
                         </div>
 
                         <div className="space-y-3">
-                            {items.map((item, idx) => (
-                                <motion.div
-                                    key={idx}
-                                    layout
-                                    initial={{ opacity: 0, y: 10 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className="bg-[var(--surface-variant)] border border-[var(--border)]/50 rounded-xl p-4"
-                                >
-                                    <div className="flex items-start justify-between gap-2 mb-3">
-                                        <div className="flex-1 relative">
-                                            <input
-                                                className="w-full bg-transparent border-b border-[var(--border)] py-1 text-sm font-bold text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] placeholder:text-[var(--text-muted)]"
-                                                placeholder="Search stock item..."
-                                                value={item.stock_item_name}
-                                                onChange={e => { updateItem(idx, 'stock_item_name', e.target.value); setActiveStockIdx(idx); }}
-                                                onFocus={() => setActiveStockIdx(idx)}
-                                                onBlur={() => setTimeout(() => setActiveStockIdx(null), 200)}
-                                            />
-                                            <AnimatePresence>
-                                                {activeStockIdx === idx && getFilteredStocks(item.stock_item_name).length > 0 && (
-                                                    <motion.div
-                                                        initial={{ opacity: 0, y: -5 }}
-                                                        animate={{ opacity: 1, y: 0 }}
-                                                        exit={{ opacity: 0, y: -5 }}
-                                                        className="absolute top-full left-0 right-0 mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-2xl z-50 max-h-52 overflow-y-auto"
-                                                    >
-                                                        {getFilteredStocks(item.stock_item_name).map((stock, si) => (
-                                                            <button
-                                                                key={si}
-                                                                onMouseDown={() => selectStockItem(idx, stock)}
-                                                                className="w-full text-left px-4 py-2.5 hover:bg-[var(--surface-variant)] transition-colors border-b border-[var(--border)]/20 last:border-0"
-                                                            >
-                                                                <span className="text-xs font-bold text-[var(--on-surface)] block">{stock.name}</span>
-                                                                <span className="text-[10px] text-[var(--text-muted)]">
-                                                                    {stock.hsn_code ? `HSN: ${stock.hsn_code}` : ''} {stock.unit ? `? ${stock.unit}` : ''} {stock.rate ? `? â‚¹${Number(stock.rate).toLocaleString('en-IN')}` : ''}
-                                                                </span>
-                                                            </button>
-                                                        ))}
-                                                    </motion.div>
-                                                )}
-                                            </AnimatePresence>
+                            {items.map((item, idx) => {
+                                const isMoreOpen = Boolean(expandedItems[idx]);
+                                return (
+                                    <motion.div
+                                        key={idx}
+                                        layout
+                                        initial={{ opacity: 0, y: 10 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        className="bg-[var(--surface-variant)]/50 border border-[var(--border)] rounded-xl p-4 space-y-3"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="flex-1 relative">
+                                                <input
+                                                    className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl py-2 px-3 text-sm font-bold text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] placeholder:text-[var(--text-muted)]"
+                                                    placeholder="Search stock item..."
+                                                    value={item.stock_item_name}
+                                                    onChange={e => { updateItem(idx, 'stock_item_name', e.target.value); setActiveStockIdx(idx); }}
+                                                    onFocus={() => setActiveStockIdx(idx)}
+                                                    onBlur={() => setTimeout(() => setActiveStockIdx(null), 200)}
+                                                />
+                                                <AnimatePresence>
+                                                    {activeStockIdx === idx && getFilteredStocks(item.stock_item_name).length > 0 && (
+                                                        <motion.div
+                                                            initial={{ opacity: 0, y: -5 }}
+                                                            animate={{ opacity: 1, y: 0 }}
+                                                            exit={{ opacity: 0, y: -5 }}
+                                                            className="absolute top-full left-0 right-0 mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-2xl z-50 max-h-52 overflow-y-auto"
+                                                        >
+                                                            {getFilteredStocks(item.stock_item_name).map((stock, si) => (
+                                                                <button
+                                                                    key={si}
+                                                                    type="button"
+                                                                    onMouseDown={() => selectStockItem(idx, stock)}
+                                                                    className="w-full text-left px-4 py-2.5 hover:bg-[var(--surface-variant)] transition-colors border-b border-[var(--border)]/20 last:border-0 cursor-pointer"
+                                                                >
+                                                                    <span className="text-xs font-bold text-[var(--on-surface)] block">{stock.name}</span>
+                                                                    <span className="text-[10px] text-[var(--text-muted)]">
+                                                                        {[
+                                                                            stock.hsn_code ? `HSN: ${stock.hsn_code}` : '',
+                                                                            stock.unit || '',
+                                                                            stock.rate ? `₹${Number(stock.rate).toLocaleString('en-IN')}` : ''
+                                                                        ].filter(Boolean).join(' • ')}
+                                                                    </span>
+                                                                </button>
+                                                            ))}
+                                                        </motion.div>
+                                                    )}
+                                                </AnimatePresence>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                aria-label={`Remove item ${idx + 1}`}
+                                                onClick={() => removeItem(idx)}
+                                                className="p-2 text-[var(--text-muted)] hover:text-rose-500 transition-colors cursor-pointer"
+                                            >
+                                                <X size={16} />
+                                            </button>
                                         </div>
-                                        <button
-                                            onClick={() => removeItem(idx)}
-                                            className="p-1.5 text-[var(--text-muted)] hover:text-red-500 transition-colors"
-                                        >
-                                            <X size={16} />
-                                        </button>
-                                    </div>
 
-                                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                                        <div>
-                                            <label className="text-[8px] font-bold text-[var(--text-muted)] uppercase">HSN</label>
-                                            <input
-                                                className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
-                                                placeholder="HSN"
-                                                value={item.hsn_code}
-                                                onChange={e => updateItem(idx, 'hsn_code', e.target.value)}
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-[8px] font-bold text-[var(--text-muted)] uppercase">Qty</label>
-                                            <input
-                                                type="number"
-                                                className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] text-center"
-                                                value={item.quantity}
-                                                onChange={e => updateItem(idx, 'quantity', parseFloat(e.target.value) || 0)}
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-[8px] font-bold text-[var(--text-muted)] uppercase">Rate</label>
-                                            <input
-                                                type="number"
-                                                className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] text-right font-mono"
-                                                value={item.rate}
-                                                onChange={e => updateItem(idx, 'rate', parseFloat(e.target.value) || 0)}
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="text-[8px] font-bold text-[var(--text-muted)] uppercase">Discount</label>
-                                            <div className="flex items-center gap-1">
-                                                <select
-                                                    aria-label={`Discount type for item ${idx + 1}`}
-                                                    value={item.discount_type}
-                                                    onChange={e => updateItem(idx, 'discount_type', e.target.value as 'PERCENTAGE' | 'AMOUNT')}
-                                                    className="bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-1 text-xs text-[var(--on-surface)]"
-                                                >
-                                                    <option value="PERCENTAGE">%</option>
-                                                    <option value="AMOUNT">₹</option>
-                                                </select>
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+                                            <div>
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">HSN</label>
+                                                <input
+                                                    className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
+                                                    placeholder="HSN"
+                                                    value={item.hsn_code}
+                                                    onChange={e => updateItem(idx, 'hsn_code', e.target.value)}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Unit</label>
+                                                <input
+                                                    className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
+                                                    placeholder="pcs"
+                                                    value={item.unit}
+                                                    onChange={e => updateItem(idx, 'unit', e.target.value)}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Qty</label>
                                                 <input
                                                     type="number"
                                                     min="0"
                                                     step="0.01"
-                                                    aria-label={`Discount for item ${idx + 1}`}
-                                                    className="min-w-0 flex-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] text-center"
-                                                    value={item.discount_value}
-                                                    onChange={e => updateItem(idx, 'discount_value', parseFloat(e.target.value) || 0)}
+                                                    className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)] text-center"
+                                                    value={item.quantity}
+                                                    onChange={e => updateItem(idx, 'quantity', parseFloat(e.target.value) || 0)}
                                                 />
                                             </div>
-                                        </div>
-                                        <div>
-                                            <label className="text-[8px] font-bold text-[var(--text-muted)] uppercase">GST %</label>
-                                            <input type="number" min="0" max="100" step="0.01" value={item.gst_rate}
-                                                aria-label={`GST rate for item ${idx + 1}`}
-                                                onChange={e => updateItem(idx, 'gst_rate', e.target.value === '' ? '' : Number(e.target.value))}
-                                                className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]" />
-                                        </div>
-                                        <div>
-                                            <label className="text-[8px] font-bold text-[var(--text-muted)] uppercase">Taxable</label>
-                                            <div className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs font-bold text-[var(--on-surface)] text-right font-mono">
-                                                ₹{Number(item.amount).toLocaleString('en-IN')}
+                                            <div>
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Rate</label>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.01"
+                                                    className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)] text-right font-mono"
+                                                    value={item.rate}
+                                                    onChange={e => updateItem(idx, 'rate', parseFloat(e.target.value) || 0)}
+                                                />
+                                            </div>
+                                            <div className="col-span-2 sm:col-span-1">
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Discount</label>
+                                                <div className="mt-1 flex items-center gap-1">
+                                                    <select
+                                                        aria-label={`Discount type for item ${idx + 1}`}
+                                                        value={item.discount_type}
+                                                        onChange={e => updateItem(idx, 'discount_type', e.target.value as 'PERCENTAGE' | 'AMOUNT')}
+                                                        className="bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-1 text-xs text-[var(--on-surface)]"
+                                                    >
+                                                        <option value="PERCENTAGE">%</option>
+                                                        <option value="AMOUNT">₹</option>
+                                                    </select>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        aria-label={`Discount for item ${idx + 1}`}
+                                                        className="min-w-0 flex-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)] text-center"
+                                                        value={item.discount_value}
+                                                        onChange={e => updateItem(idx, 'discount_value', parseFloat(e.target.value) || 0)}
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">GST %</label>
+                                                <input type="number" min="0" max="100" step="0.01" value={item.gst_rate}
+                                                    aria-label={`GST rate for item ${idx + 1}`}
+                                                    onChange={e => updateItem(idx, 'gst_rate', e.target.value === '' ? '' : Number(e.target.value))}
+                                                    className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]" />
+                                            </div>
+                                            <div>
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">
+                                                    {item.cess_rate == null && Number(item.cess_amount) > 0 ? 'Cess (₹)' : 'Cess %'}
+                                                </label>
+                                                <input type="number" min="0" step="0.01" aria-label={`Cess for item ${idx + 1}`}
+                                                    value={item.cess_rate ?? (item.cess_amount || '')}
+                                                    onChange={e => item.cess_rate == null && Number(item.cess_amount) > 0
+                                                        ? updateItem(idx, 'cess_amount', Number(e.target.value))
+                                                        : updateItem(idx, 'cess_rate', e.target.value === '' ? null : Number(e.target.value))}
+                                                    className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]" />
+                                            </div>
+                                            <div>
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Taxable</label>
+                                                <div className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs font-bold text-[var(--on-surface)] text-right font-mono">
+                                                    {formatCurrency(item.amount)}
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                </motion.div>
-                            ))}
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setExpandedItems(prev => ({ ...prev, [idx]: !prev[idx] }))}
+                                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--primary)] hover:underline cursor-pointer"
+                                        >
+                                            {isMoreOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                            More item columns (Description, Godown, Batch, Mfg/Exp, Tracking, Order, Cost Centre)
+                                        </button>
+
+                                        {isMoreOpen && (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-[var(--border)]/50">
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase sm:col-span-2 lg:col-span-3">Item Description
+                                                    <textarea rows={2} value={item.item_description || ''} onChange={e => updateItem(idx, 'item_description', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)] resize-y" />
+                                                </label>
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Godown
+                                                    <input type="text" value={item.godown_name || ''} onChange={e => updateItem(idx, 'godown_name', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
+                                                </label>
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Batch / Lot
+                                                    <input type="text" value={item.batch_name || ''} onChange={e => updateItem(idx, 'batch_name', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
+                                                </label>
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Cost Centre
+                                                    <input type="text" value={item.cost_centre || ''} onChange={e => updateItem(idx, 'cost_centre', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
+                                                </label>
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Mfg Date
+                                                    <input type="date" value={item.mfg_date || ''} onChange={e => updateItem(idx, 'mfg_date', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
+                                                </label>
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Expiry Date
+                                                    <input type="date" value={item.expiry_date || ''} onChange={e => updateItem(idx, 'expiry_date', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
+                                                </label>
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Tracking No.
+                                                    <input type="text" value={item.tracking_number || ''} onChange={e => updateItem(idx, 'tracking_number', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
+                                                </label>
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Order No.
+                                                    <input type="text" value={item.order_number || ''} onChange={e => updateItem(idx, 'order_number', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
+                                                </label>
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Actual Qty
+                                                    <input type="number" min="0" step="0.01" value={item.actual_quantity ?? ''} placeholder={String(item.quantity)} onChange={e => updateItem(idx, 'actual_quantity', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
+                                                </label>
+                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Billed Qty
+                                                    <input type="number" min="0" step="0.01" value={item.billed_quantity ?? ''} placeholder={String(item.quantity)} onChange={e => updateItem(idx, 'billed_quantity', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
+                                                </label>
+                                            </div>
+                                        )}
+                                    </motion.div>
+                                );
+                            })}
                         </div>
                     </div>
                 )}
 
-                {/* Amount (accounting vouchers) */}
-                {needsLedgerEntries && <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
-                    <h2 className="font-bold">Debit / credit entries</h2>
-                    {accountingEntries.map((entry, index) => <div key={index} className="grid grid-cols-[1fr_5rem_6rem_auto] gap-2">
-                        <input list="edit-voucher-ledger-options" aria-label={`Ledger ${index + 1}`} value={entry.ledger_name} onChange={e => setAccountingEntries(rows => rows.map((row, i) => i === index ? { ...row, ledger_name: e.target.value } : row))} className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2" />
-                        <select aria-label={`Side ${index + 1}`} value={entry.is_debit ? 'Dr' : 'Cr'} onChange={e => setAccountingEntries(rows => rows.map((row, i) => i === index ? { ...row, is_debit: e.target.value === 'Dr' } : row))} className="rounded-lg bg-[var(--surface)] border border-[var(--border)]"><option>Dr</option><option>Cr</option></select>
-                        <input aria-label={`Amount ${index + 1}`} type="number" min="0" step="0.01" value={entry.amount} onChange={e => setAccountingEntries(rows => rows.map((row, i) => i === index ? { ...row, amount: Number(e.target.value) } : row))} className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2" />
-                        <button type="button" aria-label={`Remove entry ${index + 1}`} onClick={() => setAccountingEntries(rows => rows.filter((_, i) => i !== index))}>×</button>
-                    </div>)}
-                    <datalist id="edit-voucher-ledger-options">{allLedgers.map(l => <option key={l.id} value={l.name} />)}</datalist>
-                    <button type="button" onClick={() => setAccountingEntries(rows => [...rows, { ledger_name: '', is_debit: true, amount: 0 }])}>+ Add ledger entry</button>
-                    <p className={accountingDebit === accountingCredit ? 'text-emerald-600' : 'text-red-500'}>Dr {formatCurrency(accountingDebit)} · Cr {formatCurrency(accountingCredit)}</p>
-                </div>}
+                {/* Accounting Entries (Contra / Journal) */}
+                {needsLedgerEntries && (
+                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-xs font-bold uppercase tracking-widest text-[var(--text-muted)]">Debit / Credit Entries</h2>
+                            <div className="flex items-center gap-3">
+                                {Math.abs(accountingDebit - accountingCredit) > 0.009 && accountingEntries.length >= 2 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const lastIdx = accountingEntries.length - 1;
+                                            const diff = roundMoney(accountingDebit - accountingCredit);
+                                            const row = accountingEntries[lastIdx];
+                                            const nextAmt = roundMoney((Number(row.amount) || 0) + (!row.is_debit ? diff : -diff));
+                                            if (nextAmt > 0) {
+                                                setAccountingEntries(rows => rows.map((r, i) => i === lastIdx ? { ...r, amount: nextAmt } : r));
+                                            }
+                                        }}
+                                        className="text-xs font-bold text-amber-500 hover:underline cursor-pointer"
+                                    >
+                                        Auto-balance
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setAccountingEntries(rows => [...rows, { ledger_name: '', is_debit: rows.length === 0, amount: 0 }])}
+                                    className="inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)] hover:underline cursor-pointer"
+                                >
+                                    <Plus size={14} /> Add ledger entry
+                                </button>
+                            </div>
+                        </div>
+
+                        {accountingEntries.map((entry, index) => (
+                            <div key={index} className="grid grid-cols-1 sm:grid-cols-[1fr_5.5rem_8rem_auto] gap-2 items-center">
+                                <input
+                                    list="edit-voucher-ledger-options"
+                                    aria-label={`Ledger ${index + 1}`}
+                                    value={entry.ledger_name}
+                                    onChange={e => setAccountingEntries(rows => rows.map((row, i) => i === index ? { ...row, ledger_name: e.target.value } : row))}
+                                    className={INPUT_CLS}
+                                />
+                                <select
+                                    aria-label={`Side ${index + 1}`}
+                                    value={entry.is_debit ? 'Dr' : 'Cr'}
+                                    onChange={e => setAccountingEntries(rows => rows.map((row, i) => i === index ? { ...row, is_debit: e.target.value === 'Dr' } : row))}
+                                    className={INPUT_CLS}
+                                >
+                                    <option>Dr</option>
+                                    <option>Cr</option>
+                                </select>
+                                <input
+                                    aria-label={`Amount ${index + 1}`}
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={entry.amount}
+                                    onChange={e => setAccountingEntries(rows => rows.map((row, i) => i === index ? { ...row, amount: Number(e.target.value) } : row))}
+                                    className={`${INPUT_CLS} font-mono text-right`}
+                                />
+                                <button
+                                    type="button"
+                                    aria-label={`Remove entry ${index + 1}`}
+                                    onClick={() => setAccountingEntries(rows => rows.filter((_, i) => i !== index))}
+                                    className="p-2 text-rose-500 hover:bg-rose-500/10 rounded-lg cursor-pointer justify-self-end"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                        ))}
+                        <datalist id="edit-voucher-ledger-options">
+                            {allLedgers.map(l => <option key={l.id} value={l.name} />)}
+                        </datalist>
+                        <p className={`text-xs font-bold ${Math.abs(accountingDebit - accountingCredit) <= 0.009 && accountingDebit > 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                            Dr {formatCurrency(accountingDebit)} · Cr {formatCurrency(accountingCredit)}
+                        </p>
+                    </div>
+                )}
+
+                {/* Money Voucher Amount & Account */}
                 {!isItemVoucher && !needsLedgerEntries && (
                     <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
-                        <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-3 block">
+                        <span className={LABEL_CLS}>
                             <IndianRupee size={12} className="inline mr-1" /> Amount &amp; Account
-                        </label>
+                        </span>
                         <div className="grid md:grid-cols-2 gap-4">
                             <div>
-                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block">Amount (₹)</label>
+                                <label className={LABEL_CLS}>Amount (₹)</label>
                                 <input
                                     type="number"
                                     value={amount}
                                     onChange={e => setAmount(parseFloat(e.target.value) || 0)}
-                                    className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-3 px-4 text-sm text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
+                                    className={`${INPUT_CLS} font-mono font-bold`}
                                     placeholder="Amount"
                                 />
                             </div>
                             <div>
-                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block">Cash / Bank Account</label>
+                                <label className={LABEL_CLS}>Cash / Bank Account</label>
                                 <select
                                     aria-label="Cash / Bank Account"
                                     value={cashBankLedger}
                                     onChange={e => setCashBankLedger(e.target.value)}
-                                    className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-3 px-4 text-sm text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
+                                    className={INPUT_CLS}
                                 >
                                     <option value="">Select cash or bank ledger</option>
                                     {cashBankLedger && !cashBankLedgers.some(l => String(l.name).toLowerCase() === cashBankLedger.toLowerCase()) && (
@@ -934,74 +1220,103 @@ export default function EditVoucherPage() {
                     </div>
                 )}
 
+                {/* Extended Tally Sections */}
+                <TallyExtendedSections
+                    voucherType={voucherType}
+                    values={extended}
+                    onChange={patch => setExtended(prev => ({ ...prev, ...patch }))}
+                    partyDefaults={{
+                        name: partyName,
+                        address: extended.party_address,
+                        gstin: extended.party_gstin,
+                        state: extended.party_state || extended.place_of_supply,
+                        pincode: extended.party_pincode,
+                        country: extended.party_country,
+                    }}
+                    ledgerOptions={allLedgers.map(l => l.name)}
+                />
+
                 {/* Total Summary */}
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
-                    {isItemVoucher && <div className="space-y-3 mb-4 text-sm">
-                        <label className="block">GST treatment
-                            <select value={taxMode} onChange={e => setTaxMode(e.target.value)} className="block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 mt-1">
-                                <option value="intra">Within state — CGST + SGST</option><option value="inter">Interstate — IGST</option>
-                            </select>
-                        </label>
-                        <div className="grid grid-cols-2 gap-3">
-                            <label>Freight (₹)<input type="number" step="0.01" aria-label="Freight (₹)" value={freight} onChange={e => setFreight(Number(e.target.value) || 0)} className="block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2" /></label>
-                            <label>Packing (₹)<input type="number" step="0.01" aria-label="Packing (₹)" value={packing} onChange={e => setPacking(Number(e.target.value) || 0)} className="block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2" /></label>
+                    {isItemVoucher && (
+                        <div className="space-y-3 mb-4 text-sm">
+                            <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">GST treatment
+                                <select value={taxMode} onChange={e => setTaxMode(e.target.value)} className={`${INPUT_CLS} mt-1`}>
+                                    <option value="intra">Within state — CGST + SGST</option>
+                                    <option value="inter">Interstate — IGST</option>
+                                </select>
+                            </label>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <label className={LABEL_CLS}>Freight (₹)
+                                    <input type="number" step="0.01" aria-label="Freight (₹)" value={freight} onChange={e => setFreight(Number(e.target.value) || 0)} className={INPUT_CLS} />
+                                </label>
+                                <label className={LABEL_CLS}>Packing (₹)
+                                    <input type="number" step="0.01" aria-label="Packing (₹)" value={packing} onChange={e => setPacking(Number(e.target.value) || 0)} className={INPUT_CLS} />
+                                </label>
+                                <label className={LABEL_CLS}>Bill discount (₹)
+                                    <input type="number" min="0" step="0.01" value={billDiscount} onChange={e => setBillDiscount(Number(e.target.value) || 0)} className={INPUT_CLS} />
+                                </label>
+                                <label className={LABEL_CLS}>Round off (₹)
+                                    <input type="number" step="0.01" disabled={autoRound} value={autoRound ? calculation.totals?.round_off || 0 : roundOff} onChange={e => setRoundOff(Number(e.target.value) || 0)} className={INPUT_CLS} />
+                                </label>
+                            </div>
+                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                                <input type="checkbox" checked={autoRound} onChange={e => setAutoRound(e.target.checked)} />
+                                Automatically round total to nearest rupee
+                            </label>
+                            {calculation.error ? (
+                                <p role="alert" className="text-xs text-rose-500">{calculation.error}</p>
+                            ) : (
+                                <dl className="grid grid-cols-2 gap-1.5 pt-2 border-t border-[var(--border)]/50 text-xs">
+                                    <dt className="text-[var(--text-muted)]">Taxable value</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals?.taxable_amount || 0)}</dd>
+                                    {taxMode === 'intra' ? (
+                                        <><dt className="text-[var(--text-muted)]">CGST</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals?.cgst_amount || 0)}</dd>
+                                        <dt className="text-[var(--text-muted)]">SGST</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals?.sgst_amount || 0)}</dd></>
+                                    ) : (
+                                        <><dt className="text-[var(--text-muted)]">IGST</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals?.igst_amount || 0)}</dd></>
+                                    )}
+                                    {freight !== 0 && <><dt className="text-[var(--text-muted)]">Freight</dt><dd className="text-right font-mono">{freight < 0 ? '-' : ''}{formatCurrency(freight)}</dd></>}
+                                    {packing !== 0 && <><dt className="text-[var(--text-muted)]">Packing</dt><dd className="text-right font-mono">{packing < 0 ? '-' : ''}{formatCurrency(packing)}</dd></>}
+                                    {(calculation.totals?.cess_amount || 0) > 0 && <><dt className="text-[var(--text-muted)]">Cess</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals?.cess_amount || 0)}</dd></>}
+                                    {billDiscount > 0 && <><dt className="text-[var(--text-muted)]">Bill discount</dt><dd className="text-right font-mono">-{formatCurrency(billDiscount)}</dd></>}
+                                    {(calculation.totals?.round_off || 0) !== 0 && <><dt className="text-[var(--text-muted)]">Round off</dt><dd className="text-right font-mono">{(calculation.totals?.round_off || 0) < 0 ? '-' : '+'}{formatCurrency(calculation.totals?.round_off || 0)}</dd></>}
+                                </dl>
+                            )}
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
-                            <label>Bill discount (₹)<input type="number" min="0" step="0.01" value={billDiscount} onChange={e => setBillDiscount(Number(e.target.value) || 0)} className="block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2" /></label>
-                            <label>Round off (₹)<input type="number" step="0.01" disabled={autoRound} value={autoRound ? calculation.totals?.round_off || 0 : roundOff} onChange={e => setRoundOff(Number(e.target.value) || 0)} className="block w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2" /></label>
-                        </div>
-                        <label className="flex items-center gap-2"><input type="checkbox" checked={autoRound} onChange={e => setAutoRound(e.target.checked)} />Automatically round total to nearest rupee</label>
-                        {calculation.error ? <p role="alert" className="text-red-500">{calculation.error}</p> : <dl className="grid grid-cols-2 gap-2">
-                            <dt>Taxable value</dt><dd className="text-right">{formatCurrency(calculation.totals?.taxable_amount || 0)}</dd>
-                            {taxMode === 'intra' ? <><dt>CGST</dt><dd className="text-right">{formatCurrency(calculation.totals?.cgst_amount || 0)}</dd><dt>SGST</dt><dd className="text-right">{formatCurrency(calculation.totals?.sgst_amount || 0)}</dd></> : <><dt>IGST</dt><dd className="text-right">{formatCurrency(calculation.totals?.igst_amount || 0)}</dd></>}
-                            {freight !== 0 && <><dt>Freight</dt><dd className="text-right">{freight < 0 ? '-' : ''}{formatCurrency(freight)}</dd></>}
-                            {packing !== 0 && <><dt>Packing</dt><dd className="text-right">{packing < 0 ? '-' : ''}{formatCurrency(packing)}</dd></>}
-                            {billDiscount > 0 && <><dt>Bill discount</dt><dd className="text-right">-{formatCurrency(billDiscount)}</dd></>}
-                            {(calculation.totals?.round_off || 0) !== 0 && <><dt>Round off</dt><dd className="text-right">{(calculation.totals?.round_off || 0) < 0 ? '-' : '+'}{formatCurrency(calculation.totals?.round_off || 0)}</dd></>}
-                        </dl>}
-                    </div>}
-                    <div className="flex items-center justify-between">
+                    )}
+                    <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]/50">
                         <div>
                             <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest">Grand Total</p>
-                            <p className="text-xs text-[var(--text-muted)]">{items.length} item(s)</p>
+                            <p className="text-xs text-[var(--text-muted)]">
+                                {isItemVoucher ? `${items.length} item(s)` : needsLedgerEntries ? `${accountingEntries.length} ledger(s)` : voucherType}
+                            </p>
                         </div>
                         <div className="text-right">
-                            <p className="text-3xl font-black text-[var(--on-surface)] tracking-tight">
-                                {formatCurrency(isItemVoucher ? totalAmount : needsLedgerEntries ? accountingDebit : amount)}
+                            <p className="text-3xl font-black text-[var(--on-surface)] tracking-tight font-mono">
+                                {formatCurrency(displayGrandTotal)}
                             </p>
                         </div>
                     </div>
                 </div>
-
-                {/* Info Banner */}
-                {!isPending && (
-                    <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-800/50 rounded-xl p-4 flex items-start gap-3">
-                        <AlertCircle size={18} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                        <div>
-                            <p className="text-xs font-bold text-amber-800 dark:text-amber-300">Synced Voucher</p>
-                            <p className="text-[11px] text-amber-700 dark:text-amber-400/80 mt-0.5">
-                                Changes will be saved locally and pushed to Tally on the next sync cycle. The original voucher number will be preserved.
-                            </p>
-                        </div>
-                    </div>
-                )}
             </div>
 
             {/* Bottom Save Bar */}
-            <div className="fixed bottom-0 left-0 right-0 z-[60] p-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
+            <div className="sticky bottom-0 z-40 mt-6 p-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
                 <div className="max-w-4xl mx-auto flex items-center gap-3">
                     <button
+                        type="button"
                         onClick={() => navigate(-1)}
-                        className="flex-1 h-14 bg-[var(--surface-variant)] text-[var(--on-surface)] rounded-[20px] border border-[var(--border)] font-black uppercase tracking-widest text-[11px] flex items-center justify-center gap-2 hover:bg-[var(--surface-active)] transition-all active:scale-95"
+                        className="flex-1 h-12 bg-[var(--surface-variant)] text-[var(--on-surface)] rounded-2xl border border-[var(--border)] font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 hover:bg-[var(--surface-active)] transition-all cursor-pointer"
                     >
                         Cancel
                     </button>
                     <button
+                        type="button"
                         onClick={handleSave}
                         disabled={saving || !canEditVoucher}
-                        className="flex-[2] h-14 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-[20px] shadow-xl font-black uppercase tracking-widest text-[11px] flex items-center justify-center gap-2 hover:opacity-90 transition-all active:scale-95 disabled:opacity-50"
+                        className="flex-[2] h-12 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-2xl shadow-lg font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
                     >
-                        {saving ? <RefreshCw size={18} className="animate-spin" /> : <Save size={18} />}
+                        {saving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
                         {saving ? 'Saving...' : 'Save Changes'}
                     </button>
                 </div>

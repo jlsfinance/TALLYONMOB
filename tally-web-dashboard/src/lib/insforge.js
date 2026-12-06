@@ -578,6 +578,8 @@ const pendingTransactionApi = {
   createPurchaseInvoice: async (companyId, invoiceData) => pendingTransactionApi.create(companyId, "Purchase", invoiceData),
   createReceipt: async (companyId, receiptData) => pendingTransactionApi.create(companyId, "Receipt", receiptData),
   createPayment: async (companyId, paymentData) => pendingTransactionApi.create(companyId, "Payment", paymentData),
+  createParty: async (companyId, partyData) => pendingTransactionApi.create(companyId, "LEDGER_CREATE", partyData),
+  createStockItem: async (companyId, itemData) => pendingTransactionApi.create(companyId, "STOCK_ITEM_CREATE", itemData),
   createLedgerPhoneUpdate: async (companyId, phoneUpdateData) =>
     pendingTransactionApi.create(companyId, "LEDGER_PHONE_UPDATE", phoneUpdateData),
   listByType: async (companyId, transactionType) => readAllPages(() =>

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 
 const qrCache = new Map<string, string>();
 
@@ -10,6 +9,8 @@ export async function generateQrDataUrl(text: string | null | undefined, width =
     const cached = qrCache.get(cacheKey);
     if (cached) return cached;
     try {
+        const mod = await import('qrcode');
+        const QRCode = mod.default || mod;
         const dataUrl = await QRCode.toDataURL(clean, {
             errorCorrectionLevel: 'M',
             margin: 1,

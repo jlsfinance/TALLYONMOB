@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Package, Plus, UserPlus, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { VOUCHER_TYPES } from '../lib/voucherTypes';
 import { useAuth } from '../contexts/AuthContext';
 
-/** Global + button: every voucher type reachable from any page. */
+const MASTER_ACTIONS = [
+    { label: 'New Party', path: '/create-party', icon: UserPlus, color: 'text-teal-400 bg-teal-500/10 border-teal-500/30' },
+    { label: 'New Item', path: '/create-item', icon: Package, color: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/30' },
+];
+
+/** Global + button: every voucher type, party, and stock item reachable from any dashboard page. */
 export default function VoucherFab() {
     const { can } = useAuth() as any;
     const canCreateVoucher = typeof can === 'function' ? can('Vouchers:Create') : true;
@@ -27,8 +32,22 @@ export default function VoucherFab() {
             {open && <div className="voucher-fab-backdrop fixed inset-0 bg-black/50 z-40" onClick={() => setOpen(false)} />}
             <div className="voucher-fab fixed bottom-20 right-4 md:bottom-8 md:right-8 z-50 flex flex-col items-end gap-2">
                 {open && (
-                    // Two columns on phones so all eight fit above the button, one column on desktop.
-                    <div id="voucher-create-options" role="group" aria-label="Create a voucher" className="voucher-fab-menu grid grid-cols-2 gap-2 md:grid-cols-1 md:justify-items-end max-h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain">
+                    // Two columns on phones so all actions fit cleanly above the button, one column on desktop.
+                    <div id="voucher-create-options" role="group" aria-label="Create voucher, party or item" className="voucher-fab-menu grid grid-cols-2 gap-2 md:grid-cols-1 md:justify-items-end max-h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain">
+                        {MASTER_ACTIONS.map(m => (
+                            <button
+                                key={m.path}
+                                type="button"
+                                data-native-feedback
+                                onClick={() => { setOpen(false); navigate(m.path); }}
+                                className="voucher-fab-option flex items-center gap-1.5 pl-1.5 pr-2.5 py-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-lg text-[13px] font-semibold text-[var(--on-surface)] whitespace-nowrap active:scale-95 transition-transform"
+                            >
+                                <span className={`w-7 h-7 rounded-lg border flex items-center justify-center ${m.color}`}>
+                                    <m.icon size={14} />
+                                </span>
+                                {m.label}
+                            </button>
+                        ))}
                         {VOUCHER_TYPES.map(v => (
                             <button
                                 key={v.type}

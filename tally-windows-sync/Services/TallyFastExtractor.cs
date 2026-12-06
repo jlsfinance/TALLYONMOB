@@ -622,7 +622,9 @@ namespace TallySyncApp.Services
         }
 
         private static readonly Regex InvalidXmlChars = new Regex(@"[\x00-\x08\x0B\x0C\x0E-\x1F]", RegexOptions.Compiled);
-        private static readonly Regex InvalidXmlEntities = new Regex(@"&#x?(0?[0-8bBcC]|1[0-9a-fA-F]);?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex InvalidXmlEntities = new Regex(
+            @"&#(?:0*(?:[0-8]|11|12|1[4-9]|2[0-9]|3[01])|x0*(?:[0-8bc]|[ef]|1[0-9a-f]));",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         /// <summary>
         /// Strips non-printable control characters and invalid entity references

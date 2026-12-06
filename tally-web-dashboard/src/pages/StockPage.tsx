@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FixedSizeList as List } from 'react-window';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { stockApi, supabase } from '../lib/insforge';
-import { Package, Search, AlertTriangle, Grid, List as ListIcon, TrendingUp, Filter, Activity, Share2, Download, FileSpreadsheet } from 'lucide-react';
+import { Package, Search, AlertTriangle, Grid, List as ListIcon, TrendingUp, Filter, Activity, Share2, Download, FileSpreadsheet, Plus } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 import { Card, Badge, Spinner, EmptyState, MetricCard, ListItem } from '../components/ui/GlassUI';
 import { SkeletonTable } from '../components/ui/Skeleton';
@@ -32,7 +32,36 @@ export default function StockPage() {
             if (!selectedCompany?.id) return [];
             const { data, error } = await stockApi.list(selectedCompany.id);
             if (error) throw error;
-            return data || [];
+            const synced = (data || []).filter((s: any) => !s?.is_deleted);
+            const syncedNames = new Set(synced.map((s: any) => String(s?.name || '').trim().toLowerCase()));
+
+            const { data: pendingRows } = await supabase
+                .from('pending_transactions')
+                .select('id, status, voucher_data, created_at, error_message')
+                .eq('company_id', selectedCompany.id)
+                .in('transaction_type', ['STOCK_ITEM_CREATE', 'ITEM_CREATE', 'CREATE_STOCK_ITEM', 'CREATE_ITEM'])
+                .in('status', ['pending', 'processing', 'failed'])
+                .order('created_at', { ascending: false });
+
+            const pendingItems: any[] = [];
+            for (const p of (pendingRows || [])) {
+                const d = (p.voucher_data && typeof p.voucher_data === 'object') ? p.voucher_data : {};
+                const itemName = String(d.name || d.stock_item_name || d.item_name || '').trim();
+                if (!itemName || syncedNames.has(itemName.toLowerCase())) continue;
+                syncedNames.add(itemName.toLowerCase());
+                pendingItems.push({
+                    id: p.id,
+                    name: itemName,
+                    stock_group: d.stock_group || 'Primary',
+                    unit: d.unit || d.base_unit || 'pcs',
+                    current_stock: Number(d.opening_stock) || 0,
+                    closing_value: (Number(d.opening_stock) || 0) * (Number(d.rate) || 0),
+                    gst_rate: Number(d.gst_rate) || 0,
+                    is_pending_create: true,
+                    pending_status: p.status,
+                });
+            }
+            return [...pendingItems, ...synced];
         },
         {
             enabled: !!selectedCompany?.id,
@@ -74,6 +103,12 @@ export default function StockPage() {
     }, [selectedCompany, activeTab, stockItems]);
 
     const openStockItem = (item: any) => {
+        if (item?.is_pending_create) {
+            toast(item.pending_status === 'failed'
+                ? 'Stock item sync failed. Check connector logs or retry.'
+                : 'Stock item is queued for Tally sync.');
+            return;
+        }
         const directId = item?.id || item?.stock_item_id || null;
         if (directId) {
             navigate('/stock/' + directId);
@@ -230,6 +265,14 @@ export default function StockPage() {
 
             <HeaderPortal type="actions">
                 <div className="flex items-center gap-1">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/create-item')}
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-white font-bold text-[10px] uppercase tracking-wider shadow-sm hover:opacity-90 transition-all whitespace-nowrap cursor-pointer"
+                    >
+                        <Plus size={11} />
+                        <span>New Item</span>
+                    </button>
                     {activeTab === 'inventory' && (
                         <div className="relative group/select">
                             <Filter size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
@@ -350,7 +393,7 @@ export default function StockPage() {
                                 {filteredStock.map((item: any) => {
                                     const isLowStock = (item.current_stock || 0) < 10;
                                     return <button type="button" key={item.id} onClick={() => openStockItem(item)} className="stock-joined-row">
-                                        <span className="stock-item-name"><strong>{item.name}</strong><small>{item.stock_group || 'General Node'}</small></span>
+                                        <span className="stock-item-name"><strong>{item.name}</strong><small>{item.is_pending_create ? (item.pending_status === 'failed' ? 'Sync Failed' : 'Pending Sync') : (item.stock_group || 'General Node')}</small></span>
                                         <span className="stock-item-numbers"><strong className={isLowStock ? 'stock-low' : ''}>{formatQuantity(item.current_stock, item.unit)}</strong><small>Liquidity {formatCurrency(item.closing_value)}</small></span>
                                         <span className="stock-item-status">{isLowStock ? 'CRITICAL' : ''}</span>
                                     </button>;
@@ -358,53 +401,45 @@ export default function StockPage() {
                             </motion.div>
                         ) : (
                             <Card className="overflow-hidden border-[var(--border)] bg-transparent p-0">
-                                <div className="h-[650px] overflow-hidden">
-                                    <List
-                                        height={650}
-                                        itemCount={filteredStock.length}
-                                        itemSize={82}
-                                        width="100%"
-                                    >
-                                        {({ index, style }) => {
-                                            const item = filteredStock[index];
-                                            const isLowStock = (item.current_stock || 0) < 10;
-                                            return (
-                                                <div style={style} className="border-b border-[var(--border)]">
-                                                    <ListItem
-                                                        onClick={() => openStockItem(item)} className="px-4 md:px-6 py-4 hover:bg-[var(--surface-variant)] transition-all"
-                                                        title={<span className="font-black text-sm uppercase tracking-tight text-[var(--on-surface)]">{item.name}</span>}
-                                                        subtitle={<span className="text-[9px] font-black text-[var(--text-muted)] uppercase tracking-[2px]">{item.stock_group || 'General'}</span>}
-                                                        leading={
-                                                            <div className={`p-3 rounded-xl ${isLowStock ? 'bg-red-500/10 text-red-500' : 'bg-blue-500/10 text-blue-500'} border border-white/5`}>
-                                                                <Package size={20} />
+                                <div className="max-h-[650px] overflow-y-auto divide-y divide-[var(--border)]">
+                                    {filteredStock.map((item: any, index: number) => {
+                                        const isLowStock = (item.current_stock || 0) < 10;
+                                        return (
+                                            <div key={item.id || index}>
+                                                <ListItem
+                                                    onClick={() => openStockItem(item)} className="px-4 md:px-6 py-4 hover:bg-[var(--surface-variant)] transition-all"
+                                                    title={<span className="font-black text-sm uppercase tracking-tight text-[var(--on-surface)]">{item.name}</span>}
+                                                    subtitle={<span className="text-[9px] font-black text-[var(--text-muted)] uppercase tracking-[2px]">{item.is_pending_create ? (item.pending_status === 'failed' ? 'Sync Failed' : 'Pending Sync') : (item.stock_group || 'General')}</span>}
+                                                    leading={
+                                                        <div className={`p-3 rounded-xl ${isLowStock ? 'bg-red-500/10 text-red-500' : 'bg-blue-500/10 text-blue-500'} border border-white/5`}>
+                                                            <Package size={20} />
+                                                        </div>
+                                                    }
+                                                    trailing={
+                                                        <div className="flex items-center gap-4 md:gap-12 text-right">
+                                                            <div>
+                                                                <p className={`text-sm font-black ${isLowStock ? 'text-red-500' : 'text-[var(--on-surface)]'}`}>
+                                                                    {formatQuantity(item.current_stock, item.unit)}
+                                                                </p>
+                                                                <p className="text-[8px] uppercase font-black tracking-widest text-[var(--text-muted)] mt-1">Status</p>
                                                             </div>
-                                                        }
-                                                        trailing={
-                                                            <div className="flex items-center gap-4 md:gap-12 text-right">
-                                                                <div>
-                                                                    <p className={`text-sm font-black ${isLowStock ? 'text-red-500' : 'text-[var(--on-surface)]'}`}>
-                                                                        {formatQuantity(item.current_stock, item.unit)}
-                                                                    </p>
-                                                                    <p className="text-[8px] uppercase font-black tracking-widest text-[var(--text-muted)] mt-1">Status</p>
-                                                                </div>
-                                                                <div className="min-w-[120px]">
-                                                                    <p className="text-sm font-black text-emerald-500">{formatCurrency(item.closing_value)}</p>
-                                                                    <p className="text-[8px] uppercase font-black tracking-widest text-[var(--text-muted)] mt-1">Valuation</p>
-                                                                </div>
-                                                                <div className="w-20 flex justify-end">
-                                                                    {isLowStock ? (
-                                                                        <Badge variant="error" className="text-[8px] font-black uppercase tracking-widest">LOW</Badge>
-                                                                    ) : (
-                                                                        <Badge variant="success" className="text-[8px] font-black uppercase tracking-widest">OPTIMAL</Badge>
-                                                                    )}
-                                                                </div>
+                                                            <div className="min-w-[120px]">
+                                                                <p className="text-sm font-black text-emerald-500">{formatCurrency(item.closing_value)}</p>
+                                                                <p className="text-[8px] uppercase font-black tracking-widest text-[var(--text-muted)] mt-1">Valuation</p>
                                                             </div>
-                                                        }
-                                                    />
-                                                </div>
-                                            );
-                                        }}
-                                    </List>
+                                                            <div className="w-20 flex justify-end">
+                                                                {isLowStock ? (
+                                                                    <Badge variant="error" className="text-[8px] font-black uppercase tracking-widest">LOW</Badge>
+                                                                ) : (
+                                                                    <Badge variant="success" className="text-[8px] font-black uppercase tracking-widest">OPTIMAL</Badge>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    }
+                                                />
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             </Card>
                         )}

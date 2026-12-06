@@ -1,5 +1,6 @@
 import { extractVoucherAdjustments } from './invoiceAdjustments.mjs';
 import { resolveHsn } from './invoiceMasterFields.mjs';
+import { extractEditableExtendedFields } from './voucherExtendedFields.mjs';
 import { computeItemDiscount, roundMoney } from './voucherEditTotals.mjs';
 
 const STANDARD_GST_RATES = [0.25, 1, 1.5, 3, 5, 12, 18, 28];
@@ -9,7 +10,7 @@ const isTaxLedgerName = (name) => {
     return upper.includes('CGST') || upper.includes('SGST') || upper.includes('UTGST')
         || upper.includes('IGST') || upper.includes('CENTRAL GST') || upper.includes('STATE GST')
         || upper.includes('INTEGRATED GST') || upper.includes('CENTRAL TAX')
-        || upper.includes('STATE TAX') || upper.includes('INTEGRATED TAX');
+        || upper.includes('STATE TAX') || upper.includes('INTEGRATED TAX') || /\bCESS\b/.test(upper);
 };
 
 const isAdjustmentLedgerName = (name) => {
@@ -100,12 +101,24 @@ function hydrateLineItem(item, defaultGstRate = 0) {
         hsn_code: resolveHsn(item?.hsn_code, item?.hsn) || String(item?.hsn_code ?? item?.hsn ?? '').trim(),
         unit: item?.unit || '',
         quantity,
+        actual_quantity: item?.actual_quantity != null && Number.isFinite(Number(item.actual_quantity)) ? Number(item.actual_quantity) : null,
+        billed_quantity: item?.billed_quantity != null && Number.isFinite(Number(item.billed_quantity)) ? Number(item.billed_quantity) : null,
         rate,
         discount_type: discountType,
         discount_value: rawDiscountVal,
         discount: discountPercent,
         amount,
         gst_rate: gstRate,
+        cess_rate: item?.cess_rate ?? null,
+        cess_amount: Number(item?.cess_amount ?? 0),
+        item_description: String(item?.item_description || item?.raw_data?.description || '').trim(),
+        godown_name: String(item?.godown_name || '').trim(),
+        batch_name: String(item?.batch_name || '').trim(),
+        mfg_date: String(item?.mfg_date || item?.raw_data?.mfg_date || '').trim().slice(0, 10),
+        expiry_date: String(item?.expiry_date || item?.raw_data?.expiry_date || '').trim(),
+        tracking_number: String(item?.tracking_number || item?.raw_data?.tracking_number || '').trim(),
+        order_number: String(item?.order_number || item?.raw_data?.order_number || '').trim(),
+        cost_centre: String(item?.cost_centre || item?.raw_data?.cost_centre || '').trim(),
     };
 }
 
@@ -128,11 +141,14 @@ export function hydratePendingVoucher(pData) {
     const partyState = vd.party_state || vd.customerState || vd.state || '';
     const placeOfSupply = vd.place_of_supply || partyState || '';
 
+    const extended = extractEditableExtendedFields(vd, vd);
     return {
         partyName,
         voucherDate: String(vd.voucher_date || vd.date || '').slice(0, 10),
         voucherType,
         narration: vd.narration || '',
+        referenceNumber: String(vd.reference_number || '').trim(),
+        referenceDate: String(vd.reference_date || '').slice(0, 10),
         amount: Number(vd.total_amount || vd.grand_total || vd.amount) || 0,
         cashBankLedger,
         accountingEntries,
@@ -155,6 +171,10 @@ export function hydratePendingVoucher(pData) {
         cgstLedger: vd.cgst_ledger || '',
         sgstLedger: vd.sgst_ledger || '',
         igstLedger: vd.igst_ledger || '',
+        cessLedger: vd.cess_ledger || '',
+        unallocatedCess: Math.max(0, Number(vd.unallocated_cess ?? (Number(vd.cess_amount ?? 0)
+            - items.reduce((sum, item) => sum + item.cess_amount, 0)))),
+        extended,
         items,
     };
 }
@@ -233,12 +253,24 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
             hsn_code: item?.hsn_code || stock?.hsn_code || '',
             unit: item?.unit || stock?.unit || '',
             quantity: qty,
+            actual_quantity: item?.actual_quantity != null && Number.isFinite(Number(item.actual_quantity)) ? Number(item.actual_quantity) : null,
+            billed_quantity: item?.billed_quantity != null && Number.isFinite(Number(item.billed_quantity)) ? Number(item.billed_quantity) : null,
             rate,
             discount_type: 'PERCENTAGE',
             discount_value: discountPct,
             discount: discountPct,
             amount: absAmt,
             gst_rate: gstRate,
+            cess_rate: item?.cess_rate ?? null,
+            cess_amount: Number(item?.cess_amount ?? 0),
+            item_description: String(item?.item_description || item?.raw_data?.description || '').trim(),
+            godown_name: String(item?.godown_name || '').trim(),
+            batch_name: String(item?.batch_name || '').trim(),
+            mfg_date: String(item?.mfg_date || item?.raw_data?.mfg_date || '').trim().slice(0, 10),
+            expiry_date: String(item?.expiry_date || item?.raw_data?.expiry_date || '').trim(),
+            tracking_number: String(item?.tracking_number || item?.raw_data?.tracking_number || '').trim(),
+            order_number: String(item?.order_number || item?.raw_data?.order_number || '').trim(),
+            cost_centre: String(item?.cost_centre || item?.raw_data?.cost_centre || '').trim(),
         };
     });
 
@@ -281,6 +313,12 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
         || '';
 
     const isPurchaseLike = ['Purchase', 'Debit Note'].includes(vData?.voucher_type);
+    const cessInfo = findTax(u => /\bCESS\b/.test(u));
+    const recordedCess = cessInfo.amount || Number(vData?.cess_amount) || 0;
+    const lineCess = items.reduce((sum, row) => sum + (row.cess_rate == null
+        ? row.cess_amount : roundMoney(row.amount * Number(row.cess_rate) / 100)), 0);
+
+    const extended = extractEditableExtendedFields(vData, tallyDetails);
 
     return {
         taxMode: igst > 0 ? 'inter' : 'intra',
@@ -291,6 +329,8 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
         autoRound: roundOff !== 0 && Math.abs(roundOff) <= 0.5 && Number.isInteger(Number(vData?.total_amount)),
         cashBankLedger: otherLedger,
         accountingEntries: normalizedEntries,
+        referenceNumber: String(tallyDetails.reference_number ?? vData?.reference_number ?? '').trim(),
+        referenceDate: String(tallyDetails.reference_date ?? vData?.reference_date ?? '').slice(0, 10),
         placeOfSupply,
         partyState,
         partyGstin,
@@ -304,6 +344,10 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
         cgstLedger: cgstInfo.ledger || '',
         sgstLedger: sgstInfo.ledger || '',
         igstLedger: igstInfo.ledger || '',
+        cessLedger: cessInfo.ledger || '',
+        cessAmount: recordedCess || lineCess,
+        unallocatedCess: Math.max(0, roundMoney(recordedCess - lineCess)),
+        extended,
         taxableAmount: net,
         cgstAmount: cgst,
         sgstAmount: sgst,

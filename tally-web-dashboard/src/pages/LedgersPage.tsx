@@ -10,7 +10,7 @@ import {
     Users, Search, Wallet, CreditCard, Building2,
     Star, ChevronRight, Phone, ArrowDownNarrowWide,
     ArrowUpNarrowWide, CheckCircle2, AlertCircle,
-    FileSpreadsheet, ArrowUpRight, X, SlidersHorizontal
+    FileSpreadsheet, ArrowUpRight, X, SlidersHorizontal, Plus
 } from 'lucide-react';
 import { EmptyState } from '../components/ui/GlassUI';
 import { HeaderPortal } from '../components/layout/HeaderPortal';
@@ -71,7 +71,39 @@ export default function LedgersPage() {
         async () => {
             const { data, error } = await ledgerApi.list(selectedCompany.id, null);
             if (error) throw error;
-            return data || [];
+            const synced = data || [];
+            const syncedNames = new Set(synced.map((l: any) => String(l?.name || '').trim().toLowerCase()));
+
+            const { data: pendingRows } = await supabase
+                .from('pending_transactions')
+                .select('id, status, voucher_data, created_at, error_message')
+                .eq('company_id', selectedCompany.id)
+                .in('transaction_type', ['LEDGER_CREATE', 'PARTY_CREATE', 'CREATE_PARTY', 'CREATE_LEDGER'])
+                .in('status', ['pending', 'processing', 'failed'])
+                .order('created_at', { ascending: false });
+
+            const pendingParties: any[] = [];
+            for (const p of (pendingRows || [])) {
+                const d = (p.voucher_data && typeof p.voucher_data === 'object') ? p.voucher_data : {};
+                const partyName = String(d.name || d.party_name || d.ledger_name || '').trim();
+                if (!partyName || syncedNames.has(partyName.toLowerCase())) continue;
+                syncedNames.add(partyName.toLowerCase());
+                const opAmt = Number(d.opening_balance) || 0;
+                const signedOp = String(d.opening_balance_type || '').toUpperCase() === 'CR' ? -Math.abs(opAmt) : Math.abs(opAmt);
+                pendingParties.push({
+                    id: p.id,
+                    name: partyName,
+                    parent: d.parent_group || 'Sundry Debtors',
+                    parent_group: d.parent_group || 'Sundry Debtors',
+                    gstin: d.gstin || '',
+                    phone: d.phone || '',
+                    opening_balance: signedOp,
+                    current_balance: signedOp,
+                    is_pending_create: true,
+                    pending_status: p.status,
+                });
+            }
+            return [...pendingParties, ...synced];
         },
         {
             enabled: !!selectedCompany?.id,
@@ -281,7 +313,7 @@ export default function LedgersPage() {
     if (!selectedCompany) return null;
 
     return (
-        <div className="parties-screen min-h-screen bg-[#070b14] text-slate-100 pb-24 selection:bg-cyan-500/20">
+        <div className="parties-screen min-h-screen w-full max-w-full min-w-0 overflow-x-hidden bg-[#070b14] text-slate-100 pb-24 selection:bg-cyan-500/20">
             {/* Header Portal for Top Bar Integration */}
             <HeaderPortal type="title">
                 <div className="parties-header-title flex items-center gap-2.5">
@@ -290,15 +322,15 @@ export default function LedgersPage() {
                     </div>
                     <div className="flex flex-col">
                         <div className="flex items-center gap-2">
-                            <h1 className="text-sm md:text-base font-extrabold text-white tracking-wide uppercase leading-none font-sans">
+                            <h1 className="text-sm md:text-base font-extrabold text-[var(--on-surface)] tracking-wide uppercase leading-none font-sans">
                                 Global Ledger
                             </h1>
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                                 SYNC
                             </span>
                         </div>
-                        <p className="text-[10px] text-slate-400 font-medium truncate max-w-[200px] md:max-w-xs mt-0.5">
+                        <p className="text-[10px] text-[var(--text-muted)] font-medium truncate max-w-[200px] md:max-w-xs mt-0.5">
                             {selectedCompany.name}
                         </p>
                     </div>
@@ -338,6 +370,14 @@ export default function LedgersPage() {
 
             <HeaderPortal type="filters">
                 <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/create-party')}
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--primary)] text-white text-xs font-bold shadow-sm hover:opacity-90 transition-all whitespace-nowrap cursor-pointer"
+                    >
+                        <Plus size={13} />
+                        <span>New Party</span>
+                    </button>
                     {canExportReport && (
                         <button
                             onClick={handleExportCSV}
@@ -351,7 +391,7 @@ export default function LedgersPage() {
                 </div>
             </HeaderPortal>
 
-            <main className="max-w-7xl mx-auto px-2 sm:px-4 pt-2.5 space-y-3.5">
+            <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 pt-2.5 space-y-3.5 min-w-0">
                 {can('Ledgers:View') && (
                     <Link to="/party-mobile-numbers" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#23355e] bg-[#131e36] px-3 text-sm font-semibold text-slate-200">
                         <Phone size={16} className="text-cyan-400" aria-hidden="true" /> Party Mobile Numbers
@@ -527,7 +567,15 @@ export default function LedgersPage() {
                                         animate={{ opacity: 1, y: 0 }}
                                         transition={{ delay: Math.min(i * 0.008, 0.15) }}
                                         className="group bg-[#0f172a]/80 hover:bg-[#142038] border border-[#1b2848] hover:border-cyan-500/40 rounded-xl transition-all cursor-pointer shadow-sm"
-                                        onClick={() => navigate(`/ledgers/${ledger.id}`)}
+                                        onClick={() => {
+                                            if (ledger.is_pending_create) {
+                                                toast(ledger.pending_status === 'failed'
+                                                    ? 'Party sync failed. Check connector logs or retry.'
+                                                    : 'Party is queued for Tally sync.');
+                                                return;
+                                            }
+                                            navigate(`/ledgers/${ledger.id}`);
+                                        }}
                                     >
                                         <div className="grid grid-cols-[1fr_130px_140px_110px_90px] gap-3 px-4 py-3 items-center">
                                             <div className="min-w-0">
@@ -535,7 +583,12 @@ export default function LedgersPage() {
                                                     <p className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
                                                         {ledger.name || 'Unknown Party'}
                                                     </p>
-                                                    {bal.isSettled && (
+                                                    {ledger.is_pending_create && (
+                                                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${ledger.pending_status === 'failed' ? 'bg-rose-500/20 text-rose-400' : 'bg-amber-500/20 text-amber-400'}`}>
+                                                            {ledger.pending_status === 'failed' ? 'Sync Failed' : 'Pending Sync'}
+                                                        </span>
+                                                    )}
+                                                    {bal.isSettled && !ledger.is_pending_create && (
                                                         <span className="text-[9px] font-semibold text-emerald-400 flex items-center gap-0.5">
                                                             <CheckCircle2 size={10} /> Settled
                                                         </span>
@@ -629,7 +682,15 @@ export default function LedgersPage() {
                                             <div key={ledger.id || index} data-party-index={index} className="party-list-row">
                                                 <div
                                                     className={`party-list-card ${bal.isSettled ? 'party-settled' : (ledger.current_balance || 0) >= 0 ? 'party-debit' : 'party-credit'} p-3.5 rounded-2xl bg-[#0f172a] border border-[#1b2848] hover:border-cyan-500/40 transition-all shadow-sm active:scale-[0.99] cursor-pointer`}
-                                                    onClick={() => navigate(`/ledgers/${ledger.id}`)}
+                                                    onClick={() => {
+                                                        if (ledger.is_pending_create) {
+                                                            toast(ledger.pending_status === 'failed'
+                                                                ? 'Party sync failed. Check connector logs or retry.'
+                                                                : 'Party is queued for Tally sync.');
+                                                            return;
+                                                        }
+                                                        navigate(`/ledgers/${ledger.id}`);
+                                                    }}
                                                 >
                                                     {/* Top Row: Name and Balance */}
                                                     <div className="flex items-start justify-between gap-2">
@@ -638,6 +699,11 @@ export default function LedgersPage() {
                                                                 <h3 className="text-xs font-bold text-white tracking-tight truncate">
                                                                     {ledger.name || 'Unknown Party'}
                                                                 </h3>
+                                                                {ledger.is_pending_create && (
+                                                                    <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded uppercase shrink-0 ${ledger.pending_status === 'failed' ? 'bg-rose-500/20 text-rose-400' : 'bg-amber-500/20 text-amber-400'}`}>
+                                                                        {ledger.pending_status === 'failed' ? 'Failed' : 'Pending'}
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                             <p className="text-[10px] text-slate-400 mt-0.5 truncate font-normal">
                                                                 <span>{ledger.parent_group?.replace('Sundry ', '') || 'Party'}</span>
@@ -712,7 +778,7 @@ export default function LedgersPage() {
                         {partyList.hasMore && <div ref={partyList.sentinelRef}><button type="button" onClick={partyList.loadMore} className="w-full py-3 text-xs text-[var(--text-muted)]">Load more</button></div>}
                     </div>
                 )}
-            </main>
+            </div>
         </div>
     );
 }

@@ -125,6 +125,8 @@ const PaymentRemindersPage = lazyPage('PaymentRemindersPage', () => import('./pa
 const InactiveCustomersPage = lazyPage('InactiveCustomersPage', () => import('./pages/InactiveCustomersPage'));
 const AIAssistantPage = lazyPage('AIAssistantPage', () => import('./pages/AIAssistantPage'));
 const CreateVoucherPage = lazyPage('CreateVoucherPage', () => import('./pages/CreateVoucherPage'));
+const CreatePartyPage = lazyPage('CreatePartyPage', () => import('./pages/CreatePartyPage'));
+const CreateStockItemPage = lazyPage('CreateStockItemPage', () => import('./pages/CreateStockItemPage'));
 const EWayBillPage = lazyPage('EWayBillPage', () => import('./pages/EWayBillPage'));
 const SalesTeamPage = lazyPage('SalesTeamPage', () => import('./pages/SalesTeamPage'));
 const InvoiceTemplatePage = lazyPage('InvoiceTemplatePage', () => import('./pages/InvoiceTemplatePage'));
@@ -450,6 +452,8 @@ function AppContent() {
                                     <Route path="/inactive-customers" element={<InactiveCustomersPage />} />
                                     <Route path="/ai-assistant" element={<AIAssistantPage />} />
                                     <Route path="/create-voucher" element={<PermissionRoute permission="Vouchers:Create"><CreateVoucherPage /></PermissionRoute>} />
+                                    <Route path="/create-party" element={<ProtectedRoute><CreatePartyPage /></ProtectedRoute>} />
+                                    <Route path="/create-item" element={<ProtectedRoute><CreateStockItemPage /></ProtectedRoute>} />
                                     <Route path="/eway-bill" element={<EWayBillPage />} />
                                     <Route path="/sales-team" element={<SalesTeamPage />} />
                                     <Route path="/invoice-templates" element={<InvoiceTemplatePage />} />

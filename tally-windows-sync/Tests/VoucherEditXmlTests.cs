@@ -1,4 +1,6 @@
 using TallySyncApp.Services;
+using System.Xml.Linq;
+using Newtonsoft.Json.Linq;
 
 namespace TallySyncApp.Tests;
 
@@ -89,5 +91,132 @@ public class VoucherEditXmlTests
         Assert.Equal("Delete", voucher.Attribute("Action")?.Value);
         Assert.Equal("53", voucher.Attribute("TAGVALUE")?.Value);
         Assert.Null(voucher.Attribute("REMOTEID"));
+    }
+
+    [Fact]
+    public void EditPreservesReferenceMetadataAndResizesASingleNewBillAllocation()
+    {
+        const string allocation = """
+            <LEDGERNAME>Party</LEDGERNAME><AMOUNT>-118</AMOUNT>
+            <BILLALLOCATIONS.LIST><NAME>Bill 7</NAME><BILLTYPE>New Ref</BILLTYPE><AMOUNT>-118</AMOUNT></BILLALLOCATIONS.LIST>
+            """;
+        var original = XElement.Parse($"""
+            <VOUCHER><DATE>20261101</DATE><REFERENCE>OLD</REFERENCE><IRN>existing-irn</IRN>
+              <DISPATCHFROMPLACE>Jaipur</DISPATCHFROMPLACE><ORIGINALVCHNUMBER>20</ORIGINALVCHNUMBER>
+              <EWAYBILLDETAILS.LIST><BILLNUMBER>1234</BILLNUMBER></EWAYBILLDETAILS.LIST>
+              <LEDGERENTRIES.LIST>{allocation}</LEDGERENTRIES.LIST>
+              <ALLLEDGERENTRIES.LIST>{allocation}</ALLLEDGERENTRIES.LIST>
+            </VOUCHER>
+            """);
+        var draft = CreateXml().Replace("</VOUCHER>", "<LEDGERENTRIES.LIST><LEDGERNAME>Party</LEDGERNAME><AMOUNT>-130</AMOUNT></LEDGERENTRIES.LIST></VOUCHER>");
+        var edits = JObject.Parse("""{"reference_number":"NEW","reference_date":"2026-11-02"}""");
+        var result = XDocument.Parse(VoucherEditXml.Apply(draft, ExistingGuid, "53", "70", "key", "Alter", "20261101", original, edits));
+        var voucher = result.Descendants("VOUCHER").Single();
+        Assert.Equal("NEW", voucher.Element("REFERENCE")?.Value);
+        Assert.Equal("20261102", voucher.Element("REFERENCEDATE")?.Value);
+        Assert.Equal("existing-irn", voucher.Element("IRN")?.Value);
+        Assert.Equal("Jaipur", voucher.Element("DISPATCHFROMPLACE")?.Value);
+        Assert.Equal("20", voucher.Element("ORIGINALVCHNUMBER")?.Value);
+        Assert.Equal("1234", voucher.Descendants("BILLNUMBER").Single().Value);
+        Assert.Equal("-130", voucher.Descendants("BILLALLOCATIONS.LIST").Single().Element("AMOUNT")?.Value);
+    }
+
+    [Fact]
+    public void NativeControlMarkersAreRemovedWithoutChangingValidReferences()
+    {
+        var cleaned = TallyFastExtractor.SanitizeXml("<TYPE>&#4; Not Applicable &#40;legacy&#41;&#10;Line 2&#xA;Line 3&#x1F;</TYPE>");
+        Assert.Equal(" Not Applicable (legacy)\nLine 2\nLine 3", XElement.Parse(cleaned).Value);
+    }
+
+    [Fact]
+    public void EditKeepsDistinctQuantitiesEvenWithoutABatchAllocation()
+    {
+        const string originalItem = "<STOCKITEMNAME>Oil</STOCKITEMNAME><AMOUNT>100</AMOUNT><ACTUALQTY>3 pcs</ACTUALQTY><BILLEDQTY>2 pcs</BILLEDQTY>";
+        var original = XElement.Parse($"<VOUCHER><ALLINVENTORYENTRIES.LIST>{originalItem}</ALLINVENTORYENTRIES.LIST></VOUCHER>");
+        var draft = CreateXml().Replace("</VOUCHER>", $"<ALLINVENTORYENTRIES.LIST>{originalItem.Replace("3 pcs", "2 pcs")}</ALLINVENTORYENTRIES.LIST></VOUCHER>");
+        var result = XDocument.Parse(VoucherEditXml.Apply(draft, ExistingGuid, "53", "70", "key", "Alter", "20261101", original));
+
+        Assert.Equal("3 pcs", result.Descendants("ACTUALQTY").Single().Value);
+        Assert.Equal("2 pcs", result.Descendants("BILLEDQTY").Single().Value);
+        Assert.Throws<InvalidOperationException>(() => VoucherEditXml.Apply(draft.Replace("2 pcs", "3 pcs"),
+            ExistingGuid, "53", "70", "key", "Alter", "20261101", original));
+    }
+
+    [Fact]
+    public void EditValidatesOriginalTypeAndAlterIdAndDoesNotResizeAppliedBills()
+    {
+        var original = XElement.Parse("""
+            <VOUCHER><VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME><ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>Party</LEDGERNAME><AMOUNT>118</AMOUNT>
+              <BILLALLOCATIONS.LIST><NAME>Bill 7</NAME><BILLTYPE>Agst Ref</BILLTYPE><AMOUNT>118</AMOUNT></BILLALLOCATIONS.LIST>
+            </ALLLEDGERENTRIES.LIST></VOUCHER>
+            """);
+        VoucherEditXml.ValidateOriginal(original, "Receipt", "70", "70");
+        Assert.Throws<InvalidOperationException>(() => VoucherEditXml.ValidateOriginal(original, "Payment", "70", "70"));
+        Assert.Throws<InvalidOperationException>(() => VoucherEditXml.ValidateOriginal(original, "Receipt", "69", "70"));
+        var draft = CreateXml().Replace("</VOUCHER>", "<ALLLEDGERENTRIES.LIST><LEDGERNAME>Party</LEDGERNAME><AMOUNT>130</AMOUNT></ALLLEDGERENTRIES.LIST></VOUCHER>");
+        Assert.Throws<InvalidOperationException>(() => VoucherEditXml.Apply(draft, ExistingGuid, "53", "70", "key", "Alter", "20261101", original));
+    }
+
+    [Fact]
+    public void EditUpdatesExplicitExtendedFieldsWithoutClobberingUnchangedOnes()
+    {
+        var original = XElement.Parse("""
+            <VOUCHER>
+              <DATE>20261201</DATE>
+              <CONSIGNEEMAILINGNAME>Old Consignee</CONSIGNEEMAILINGNAME>
+              <BASICSHIPPEDBY>Old Carrier</BASICSHIPPEDBY>
+              <IRN>keep-existing-irn</IRN>
+              <EWAYBILLDETAILS.LIST><BILLNUMBER>111111</BILLNUMBER></EWAYBILLDETAILS.LIST>
+              <INVOICEORDERLIST.LIST><BASICPURCHASEORDERNO>PO-OLD</BASICPURCHASEORDERNO></INVOICEORDERLIST.LIST>
+              <ALLINVENTORYENTRIES.LIST>
+                <STOCKITEMNAME>Shoe A</STOCKITEMNAME>
+                <AMOUNT>100</AMOUNT>
+                <ACTUALQTY>1 pcs</ACTUALQTY>
+                <BILLEDQTY>1 pcs</BILLEDQTY>
+                <BASICUSERDESCRIPTION.LIST><BASICUSERDESCRIPTION>Old desc</BASICUSERDESCRIPTION></BASICUSERDESCRIPTION.LIST>
+                <BATCHALLOCATIONS.LIST><GODOWNNAME>Main Location</GODOWNNAME><BATCHNAME>OLD-BATCH</BATCHNAME><TRACKINGNUMBER>OLD-TRK</TRACKINGNUMBER></BATCHALLOCATIONS.LIST>
+              </ALLINVENTORYENTRIES.LIST>
+            </VOUCHER>
+            """);
+
+        var draft = CreateXml().Replace("</VOUCHER>", """
+              <CONSIGNEEMAILINGNAME>New Consignee</CONSIGNEEMAILINGNAME>
+              <BASICSHIPPEDBY>BlueDart</BASICSHIPPEDBY>
+              <EWAYBILLDETAILS.LIST><BILLNUMBER>999999</BILLNUMBER></EWAYBILLDETAILS.LIST>
+              <INVOICEORDERLIST.LIST><BASICPURCHASEORDERNO>PO-NEW</BASICPURCHASEORDERNO></INVOICEORDERLIST.LIST>
+              <ALLINVENTORYENTRIES.LIST>
+                <STOCKITEMNAME>Shoe A</STOCKITEMNAME>
+                <AMOUNT>100</AMOUNT>
+                <ACTUALQTY>1 pcs</ACTUALQTY>
+                <BILLEDQTY>1 pcs</BILLEDQTY>
+                <BASICUSERDESCRIPTION.LIST><BASICUSERDESCRIPTION>New desc</BASICUSERDESCRIPTION></BASICUSERDESCRIPTION.LIST>
+                <BATCHALLOCATIONS.LIST><GODOWNNAME>Main Location</GODOWNNAME><BATCHNAME>NEW-BATCH</BATCHNAME><TRACKINGNUMBER>NEW-TRK</TRACKINGNUMBER></BATCHALLOCATIONS.LIST>
+              </ALLINVENTORYENTRIES.LIST>
+            </VOUCHER>
+            """);
+
+        var edits = JObject.Parse("""
+            {
+              "consignee_name": "New Consignee",
+              "dispatch_through": "BlueDart",
+              "eway_bill_number": "999999",
+              "buyers_order_number": "PO-NEW",
+              "inventory_entries": [
+                { "stock_item_name": "Shoe A", "item_description": "New desc", "batch_name": "NEW-BATCH", "tracking_number": "NEW-TRK" }
+              ]
+            }
+            """);
+
+        var doc = XDocument.Parse(VoucherEditXml.Apply(draft, ExistingGuid, "53", "70", "key", "Alter", "20261201", original, edits));
+        var v = doc.Descendants("VOUCHER").Single();
+        Assert.Equal("New Consignee", v.Element("CONSIGNEEMAILINGNAME")?.Value);
+        Assert.Equal("BlueDart", v.Element("BASICSHIPPEDBY")?.Value);
+        Assert.Equal("keep-existing-irn", v.Element("IRN")?.Value);
+        Assert.Equal("999999", v.Element("EWAYBILLDETAILS.LIST")?.Element("BILLNUMBER")?.Value);
+        Assert.Equal("PO-NEW", v.Element("INVOICEORDERLIST.LIST")?.Element("BASICPURCHASEORDERNO")?.Value);
+        Assert.Equal("New desc", v.Descendants("BASICUSERDESCRIPTION").Single().Value);
+        Assert.Equal("NEW-BATCH", v.Descendants("BATCHNAME").Single().Value);
+        Assert.Equal("NEW-TRK", v.Descendants("TRACKINGNUMBER").Single().Value);
     }
 }

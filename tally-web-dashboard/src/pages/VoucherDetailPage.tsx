@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase as insforgeClient, voucherApi } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -53,6 +53,12 @@ export default function VoucherDetailPage() {
         if (voucherId && selectedCompany) loadVoucherDetails();
     }, [voucherId, selectedCompany]);
 
+    const ext = useMemo(
+        () => extractVoucherExtendedDetails(voucher || {}, voucher?.party_ledger || null),
+        [voucher]
+    );
+    const eInvoiceQrUrl = useQrDataUrl(ext.eInvoice.qrCode, 150);
+
     const loadVoucherDetails = async () => {
         setLoading(true);
         try {
@@ -83,18 +89,29 @@ export default function VoucherDetailPage() {
                     .single();
 
                 if (pData) {
-                    const vDataRaw = pData.voucher_data || {};
+                    const vDataRaw = (pData.voucher_data && typeof pData.voucher_data === 'object') ? pData.voucher_data : {};
+                    const vType = pData.transaction_type || vDataRaw.voucherType || vDataRaw.voucher_type || 'Sales';
                     const mappedVoucher = {
                         ...vDataRaw,
                         id: pData.id,
                         status: pData.status,
-                        voucher_type: pData.transaction_type || vDataRaw.voucherType || 'Sales',
-                        voucher_number: vDataRaw.voucher_number || vDataRaw.invoiceNumber || 'NEW',
+                        voucher_type: vType,
+                        voucher_number: vDataRaw.voucher_number || vDataRaw.voucherNumber || vDataRaw.invoiceNumber || 'NEW',
                         voucher_date: vDataRaw.voucher_date || vDataRaw.date || pData.created_at,
-                        party_name: vDataRaw.party_name || vDataRaw.customerName || 'Pending Customer',
-                        total_amount: vDataRaw.total_amount || vDataRaw.grand_total || vDataRaw.total || 0,
+                        party_name: vDataRaw.party_name || vDataRaw.customerName || vDataRaw.partyName || (['Journal', 'Contra'].includes(vType) ? vType : 'Pending Customer'),
+                        total_amount: Number(vDataRaw.grand_total ?? vDataRaw.grandTotal ?? vDataRaw.total_amount ?? vDataRaw.total ?? vDataRaw.amount ?? 0),
                         narration: vDataRaw.narration,
-                        inventory_entries: vDataRaw.inventory_entries || vDataRaw.items || [],
+                        reference_number: vDataRaw.reference_number ?? vDataRaw.reference ?? null,
+                        reference_date: vDataRaw.reference_date ?? null,
+                        effective_date: vDataRaw.effective_date ?? null,
+                        eway_bill_number: vDataRaw.eway_bill_number ?? null,
+                        buyer_name: vDataRaw.buyer_name ?? null,
+                        consignee_name: vDataRaw.consignee_name ?? null,
+                        tally_invoice_details: vDataRaw.tally_invoice_details || vDataRaw,
+                        inventory_entries: Array.isArray(vDataRaw.inventory_entries)
+                            ? vDataRaw.inventory_entries
+                            : (Array.isArray(vDataRaw.items) ? vDataRaw.items : []),
+                        ledger_entries: Array.isArray(vDataRaw.ledger_entries) ? vDataRaw.ledger_entries : [],
                         sync_status: pData.status === 'failed' ? 'Sync Failed' : 'Pending Sync',
                         created_at: pData.created_at
                     };
@@ -112,14 +129,14 @@ export default function VoucherDetailPage() {
             if (mainVoucher.party_ledger_id) {
                 const { data: pData } = await supabase
                     .from('ledgers')
-                    .select('id, name, gstin, address, state, pincode, country, email, phone, tally_party_details')
+                    .select('id, name, gstin, address, email, phone, tally_party_details')
                     .eq('id', mainVoucher.party_ledger_id)
                     .maybeSingle();
                 if (pData) partyLedgerData = pData;
             } else if (mainVoucher.party_name) {
                 const { data: pData } = await supabase
                     .from('ledgers')
-                    .select('id, name, gstin, address, state, pincode, country, email, phone, tally_party_details')
+                    .select('id, name, gstin, address, email, phone, tally_party_details')
                     .eq('company_id', selectedCompany.id)
                     .ilike('name', mainVoucher.party_name.trim())
                     .maybeSingle();
@@ -146,8 +163,8 @@ export default function VoucherDetailPage() {
             // Fetch stock entries, ledger entries, and stock items in PARALLEL
             const voucherLookupIds = Array.from(new Set([vData.id, vData.voucher_id, decodedId].filter(Boolean)));
             const [stockResult, ledgerResult, stockItemsResult] = await Promise.all([
-                supabase.from('voucher_stock_entries').select('*').eq('is_deleted', false).eq('is_deleted', false).in('voucher_id', voucherLookupIds),
-                supabase.from('voucher_ledger_entries').select('*').eq('is_deleted', false).eq('is_deleted', false).in('voucher_id', voucherLookupIds),
+                supabase.from('voucher_stock_entries').select('*').eq('is_deleted', false).in('voucher_id', voucherLookupIds),
+                supabase.from('voucher_ledger_entries').select('*').eq('is_deleted', false).in('voucher_id', voucherLookupIds),
                 supabase.from('stock_items').select('id, name, hsn_code, unit, gst_rate').eq('company_id', selectedCompany.id)
             ]);
             const stockEntries = stockResult.data;
@@ -440,8 +457,6 @@ export default function VoucherDetailPage() {
 
     const items = saleData?.sales_items || purchaseData?.purchase_items || voucher?.inventory_entries || [];
     const accountingVoucherWithoutItems = Boolean(voucher?.is_accounting_voucher) && items.length === 0;
-    const ext = extractVoucherExtendedDetails(voucher, voucher?.party_ledger || null);
-    const eInvoiceQrUrl = useQrDataUrl(ext.eInvoice.qrCode, 150);
     const status = (voucher.sync_status || 'Synced') === 'Synced' ? 'SYNCED' : 'PENDING';
     const voucherAmount = Math.abs(Number(voucher.total_amount || voucher.grand_total || 0));
     const fallbackIsDebit = DR_TYPES.has(voucher.voucher_type);

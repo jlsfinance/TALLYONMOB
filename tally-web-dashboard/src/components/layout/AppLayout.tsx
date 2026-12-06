@@ -551,12 +551,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
             {/* ===== MAIN CONTENT ===== */}
             <main className={`
-                flex-1 min-h-screen w-full max-w-full overflow-x-hidden
+                flex-1 min-w-0 min-h-screen overflow-x-hidden
                 transition-all duration-200
                 ${sidebarOpen ? 'md:ml-60' : 'md:ml-[68px]'}
             `}>
                 {/* Mobile Header — Pinned Company Card on Dashboard & Standard on other pages (Hidden on detail pages like /ledgers/:id and /create-invoice) */}
-                {(location.pathname === '/create-invoice' || location.pathname === '/create-voucher' || (location.pathname.startsWith('/ledgers/') && location.pathname !== '/ledgers')) ? null : (location.pathname === '/' || location.pathname === '/dashboard') ? (
+                {(location.pathname === '/create-invoice' || location.pathname === '/create-voucher' || location.pathname === '/create-party' || location.pathname === '/create-item' || (location.pathname.startsWith('/ledgers/') && location.pathname !== '/ledgers')) ? null : (location.pathname === '/' || location.pathname === '/dashboard') ? (
                     <header className="dashboard-mobile-header g-topbar md:hidden sticky top-0 z-50">
                         <div className="g-topbar-row">
                             <button
@@ -650,13 +650,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 )}
 
                 {/* Desktop Header — LiveKeepings Style */}
-                <header className={`hidden md:flex sticky top-0 z-30 h-14 items-center justify-between px-6 bg-white dark:bg-[#1E1E2E] border-b border-[var(--border)] ${location.pathname === '/dashboard' || location.pathname === '/' ? 'dashboard-desktop-header' : ''}`}>
-                    <div className="flex items-center gap-4 flex-1">
-                        <div id="header-title" className="flex items-center" />
-                        <div id="header-search" className="flex-1 max-w-sm" />
+                <header className={`hidden md:flex sticky top-0 z-30 h-14 items-center justify-between gap-3 px-6 bg-white dark:bg-[#1E1E2E] border-b border-[var(--border)] min-w-0 ${location.pathname === '/dashboard' || location.pathname === '/' ? 'dashboard-desktop-header' : ''}`}>
+                    <div className="flex items-center gap-4 flex-1 min-w-0">
+                        <div id="header-title" className="flex items-center min-w-0" />
+                        <div id="header-search" className="flex-1 max-w-sm min-w-0 empty:hidden" />
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 shrink-0">
                         {pendingOffline > 0 && (
                             <span className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/10 text-amber-600 text-[10px] font-bold">
                                 <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
@@ -701,7 +701,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </main>
 
             {/* ===== MOBILE BOTTOM NAV — LiveKeepings Style (Hidden on full-screen create-invoice flow) ===== */}
-            {location.pathname !== '/create-invoice' && !location.pathname.startsWith('/invoice/') && (
+            {location.pathname !== '/create-invoice' && location.pathname !== '/create-party' && location.pathname !== '/create-item' && !location.pathname.startsWith('/invoice/') && (
                 <nav className="app-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#1E1E2E] border-t border-[var(--border)] safe-area-pb pb-1">
                     <div className="flex items-center justify-around h-[60px] px-2">
                         {bottomNavItems.map((item) => {

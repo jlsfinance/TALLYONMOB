@@ -36,8 +36,17 @@
 .invoice-template-option strong { font-size: 12px; }
 .invoice-template-option small { font-size: 10px; color: var(--text-muted); }
 .invoice-template-option > svg { margin-left: auto; flex: none; color: var(--primary); }
-.invoice-template-mini { display: flex; flex-direction: column; gap: 4px; flex: none; width: 33px; height: 41px; padding: 6px 4px; border: 1px solid #d6e1e5; border-top: 4px solid var(--template-color); border-radius: 3px; background: white; }
-.invoice-template-mini i { height: 2px; background: #dbe4e7; }
+.invoice-template-mini { display: flex; flex-direction: column; gap: 3px; flex: none; width: 35px; height: 43px; padding: 6px 4px; border: 1.5px solid #d6e1e5; border-top: 5px solid var(--template-color); border-radius: 3px; background: white; position: relative; }
+.invoice-template-mini i { height: 2px; background: #dbe4e7; display: block; }
+.invoice-template-mini-mybillbook { border-top-color: #3f3d8f; border-bottom: 2px solid #f59e0b; border-radius: 5px; }
+.invoice-template-mini-mybillbook i:first-child { background: #3f3d8f; width: 65%; }
+.invoice-template-mini-vyapar { border-color: #d82e42; border-top-width: 7px; border-radius: 2px; }
+.invoice-template-mini-vyapar i:first-child { background: #fff1f2; height: 4px; }
+.invoice-template-mini-busy { border: 2px solid #1e3a5f; border-top-width: 6px; border-radius: 0; }
+.invoice-template-mini-busy i:nth-child(2) { background: #eff4f9; height: 4px; border: 1px solid #94a3b8; }
+.invoice-template-mini-marg { border-color: #0f5c4d; border-top-width: 8px; border-radius: 2px; }
+.invoice-template-mini-marg i:first-child { background: #d1fae5; height: 4px; }
 .invoice-settings-note { margin-top: 14px; line-height: 1.5; }
 .invoice-settings-done { width: 100%; margin-top: 14px; padding: 10px; border-radius: 9px; background: var(--primary); color: white; font-size: 13px; font-weight: 800; }
 @media (max-width: 767px) { .invoice-settings-overlay { align-items: flex-end; padding: 0; } .invoice-settings-panel { border-radius: 18px 18px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); } }
+@media (min-width: 768px) and (max-width: 1440px) { .invoice-header-actions { gap: 0.25rem !important; } .invoice-header-actions > button { padding-left: 0.4rem !important; padding-right: 0.4rem !important; font-size: 0.6875rem !important; letter-spacing: 0.01em; } header:has(.invoice-header-actions) .hidden.lg\:inline { display: none; } }

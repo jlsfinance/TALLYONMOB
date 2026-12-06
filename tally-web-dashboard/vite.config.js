@@ -34,6 +34,9 @@ export default defineConfig(({ mode }) => {
 
     return {
   base: '/',
+        optimizeDeps: {
+            include: ['qrcode', 'react-window'],
+        },
         plugins: [
             tallyApiDevPlugin(),
             react(),

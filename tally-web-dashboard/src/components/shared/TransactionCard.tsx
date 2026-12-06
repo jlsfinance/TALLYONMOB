@@ -23,6 +23,10 @@ const TYPE_CONFIG: Record<string, { icon: typeof ArrowUpRight; color: string; bg
     'Purchase Invoice': { icon: ArrowDownLeft, color: 'text-rose-500', bg: 'bg-rose-500/10' },
     Receipt: { icon: Plus, color: 'text-blue-500', bg: 'bg-blue-500/10' },
     Payment: { icon: Minus, color: 'text-amber-500', bg: 'bg-amber-500/10' },
+    Journal: { icon: ArrowUpRight, color: 'text-violet-500', bg: 'bg-violet-500/10' },
+    Contra: { icon: ArrowUpRight, color: 'text-cyan-500', bg: 'bg-cyan-500/10' },
+    'Credit Note': { icon: ArrowDownLeft, color: 'text-teal-500', bg: 'bg-teal-500/10' },
+    'Debit Note': { icon: ArrowUpRight, color: 'text-orange-500', bg: 'bg-orange-500/10' },
 };
 
 const formatCurrency = (val: any) => {
@@ -75,8 +79,8 @@ const TransactionCard: React.FC<TransactionCardProps> = ({
                     </p>
                     <div className={`inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-px rounded-full text-[7px] font-bold uppercase tracking-wider ${
                         isSynced ? 'bg-emerald-500/10 text-emerald-500' :
-                        status?.toLowerCase() === 'pending' ? 'bg-amber-500/10 text-amber-500' :
-                        status?.toLowerCase() === 'failed' ? 'bg-red-500/10 text-red-500' :
+                        status?.toLowerCase().includes('pending') ? 'bg-amber-500/10 text-amber-500' :
+                        status?.toLowerCase().includes('fail') ? 'bg-red-500/10 text-red-500' :
                         'bg-[var(--surface-active)] text-[var(--text-muted)]'
                     }`}>
                         {status || 'SYNCED'}

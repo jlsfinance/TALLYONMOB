@@ -123,7 +123,7 @@ namespace TallySyncApp.Services
                     var responseContent = await response.Content.ReadAsStringAsync();
                     SyncLogger.SaveFile("last_tally_response.xml", responseContent);
                     
-                    string sanitizedContent = SanitizeXmlString(responseContent);
+                    string sanitizedContent = TallyFastExtractor.SanitizeXml(responseContent);
                     
                     var settings = new XmlReaderSettings { CheckCharacters = false, IgnoreComments = true, DtdProcessing = DtdProcessing.Ignore };
                     using (var stringReader = new StringReader(sanitizedContent))
@@ -142,28 +142,6 @@ namespace TallySyncApp.Services
                 SyncLogger.Log($"❌ Tally request failed ({companyName ?? "Global"}, timeout {customTimeout ?? _timeout}s): {ex.Message}");
                 return null;
             }
-        }
-
-        private string SanitizeXmlString(string xml)
-        {
-            if (string.IsNullOrEmpty(xml)) return xml;
-
-            // Tally exports user-defined fields as <UDF:Something> without ever declaring
-            // the UDF prefix, so XmlReader rejects the whole response ("'UDF' is an
-            // undeclared prefix"). Renaming the prefix away keeps the data and the parse.
-            // shortcut: assumes the only undeclared prefix Tally emits is UDF; if another
-            // one shows up, declare it here too.
-            xml = xml.Replace("<UDF:", "<UDF_").Replace("</UDF:", "</UDF_");
-
-            // Direct character-by-character filtering (LINQ)
-            // Only allow Tab (9), LF (10), CR (13) and characters from Space (32) upwards
-            return new string(xml.Where(c => 
-                c == '\t' || 
-                c == '\n' || 
-                c == '\r' || 
-                (c >= ' ' && c <= 0xD7FF) || 
-                (c >= 0xE000 && c <= 0xFFFD)
-            ).ToArray());
         }
 
         private bool IsLegalXmlChar(int character)
