@@ -546,12 +546,14 @@ namespace TallySyncApp.Services
                         if (v.LedgerEntries.Any(e => e.LedgerName == ledgerName && e.Amount == amount && e.IsDebit == isDeemed))
                             continue;
 
-                        v.LedgerEntries.Add(new VoucherLedgerEntry
+                        var entry = new VoucherLedgerEntry
                         {
                             LedgerName = ledgerName,
                             Amount = amount,
                             IsDebit = isDeemed
-                        });
+                        };
+                        VoucherInvoiceXml.ReadLedgerEntryAllocations(lNode, entry);
+                        v.LedgerEntries.Add(entry);
                     }
 
                     if (v.TotalAmount == 0 && !string.IsNullOrWhiteSpace(v.PartyName))

@@ -8,7 +8,7 @@ import {
     MoreVertical, Info, Package, Hash, Tag, Trash2, Printer,
     ArrowUpRight, Share, Box, Send, Truck, ShieldCheck, MapPin
 } from 'lucide-react';
-import { extractVoucherExtendedDetails, extractItemDescription, formatShortDate } from '@/lib/tallyDetails.mjs';
+import { extractVoucherExtendedDetails, extractItemMeta, formatShortDate } from '@/lib/tallyDetails.mjs';
 import { useQrDataUrl } from '@/lib/qrCodeDataUrl';
 import { Badge, Button } from '@/components/ui/GlassUI';
 import { pendingTransactionApi } from '@/lib/supabase';
@@ -530,11 +530,23 @@ export default function VoucherDetailPage() {
                     <h1 className="text-5xl md:text-6xl font-black text-[var(--on-surface)] tracking-tighter tabular-nums leading-none">
                         {formatCurrency(voucher.total_amount || voucher.grand_total || 0).replace('.00', '')}
                     </h1>
-                    <div className="flex justify-center pt-2">
+                    <div className="flex flex-wrap justify-center gap-2 pt-2">
                         <div className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border flex items-center gap-1.5 ${status === 'SYNCED' ? 'border-emerald-500/30 text-emerald-500 bg-emerald-500/5' : 'border-amber-500/30 text-amber-500 bg-amber-500/5'}`}>
                             <div className={`w-1.5 h-1.5 rounded-full ${status === 'SYNCED' ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
                             {status === 'SYNCED' ? (hasTallyPushMarker(voucher.narration) ? 'Sent to Tally' : 'Synced') : 'Pending'}
                         </div>
+                        {ext.isCancelled && (
+                            <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border border-rose-500/40 text-rose-500 bg-rose-500/10">Cancelled</span>
+                        )}
+                        {ext.isOptional && (
+                            <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border border-amber-500/40 text-amber-500 bg-amber-500/10">Optional</span>
+                        )}
+                        {ext.isPostDated && (
+                            <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border border-amber-500/40 text-amber-500 bg-amber-500/10">Post-Dated</span>
+                        )}
+                        {ext.statutory.isReverseCharge && (
+                            <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border border-indigo-500/40 text-indigo-400 bg-indigo-500/10">Reverse Charge (RCM)</span>
+                        )}
                     </div>
                 </div>
 
@@ -613,6 +625,26 @@ export default function VoucherDetailPage() {
                                     <p className="text-sm font-black text-[var(--on-surface)]">{ext.placeOfSupply}</p>
                                 </div>
                             )}
+                            {ext.distinctEffectiveDate && (
+                                <div className="space-y-1">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Effective Date</p>
+                                    <p className="text-sm font-black text-[var(--on-surface)]">{formatShortDate(ext.distinctEffectiveDate)}</p>
+                                </div>
+                            )}
+                            {ext.hasOriginalInvoice && (
+                                <div className="space-y-1">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Original Invoice</p>
+                                    <p className="text-sm font-black text-[var(--on-surface)]">
+                                        {ext.originalInvoice.number}{ext.originalInvoice.date ? ` (${formatShortDate(ext.originalInvoice.date)})` : ''}
+                                    </p>
+                                </div>
+                            )}
+                            {ext.originalInvoice.reason && (
+                                <div className="space-y-1">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Reason for Issue</p>
+                                    <p className="text-sm font-black text-[var(--on-surface)]">{ext.originalInvoice.reason}</p>
+                                </div>
+                            )}
                         </div>
 
                         {/* Company Bank Details (If visible/available) */}
@@ -681,8 +713,8 @@ export default function VoucherDetailPage() {
                     </div>
                 )}
 
-                {/* 2c. Consignee, Dispatch, Order & E-Way Bill Cards (only populated blocks render) */}
-                {(ext.hasConsignee || ext.hasDispatch || ext.hasOrder || ext.hasEwayBill) && (
+                {/* 2c. Consignee, Dispatch, Order, Export/Statutory, Bank & E-Way Bill Cards (only populated blocks render) */}
+                {(ext.hasConsignee || ext.hasDispatch || ext.hasOrder || ext.hasEwayBill || ext.hasExportImport || ext.hasBankAllocations) && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {ext.hasConsignee && (
                             <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-1.5">
@@ -709,6 +741,7 @@ export default function VoucherDetailPage() {
                                     {ext.dispatch.carrierName && <div><span className="text-[10px] text-[var(--text-muted)] block">Carrier</span><span className="font-bold text-[var(--on-surface)]">{ext.dispatch.carrierName}</span></div>}
                                     {ext.dispatch.lrNumber && <div><span className="text-[10px] text-[var(--text-muted)] block">LR / RR No</span><span className="font-bold text-[var(--on-surface)]">{ext.dispatch.lrNumber}{ext.dispatch.lrDate ? ` (${formatShortDate(ext.dispatch.lrDate)})` : ''}</span></div>}
                                     {ext.dispatch.vehicleNumber && <div><span className="text-[10px] text-[var(--text-muted)] block">Vehicle No</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.dispatch.vehicleNumber}</span></div>}
+                                    {ext.dispatch.dispatchFrom && <div className="col-span-2"><span className="text-[10px] text-[var(--text-muted)] block">Dispatch From</span><span className="font-bold text-[var(--on-surface)]">{ext.dispatch.dispatchFrom}</span></div>}
                                 </div>
                             </div>
                         )}
@@ -739,6 +772,43 @@ export default function VoucherDetailPage() {
                                 </div>
                             </div>
                         )}
+
+                        {ext.hasExportImport && (
+                            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-1.5">
+                                <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Export / Import & GST Statutory</p>
+                                <div className="grid grid-cols-2 gap-2 text-xs">
+                                    {ext.statutory.gstSupplyType && <div><span className="text-[10px] text-[var(--text-muted)] block">Supply Type</span><span className="font-bold text-[var(--on-surface)]">{ext.statutory.gstSupplyType}</span></div>}
+                                    {ext.statutory.isReverseCharge && <div><span className="text-[10px] text-[var(--text-muted)] block">Reverse Charge</span><span className="font-bold text-indigo-400">Applicable</span></div>}
+                                    {ext.statutory.ecommerceGstin && <div><span className="text-[10px] text-[var(--text-muted)] block">E-Commerce GSTIN</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.statutory.ecommerceGstin}</span></div>}
+                                    {ext.statutory.shippingBillNo && <div><span className="text-[10px] text-[var(--text-muted)] block">Shipping Bill No</span><span className="font-bold text-[var(--on-surface)]">{ext.statutory.shippingBillNo}{ext.statutory.shippingBillDate ? ` (${formatShortDate(ext.statutory.shippingBillDate)})` : ''}</span></div>}
+                                    {ext.statutory.portCode && <div><span className="text-[10px] text-[var(--text-muted)] block">Port Code</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.statutory.portCode}</span></div>}
+                                    {(ext.statutory.lutNumber || ext.statutory.bondNumber) && (
+                                        <div><span className="text-[10px] text-[var(--text-muted)] block">LUT / Bond No</span><span className="font-bold text-[var(--on-surface)]">{[ext.statutory.lutNumber, ext.statutory.bondNumber].filter(Boolean).join(' / ')}{ext.statutory.lutExpiryDate ? ` (till ${formatShortDate(ext.statutory.lutExpiryDate)})` : ''}</span></div>
+                                    )}
+                                    {ext.statutory.billOfEntryNo && <div><span className="text-[10px] text-[var(--text-muted)] block">Bill of Entry No</span><span className="font-bold text-[var(--on-surface)]">{ext.statutory.billOfEntryNo}{ext.statutory.billOfEntryDate ? ` (${formatShortDate(ext.statutory.billOfEntryDate)})` : ''}</span></div>}
+                                </div>
+                            </div>
+                        )}
+
+                        {ext.hasBankAllocations && (
+                            <div className="bg-[var(--surface)] border border-emerald-500/30 rounded-2xl p-4 space-y-2 md:col-span-2">
+                                <p className="text-[10px] font-black uppercase tracking-wider text-emerald-500">Bank / Instrument Details</p>
+                                <div className="space-y-2">
+                                    {ext.bankAllocations.map((b: any, idx: number) => (
+                                        <div key={idx} className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-[var(--surface-variant)]/40 rounded-xl p-2.5">
+                                            {b.transaction_type && <div><span className="text-[10px] text-[var(--text-muted)] block">Mode</span><span className="font-bold text-[var(--on-surface)]">{b.transaction_type}</span></div>}
+                                            {b.instrument_number && <div><span className="text-[10px] text-[var(--text-muted)] block">Instrument No</span><span className="font-mono font-bold text-[var(--on-surface)]">{b.instrument_number}</span></div>}
+                                            {b.instrument_date && <div><span className="text-[10px] text-[var(--text-muted)] block">Date</span><span className="font-bold text-[var(--on-surface)]">{formatShortDate(b.instrument_date)}</span></div>}
+                                            {b.bank_name && <div><span className="text-[10px] text-[var(--text-muted)] block">Bank</span><span className="font-bold text-[var(--on-surface)]">{b.bank_name}</span></div>}
+                                            {b.payment_favouring && <div><span className="text-[10px] text-[var(--text-muted)] block">Favouring</span><span className="font-bold text-[var(--on-surface)]">{b.payment_favouring}</span></div>}
+                                            {b.ifsc_code && <div><span className="text-[10px] text-[var(--text-muted)] block">IFSC</span><span className="font-mono font-bold text-[var(--on-surface)]">{b.ifsc_code}</span></div>}
+                                            {b.account_number && <div><span className="text-[10px] text-[var(--text-muted)] block">Account No</span><span className="font-mono font-bold text-[var(--on-surface)]">{b.account_number}</span></div>}
+                                            {Number(b.amount) > 0 && <div><span className="text-[10px] text-[var(--text-muted)] block">Amount</span><span className="font-bold text-[var(--on-surface)]">{formatCurrency(Number(b.amount))}</span></div>}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -761,8 +831,18 @@ export default function VoucherDetailPage() {
                             </div>
                         ) : (
                             items.map((item: any, idx: number) => {
-                                const itemDesc = extractItemDescription(item);
+                                const meta = extractItemMeta(item);
+                                const itemDesc = meta.description;
                                 const hasHsn = item.hsn_code && item.hsn_code !== '-';
+                                const subChips = [
+                                    meta.batchName ? `Batch: ${meta.batchName}` : '',
+                                    meta.godownName ? `Godown: ${meta.godownName}` : '',
+                                    meta.mfgDate ? `Mfg: ${formatShortDate(meta.mfgDate)}` : '',
+                                    meta.expiryDate ? `Exp: ${formatShortDate(meta.expiryDate)}` : '',
+                                    meta.trackingNumber ? `Track: ${meta.trackingNumber}` : '',
+                                    meta.orderNumber ? `Order: ${meta.orderNumber}` : '',
+                                    meta.costCentre ? `CC: ${meta.costCentre}` : '',
+                                ].filter(Boolean);
                                 return (
                                     <div
                                         key={idx}
@@ -778,10 +858,8 @@ export default function VoucherDetailPage() {
                                             {itemDesc && (
                                                 <p className="text-xs text-[var(--text-muted)] whitespace-pre-line">{itemDesc}</p>
                                             )}
-                                            {(item.batch_name || item.godown_name) && (
-                                                <p className="text-[10px] text-[var(--text-muted)] font-medium">
-                                                    {[item.batch_name ? `Batch: ${item.batch_name}` : '', item.godown_name ? `Godown: ${item.godown_name}` : ''].filter(Boolean).join(' • ')}
-                                                </p>
+                                            {subChips.length > 0 && (
+                                                <p className="text-[10px] text-[var(--text-muted)] font-medium">{subChips.join(' • ')}</p>
                                             )}
                                             <div className="flex flex-wrap items-center gap-2">
                                                 {Number(item.quantity) > 0 && (
@@ -793,6 +871,7 @@ export default function VoucherDetailPage() {
                                                     <span className="text-[10px] text-[var(--text-muted)] font-medium">@ {formatCurrency(item.rate)}</span>
                                                 )}
                                                 {item.gst_rate > 0 && <span className="text-[9px] font-black text-amber-500 uppercase">GST {item.gst_rate}%</span>}
+                                                {meta.cessRate && <span className="text-[9px] font-black text-purple-400 uppercase">Cess {meta.cessRate}%</span>}
                                                 {hasHsn && <span className="text-[9px] font-black text-[var(--text-muted)] uppercase">HSN {item.hsn_code}</span>}
                                             </div>
                                         </div>
@@ -820,7 +899,24 @@ export default function VoucherDetailPage() {
                                 <span key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-variant)] text-[11px] font-semibold text-[var(--on-surface)]">
                                     <span>{b.bill_name || b.bill_type}</span>
                                     {b.bill_type && <span className="text-[var(--text-muted)]">({b.bill_type})</span>}
+                                    {b.credit_period && <span className="text-[var(--text-muted)]">[{b.credit_period}]</span>}
                                     {Number(b.amount) > 0 && <span className="font-mono font-bold">{formatCurrency(Number(b.amount))}</span>}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* 3c. Cost Centre Allocations (only when present) */}
+                {ext.hasCostCentres && (
+                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-2">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Cost Centre Allocations</p>
+                        <div className="flex flex-wrap gap-2">
+                            {ext.costCentreAllocations.map((c: any, i: number) => (
+                                <span key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-variant)] text-[11px] font-semibold text-[var(--on-surface)]">
+                                    <span>{c.category ? `${c.category} / ` : ''}{c.cost_centre}</span>
+                                    {c.ledger_name && <span className="text-[var(--text-muted)]">({c.ledger_name})</span>}
+                                    {Number(c.amount) > 0 && <span className="font-mono font-bold">{formatCurrency(Number(c.amount))}</span>}
                                 </span>
                             ))}
                         </div>

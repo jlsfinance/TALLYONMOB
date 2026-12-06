@@ -19,7 +19,7 @@ import {
 import '../styles/Material3.css';
 import './InvoicePreview.css';
 import { InvoiceStyledDocument, renderStyledInvoicePDF, addSyncoraPDFFooter } from './InvoiceStyledDocument';
-import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemDescription, formatShortDate } from '../lib/tallyDetails.mjs';
+import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemMeta, formatItemSubLine, formatShortDate } from '../lib/tallyDetails.mjs';
 import { generateQrDataUrl, useQrDataUrl } from '../lib/qrCodeDataUrl';
 
 const INVOICE_STYLES = [
@@ -552,13 +552,21 @@ export default function InvoicePDFPage() {
                     // Tally's amount is already post-discount, so taxable = amount
                     const taxable = amount;
 
+                    const itemMeta = extractItemMeta(item);
                     return {
                         ...item,
                         stock_item_id: master.id,
                         stock_item_name: itemName,
-                        item_description: extractItemDescription(item),
-                        batch_name: item.batch_name || '',
-                        godown_name: item.godown_name || '',
+                        item_description: itemMeta.description,
+                        batch_name: itemMeta.batchName,
+                        godown_name: itemMeta.godownName,
+                        mfg_date: itemMeta.mfgDate,
+                        expiry_date: itemMeta.expiryDate,
+                        tracking_number: itemMeta.trackingNumber,
+                        order_number: itemMeta.orderNumber,
+                        cost_centre: itemMeta.costCentre,
+                        cess_rate: itemMeta.cessRate || 0,
+                        cess_amount: itemMeta.cessAmount || 0,
                         hsn_code: resolveHsn(item.hsn_code, item.hsn, item.HsnCode, master.hsn_code),
                         unit: item.unit || item.Unit || master.unit || 'pcs',
                         gst_rate: gstRate,
@@ -717,7 +725,13 @@ export default function InvoicePDFPage() {
                 // or `grand_total` column - grand_total is NULL here - so back-computing
                 // taxable as `net - tax` absorbs the round-off and the item-table
                 // Total row no longer matches the sum of the line amounts.)
-                const totalGSTAmount = cgstAmount + sgstAmount + igstAmount;
+                const ledgerCessAmount = (ledgerEntries || []).reduce((sum, entry) => {
+                    const name = String(entry.ledger_name || '').toUpperCase();
+                    return name.includes('CESS') ? sum + absNumber(entry.amount) : sum;
+                }, 0);
+                const itemCessAmount = enrichedItems.reduce((sum, it) => sum + absNumber(it.cess_amount), 0);
+                const cessAmount = round2(ledgerCessAmount > 0 ? ledgerCessAmount : (Number(voucherData.cess_amount) || itemCessAmount));
+                const totalGSTAmount = cgstAmount + sgstAmount + igstAmount + cessAmount;
                 const netAmount = Math.abs(Number(voucherData.grand_total) || Number(voucherData.total_amount) || 0);
                 const lineItemTotal = enrichedItems.reduce((s, it) => s + absNumber(it.amount), 0);
                 const adjustments = invoiceAdjustments(ledgerEntries, voucherData.voucher_type, partyName);
@@ -753,6 +767,7 @@ export default function InvoicePDFPage() {
                     cgst_amount: cgstAmount,
                     sgst_amount: sgstAmount,
                     igst_amount: igstAmount,
+                    cess_amount: cessAmount,
                     adjustments: adjustments.rows,
                     round_off: roundOff,
                     voucher_type: voucherData.voucher_type || 'Sales'
@@ -773,6 +788,7 @@ export default function InvoicePDFPage() {
 
         const hasHSN = items.some(i => resolveHsn(i.hsn_code));
         const hasGST = items.some(i => Number(i.gst_rate) > 0) || Number(invoice?.cgst_amount) > 0 || Number(invoice?.igst_amount) > 0;
+        const hasCess = items.some(i => Number(i.cess_rate ?? i.raw_data?.cess_rate ?? 0) > 0) || Number(invoice?.cess_amount) > 0;
         const hasDiscount = items.some(i => absNumber(i.discount_percent) > 0 || absNumber(i.discount) > 0);
         const hasUnit = items.some(i => i.unit && i.unit.trim() !== '');
         const hasRate = items.some(i => Number(i.rate) > 0);
@@ -785,7 +801,7 @@ export default function InvoicePDFPage() {
         // Critical Fix: Use companyInfo instead of invoice.selectedCompany
         const hasBankDetails = !!(companyInfo?.bank_name || companyInfo?.bank_account);
 
-        return { hasHSN, hasGST, hasDiscount, hasUnit, hasRate, hasQty, isIGST, hasCGST, hasSGST, hasRoundOff, hasBankDetails };
+        return { hasHSN, hasGST, hasCess, hasDiscount, hasUnit, hasRate, hasQty, isIGST, hasCGST, hasSGST, hasRoundOff, hasBankDetails };
     }, [items, invoice, companyInfo]);
 
     // HSN Summary - RECONCILED to the actual posted tax.
@@ -977,7 +993,8 @@ export default function InvoicePDFPage() {
     const generatePDF = async (action = 'download') => {
         const doc = new jsPDF('p', 'mm', 'a4');
         const type = String(invoice?.voucher_type || '').toLowerCase();
-        if (template !== 'classic' && !type.includes('receipt') && !type.includes('payment')) {
+        const isStyledAccounting = type.includes('receipt') || type.includes('payment') || type.includes('contra') || (type.includes('journal') && items.length === 0);
+        if (template !== 'classic' && !isStyledAccounting) {
             await renderStyledInvoicePDF(doc, { invoice, company: companyInfo, items, visibility: columnVisibility, theme: activeTemplate, formatDate, numberToWords, hsnSummary });
             await finishPDF(doc, action);
             return;
@@ -1018,7 +1035,7 @@ export default function InvoicePDFPage() {
         const vTypePdf = invoice?.voucher_type?.toLowerCase() || '';
         const isPurchase = vTypePdf.includes('purchase');
         const isReceiptP = vTypePdf.includes('receipt');
-        const isRcpPayP = vTypePdf.includes('receipt') || vTypePdf.includes('payment');
+        const isRcpPayP = vTypePdf.includes('receipt') || vTypePdf.includes('payment') || vTypePdf.includes('contra') || (vTypePdf.includes('journal') && items.length === 0);
         const isDrPdf = (l) => l.is_debit === true || l.is_debit === 'true';
         const rcpPartyNameP = invoice?.party_ledger_name
             || ledgerLineEntries.find(l => !isDrPdf(l))?.ledger_name
@@ -1069,11 +1086,23 @@ export default function InvoicePDFPage() {
         // RIGHT: Invoice Title & Details
         let rightY = y + 6;
         const rightX = midX + 4;
-        const title = isRcpPayP ? (isReceiptP ? 'RECEIPT VOUCHER' : 'PAYMENT VOUCHER') : (isPurchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE');
+        const title = vTypePdf.includes('receipt') ? 'RECEIPT VOUCHER'
+            : vTypePdf.includes('payment') ? 'PAYMENT VOUCHER'
+            : vTypePdf.includes('contra') ? 'CONTRA VOUCHER'
+            : vTypePdf.includes('journal') ? 'JOURNAL VOUCHER'
+            : vTypePdf.includes('credit note') ? 'CREDIT NOTE'
+            : vTypePdf.includes('debit note') ? 'DEBIT NOTE'
+            : (isPurchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE');
+        const pdfBadges = [
+            extPdf.isCancelled && 'CANCELLED',
+            extPdf.isOptional && 'OPTIONAL',
+            extPdf.isPostDated && 'POST-DATED',
+            extPdf.statutory.isReverseCharge && 'RCM',
+        ].filter(Boolean).join(' • ');
 
         doc.setFontSize(10);
         doc.setFont('helvetica', 'bold');
-        doc.text(title, midX + ((pageWidth - margin - midX) / 2), rightY, { align: 'center' });
+        doc.text(pdfBadges ? `${title} [${pdfBadges}]` : title, midX + ((pageWidth - margin - midX) / 2), rightY, { align: 'center' });
 
         const subY1 = y + 10;
         const headerBottom = y + headerH;
@@ -1282,6 +1311,7 @@ export default function InvoicePDFPage() {
 
         if (columnVisibility.hasHSN) tableColumns.push({ header: 'HSN/SAC', dataKey: 'hsn' });
         if (columnVisibility.hasGST) tableColumns.push({ header: 'GST Rate', dataKey: 'gst' });
+        if (columnVisibility.hasCess) tableColumns.push({ header: 'Cess %', dataKey: 'cess' });
         if (columnVisibility.hasQty) tableColumns.push({ header: 'Quantity', dataKey: 'qty' });
         if (columnVisibility.hasRate) tableColumns.push({ header: 'Rate', dataKey: 'rate' });
         if (columnVisibility.hasUnit) tableColumns.push({ header: 'Per', dataKey: 'unit' });
@@ -1297,17 +1327,16 @@ export default function InvoicePDFPage() {
                 const hsnMatch = hsnSummary.find(h => h.hsn === summaryHsn(item.hsn_code));
                 if (hsnMatch && hsnMatch.gst_rate > 0) displayGst = hsnMatch.gst_rate;
             }
-            const descLines = [
-                item.stock_item_name || 'Item',
-                item.item_description || extractItemDescription(item),
-                [item.batch_name ? `Batch: ${item.batch_name}` : '', item.godown_name ? `Godown: ${item.godown_name}` : ''].filter(Boolean).join(' • '),
-            ].filter(Boolean).join('\n');
+            const subLine = formatItemSubLine(item);
+            const descLines = [item.stock_item_name || 'Item', subLine].filter(Boolean).join('\n');
+            const cessVal = Number(item.cess_rate ?? item.raw_data?.cess_rate ?? 0);
 
             return {
                 sno: index + 1,
                 desc: descLines,
                 hsn: item.hsn_code && item.hsn_code !== '-' ? item.hsn_code : '',
                 gst: displayGst > 0 ? `${displayGst}%` : '',
+                cess: cessVal > 0 ? `${cessVal}%` : '',
                 qty: item.quantity || 0,
                 rate: formatNumber(item.rate),
                 unit: item.unit || '',
@@ -1322,6 +1351,7 @@ export default function InvoicePDFPage() {
             desc: 'Total',
             ...(columnVisibility.hasHSN ? { hsn: '' } : {}),
             ...(columnVisibility.hasGST ? { gst: '' } : {}),
+            ...(columnVisibility.hasCess ? { cess: '' } : {}),
             ...(columnVisibility.hasQty ? { qty: totalQtyVal.toString() } : {}),
             ...(columnVisibility.hasRate ? { rate: '' } : {}),
             ...(columnVisibility.hasUnit ? { unit: '' } : {}),
@@ -1413,6 +1443,13 @@ export default function InvoicePDFPage() {
                 doc.text(doc.splitTextToSize(`Narration: ${invoice.narration}`, pageWidth - 2 * margin), margin + 2, y + 2);
                 y += 7;
             }
+            if (metaPairsPdf.length > 0) {
+                const refLine = metaPairsPdf.map(p => `${p.label}: ${p.value}`).join('  |  ');
+                const refLines = doc.splitTextToSize(refLine, pageWidth - 2 * margin - 4);
+                doc.setFontSize(7.5);
+                doc.text(refLines, margin + 2, y + 1);
+                y += refLines.length * 3.8 + 2;
+            }
         }
 
         // --- AMOUNT IN WORDS & TAXES ---
@@ -1446,6 +1483,7 @@ export default function InvoicePDFPage() {
         if (invoice?.cgst_amount) drawTaxRow('CGST Amount', invoice.cgst_amount);
         if (invoice?.sgst_amount) drawTaxRow('SGST Amount', invoice.sgst_amount);
         if (invoice?.igst_amount) drawTaxRow('IGST Amount', invoice.igst_amount);
+        if (invoice?.cess_amount) drawTaxRow('Cess Amount', invoice.cess_amount);
         for (const { label, amount } of invoice?.adjustments || []) drawTaxRow(label, amount);
         if (invoice?.round_off) drawTaxRow('Round Off', invoice.round_off);
 
@@ -1467,6 +1505,24 @@ export default function InvoicePDFPage() {
             doc.setFont('helvetica', 'normal');
             doc.text(billWrapped, margin + 2, y + 4);
             y += billWrapped.length * 3.8 + 2;
+            doc.line(margin, y, pageWidth - margin, y);
+        }
+        if (extPdf.hasBankAllocations) {
+            const bankLine = `Bank / Instrument: ${extPdf.bankAllocations.map(b => [b.transaction_type, b.instrument_number ? `Inst ${b.instrument_number}` : '', b.instrument_date ? formatShortDate(b.instrument_date) : '', b.bank_name, b.payment_favouring ? `Favouring ${b.payment_favouring}` : '', b.ifsc_code ? `IFSC ${b.ifsc_code}` : '', b.account_number ? `A/C ${b.account_number}` : ''].filter(Boolean).join(' • ')).join('  |  ')}`;
+            const bankWrapped = doc.splitTextToSize(bankLine, pageWidth - 2 * margin - 4);
+            doc.setFontSize(7.5);
+            doc.setFont('helvetica', 'normal');
+            doc.text(bankWrapped, margin + 2, y + 4);
+            y += bankWrapped.length * 3.8 + 2;
+            doc.line(margin, y, pageWidth - margin, y);
+        }
+        if (extPdf.hasCostCentres) {
+            const ccLine = `Cost Centres: ${extPdf.costCentreAllocations.map(c => `${c.category ? `${c.category} / ` : ''}${c.cost_centre}${c.amount > 0 ? ` (Rs. ${formatNumber(c.amount)})` : ''}`).join('  |  ')}`;
+            const ccWrapped = doc.splitTextToSize(ccLine, pageWidth - 2 * margin - 4);
+            doc.setFontSize(7.5);
+            doc.setFont('helvetica', 'normal');
+            doc.text(ccWrapped, margin + 2, y + 4);
+            y += ccWrapped.length * 3.8 + 2;
             doc.line(margin, y, pageWidth - margin, y);
         }
 
@@ -1717,7 +1773,16 @@ export default function InvoicePDFPage() {
     const vTypeL = (invoice?.voucher_type || '').toLowerCase();
     const isPurchaseVch = vTypeL.includes('purchase');
     const isReceiptVch = vTypeL.includes('receipt');
-    const isRcpPay = vTypeL.includes('receipt') || vTypeL.includes('payment');
+    const isContraVch = vTypeL.includes('contra');
+    const isJournalVch = vTypeL.includes('journal');
+    const isRcpPay = vTypeL.includes('receipt') || vTypeL.includes('payment') || isContraVch || (isJournalVch && items.length === 0);
+    const vchDocTitle = isReceiptVch ? 'Receipt Voucher'
+        : vTypeL.includes('payment') ? 'Payment Voucher'
+        : isContraVch ? 'Contra Voucher'
+        : isJournalVch ? 'Journal Voucher'
+        : vTypeL.includes('credit note') ? 'Credit Note'
+        : vTypeL.includes('debit note') ? 'Debit Note'
+        : (isPurchaseVch ? 'Purchase Voucher' : 'Tax Invoice');
     // Receipt/Payment: Dr/Cr ledger lines (Tally voucher view)
     const isDrRow = (l) => l.is_debit === true || l.is_debit === 'true';
     const rcpLedgers = ledgerLineEntries.filter(l => l.ledger_name && Math.abs(Number(l.amount) || 0) > 0);
@@ -1920,8 +1985,16 @@ export default function InvoicePDFPage() {
                                         <div className="flex flex-col">
                                             <div className="p-2 border-b-2 border-black text-center bg-gray-50">
                                                 <h2 className="text-base font-bold uppercase tracking-wider">
-                                                    {invoice.voucher_type?.toLowerCase().includes('purchase') ? 'Purchase Voucher' : 'Tax Invoice'}
+                                                    {vchDocTitle}
                                                 </h2>
+                                                {ext.hasStatusBadges && (
+                                                    <div className="flex flex-wrap justify-center gap-1 mt-1">
+                                                        {ext.isCancelled && <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold uppercase">Cancelled</span>}
+                                                        {ext.isOptional && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold uppercase">Optional</span>}
+                                                        {ext.isPostDated && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold uppercase">Post-Dated</span>}
+                                                        {ext.statutory.isReverseCharge && <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[9px] font-bold uppercase">RCM</span>}
+                                                    </div>
+                                                )}
                                             </div>
                                             <div className="flex-grow text-xs">
                                                 {/* Invoice No & Date - always shown */}
@@ -2079,6 +2152,7 @@ export default function InvoicePDFPage() {
                                         <div className="flex-1 min-w-[60px] p-0.5 md:p-1.5 border-r border-black text-left">Description</div>
                                         {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black">HSN</div>}
                                         {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black">GST</div>}
+                                        {columnVisibility.hasCess && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black">Cess</div>}
                                         {columnVisibility.hasQty && <div className="w-7 md:w-14 p-0.5 md:p-1.5 border-r border-black">Qty</div>}
                                         {columnVisibility.hasRate && <div className="w-10 md:w-20 p-0.5 md:p-1.5 border-r border-black">Rate</div>}
                                         {columnVisibility.hasUnit && <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black">Per</div>}
@@ -2091,6 +2165,8 @@ export default function InvoicePDFPage() {
                                         {items.map((item, idx) => {
                                             const hsnData = hsnSummary.find(h => h.hsn === summaryHsn(item.hsn_code));
                                             const displayGstRate = item.gst_rate > 0 ? item.gst_rate : (hsnData?.gst_rate || 0);
+                                            const subText = formatItemSubLine(item);
+                                            const itemCessRate = Number(item.cess_rate ?? item.raw_data?.cess_rate ?? 0);
 
                                             return (
                                                 <div key={idx} className="flex border-b border-gray-300 last:border-0 sticky-row">
@@ -2102,17 +2178,15 @@ export default function InvoicePDFPage() {
                                                         >
                                                             {item.stock_item_name}
                                                         </span>
-                                                        {(item.item_description || item.batch_name || item.godown_name) && (
+                                                        {subText && (
                                                             <div className="font-normal text-[7px] md:text-[9px] text-gray-600 mt-0.5 whitespace-pre-line">
-                                                                {item.item_description}
-                                                                {(item.batch_name || item.godown_name) && (
-                                                                    <div>{[item.batch_name ? `Batch: ${item.batch_name}` : '', item.godown_name ? `Godown: ${item.godown_name}` : ''].filter(Boolean).join(' • ')}</div>
-                                                                )}
+                                                                {subText}
                                                             </div>
                                                         )}
                                                     </div>
                                                     {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black text-center">{item.hsn_code && item.hsn_code !== '-' ? item.hsn_code : ''}</div>}
                                                     {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black text-center">{displayGstRate > 0 ? `${displayGstRate}%` : ''}</div>}
+                                                    {columnVisibility.hasCess && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black text-center">{itemCessRate > 0 ? `${itemCessRate}%` : ''}</div>}
                                                     {columnVisibility.hasQty && <div className="w-7 md:w-14 p-0.5 md:p-1.5 border-r border-black text-center font-bold">{item.quantity}</div>}
                                                     {columnVisibility.hasRate && <div className="w-10 md:w-20 p-0.5 md:p-1.5 border-r border-black text-right">{formatNumber(item.rate)}</div>}
                                                     {columnVisibility.hasUnit && <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black text-center">{item.unit}</div>}
@@ -2131,6 +2205,7 @@ export default function InvoicePDFPage() {
                                         <div className="flex-1 min-w-[60px] p-0.5 md:p-1.5 border-r border-black text-right font-bold">Total</div>
                                         {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black"></div>}
                                         {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black"></div>}
+                                        {columnVisibility.hasCess && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black"></div>}
                                         {columnVisibility.hasQty && <div className="w-7 md:w-14 p-0.5 md:p-1.5 border-r border-black text-center font-bold">{totalQty}</div>}
                                         {columnVisibility.hasRate && <div className="w-10 md:w-20 p-0.5 md:p-1.5 border-r border-black"></div>}
                                         {columnVisibility.hasUnit && <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black"></div>}
@@ -2168,6 +2243,12 @@ export default function InvoicePDFPage() {
                                                 <span className="font-semibold px-1 md:px-2">{formatNumber(invoice.igst_amount)}</span>
                                             </div>
                                         )}
+                                        {invoice.cess_amount > 0 && (
+                                            <div className="flex justify-between p-0.5 md:p-1.5 border-b border-dotted border-gray-400">
+                                                <span className="italic px-1 md:px-2">Cess Amount</span>
+                                                <span className="font-semibold px-1 md:px-2">{formatNumber(invoice.cess_amount)}</span>
+                                            </div>
+                                        )}
                                         {(invoice.adjustments || []).map(({ label, amount }) => (
                                             <div key={label} className="flex justify-between p-0.5 md:p-1.5 border-b border-dotted border-gray-400">
                                                 <span className="italic px-1 md:px-2">{label}</span>
@@ -2191,7 +2272,27 @@ export default function InvoicePDFPage() {
                                         <span className="font-bold">Bill References:</span>
                                         {ext.billAllocations.map((b, i) => (
                                             <span key={i}>
-                                                {b.bill_name || b.bill_type}{b.amount > 0 ? ` (Rs. ${formatNumber(b.amount)})` : ''}
+                                                {b.bill_name || b.bill_type}{b.credit_period ? ` [${b.credit_period}]` : ''}{b.amount > 0 ? ` (Rs. ${formatNumber(b.amount)})` : ''}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                                {ext.hasBankAllocations && (
+                                    <div className="border-b-2 border-black px-2 py-1 text-[8px] md:text-[10px] bg-gray-50 flex flex-wrap gap-x-4 gap-y-0.5">
+                                        <span className="font-bold">Bank / Instrument:</span>
+                                        {ext.bankAllocations.map((b, i) => (
+                                            <span key={i}>
+                                                {[b.transaction_type, b.instrument_number ? `Inst ${b.instrument_number}` : '', b.instrument_date ? formatShortDate(b.instrument_date) : '', b.bank_name, b.payment_favouring ? `Favouring ${b.payment_favouring}` : '', b.ifsc_code ? `IFSC ${b.ifsc_code}` : ''].filter(Boolean).join(' • ')}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                                {ext.hasCostCentres && (
+                                    <div className="border-b-2 border-black px-2 py-1 text-[8px] md:text-[10px] bg-gray-50 flex flex-wrap gap-x-4 gap-y-0.5">
+                                        <span className="font-bold">Cost Centres:</span>
+                                        {ext.costCentreAllocations.map((c, i) => (
+                                            <span key={i}>
+                                                {c.category ? `${c.category} / ` : ''}{c.cost_centre}{c.amount > 0 ? ` (Rs. ${formatNumber(c.amount)})` : ''}
                                             </span>
                                         ))}
                                     </div>
@@ -2203,7 +2304,7 @@ export default function InvoicePDFPage() {
                                     <div className="flex-grow flex flex-col border-b-2 border-black">
                                         {/* Title strip */}
                                         <div className="flex justify-between items-center p-1.5 md:p-2 border-b border-black bg-gray-50">
-                                            <span className="font-bold uppercase text-sm">{isReceiptVch ? 'Receipt Voucher' : 'Payment Voucher'}</span>
+                                            <span className="font-bold uppercase text-sm">{vchDocTitle}</span>
                                             <span className="text-[9px] md:text-xs">Vch No: <b>{invoice.invoice_number}</b> &nbsp; Dated: {formatDate(invoice.invoice_date)}</span>
                                         </div>
                                         {/* Particulars Dr/Cr table */}
@@ -2254,6 +2355,15 @@ export default function InvoicePDFPage() {
                                                 <span className="font-bold italic">{numberToWords(invoice.net_amount)}</span>
                                             </p>
                                             {invoice.narration && <p className="mt-1"><span className="text-gray-500">Narration: </span><span className="italic">{invoice.narration}</span></p>}
+                                            {ext.billAllocations.length > 0 && (
+                                                <p className="mt-1"><span className="text-gray-500">Bills: </span><b>{ext.billAllocations.map(b => `${b.bill_name || b.bill_type}${b.amount > 0 ? ` (Rs. ${formatNumber(b.amount)})` : ''}`).join(' | ')}</b></p>
+                                            )}
+                                            {ext.hasBankAllocations && (
+                                                <p className="mt-1"><span className="text-gray-500">Bank / Instrument: </span><b>{ext.bankAllocations.map(b => [b.transaction_type, b.instrument_number ? `Inst ${b.instrument_number}` : '', b.instrument_date ? formatShortDate(b.instrument_date) : '', b.bank_name, b.ifsc_code ? `IFSC ${b.ifsc_code}` : ''].filter(Boolean).join(' • ')).join(' | ')}</b></p>
+                                            )}
+                                            {ext.hasCostCentres && (
+                                                <p className="mt-1"><span className="text-gray-500">Cost Centres: </span><b>{ext.costCentreAllocations.map(c => `${c.cost_centre}${c.amount > 0 ? ` (Rs. ${formatNumber(c.amount)})` : ''}`).join(' | ')}</b></p>
+                                            )}
                                         </div>
                                     </div>
                                 )}

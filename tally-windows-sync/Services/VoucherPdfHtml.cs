@@ -91,6 +91,10 @@ namespace TallySyncApp.Services
             sb.Append(".box{margin-top:8px;padding:6px 8px;border:1px solid #cfd8dc;background:#fafbfc;font-size:10px;break-inside:avoid}");
             sb.Append(".einvoice-box{margin-top:8px;padding:6px 8px;border:1px solid #0B7A5A;background:#f4fbf8;font-size:9.5px;break-inside:avoid}");
             sb.Append(".einvoice-cancelled{border-color:#c62828;background:#fff5f5}");
+            sb.Append(".badge{display:inline-block;padding:2px 6px;border-radius:3px;font-size:8.5px;font-weight:700;letter-spacing:.04em;margin:3px 0 0 4px}");
+            sb.Append(".badge-red{background:#ffebee;color:#b71c1c;border:1px solid #ef9a9a}");
+            sb.Append(".badge-amber{background:#fff8e1;color:#e65100;border:1px solid #ffcc80}");
+            sb.Append(".badge-indigo{background:#e8eaf6;color:#283593;border:1px solid #9fa8da}");
             sb.Append(".qr-svg svg{width:76px;height:76px;display:block}");
             sb.Append(".sub-desc{font-size:9px;color:#546e7a;margin-top:2px}");
             sb.Append(".totals td{padding:3px 4px}");
@@ -114,8 +118,11 @@ namespace TallySyncApp.Services
 
         private static void AppendHeader(StringBuilder sb, Company company, Voucher v)
         {
+            var d = v.InvoiceDetails;
             sb.Append("<table class='head'><tr><td style='width:64%'>");
             sb.Append($"<div class='cname'>{Esc(company.Name)}</div>");
+            if (!string.IsNullOrWhiteSpace(company.FormalName) && !string.Equals(company.FormalName, company.Name, StringComparison.OrdinalIgnoreCase))
+                sb.Append($"<div class='muted'><b>{Esc(company.FormalName)}</b></div>");
             if (!string.IsNullOrWhiteSpace(company.Address))
                 sb.Append($"<div class='muted'>{Esc(company.Address)}</div>");
 
@@ -124,11 +131,28 @@ namespace TallySyncApp.Services
             if (!string.IsNullOrWhiteSpace(company.State)) details.Add($"State: {Esc(company.State)}");
             if (!string.IsNullOrWhiteSpace(company.Phone)) details.Add($"Ph: {Esc(company.Phone)}");
             if (!string.IsNullOrWhiteSpace(company.Email)) details.Add(Esc(company.Email));
+            if (company.CompanyDetails != null)
+            {
+                if (company.CompanyDetails.TryGetValue("pan", out var pan) && !string.IsNullOrWhiteSpace(pan?.ToString()))
+                    details.Add($"PAN: {Esc(pan.ToString())}");
+                if (company.CompanyDetails.TryGetValue("cin", out var cin) && !string.IsNullOrWhiteSpace(cin?.ToString()))
+                    details.Add($"CIN: {Esc(cin.ToString())}");
+                if (company.CompanyDetails.TryGetValue("udyam_number", out var udyam) && !string.IsNullOrWhiteSpace(udyam?.ToString()))
+                    details.Add($"Udyam: {Esc(udyam.ToString())}");
+                if (company.CompanyDetails.TryGetValue("website", out var web) && !string.IsNullOrWhiteSpace(web?.ToString()))
+                    details.Add(Esc(web.ToString()));
+            }
             if (details.Count > 0) sb.Append($"<div class='muted'>{string.Join(" &nbsp;|&nbsp; ", details)}</div>");
 
             sb.Append("</td><td style='width:36%;text-align:right'>");
             string title = IsInvoice(v) && !IsStockNote(v) ? "TAX INVOICE" : v.VoucherType.ToUpperInvariant();
             sb.Append($"<div class='title'>{Esc(title)}</div>");
+            var badges = new StringBuilder();
+            if (v.IsCancelled || d.IsCancelled == true) badges.Append("<span class='badge badge-red'>CANCELLED</span>");
+            if (v.IsOptional || d.IsOptional == true) badges.Append("<span class='badge badge-amber'>OPTIONAL</span>");
+            if (v.IsPostDated || d.IsPostDated == true) badges.Append("<span class='badge badge-amber'>POST-DATED</span>");
+            if (d.IsReverseCharge == true) badges.Append("<span class='badge badge-indigo'>REVERSE CHARGE (RCM)</span>");
+            if (badges.Length > 0) sb.Append($"<div>{badges}</div>");
             sb.Append("</td></tr></table>");
         }
 
@@ -185,6 +209,11 @@ namespace TallySyncApp.Services
             AddMeta("Mode / Terms of Payment", d.PaymentTerms);
             AddMeta("Buyer's Order No.", d.BuyersOrderNumber, d.BuyersOrderDate);
             AddMeta("Other References", d.OtherReferences);
+            AddMeta("Original Invoice No.", d.OriginalInvoiceNumber, d.OriginalInvoiceDate);
+            AddMeta("Reason for Issue", d.GstNatureOfReturn);
+            var effIso = d.EffectiveDate ?? v.EffectiveDate;
+            if (!string.IsNullOrWhiteSpace(effIso) && FormatIsoDate(effIso) != v.VoucherDate.ToString("dd-MM-yyyy"))
+                AddMeta("Effective Date", FormatIsoDate(effIso));
             AddMeta("Dispatch Doc No.", d.DispatchDocNo);
             AddMeta("Dispatched Through", d.DispatchThrough);
             AddMeta("Destination", d.Destination);
@@ -192,6 +221,21 @@ namespace TallySyncApp.Services
             AddMeta("Motor Vehicle No.", d.VehicleNumber ?? v.VehicleNumber);
             AddMeta("Carrier / Transporter", d.CarrierName ?? v.TransporterName);
             AddMeta("Terms of Delivery", d.TermsOfDelivery);
+            AddMeta("GST Supply Type", d.GstSupplyType);
+            if (d.IsReverseCharge == true) AddMeta("Reverse Charge (RCM)", "Applicable");
+            if (!string.IsNullOrWhiteSpace(d.EcommerceGstin)) AddMeta("E-Commerce GSTIN", d.EcommerceGstin);
+            AddMeta("Shipping Bill No.", d.ShippingBillNo, d.ShippingBillDate);
+            AddMeta("Port Code", d.PortCode);
+            var lutBond = string.Join(" / ", new[] { d.LutNumber, d.BondNumber }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            if (!string.IsNullOrWhiteSpace(lutBond))
+            {
+                var lutSuffix = !string.IsNullOrWhiteSpace(d.LutExpiryDate) ? $" valid till {FormatIsoDate(d.LutExpiryDate)}" : "";
+                AddMeta("LUT / Bond No.", lutBond + lutSuffix, d.LutDate);
+            }
+            AddMeta("Bill of Entry No.", d.BillOfEntryNo, d.BillOfEntryDate);
+            var dispatchFrom = string.Join(", ", new[] { d.DispatchFromName, d.DispatchFromPlace, d.DispatchFromState, d.DispatchFromPincode }
+                .Where(x => !string.IsNullOrWhiteSpace(x)));
+            AddMeta("Dispatch From", dispatchFrom);
 
             if (metaPairs.Count > 0)
             {
@@ -268,6 +312,7 @@ namespace TallySyncApp.Services
             bool showUnit = items.Count == 0 || items.Any(i => !string.IsNullOrWhiteSpace(i.RateUnit ?? i.BilledUnit ?? i.Unit));
             bool showDisc = items.Any(i => i.DiscountPercent != 0m);
             bool showGst = items.Any(i => (Rate(i) ?? postedItemRate).HasValue) || adjustments.Any(a => GstComponent(a.LedgerName) != null);
+            bool showCess = items.Any(i => (i.CessRate ?? 0m) > 0m || (i.CessAmount ?? 0m) > 0m);
 
             sb.Append("<table class='items'><colgroup><col style='width:4%'><col>");
             if (showHsn) sb.Append("<col style='width:10%'>");
@@ -277,6 +322,7 @@ namespace TallySyncApp.Services
             if (showUnit) sb.Append("<col style='width:7%'>");
             if (showDisc) sb.Append("<col style='width:8%'>");
             if (showGst) sb.Append("<col style='width:8%'>");
+            if (showCess) sb.Append("<col style='width:7%'>");
             sb.Append("<col style='width:14%'></colgroup>");
 
             sb.Append("<thead><tr><th>#</th><th>Description of Goods</th>");
@@ -287,12 +333,13 @@ namespace TallySyncApp.Services
             if (showUnit) sb.Append("<th>Per</th>");
             if (showDisc) sb.Append("<th class='num'>Disc %</th>");
             if (showGst) sb.Append("<th class='num'>GST%</th>");
+            if (showCess) sb.Append("<th class='num'>Cess%</th>");
             sb.Append("<th class='num'>Amount</th></tr></thead><tbody>");
 
             if (items.Count == 0)
             {
                 int emptyColSpan = 2 + (showHsn ? 1 : 0) + (showActual ? 1 : 0) + (showQty ? 1 : 0)
-                    + (showRate ? 1 : 0) + (showUnit ? 1 : 0) + (showDisc ? 1 : 0) + (showGst ? 1 : 0);
+                    + (showRate ? 1 : 0) + (showUnit ? 1 : 0) + (showDisc ? 1 : 0) + (showGst ? 1 : 0) + (showCess ? 1 : 0);
                 sb.Append($"<tr><td colspan='{emptyColSpan}'>{Esc(v.Narration ?? "Voucher amount")}</td><td class='num'>{v.TotalAmount:N2}</td></tr>");
             }
 
@@ -305,6 +352,11 @@ namespace TallySyncApp.Services
                 var batchMeta = new List<string>();
                 if (!string.IsNullOrWhiteSpace(item.BatchName)) batchMeta.Add($"Batch: {Esc(item.BatchName)}");
                 if (!string.IsNullOrWhiteSpace(item.GodownName)) batchMeta.Add($"Godown: {Esc(item.GodownName)}");
+                if (!string.IsNullOrWhiteSpace(item.MfgDate)) batchMeta.Add($"Mfg: {Esc(FormatIsoDate(item.MfgDate))}");
+                if (!string.IsNullOrWhiteSpace(item.ExpiryDate)) batchMeta.Add($"Exp: {Esc(FormatIsoDate(item.ExpiryDate))}");
+                if (!string.IsNullOrWhiteSpace(item.TrackingNumber)) batchMeta.Add($"Track: {Esc(item.TrackingNumber)}");
+                if (!string.IsNullOrWhiteSpace(item.OrderNumber)) batchMeta.Add($"Order: {Esc(item.OrderNumber)}");
+                if (!string.IsNullOrWhiteSpace(item.CostCentre)) batchMeta.Add($"CC: {Esc(item.CostCentre)}");
                 if (batchMeta.Count > 0)
                     sb.Append($"<div class='sub-desc'>{string.Join(" · ", batchMeta)}</div>");
                 sb.Append("</td>");
@@ -315,6 +367,7 @@ namespace TallySyncApp.Services
                 if (showUnit) sb.Append($"<td>{Display(item.RateUnit ?? item.BilledUnit ?? item.Unit)}</td>");
                 if (showDisc) sb.Append($"<td class='num'>{item.DiscountPercent:0.##}</td>");
                 if (showGst) sb.Append($"<td class='num'>{(Rate(item) ?? postedItemRate)?.ToString("0.##") ?? "-"}</td>");
+                if (showCess) sb.Append($"<td class='num'>{item.CessRate?.ToString("0.##") ?? "-"}</td>");
                 sb.Append($"<td class='num'>{item.Amount:N2}</td></tr>");
             }
             sb.Append("</tbody></table>");
@@ -332,21 +385,9 @@ namespace TallySyncApp.Services
             AppendTaxSummary(sb, items, adjustments, postedItemRate);
             sb.Append($"<div class='words'><b>Amount in Words:</b> {Esc(AmountInWords(v.TotalAmount))}</div>");
 
-            if (d.BillAllocations.Count > 0)
-            {
-                sb.Append("<div class='box'><b>Bill-by-Bill References:</b> ");
-                var refs = d.BillAllocations.Select(b =>
-                {
-                    var name = b.TryGetValue("bill_name", out var n) ? n?.ToString() : "";
-                    var type = b.TryGetValue("bill_type", out var t) ? t?.ToString() : "";
-                    var cr = b.TryGetValue("credit_period", out var c) ? $" ({c})" : "";
-                    var amt = b.TryGetValue("amount", out var a) && decimal.TryParse(a?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var m)
-                        ? $" ₹{m:N2}" : "";
-                    return $"{Esc(name)} [{Esc(type)}]{Esc(cr)}{amt}";
-                });
-                sb.Append(string.Join(" &nbsp;|&nbsp; ", refs));
-                sb.Append("</div>");
-            }
+            AppendBillAllocationsBox(sb, d);
+            AppendBankAllocationsBox(sb, v, d);
+            AppendCostCentreAllocationsBox(sb, d);
 
             if (bankDetails?.HasDetails == true)
             {
@@ -495,14 +536,92 @@ namespace TallySyncApp.Services
             sb.Append("</tr></tfoot></table>");
         }
 
+        private static void AppendBillAllocationsBox(StringBuilder sb, VoucherInvoiceDetails d)
+        {
+            if (d.BillAllocations.Count == 0) return;
+            sb.Append("<div class='box'><b>Bill-by-Bill References:</b> ");
+            var refs = d.BillAllocations.Select(b =>
+            {
+                var name = b.TryGetValue("bill_name", out var n) ? n?.ToString() : "";
+                var type = b.TryGetValue("bill_type", out var t) ? t?.ToString() : "";
+                var cr = b.TryGetValue("credit_period", out var c) ? $" ({c})" : "";
+                var amt = b.TryGetValue("amount", out var a) && decimal.TryParse(a?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var m)
+                    ? $" ₹{m:N2}" : "";
+                return $"{Esc(name)} [{Esc(type)}]{Esc(cr)}{amt}";
+            });
+            sb.Append(string.Join(" &nbsp;|&nbsp; ", refs));
+            sb.Append("</div>");
+        }
+
+        private static void AppendBankAllocationsBox(StringBuilder sb, Voucher v, VoucherInvoiceDetails d)
+        {
+            var rows = new List<string>();
+            foreach (var b in d.BankAllocations)
+            {
+                var parts = new List<string>();
+                if (b.TryGetValue("transaction_type", out var tt) && !string.IsNullOrWhiteSpace(tt?.ToString())) parts.Add($"Mode: <b>{Esc(tt.ToString())}</b>");
+                if (b.TryGetValue("instrument_number", out var inst) && !string.IsNullOrWhiteSpace(inst?.ToString())) parts.Add($"Inst No: <b>{Esc(inst.ToString())}</b>");
+                if (b.TryGetValue("instrument_date", out var dt) && !string.IsNullOrWhiteSpace(dt?.ToString())) parts.Add($"Date: {Esc(FormatIsoDate(dt.ToString()))}");
+                if (b.TryGetValue("bank_name", out var bn) && !string.IsNullOrWhiteSpace(bn?.ToString())) parts.Add($"Bank: {Esc(bn.ToString())}");
+                if (b.TryGetValue("payment_favouring", out var fav) && !string.IsNullOrWhiteSpace(fav?.ToString())) parts.Add($"Favouring: {Esc(fav.ToString())}");
+                if (b.TryGetValue("ifsc_code", out var ifsc) && !string.IsNullOrWhiteSpace(ifsc?.ToString())) parts.Add($"IFSC: {Esc(ifsc.ToString())}");
+                if (b.TryGetValue("account_number", out var ac) && !string.IsNullOrWhiteSpace(ac?.ToString())) parts.Add($"A/C: {Esc(ac.ToString())}");
+                if (b.TryGetValue("transfer_mode", out var tm) && !string.IsNullOrWhiteSpace(tm?.ToString())) parts.Add($"Transfer: {Esc(tm.ToString())}");
+                if (b.TryGetValue("cheque_cross_comment", out var cc) && !string.IsNullOrWhiteSpace(cc?.ToString())) parts.Add($"Cross: {Esc(cc.ToString())}");
+                if (b.TryGetValue("amount", out var am) && decimal.TryParse(am?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var m) && m > 0)
+                    parts.Add($"Amt: ₹{m:N2}");
+                if (parts.Count > 0) rows.Add(string.Join(" &nbsp;|&nbsp; ", parts));
+            }
+            if (rows.Count == 0 && (!string.IsNullOrWhiteSpace(v.BankInstrumentNumber) || !string.IsNullOrWhiteSpace(v.BankName) || !string.IsNullOrWhiteSpace(v.BankAccountNumber)))
+            {
+                var parts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(v.BankInstrumentNumber)) parts.Add($"Inst No: <b>{Esc(v.BankInstrumentNumber)}</b>");
+                if (!string.IsNullOrWhiteSpace(v.BankInstrumentDate)) parts.Add($"Date: {Esc(FormatIsoDate(v.BankInstrumentDate))}");
+                if (!string.IsNullOrWhiteSpace(v.BankName)) parts.Add($"Bank: {Esc(v.BankName)}");
+                if (!string.IsNullOrWhiteSpace(v.BankIfsc)) parts.Add($"IFSC: {Esc(v.BankIfsc)}");
+                if (!string.IsNullOrWhiteSpace(v.BankAccountNumber)) parts.Add($"A/C: {Esc(v.BankAccountNumber)}");
+                if (parts.Count > 0) rows.Add(string.Join(" &nbsp;|&nbsp; ", parts));
+            }
+            if (rows.Count == 0) return;
+            sb.Append("<div class='box'><b>Bank / Instrument Details:</b><div style='margin-top:3px'>" + string.Join("</div><div style='margin-top:2px'>", rows) + "</div></div>");
+        }
+
+        private static void AppendCostCentreAllocationsBox(StringBuilder sb, VoucherInvoiceDetails d)
+        {
+            if (d.CostCentreAllocations.Count == 0) return;
+            var rows = d.CostCentreAllocations.Select(c =>
+            {
+                var cc = c.TryGetValue("cost_centre", out var cn) ? cn?.ToString() : "";
+                var cat = c.TryGetValue("category", out var ca) && !string.IsNullOrWhiteSpace(ca?.ToString()) ? $"{ca} / " : "";
+                var led = c.TryGetValue("ledger_name", out var ln) ? ln?.ToString() : "";
+                var amt = c.TryGetValue("amount", out var a) && decimal.TryParse(a?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var m)
+                    ? $" ₹{m:N2}" : "";
+                return $"{Esc(cat)}{Esc(cc)} ({Esc(led)}){amt}";
+            });
+            sb.Append("<div class='box'><b>Cost Centre Allocations:</b> " + string.Join(" &nbsp;|&nbsp; ", rows) + "</div>");
+        }
+
         private static void AppendVoucherBody(StringBuilder sb, Voucher v, List<VoucherLedgerEntry> ledgers)
         {
+            var d = v.InvoiceDetails;
             sb.Append("<table class='meta'><tr>");
             sb.Append("<td style='width:62%'><div class='lbl'>Party</div>");
-            sb.Append($"<div class='party'>{Esc(string.IsNullOrWhiteSpace(v.PartyName) ? "-" : v.PartyName)}</div></td>");
-            sb.Append("<td style='width:38%;text-align:right'>");
+            sb.Append($"<div class='party'>{Esc(string.IsNullOrWhiteSpace(v.PartyName) ? "-" : v.PartyName)}</div>");
+            AppendDetail(sb, null, d.PartyAddress);
+            AppendDetail(sb, "GSTIN", v.PartyGstin ?? d.PartyGstin);
+            AppendDetail(sb, "State", d.PartyState);
+            sb.Append("</td><td style='width:38%;text-align:right'>");
             sb.Append($"<div class='muted'>No: <b>{Esc(v.VoucherNumber)}</b></div>");
             sb.Append($"<div class='muted'>Date: <b>{v.VoucherDate:dd-MM-yyyy}</b></div>");
+            if (!string.IsNullOrWhiteSpace(d.ReferenceNumber ?? v.ReferenceNumber))
+                sb.Append($"<div class='muted'>Ref No: <b>{Esc(d.ReferenceNumber ?? v.ReferenceNumber)}</b>{(string.IsNullOrWhiteSpace(d.ReferenceDate ?? v.ReferenceDate) ? "" : " (" + Esc(FormatIsoDate(d.ReferenceDate ?? v.ReferenceDate)) + ")")}</div>");
+            var effIso = d.EffectiveDate ?? v.EffectiveDate;
+            if (!string.IsNullOrWhiteSpace(effIso) && FormatIsoDate(effIso) != v.VoucherDate.ToString("dd-MM-yyyy"))
+                sb.Append($"<div class='muted'>Effective Date: <b>{Esc(FormatIsoDate(effIso))}</b></div>");
+            if (!string.IsNullOrWhiteSpace(d.OriginalInvoiceNumber))
+                sb.Append($"<div class='muted'>Orig Invoice: <b>{Esc(d.OriginalInvoiceNumber)}</b>{(string.IsNullOrWhiteSpace(d.OriginalInvoiceDate) ? "" : " (" + Esc(FormatIsoDate(d.OriginalInvoiceDate)) + ")")}</div>");
+            if (!string.IsNullOrWhiteSpace(d.GstNatureOfReturn))
+                sb.Append($"<div class='muted'>Reason: <b>{Esc(d.GstNatureOfReturn)}</b></div>");
             sb.Append("</td></tr></table>");
 
             if (!string.IsNullOrWhiteSpace(v.Narration))
@@ -524,6 +643,9 @@ namespace TallySyncApp.Services
             sb.Append("<table class='totals' style='width:46%;margin-left:auto'><colgroup><col><col style='width:40%'></colgroup>");
             sb.Append($"<tr class='grand'><td>Total</td><td class='num'>₹{v.TotalAmount:N2}</td></tr></table>");
             sb.Append($"<div class='words'><b>Amount in Words:</b> {Esc(AmountInWords(v.TotalAmount))}</div>");
+            AppendBankAllocationsBox(sb, v, d);
+            AppendBillAllocationsBox(sb, d);
+            AppendCostCentreAllocationsBox(sb, d);
         }
 
         private static readonly string[] Ones =

@@ -261,7 +261,7 @@ namespace TallySyncApp.Services
             <COMPUTE>CmpDest:$Destination</COMPUTE>
             <COMPUTE>VarCurPath:##SVCurrentPath</COMPUTE>
             <COMPUTE>SysCurPath:$$SysInfo:CurrentPath</COMPUTE>
-            <FETCH>NAME, GUID, COMPANYNUMBER, STARTINGFROM, BOOKSFROM, LASTVOUCHERDATE, DIRECTORY, PATH, DESTINATION, ADDRESS.LIST, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, MOBILENO, MOBILENUMBER, LEDGERPHONE, LEDGERMOBILE, EMAIL, LEDGEREMAIL, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH</FETCH>
+            <FETCH>NAME, GUID, COMPANYNUMBER, STARTINGFROM, BOOKSFROM, LASTVOUCHERDATE, DIRECTORY, PATH, DESTINATION, ADDRESS.LIST, BASICCOMPANYFORMALNAME, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, MOBILENO, MOBILENUMBER, LEDGERPHONE, LEDGERMOBILE, FAXNUMBER, EMAIL, LEDGEREMAIL, WEBSITE, CORPORATEIDENTITYNO, UDYAMREGNUMBER, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH, CURRENCYNAME</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -385,12 +385,36 @@ namespace TallySyncApp.Services
 
                         var startingFrom = ParseTallyYyyyMmDd(GetElementValue(comp, "STARTINGFROM"))
                             ?? ParseTallyYyyyMmDd(GetElementValue(comp, "BOOKSFROM"));
+                        var booksFrom = ParseTallyYyyyMmDd(GetElementValue(comp, "BOOKSFROM"));
                         var lastVoucherDate = ParseTallyYyyyMmDd(GetElementValue(comp, "LASTVOUCHERDATE"));
+                        var formalName = CleanTallyText(GetElementValue(comp, "BASICCOMPANYFORMALNAME"));
+                        var compPan = CleanTallyText(GetElementValue(comp, "INCOMETAXNUMBER"));
+                        var compCin = CleanTallyText(GetElementValue(comp, "CORPORATEIDENTITYNO"));
+                        var compUdyam = CleanTallyText(GetElementValue(comp, "UDYAMREGNUMBER"));
+                        var compWebsite = CleanTallyText(GetElementValue(comp, "WEBSITE"));
+                        var compPincode = CleanTallyText(GetElementValue(comp, "PINCODE"));
+                        var compCountry = CleanTallyText(GetElementValue(comp, "COUNTRYNAME")) ?? CleanTallyText(GetElementValue(comp, "COUNTRYOFRESIDENCE"));
+                        var compFax = CleanTallyText(GetElementValue(comp, "FAXNUMBER"));
+                        var compMobile = CleanTallyText(GetElementValue(comp, "MOBILENUMBER") ?? GetElementValue(comp, "MOBILENO"));
+                        var currencyName = CleanTallyText(GetElementValue(comp, "CURRENCYNAME"));
+                        if (string.IsNullOrWhiteSpace(currencyName) || currencyName == "?") currencyName = "₹";
+
+                        var compDetails = new Dictionary<string, object>();
+                        if (!string.IsNullOrWhiteSpace(compPan)) compDetails["pan"] = compPan;
+                        if (!string.IsNullOrWhiteSpace(compCin)) compDetails["cin"] = compCin;
+                        if (!string.IsNullOrWhiteSpace(compUdyam)) compDetails["udyam_number"] = compUdyam;
+                        if (!string.IsNullOrWhiteSpace(compWebsite)) compDetails["website"] = compWebsite;
+                        if (!string.IsNullOrWhiteSpace(compPincode)) compDetails["pincode"] = compPincode;
+                        if (!string.IsNullOrWhiteSpace(compCountry)) compDetails["country"] = compCountry;
+                        if (!string.IsNullOrWhiteSpace(compFax)) compDetails["fax"] = compFax;
+                        if (!string.IsNullOrWhiteSpace(compMobile)) compDetails["mobile"] = compMobile;
+                        if (booksFrom.HasValue) compDetails["books_from"] = booksFrom.Value.ToString("yyyy-MM-dd");
 
                         companies.Add(new Company
                         {
                             Id = sanitizedId,
                             Name = name,
+                            FormalName = string.Equals(formalName, name, StringComparison.OrdinalIgnoreCase) ? null : formalName,
                             TallyGuid = tallyGuid,
                             DataPath = resolvedDataPath,
                             CompanyNumber = companyNumber,
@@ -401,7 +425,9 @@ namespace TallySyncApp.Services
                             Address = string.Join(", ", addressParts),
                             State = compState,
                             Phone = compPhone,
-                            Email = compEmail
+                            Email = compEmail,
+                            CurrencySymbol = currencyName,
+                            CompanyDetails = compDetails
                         });
                     }
                     else
@@ -1551,31 +1577,7 @@ namespace TallySyncApp.Services
                             IsDebit = amount < 0
                         };
 
-                        // Parse Bill Allocations
-                        foreach (var bNode in lNode.Descendants().Where(e => e.Name.LocalName == "BILLALLOCATIONS.LIST"))
-                        {
-                            entry.BillAllocations.Add(new BillAllocation
-                            {
-                                Name = GetElementValue(bNode, "NAME") ?? "Unknown Ref", // Required field
-                                BillType = GetElementValue(bNode, "BILLTYPE"),
-                                Amount = ParseDecimal(GetElementValue(bNode, "AMOUNT")),
-                                BillCreditPeriod = GetElementValue(bNode, "BILLCREDITPERIOD")
-                            });
-                        }
-
-                        // Parse Bank Allocations
-                        foreach (var bankNode in lNode.Descendants().Where(e => e.Name.LocalName == "BANKALLOCATIONS.LIST"))
-                        {
-                            entry.BankAllocations.Add(new BankAllocation
-                            {
-                                BankPartyName = GetElementValue(bankNode, "PAYMENTFAVOURING") ?? GetElementValue(bankNode, "TRANSACTIONNAME"),
-                                TransactionType = GetElementValue(bankNode, "TRANSACTIONTYPE"),
-                                InstrumentDate = TallyDateParser.ParseOrNull(GetElementValue(bankNode, "INSTRUMENTDATE") ?? GetElementValue(bankNode, "DATE")),
-                                InstrumentNumber = GetElementValue(bankNode, "INSTRUMENTNUMBER"),
-                                Amount = ParseDecimal(GetElementValue(bankNode, "AMOUNT")),
-                                BankName = GetElementValue(bankNode, "BANKNAME")
-                            });
-                        }
+                        VoucherInvoiceXml.ReadLedgerEntryAllocations(lNode, entry);
 
                         // Tally repeats the same ledger line; keep one copy so every consumer
                         // (cloud upload, voucher PDF) sees it once.
@@ -1797,6 +1799,7 @@ namespace TallySyncApp.Services
                         GrossAmount = v.TotalAmount,
                         NetAmount = v.TotalAmount,
                         TaxableAmount = v.TotalAmount,
+                        IsCancelled = v.IsCancelled,
                         Narration = v.Narration,
                         MasterId = v.MasterId,
                         AlterId = v.AlterId,
@@ -1828,8 +1831,19 @@ namespace TallySyncApp.Services
                         sale.IgstAmount = Math.Abs(v.LedgerEntries
                             .Where(l => l.LedgerName.Contains("IGST", StringComparison.OrdinalIgnoreCase))
                             .Sum(l => l.Amount));
-                        
-                        var totalTax = sale.CgstAmount + sale.SgstAmount + sale.IgstAmount;
+                        var ledgerCess = Math.Abs(v.LedgerEntries
+                            .Where(l => l.LedgerName.Contains("CESS", StringComparison.OrdinalIgnoreCase))
+                            .Sum(l => l.Amount));
+                        var itemCess = v.InventoryEntries?.Sum(i => i.CessAmount ?? 0m) ?? 0m;
+                        sale.CessAmount = ledgerCess > 0 ? ledgerCess : itemCess;
+                        var roundLine = v.LedgerEntries.FirstOrDefault(l => l.LedgerName.Contains("Round", StringComparison.OrdinalIgnoreCase));
+                        if (roundLine != null)
+                            sale.RoundOff = roundLine.IsDebit ? -roundLine.Amount : roundLine.Amount;
+                        sale.DiscountAmount = Math.Abs(v.LedgerEntries
+                            .Where(l => l.LedgerName.Contains("Discount", StringComparison.OrdinalIgnoreCase))
+                            .Sum(l => l.Amount));
+
+                        var totalTax = sale.CgstAmount + sale.SgstAmount + sale.IgstAmount + sale.CessAmount;
                         sale.TaxableAmount = v.InventoryEntries != null && v.InventoryEntries.Count > 0
                             ? v.InventoryEntries.Sum(i => i.Amount)
                             : sale.GrossAmount - totalTax;
@@ -1861,9 +1875,11 @@ namespace TallySyncApp.Services
                         InvoiceNumber = v.VoucherNumber,
                         InvoiceDate = v.VchDate,
                         PartyLedgerName = v.PartyName ?? "Cash",
+                        PartyGstin = v.PartyGstin ?? v.InvoiceDetails.PartyGstin,
                         GrossAmount = v.TotalAmount, // Gross = Total bill including tax
                         NetAmount = v.TotalAmount,   // Initial, will be subtracted below
                         TaxableAmount = v.TotalAmount, // Initial
+                        IsCancelled = v.IsCancelled,
                         Narration = v.Narration,
                         MasterId = v.MasterId,
                         AlterId = v.AlterId,
@@ -1877,7 +1893,9 @@ namespace TallySyncApp.Services
                             Quantity = inv.Quantity,
                             Unit = inv.Unit,
                             Rate = inv.Rate,
+                            DiscountPercent = inv.DiscountPercent,
                             Amount = inv.Amount,
+                            TaxRate = inv.InvoiceTaxRate ?? inv.TaxRate ?? 0m,
                             HsnCode = inv.HsnCode
                         }).ToList()
                     };
@@ -1896,9 +1914,20 @@ namespace TallySyncApp.Services
                         purchase.IgstAmount = Math.Abs(v.LedgerEntries
                             .Where(l => l.LedgerName.Contains("IGST", StringComparison.OrdinalIgnoreCase))
                             .Sum(l => l.Amount));
+                        var ledgerCess = Math.Abs(v.LedgerEntries
+                            .Where(l => l.LedgerName.Contains("CESS", StringComparison.OrdinalIgnoreCase))
+                            .Sum(l => l.Amount));
+                        var itemCess = v.InventoryEntries?.Sum(i => i.CessAmount ?? 0m) ?? 0m;
+                        purchase.CessAmount = ledgerCess > 0 ? ledgerCess : itemCess;
+                        var roundLine = v.LedgerEntries.FirstOrDefault(l => l.LedgerName.Contains("Round", StringComparison.OrdinalIgnoreCase));
+                        if (roundLine != null)
+                            purchase.RoundOff = roundLine.IsDebit ? roundLine.Amount : -roundLine.Amount;
+                        purchase.DiscountAmount = Math.Abs(v.LedgerEntries
+                            .Where(l => l.LedgerName.Contains("Discount", StringComparison.OrdinalIgnoreCase))
+                            .Sum(l => l.Amount));
                         
                         // Taxable (Net) = Gross - Total Tax
-                        var totalTax = purchase.CgstAmount + purchase.SgstAmount + purchase.IgstAmount;
+                        var totalTax = purchase.CgstAmount + purchase.SgstAmount + purchase.IgstAmount + purchase.CessAmount;
                         purchase.TaxableAmount = purchase.GrossAmount - totalTax;
                         
                         // Fallback: If no tax ledgers found, Taxable = Items Total
@@ -1941,7 +1970,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""StockItemCollection"" ISMODIFY=""No"">
             <TYPE>Stock Item</TYPE>
-            <FETCH>NAME, GUID, PARENT, BASEUNITS, OPENINGBALANCE, CLOSINGBALANCE, OPENINGVALUE, CLOSINGVALUE, OPENINGRATE, CLOSINGRATE, GSTDETAILS.LIST, HSNDETAILS.LIST, HSNCODE, GSTAPPLICABLE, GSTCLASSIFICATION, ADDITIONALUNITS</FETCH>
+            <FETCH>NAME, GUID, PARENT, BASEUNITS, ADDITIONALUNITS, CONVERSION, DENOMINATOR, CATEGORY, MAILINGNAME, DESCRIPTION, NARRATION, COSTINGMETHOD, VALUATIONMETHOD, ISBATCHWISEON, HASMFGDATE, ISPERISHABLEON, REORDERBASE, OPENINGBALANCE, CLOSINGBALANCE, OPENINGVALUE, CLOSINGVALUE, OPENINGRATE, CLOSINGRATE, INWARDQUANTITY, INWARDVALUE, OUTWARDQUANTITY, OUTWARDVALUE, LANGUAGENAME.LIST, MRPDETAILS.LIST, GSTDETAILS.LIST, HSNDETAILS.LIST, HSNCODE, GSTAPPLICABLE, GSTCLASSIFICATION, MASTERID, ALTERID</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -2027,11 +2056,14 @@ namespace TallySyncApp.Services
                     // GST rate: Tally Prime me GSTDETAILS.LIST > STATEWISEDETAILS.LIST > RATEDETAILS.LIST
                     // me per-head rate hota hai (CGST 9 + SGST 9 = 18%, ya IGST 18). Total nikaalna hai.
                     decimal gstRate = 0;
+                    decimal stockCessRate = 0;
+                    string? stockTaxability = null;
                     foreach (var gstDetails in itemElement.Descendants()
                         .Where(x => x.Name.LocalName.Equals("GSTDETAILS.LIST", StringComparison.OrdinalIgnoreCase))
                         .Reverse())
                     {
-                        decimal cgst = 0, sgst = 0, igst = 0, other = 0;
+                        stockTaxability ??= CleanTallyText(GetElementValue(gstDetails, "TAXABILITY"));
+                        decimal cgst = 0, sgst = 0, igst = 0, cess = 0, other = 0;
                         foreach (var rateDetail in gstDetails.Descendants()
                             .Where(x => x.Name.LocalName.Equals("RATEDETAILS.LIST", StringComparison.OrdinalIgnoreCase)))
                         {
@@ -2040,26 +2072,101 @@ namespace TallySyncApp.Services
                             if (head.Contains("IGST")) igst += rate;
                             else if (head.Contains("CGST")) cgst += rate;
                             else if (head.Contains("SGST") || head.Contains("UTGST")) sgst += rate;
+                            else if (head.Contains("CESS")) cess += rate;
                             else other += rate;
                         }
+                        if (cess > 0) stockCessRate = cess;
                         gstRate = igst > 0 ? igst : cgst + sgst;
                         if (gstRate == 0) gstRate = other;
                         if (gstRate > 0) break;
                     }
 
                     // "&#4; Applicable" / "&#4; Not Applicable" — exempt items are Applicable with rate 0.
-                    var gstApplicableText = GetElementValue(itemElement, "GSTAPPLICABLE") ?? "";
+                    var gstApplicableText = CleanTallyText(GetElementValue(itemElement, "GSTAPPLICABLE")) ?? "";
                     var gstApplicable = gstApplicableText.IndexOf("Not Applicable", StringComparison.OrdinalIgnoreCase) < 0
                                         && gstApplicableText.IndexOf("Applicable", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    var itemName = (GetAttribute(itemElement, "NAME") ?? GetElementValue(itemElement, "NAME") ?? "Unknown").Trim();
+                    var baseUnit = CleanTallyText(GetElementValue(itemElement, "BASEUNITS"));
+                    var addlUnit = CleanTallyText(GetElementValue(itemElement, "ADDITIONALUNITS"));
+                    var convVal = ParseDecimal(GetElementValue(itemElement, "CONVERSION"));
+                    var denomVal = ParseDecimal(GetElementValue(itemElement, "DENOMINATOR"));
+                    var stockCategory = CleanTallyText(GetElementValue(itemElement, "CATEGORY"));
+                    var partNo = CleanTallyText(GetElementValue(itemElement, "MAILINGNAME"));
+                    var description = CleanTallyText(GetElementValue(itemElement, "DESCRIPTION"));
+                    var narration = CleanTallyText(GetElementValue(itemElement, "NARRATION"));
+                    var costingMethod = CleanTallyText(GetElementValue(itemElement, "COSTINGMETHOD"));
+                    var valuationMethod = CleanTallyText(GetElementValue(itemElement, "VALUATIONMETHOD"));
+                    var isBatchWise = string.Equals(CleanTallyText(GetElementValue(itemElement, "ISBATCHWISEON")), "Yes", StringComparison.OrdinalIgnoreCase);
+                    var hasMfgDate = string.Equals(CleanTallyText(GetElementValue(itemElement, "HASMFGDATE")), "Yes", StringComparison.OrdinalIgnoreCase);
+                    var isPerishable = string.Equals(CleanTallyText(GetElementValue(itemElement, "ISPERISHABLEON")), "Yes", StringComparison.OrdinalIgnoreCase);
+                    var reorderLevel = CleanTallyText(GetElementValue(itemElement, "REORDERBASE"));
+                    var hsnDesc = itemElement.Descendants()
+                        .Where(x => x.Name.LocalName.Equals("HSNDETAILS.LIST", StringComparison.OrdinalIgnoreCase))
+                        .Reverse()
+                        .Select(x => CleanTallyText(GetElementValue(x, "HSNDESCRIPTION")))
+                        .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+                    decimal? mrpRate = null;
+                    foreach (var mrpNode in itemElement.Descendants()
+                        .Where(x => x.Name.LocalName.Equals("MRPDETAILS.LIST", StringComparison.OrdinalIgnoreCase))
+                        .Reverse())
+                    {
+                        var r = ParseDecimal(GetElementValue(mrpNode, "MRPRATE") ?? GetElementValue(mrpNode, "STATEWISEDETAILS.LIST/MRPRATE"));
+                        if (r > 0) { mrpRate = r; break; }
+                    }
+                    var alias = itemElement.Descendants()
+                        .Where(x => x.Name.LocalName.Equals("NAME.LIST", StringComparison.OrdinalIgnoreCase))
+                        .SelectMany(nl => nl.Elements().Where(e => e.Name.LocalName.Equals("NAME", StringComparison.OrdinalIgnoreCase)))
+                        .Select(e => CleanTallyText(e.Value))
+                        .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v) && !string.Equals(v, itemName, StringComparison.OrdinalIgnoreCase));
+
+                    var rawData = new Dictionary<string, object>();
+                    void PutRaw(string key, object? val)
+                    {
+                        if (val == null) return;
+                        if (val is string s && string.IsNullOrWhiteSpace(s)) return;
+                        rawData[key] = val;
+                    }
+                    PutRaw("part_no", partNo);
+                    PutRaw("description", description);
+                    PutRaw("narration", narration);
+                    PutRaw("costing_method", costingMethod);
+                    PutRaw("valuation_method", valuationMethod);
+                    if (isBatchWise) rawData["is_batch_wise"] = true;
+                    if (hasMfgDate) rawData["has_mfg_date"] = true;
+                    if (isPerishable) rawData["is_perishable"] = true;
+                    PutRaw("reorder_level", reorderLevel);
+                    if (mrpRate.HasValue) rawData["mrp_rate"] = mrpRate.Value;
+                    PutRaw("hsn_description", hsnDesc);
+                    if (stockCessRate > 0) rawData["cess_rate"] = stockCessRate;
+                    if (denomVal > 0 && convVal > 0) rawData["denominator"] = denomVal;
+                    if (!string.IsNullOrWhiteSpace(gstApplicableText)) rawData["gst_applicable_text"] = gstApplicableText;
+
+                    var altUnits = new Dictionary<string, object>();
+                    if (!string.IsNullOrWhiteSpace(addlUnit))
+                    {
+                        altUnits["additional_unit"] = addlUnit;
+                        if (convVal > 0) altUnits["conversion"] = convVal;
+                        if (denomVal > 0) altUnits["denominator"] = denomVal;
+                    }
 
                     items.Add(new StockItem
                     {
                         Id = GetAttribute(itemElement, "GUID") ?? GetElementValue(itemElement, "GUID") ?? Guid.NewGuid().ToString(),
-                        Name = GetAttribute(itemElement, "NAME") ?? GetElementValue(itemElement, "NAME") ?? "Unknown",
-                        StockGroup = GetElementValue(itemElement, "PARENT"),
-                        BaseUnit = GetElementValue(itemElement, "BASEUNITS") ?? GetElementValue(itemElement, "ADDITIONALUNITS"),
+                        Name = itemName,
+                        Alias = alias,
+                        StockGroup = CleanTallyText(GetElementValue(itemElement, "PARENT")),
+                        StockCategory = stockCategory,
+                        BaseUnit = baseUnit ?? addlUnit,
+                        AdditionalUnit = addlUnit,
+                        AlternateUnitConversion = convVal > 0 ? convVal : null,
+                        AlternateUnits = altUnits,
                         OpeningBalance = ParseDecimal(GetElementValue(itemElement, "OPENINGBALANCE")),
                         OpeningValue = ParseDecimal(GetElementValue(itemElement, "OPENINGVALUE")),
+                        InwardQuantity = ParseDecimal(GetElementValue(itemElement, "INWARDQUANTITY") ?? GetElementValue(itemElement, "DEBITTOTALS")),
+                        InwardValue = ParseDecimal(GetElementValue(itemElement, "INWARDVALUE")),
+                        OutwardQuantity = ParseDecimal(GetElementValue(itemElement, "OUTWARDQUANTITY") ?? GetElementValue(itemElement, "CREDITTOTALS")),
+                        OutwardValue = ParseDecimal(GetElementValue(itemElement, "OUTWARDVALUE")),
                         ClosingBalance = ParseDecimal(GetElementValue(itemElement, "CLOSINGBALANCE")),
                         ClosingValue = ParseDecimal(GetElementValue(itemElement, "CLOSINGVALUE")),
                         Rate = ParseDecimal(GetElementValue(itemElement, "CLOSINGRATE")) > 0 
@@ -2068,6 +2175,9 @@ namespace TallySyncApp.Services
                         HsnCode = hsnCode,
                         GstRate = gstRate,
                         GstApplicable = gstApplicable,
+                        Taxability = stockTaxability,
+                        RawData = rawData,
+                        PartNo = partNo,
                         GstHistory = ParseGstSlabs(itemElement),
                         MasterId = GetElementValue(itemElement, "MASTERID"),
                         AlterId = GetElementValue(itemElement, "ALTERID")
@@ -2984,23 +3094,39 @@ namespace TallySyncApp.Services
                 
                 if (!isDebitNote && !isCreditNote) continue;
 
+                var cgst = v.LedgerEntries != null
+                    ? Math.Abs(v.LedgerEntries.Where(l => l.LedgerName.Contains("CGST", StringComparison.OrdinalIgnoreCase)).Sum(l => l.Amount))
+                    : 0m;
+                var sgst = v.LedgerEntries != null
+                    ? Math.Abs(v.LedgerEntries.Where(l => l.LedgerName.Contains("SGST", StringComparison.OrdinalIgnoreCase)).Sum(l => l.Amount))
+                    : 0m;
+                var igst = v.LedgerEntries != null
+                    ? Math.Abs(v.LedgerEntries.Where(l => l.LedgerName.Contains("IGST", StringComparison.OrdinalIgnoreCase)).Sum(l => l.Amount))
+                    : 0m;
+                var taxable = v.InventoryEntries != null && v.InventoryEntries.Count > 0
+                    ? v.InventoryEntries.Sum(i => i.Amount)
+                    : Math.Max(0m, v.TotalAmount - (cgst + sgst + igst));
+
                 notes.Add(new DebitCreditNote
                 {
-                    // Use deterministic ID based on Voucher ID
-                    Id = v.Id, // Same ID as voucher is fine, but usually we want unique Note ID. 
-                               // Actually if we use Voucher ID it's 1:1. 
-                               // But DebitCreditNotes table might track extra info.
-                               // Let's use "dcn_" prefix to avoid PK collision if table is separate but logic implies 1:1
+                    Id = v.Id,
                     VoucherId = v.Id,
                     NoteType = isDebitNote ? "debit" : "credit",
                     NoteNumber = v.VoucherNumber,
                     NoteDate = v.VoucherDate,
                     PartyName = v.PartyName,
+                    PartyGstin = v.PartyGstin ?? v.InvoiceDetails.PartyGstin,
+                    OriginalInvoiceNumber = v.InvoiceDetails.OriginalInvoiceNumber ?? v.ReferenceNumber,
+                    OriginalInvoiceDate = TallyDateParser.ParseOrNull(v.InvoiceDetails.OriginalInvoiceDate ?? v.ReferenceDate),
+                    Reason = v.InvoiceDetails.GstNatureOfReturn,
+                    TaxableAmount = taxable,
+                    CgstAmount = cgst,
+                    SgstAmount = sgst,
+                    IgstAmount = igst,
                     TotalAmount = v.TotalAmount,
                     Narration = v.Narration,
                     MasterId = v.MasterId,
                     AlterId = v.AlterId,
-                    // GST details would need deep parsing
                 });
             }
             return notes;

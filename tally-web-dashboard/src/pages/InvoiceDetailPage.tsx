@@ -6,7 +6,7 @@ import { ArrowLeft, Printer, Share2, MessageCircle, Edit, MapPin, Hash, ShieldCh
 import { format } from 'date-fns';
 import { toast } from 'react-hot-toast';
 import { shareVoucherOnWhatsApp } from '@/lib/whatsappInvoice';
-import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemDescription, formatShortDate } from '@/lib/tallyDetails.mjs';
+import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemMeta, formatShortDate } from '@/lib/tallyDetails.mjs';
 import { useQrDataUrl } from '@/lib/qrCodeDataUrl';
 
 export default function InvoiceDetailPage() {
@@ -171,6 +171,7 @@ export default function InvoiceDetailPage() {
     const hasQty = lineItems.some((item: any) => Number(item.quantity) > 0);
     const hasRate = lineItems.some((item: any) => Number(item.rate) > 0);
     const hasGst = lineItems.some((item: any) => Number(item.tax_rate ?? item.gst_rate ?? 0) > 0);
+    const hasCess = lineItems.some((item: any) => Number(item.cess_rate ?? item.raw_data?.cess_rate ?? 0) > 0);
     const hasBank = Boolean(selectedCompany?.bank_name || selectedCompany?.account_number || selectedCompany?.ifsc_code);
 
     // QR Code Generation
@@ -215,7 +216,15 @@ export default function InvoiceDetailPage() {
                         </div>
                     </div>
                     <div className="text-right">
-                        <h2 className="text-xl font-black text-gray-400 uppercase tracking-[0.2em] mb-4">TAX INVOICE</h2>
+                        <h2 className="text-xl font-black text-gray-400 uppercase tracking-[0.2em] mb-2">TAX INVOICE</h2>
+                        {ext.hasStatusBadges && (
+                            <div className="flex flex-wrap justify-end gap-1.5 mb-2">
+                                {ext.isCancelled && <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-black uppercase">Cancelled</span>}
+                                {ext.isOptional && <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black uppercase">Optional</span>}
+                                {ext.isPostDated && <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black uppercase">Post-Dated</span>}
+                                {ext.statutory.isReverseCharge && <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-black uppercase">Reverse Charge (RCM)</span>}
+                            </div>
+                        )}
                         <div className="space-y-1">
                             <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Invoice No</p>
                             <p className="text-lg font-black text-gray-900">#{invoice.invoice_number}</p>
@@ -325,12 +334,23 @@ export default function InvoiceDetailPage() {
                                 {hasQty && <th className="py-3 text-center font-black text-gray-900 uppercase tracking-wider text-xs">Qty</th>}
                                 {hasRate && <th className="py-3 text-right font-black text-gray-900 uppercase tracking-wider text-xs">Rate</th>}
                                 {hasGst && <th className="py-3 text-center font-black text-gray-900 uppercase tracking-wider text-xs">GST %</th>}
+                                {hasCess && <th className="py-3 text-center font-black text-gray-900 uppercase tracking-wider text-xs">Cess %</th>}
                                 <th className="py-3 px-4 text-right font-black text-gray-900 uppercase tracking-wider text-xs rounded-r-lg">Amount</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                             {lineItems.map((item: any, idx: number) => {
-                                const itemDesc = extractItemDescription(item);
+                                const meta = extractItemMeta(item);
+                                const itemDesc = meta.description;
+                                const subChips = [
+                                    meta.batchName ? `Batch: ${meta.batchName}` : '',
+                                    meta.godownName ? `Godown: ${meta.godownName}` : '',
+                                    meta.mfgDate ? `Mfg: ${formatShortDate(meta.mfgDate)}` : '',
+                                    meta.expiryDate ? `Exp: ${formatShortDate(meta.expiryDate)}` : '',
+                                    meta.trackingNumber ? `Track: ${meta.trackingNumber}` : '',
+                                    meta.orderNumber ? `Order: ${meta.orderNumber}` : '',
+                                    meta.costCentre ? `CC: ${meta.costCentre}` : '',
+                                ].filter(Boolean);
                                 return (
                                     <tr key={idx}>
                                         <td className="py-4 px-4 text-gray-500 font-medium">{idx + 1}</td>
@@ -344,10 +364,8 @@ export default function InvoiceDetailPage() {
                                             {itemDesc && (
                                                 <p className="text-[11px] text-gray-500 mt-0.5 whitespace-pre-line">{itemDesc}</p>
                                             )}
-                                            {(item.batch_name || item.godown_name) && (
-                                                <p className="text-[10px] text-gray-400 mt-0.5">
-                                                    {[item.batch_name ? `Batch: ${item.batch_name}` : '', item.godown_name ? `Godown: ${item.godown_name}` : ''].filter(Boolean).join(' • ')}
-                                                </p>
+                                            {subChips.length > 0 && (
+                                                <p className="text-[10px] text-gray-400 mt-0.5">{subChips.join(' • ')}</p>
                                             )}
                                             {Number(item.discount_percent) > 0 && (
                                                 <p className="text-[10px] text-emerald-600 font-bold mt-1">Includes Discount: {item.discount_percent}%</p>
@@ -357,6 +375,7 @@ export default function InvoiceDetailPage() {
                                         {hasQty && <td className="py-4 text-center font-bold text-gray-700">{item.quantity} {item.unit}</td>}
                                         {hasRate && <td className="py-4 text-right font-medium text-gray-600">{formatCurrency(item.rate)}</td>}
                                         {hasGst && <td className="py-4 text-center text-xs font-bold text-gray-500">{Number(item.tax_rate ?? item.gst_rate ?? 0) > 0 ? `${item.tax_rate ?? item.gst_rate}%` : ''}</td>}
+                                        {hasCess && <td className="py-4 text-center text-xs font-bold text-gray-500">{meta.cessRate ? `${meta.cessRate}%` : ''}</td>}
                                         <td className="py-4 px-4 text-right font-black text-gray-900">{formatCurrency(item.amount)}</td>
                                     </tr>
                                 );
@@ -390,6 +409,30 @@ export default function InvoiceDetailPage() {
                                         {ext.billAllocations.map((b: any, i: number) => (
                                             <span key={i} className="text-[11px] bg-white border border-gray-200 px-2.5 py-1 rounded-md font-semibold text-gray-700">
                                                 {b.bill_name || b.bill_type}{b.amount > 0 ? `: ${formatCurrency(b.amount)}` : ''}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            {ext.hasBankAllocations && (
+                                <div>
+                                    <h4 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Instrument / Payment Details</h4>
+                                    <div className="space-y-1">
+                                        {ext.bankAllocations.map((b: any, i: number) => (
+                                            <p key={i} className="text-xs text-gray-700 font-medium">
+                                                {[b.transaction_type, b.instrument_number ? `No: ${b.instrument_number}` : '', b.instrument_date ? formatShortDate(b.instrument_date) : '', b.bank_name, b.ifsc_code ? `IFSC ${b.ifsc_code}` : ''].filter(Boolean).join(' • ')}
+                                            </p>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            {ext.hasCostCentres && (
+                                <div>
+                                    <h4 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Cost Centres</h4>
+                                    <div className="flex flex-wrap gap-2">
+                                        {ext.costCentreAllocations.map((c: any, i: number) => (
+                                            <span key={i} className="text-[11px] bg-white border border-gray-200 px-2.5 py-1 rounded-md font-semibold text-gray-700">
+                                                {c.cost_centre}{c.amount > 0 ? `: ${formatCurrency(c.amount)}` : ''}
                                             </span>
                                         ))}
                                     </div>
@@ -472,6 +515,13 @@ export default function InvoiceDetailPage() {
                                 <div className="flex justify-between text-xs font-medium text-gray-500">
                                     <span>IGST</span>
                                     <span>{formatCurrency(invoice.igst_amount)}</span>
+                                </div>
+                            )}
+
+                            {Number(invoice.cess_amount) > 0 && (
+                                <div className="flex justify-between text-xs font-medium text-gray-500">
+                                    <span>Cess</span>
+                                    <span>{formatCurrency(invoice.cess_amount)}</span>
                                 </div>
                             )}
 

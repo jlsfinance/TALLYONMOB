@@ -296,4 +296,187 @@ public class FullTallyFieldExtractionTests
         Assert.Equal(9m, item.SgstRate);
         Assert.Equal(18m, item.InvoiceTaxRate);
     }
+
+    [Fact]
+    public void ReadAllRemainingVoucherFieldsAndRenderDynamicPdfSections()
+    {
+        var xml = XElement.Parse("""
+            <VOUCHER>
+              <CMPGSTIN>08CMPGT1234A1Z5</CMPGSTIN>
+              <ORIGINALVCHNUMBER>SLS-OLD-099</ORIGINALVCHNUMBER>
+              <ORIGINALVCHDATE>20261125</ORIGINALVCHDATE>
+              <GSTNATUREOFRETURN>01-Sales Return</GSTNATUREOFRETURN>
+              <ISREVERSECHARGEAPPLICABLE>Yes</ISREVERSECHARGEAPPLICABLE>
+              <ISECOMMERCESUPPLY>Yes</ISECOMMERCESUPPLY>
+              <ECOMMERCEGSTIN>29ABCDE1234F1Z2</ECOMMERCEGSTIN>
+              <GSTSUPPLYTYPE>Export With Payment</GSTSUPPLYTYPE>
+              <SHIPPINGBILLNO>SB-778899</SHIPPINGBILLNO>
+              <SHIPPINGBILLDATE>20261205</SHIPPINGBILLDATE>
+              <PORTCODE>INNSA1</PORTCODE>
+              <LUTNUMBER>LUT-2026-RJ</LUTNUMBER>
+              <LUTDATEOFISSUE>20260401</LUTDATEOFISSUE>
+              <LUTEXPIRYDATE>20270331</LUTEXPIRYDATE>
+              <BONDNUMBER>BND-55</BONDNUMBER>
+              <BILLOFENTRYNO>BOE-4455</BILLOFENTRYNO>
+              <BILLOFENTRYDATE>20261204</BILLOFENTRYDATE>
+              <DISPATCHFROMNAME>Jaipur Factory</DISPATCHFROMNAME>
+              <DISPATCHFROMPLACE>Sitapura</DISPATCHFROMPLACE>
+              <DISPATCHFROMSTATENAME>Rajasthan</DISPATCHFROMSTATENAME>
+              <DISPATCHFROMPINCODE>302022</DISPATCHFROMPINCODE>
+              <ISCANCELLED>No</ISCANCELLED>
+              <ISOPTIONAL>Yes</ISOPTIONAL>
+              <ISPOSTDATED>No</ISPOSTDATED>
+              <EFFECTIVEDATE>20261207</EFFECTIVEDATE>
+              <VOUCHERNUMBERSERIES>ExportSeries</VOUCHERNUMBERSERIES>
+              <ENTEREDBY>operator1</ENTEREDBY>
+              <ALTEREDBY>manager2</ALTEREDBY>
+              <ALLINVENTORYENTRIES.LIST>
+                <STOCKITEMNAME>Export Widget</STOCKITEMNAME>
+                <GSTHSNNAME>6403</GSTHSNNAME>
+                <ACTUALQTY>10 pcs</ACTUALQTY>
+                <BILLEDQTY>10 pcs</BILLEDQTY>
+                <RATE>1000/pcs</RATE>
+                <AMOUNT>10000</AMOUNT>
+                <BATCHALLOCATIONS.LIST>
+                  <GODOWNNAME>Export Godown</GODOWNNAME>
+                  <BATCHNAME>B-900</BATCHNAME>
+                  <MFDON>20261201</MFDON>
+                  <EXPIRYPERIOD>20271201</EXPIRYPERIOD>
+                  <TRACKINGNUMBER>TRK-101</TRACKINGNUMBER>
+                  <ORDERNO>ORD-202</ORDERNO>
+                </BATCHALLOCATIONS.LIST>
+                <RATEDETAILS.LIST><GSTRATEDUTYHEAD>IGST</GSTRATEDUTYHEAD><GSTRATE>18</GSTRATE></RATEDETAILS.LIST>
+                <RATEDETAILS.LIST><GSTRATEDUTYHEAD>Cess</GSTRATEDUTYHEAD><GSTRATE>1</GSTRATE></RATEDETAILS.LIST>
+                <CATEGORYALLOCATIONS.LIST>
+                  <CATEGORY>Primary Cost Category</CATEGORY>
+                  <COSTCENTREALLOCATIONS.LIST><NAME>Export Division</NAME></COSTCENTREALLOCATIONS.LIST>
+                </CATEGORYALLOCATIONS.LIST>
+              </ALLINVENTORYENTRIES.LIST>
+              <ALLLEDGERENTRIES.LIST>
+                <LEDGERNAME>HDFC Bank</LEDGERNAME>
+                <AMOUNT>-11900.00</AMOUNT>
+                <BANKALLOCATIONS.LIST>
+                  <TRANSACTIONTYPE>e-Fund Transfer</TRANSACTIONTYPE>
+                  <INSTRUMENTNUMBER>UTR99887766</INSTRUMENTNUMBER>
+                  <INSTRUMENTDATE>20261206</INSTRUMENTDATE>
+                  <BANKNAME>HDFC Bank</BANKNAME>
+                  <PAYMENTFAVOURING>Export Party</PAYMENTFAVOURING>
+                  <IFSCODE>HDFC0000123</IFSCODE>
+                  <ACCOUNTNUMBER>0011223344</ACCOUNTNUMBER>
+                  <TRANSFERMODE>NEFT</TRANSFERMODE>
+                  <AMOUNT>11900.00</AMOUNT>
+                </BANKALLOCATIONS.LIST>
+                <CATEGORYALLOCATIONS.LIST>
+                  <CATEGORY>Primary Cost Category</CATEGORY>
+                  <COSTCENTREALLOCATIONS.LIST><NAME>Export Division</NAME><AMOUNT>11900.00</AMOUNT></COSTCENTREALLOCATIONS.LIST>
+                </CATEGORYALLOCATIONS.LIST>
+              </ALLLEDGERENTRIES.LIST>
+            </VOUCHER>
+            """);
+
+        var voucher = new Voucher
+        {
+            VoucherType = "Credit Note",
+            VoucherNumber = "CN-10",
+            VoucherDate = new DateTime(2026, 12, 6),
+            PartyName = "Export Party",
+            TotalAmount = 11900m
+        };
+        var item = new VoucherInventoryEntry { StockItemName = "Export Widget", Quantity = 10, Rate = 1000, Amount = 10000 };
+        VoucherInvoiceXml.ReadItem(xml.Element("ALLINVENTORYENTRIES.LIST")!, item, null);
+        voucher.InventoryEntries.Add(item);
+        var bankLedger = new VoucherLedgerEntry { LedgerName = "HDFC Bank", Amount = 11900m, IsDebit = true };
+        VoucherInvoiceXml.ReadLedgerEntryAllocations(xml.Element("ALLLEDGERENTRIES.LIST")!, bankLedger);
+        voucher.LedgerEntries.Add(bankLedger);
+        voucher.LedgerEntries.Add(new VoucherLedgerEntry { LedgerName = "IGST", Amount = 1800m, IsDebit = false });
+        voucher.LedgerEntries.Add(new VoucherLedgerEntry { LedgerName = "GST Cess", Amount = 100m, IsDebit = false });
+        VoucherInvoiceXml.ReadParty(xml, voucher.InvoiceDetails);
+        VoucherInvoiceXml.ApplyTopLevelVoucherFields(voucher);
+
+        Assert.Equal(1m, item.CessRate);
+        Assert.Equal(100m, item.CessAmount);
+        Assert.Equal("Export Division", item.CostCentre);
+        Assert.Equal("2026-12-01", item.MfgDate);
+        Assert.Equal("2027-12-01", item.ExpiryDate);
+        Assert.Equal("TRK-101", item.TrackingNumber);
+        Assert.Equal("ORD-202", item.OrderNumber);
+        Assert.True(voucher.IsOptional);
+        Assert.False(voucher.IsCancelled);
+        Assert.Equal("2026-12-07", voucher.EffectiveDate);
+        Assert.Equal("08CMPGT1234A1Z5", voucher.CompanyGstin);
+        Assert.Equal("SLS-OLD-099", voucher.InvoiceDetails.OriginalInvoiceNumber);
+        Assert.Equal("01-Sales Return", voucher.InvoiceDetails.GstNatureOfReturn);
+        Assert.True(voucher.InvoiceDetails.IsReverseCharge);
+        Assert.Equal("29ABCDE1234F1Z2", voucher.InvoiceDetails.EcommerceGstin);
+        Assert.Equal("SB-778899", voucher.InvoiceDetails.ShippingBillNo);
+        Assert.Equal("INNSA1", voucher.InvoiceDetails.PortCode);
+        Assert.Equal("UTR99887766", voucher.BankInstrumentNumber);
+        Assert.Single(bankLedger.BankAllocations);
+        Assert.Equal("HDFC0000123", bankLedger.BankAllocations[0].IfscCode);
+        Assert.Single(voucher.InvoiceDetails.BankAllocations);
+        Assert.Single(voucher.InvoiceDetails.CostCentreAllocations);
+
+        var codecJson = VoucherBatchPayloadCodec.Serialize([voucher]);
+        var roundtripped = VoucherBatchPayloadCodec.Deserialize(codecJson).Single();
+        Assert.Single(roundtripped.LedgerEntries[0].BankAllocations);
+        Assert.Equal(1m, roundtripped.InventoryEntries[0].CessRate);
+        Assert.Equal("Export Division", roundtripped.InventoryEntries[0].CostCentre);
+
+        var html = VoucherPdfHtml.Build(new Company
+        {
+            Name = "Tyhu",
+            FormalName = "Tyhu International LLP",
+            CompanyDetails = new() { ["pan"] = "AAUPM7741E", ["cin"] = "U12345RJ2020PTC000111" }
+        }, voucher);
+        Assert.Contains("OPTIONAL", html);
+        Assert.Contains("REVERSE CHARGE (RCM)", html);
+        Assert.Contains("<th class='num'>Cess%</th>", html);
+        Assert.Contains("SLS-OLD-099", html);
+        Assert.Contains("SB-778899", html);
+        Assert.Contains("Bank / Instrument Details:", html);
+        Assert.Contains("UTR99887766", html);
+        Assert.Contains("Cost Centre Allocations:", html);
+        Assert.Contains("Export Division", html);
+    }
+
+    [Fact]
+    public void ParseLedgerExtractsMsmeBranchSwiftBsrAndTdsFields()
+    {
+        var xml = XElement.Parse("""
+            <LEDGER NAME="MSME SUPPLIER">
+              <GUID>guid-msme-1</GUID>
+              <PARENT>Sundry Creditors</PARENT>
+              <MASTERID>501</MASTERID>
+              <ALTERID>502</ALTERID>
+              <UDYAMREGNUMBER>UDYAM-RJ-17-0012345</UDYAMREGNUMBER>
+              <MSMETYPE>Small</MSMETYPE>
+              <ISCOSTCENTRESON>Yes</ISCOSTCENTRESON>
+              <TDSDEDUCTEETYPE>Company - Resident</TDSDEDUCTEETYPE>
+              <PAYMENTDETAILS.LIST>
+                <BANKNAME>SBI</BANKNAME>
+                <BANKBRANCHNAME>Sitapura Branch</BANKBRANCHNAME>
+                <SWIFTCODE>SBININBB123</SWIFTCODE>
+                <BSRCODE>0001234</BSRCODE>
+              </PAYMENTDETAILS.LIST>
+            </LEDGER>
+            """);
+
+        var ledger = LedgerMasterXml.ParseLedger(xml);
+        Assert.Equal("UDYAM-RJ-17-0012345", ledger.PartyDetails["udyam_number"]);
+        Assert.Equal("Small", ledger.PartyDetails["msme_type"]);
+        Assert.Equal("Sitapura Branch", ledger.PartyDetails["bank_branch"]);
+        Assert.Equal("SBININBB123", ledger.PartyDetails["swift_code"]);
+        Assert.Equal("0001234", ledger.PartyDetails["bsr_code"]);
+        Assert.Equal("Company - Resident", ledger.PartyDetails["tds_deductee_type"]);
+    }
+
+    [Fact]
+    public void PartyFetchUsesWildcardForBankAndCategoryAllocations()
+    {
+        Assert.Contains("ALLLEDGERENTRIES.BANKALLOCATIONS.*", VoucherInvoiceXml.PartyFetch);
+        Assert.Contains("LEDGERENTRIES.BANKALLOCATIONS.*", VoucherInvoiceXml.PartyFetch);
+        Assert.Contains("ALLLEDGERENTRIES.CATEGORYALLOCATIONS.*", VoucherInvoiceXml.PartyFetch);
+        Assert.DoesNotContain(".BANKALLOCATIONS.LIST", VoucherInvoiceXml.PartyFetch);
+        Assert.DoesNotContain(".CATEGORYALLOCATIONS.LIST", VoucherInvoiceXml.PartyFetch);
+    }
 }

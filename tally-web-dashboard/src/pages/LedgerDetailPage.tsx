@@ -1073,6 +1073,12 @@ function LedgerDetail() {
                                 {partyDetails.pan && (
                                     <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">PAN / IT No:</span><span className="font-mono text-white text-right">{partyDetails.pan}</span></div>
                                 )}
+                                {partyDetails.udyamNumber && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Udyam / MSME:</span><span className="font-mono text-white text-right">{partyDetails.udyamNumber}{partyDetails.msmeType ? ` (${partyDetails.msmeType})` : ''}</span></div>
+                                )}
+                                {partyDetails.tdsDeducteeType && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">TDS Deductee:</span><span className="text-white text-right">{partyDetails.tdsDeducteeType}</span></div>
+                                )}
                                 {partyDetails.mailingName && partyDetails.mailingName !== ledger.name && (
                                     <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Mailing Name:</span><span className="text-white text-right max-w-[200px]">{partyDetails.mailingName}</span></div>
                                 )}
@@ -1107,7 +1113,7 @@ function LedgerDetail() {
                                     <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Credit Terms:</span><span className="text-right text-white">{[partyDetails.creditPeriodText, partyDetails.creditLimit > 0 ? `Limit ₹${partyDetails.creditLimit.toLocaleString('en-IN')}` : '', partyDetails.isBillwiseOn ? 'Bill-by-Bill' : ''].filter(Boolean).join(' • ')}</span></div>
                                 )}
                                 {partyDetails.hasBankDetails && (
-                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Bank:</span><span className="text-right text-white max-w-[200px]">{[partyDetails.bank.name, partyDetails.bank.accountNumber ? `A/c ${partyDetails.bank.accountNumber}` : '', partyDetails.bank.ifsc ? `IFSC ${partyDetails.bank.ifsc}` : ''].filter(Boolean).join(' • ')}</span></div>
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Bank:</span><span className="text-right text-white max-w-[200px]">{[partyDetails.bank.name, partyDetails.bank.branch, partyDetails.bank.accountNumber ? `A/c ${partyDetails.bank.accountNumber}` : '', partyDetails.bank.ifsc ? `IFSC ${partyDetails.bank.ifsc}` : '', partyDetails.bank.swiftCode ? `SWIFT ${partyDetails.bank.swiftCode}` : '', partyDetails.bank.bsrCode ? `BSR ${partyDetails.bank.bsrCode}` : ''].filter(Boolean).join(' • ')}</span></div>
                                 )}
                                 {partyDetails.description && (
                                     <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Description:</span><span className="text-right text-slate-200 max-w-[200px]">{partyDetails.description}</span></div>
@@ -1603,6 +1609,12 @@ function LedgerDetail() {
                             {partyDetails.pan && (
                                 <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">PAN / IT No:</span><span className="text-xs font-mono text-white text-right">{partyDetails.pan}</span></div>
                             )}
+                            {partyDetails.udyamNumber && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Udyam / MSME:</span><span className="text-xs font-mono text-white text-right">{partyDetails.udyamNumber}{partyDetails.msmeType ? ` (${partyDetails.msmeType})` : ''}</span></div>
+                            )}
+                            {partyDetails.tdsDeducteeType && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">TDS Deductee:</span><span className="text-xs text-white text-right">{partyDetails.tdsDeducteeType}</span></div>
+                            )}
                             {(ledger.parent_group || ledger.parent) && (
                                 <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Parent Group:</span><span className="text-xs font-bold text-white text-right">{ledger.parent_group || ledger.parent}</span></div>
                             )}
@@ -1640,7 +1652,7 @@ function LedgerDetail() {
                                 <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Credit Terms:</span><span className="text-xs text-white text-right">{[partyDetails.creditPeriodText, partyDetails.creditLimit > 0 ? `Limit ₹${partyDetails.creditLimit.toLocaleString('en-IN')}` : '', partyDetails.isBillwiseOn ? 'Bill-by-Bill' : ''].filter(Boolean).join(' • ')}</span></div>
                             )}
                             {partyDetails.hasBankDetails && (
-                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Bank Details:</span><span className="text-xs text-white max-w-xs text-right">{[partyDetails.bank.name, partyDetails.bank.accountNumber ? `A/c ${partyDetails.bank.accountNumber}` : '', partyDetails.bank.ifsc ? `IFSC ${partyDetails.bank.ifsc}` : ''].filter(Boolean).join(' • ')}</span></div>
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Bank Details:</span><span className="text-xs text-white max-w-xs text-right">{[partyDetails.bank.name, partyDetails.bank.branch, partyDetails.bank.accountNumber ? `A/c ${partyDetails.bank.accountNumber}` : '', partyDetails.bank.ifsc ? `IFSC ${partyDetails.bank.ifsc}` : '', partyDetails.bank.swiftCode ? `SWIFT ${partyDetails.bank.swiftCode}` : '', partyDetails.bank.bsrCode ? `BSR ${partyDetails.bank.bsrCode}` : ''].filter(Boolean).join(' • ')}</span></div>
                             )}
                             {partyDetails.description && (
                                 <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Description:</span><span className="text-xs text-slate-200 max-w-xs text-right">{partyDetails.description}</span></div>

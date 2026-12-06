@@ -22,9 +22,18 @@ internal static class VoucherInvoiceXml
         "EWAYBILLDETAILS.TRANSPORTDETAILS.DOCUMENTNUMBER, EWAYBILLDETAILS.TRANSPORTDETAILS.DOCUMENTDATE, " +
         "EWAYBILLDETAILS.TRANSPORTDETAILS.VEHICLENUMBER, EWAYBILLDETAILS.TRANSPORTDETAILS.VEHICLETYPE, " +
         "IRN, IRNACKNO, IRNACKDATE, IRNQRCODE, IRNCANCELLED, IRNCANCELDATE, IRNCANCELREASON, IRNIRPSOURCE, " +
+        "ISCANCELLED, ISOPTIONAL, ISPOSTDATED, EFFECTIVEDATE, VOUCHERNUMBERSERIES, ENTEREDBY, ALTEREDBY, CMPGSTIN, " +
+        "ORIGINALVCHNUMBER, ORIGINALVCHDATE, GSTNATUREOFRETURN, ISREVERSECHARGEAPPLICABLE, ISECOMMERCESUPPLY, ECOMMERCEGSTIN, GSTSUPPLYTYPE, " +
+        "SHIPPINGBILLNO, SHIPPINGBILLDATE, PORTCODE, LUTNUMBER, LUTDATEOFISSUE, LUTEXPIRYDATE, BONDNUMBER, BILLOFENTRYNO, BILLOFENTRYDATE, " +
+        "DISPATCHFROMNAME, DISPATCHFROMPLACE, DISPATCHFROMSTATENAME, DISPATCHFROMPINCODE, BILLTOPLACE, SHIPTOPLACE, " +
         "ALLINVENTORYENTRIES.GSTHSNNAME, ALLINVENTORYENTRIES.BASICUSERDESCRIPTION.LIST, " +
         "ALLINVENTORYENTRIES.RATEDETAILS.GSTRATEDUTYHEAD, ALLINVENTORYENTRIES.RATEDETAILS.GSTRATE, " +
         "ALLINVENTORYENTRIES.BATCHALLOCATIONS.GODOWNNAME, ALLINVENTORYENTRIES.BATCHALLOCATIONS.BATCHNAME, " +
+        "ALLINVENTORYENTRIES.BATCHALLOCATIONS.MFDON, ALLINVENTORYENTRIES.BATCHALLOCATIONS.EXPIRYPERIOD, " +
+        "ALLINVENTORYENTRIES.BATCHALLOCATIONS.TRACKINGNUMBER, ALLINVENTORYENTRIES.BATCHALLOCATIONS.ORDERNO, " +
+        "ALLINVENTORYENTRIES.CATEGORYALLOCATIONS.*, " +
+        "ALLLEDGERENTRIES.BANKALLOCATIONS.*, LEDGERENTRIES.BANKALLOCATIONS.*, " +
+        "ALLLEDGERENTRIES.CATEGORYALLOCATIONS.*, LEDGERENTRIES.CATEGORYALLOCATIONS.*, " +
         "LEDGERENTRIES.LIST, LEDGERENTRIES.BILLALLOCATIONS.NAME, LEDGERENTRIES.BILLALLOCATIONS.BILLTYPE, " +
         "LEDGERENTRIES.BILLALLOCATIONS.BILLCREDITPERIOD, LEDGERENTRIES.BILLALLOCATIONS.AMOUNT";
 
@@ -139,19 +148,58 @@ internal static class VoucherInvoiceXml
         details.IrnCancelDate = ParseTallyIsoDate(Value(voucher, "IRNCANCELDATE"));
         details.IrnCancelReason = Value(voucher, "IRNCANCELREASON");
         details.IrnIrpSource = Value(voucher, "IRNIRPSOURCE");
+        details.CompanyGstin = Value(voucher, "CMPGSTIN");
 
-        // Bill-by-bill allocations on face ledger entries (deduplicated)
+        // Credit / Debit note origin & GST statutory / RCM / E-Commerce / Export / Import
+        details.OriginalInvoiceNumber = Value(voucher, "ORIGINALVCHNUMBER");
+        details.OriginalInvoiceDate = ParseTallyIsoDate(Value(voucher, "ORIGINALVCHDATE"));
+        details.GstNatureOfReturn = CleanOptional(Value(voucher, "GSTNATUREOFRETURN"));
+        if (IsYes(voucher, "ISREVERSECHARGEAPPLICABLE")) details.IsReverseCharge = true;
+        if (IsYes(voucher, "ISECOMMERCESUPPLY")) details.IsEcommerceSupply = true;
+        details.EcommerceGstin = CleanOptional(Value(voucher, "ECOMMERCEGSTIN"));
+        details.GstSupplyType = CleanOptional(Value(voucher, "GSTSUPPLYTYPE"));
+        details.ShippingBillNo = CleanOptional(Value(voucher, "SHIPPINGBILLNO"));
+        details.ShippingBillDate = ParseTallyIsoDate(Value(voucher, "SHIPPINGBILLDATE"));
+        details.PortCode = CleanOptional(Value(voucher, "PORTCODE"));
+        details.LutNumber = CleanOptional(Value(voucher, "LUTNUMBER"));
+        details.LutDate = ParseTallyIsoDate(Value(voucher, "LUTDATEOFISSUE"));
+        details.LutExpiryDate = ParseTallyIsoDate(Value(voucher, "LUTEXPIRYDATE"));
+        details.BondNumber = CleanOptional(Value(voucher, "BONDNUMBER"));
+        details.BillOfEntryNo = CleanOptional(Value(voucher, "BILLOFENTRYNO"));
+        details.BillOfEntryDate = ParseTallyIsoDate(Value(voucher, "BILLOFENTRYDATE"));
+
+        details.DispatchFromName = CleanOptional(Value(voucher, "DISPATCHFROMNAME"));
+        details.DispatchFromPlace = CleanOptional(Value(voucher, "DISPATCHFROMPLACE"));
+        details.DispatchFromState = CleanOptional(Value(voucher, "DISPATCHFROMSTATENAME"));
+        details.DispatchFromPincode = CleanOptional(Value(voucher, "DISPATCHFROMPINCODE"));
+        details.BillToPlace = CleanOptional(Value(voucher, "BILLTOPLACE"));
+        details.ShipToPlace = CleanOptional(Value(voucher, "SHIPTOPLACE"));
+
+        if (IsYes(voucher, "ISCANCELLED")) details.IsCancelled = true;
+        if (IsYes(voucher, "ISOPTIONAL")) details.IsOptional = true;
+        if (IsYes(voucher, "ISPOSTDATED")) details.IsPostDated = true;
+        details.EffectiveDate = ParseTallyIsoDate(Value(voucher, "EFFECTIVEDATE"));
+        details.VoucherNumberSeries = CleanOptional(Value(voucher, "VOUCHERNUMBERSERIES"));
+        details.EnteredBy = CleanOptional(Value(voucher, "ENTEREDBY"));
+        details.AlteredBy = CleanOptional(Value(voucher, "ALTEREDBY"));
+
+        // Bill-by-bill, bank & cost centre allocations on face ledger entries (deduplicated)
         details.BillAllocations.Clear();
+        details.BankAllocations.Clear();
+        details.CostCentreAllocations.Clear();
         var seenBills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenBanks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenCostCentres = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var le in voucher.Elements("LEDGERENTRIES.LIST").Concat(voucher.Elements("ALLLEDGERENTRIES.LIST")))
         {
             var ledgerName = Value(le, "LEDGERNAME") ?? "";
             foreach (var ba in le.Elements("BILLALLOCATIONS.LIST"))
             {
-                var billName = Value(ba, "NAME");
+                var billType = CleanOptional(Value(ba, "BILLTYPE"));
+                var billName = CleanOptional(Value(ba, "NAME")) ?? billType;
                 if (string.IsNullOrWhiteSpace(billName)) continue;
-                var billType = Value(ba, "BILLTYPE") ?? "New Ref";
-                var creditPeriod = Value(ba, "BILLCREDITPERIOD");
+                billType ??= "New Ref";
+                var creditPeriod = CleanOptional(Value(ba, "BILLCREDITPERIOD"));
                 var amt = Math.Abs(Number(Value(ba, "AMOUNT")) ?? 0m);
                 var key = $"{ledgerName}|{billName}|{billType}|{amt:0.00}";
                 if (!seenBills.Add(key)) continue;
@@ -165,7 +213,117 @@ internal static class VoucherInvoiceXml
                 if (!string.IsNullOrWhiteSpace(creditPeriod)) row["credit_period"] = creditPeriod;
                 details.BillAllocations.Add(row);
             }
+
+            foreach (var bankNode in le.Elements("BANKALLOCATIONS.LIST"))
+            {
+                var row = ReadBankAllocationRow(bankNode, ledgerName);
+                if (row == null) continue;
+                var key = $"{ledgerName}|{row.GetValueOrDefault("transaction_type")}|{row.GetValueOrDefault("instrument_number")}|{row.GetValueOrDefault("bank_name")}|{row.GetValueOrDefault("amount")}";
+                if (seenBanks.Add(key)) details.BankAllocations.Add(row);
+            }
+
+            foreach (var catNode in le.Elements("CATEGORYALLOCATIONS.LIST"))
+            {
+                var category = CleanOptional(Value(catNode, "CATEGORY"));
+                foreach (var ccNode in catNode.Elements("COSTCENTREALLOCATIONS.LIST"))
+                {
+                    var ccName = CleanOptional(Value(ccNode, "NAME"));
+                    if (string.IsNullOrWhiteSpace(ccName)) continue;
+                    var amt = Math.Abs(Number(Value(ccNode, "AMOUNT")) ?? 0m);
+                    var key = $"{ledgerName}|{category}|{ccName}|{amt:0.00}";
+                    if (!seenCostCentres.Add(key)) continue;
+                    var row = new Dictionary<string, object>
+                    {
+                        ["ledger_name"] = ledgerName,
+                        ["cost_centre"] = ccName,
+                        ["amount"] = amt
+                    };
+                    if (!string.IsNullOrWhiteSpace(category)) row["category"] = category;
+                    details.CostCentreAllocations.Add(row);
+                }
+            }
         }
+    }
+
+    internal static void ReadLedgerEntryAllocations(XElement lNode, VoucherLedgerEntry entry)
+    {
+        var seenBills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var bNode in lNode.Elements("BILLALLOCATIONS.LIST"))
+        {
+            var billType = CleanOptional(Value(bNode, "BILLTYPE"));
+            var billName = CleanOptional(Value(bNode, "NAME")) ?? billType;
+            var amt = Number(Value(bNode, "AMOUNT")) ?? 0m;
+            if (string.IsNullOrWhiteSpace(billName) && amt == 0m) continue;
+            billName ??= "Unknown Ref";
+            var key = $"{billName}|{billType}|{Math.Abs(amt):0.00}";
+            if (!seenBills.Add(key)) continue;
+            entry.BillAllocations.Add(new BillAllocation
+            {
+                Name = billName,
+                BillType = billType ?? "New Ref",
+                Amount = Math.Abs(amt),
+                BillCreditPeriod = CleanOptional(Value(bNode, "BILLCREDITPERIOD")),
+                IsAdvance = string.Equals(billType, "Advance", StringComparison.OrdinalIgnoreCase)
+            });
+        }
+
+        var seenBanks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var bankNode in lNode.Elements("BANKALLOCATIONS.LIST"))
+        {
+            var txType = CleanOptional(Value(bankNode, "TRANSACTIONTYPE"));
+            var instNo = CleanOptional(Value(bankNode, "INSTRUMENTNUMBER"));
+            var bankName = CleanOptional(Value(bankNode, "BANKNAME"));
+            var favouring = CleanOptional(Value(bankNode, "PAYMENTFAVOURING") ?? Value(bankNode, "TRANSACTIONNAME"));
+            var ifsc = CleanOptional(Value(bankNode, "IFSCODE", "IFSC"));
+            var acct = CleanOptional(Value(bankNode, "ACCOUNTNUMBER", "BANKACNO"));
+            if (txType == null && instNo == null && bankName == null && favouring == null && ifsc == null && acct == null)
+                continue;
+            var amt = Math.Abs(Number(Value(bankNode, "AMOUNT")) ?? 0m);
+            var key = $"{txType}|{instNo}|{bankName}|{amt:0.00}";
+            if (!seenBanks.Add(key)) continue;
+            var instDate = TallyDateParser.ParseOrNull(Value(bankNode, "INSTRUMENTDATE") ?? Value(bankNode, "DATE"));
+            entry.BankAllocations.Add(new BankAllocation
+            {
+                BankPartyName = favouring,
+                TransactionType = txType,
+                InstrumentDate = instDate,
+                InstrumentNumber = instNo,
+                Amount = amt,
+                BankName = bankName,
+                IfscCode = ifsc,
+                AccountNumber = acct
+            });
+        }
+    }
+
+    private static Dictionary<string, object>? ReadBankAllocationRow(XElement bankNode, string ledgerName)
+    {
+        var txType = CleanOptional(Value(bankNode, "TRANSACTIONTYPE"));
+        var instNo = CleanOptional(Value(bankNode, "INSTRUMENTNUMBER"));
+        var instDate = ParseTallyIsoDate(Value(bankNode, "INSTRUMENTDATE") ?? Value(bankNode, "DATE"));
+        var bankName = CleanOptional(Value(bankNode, "BANKNAME"));
+        var favouring = CleanOptional(Value(bankNode, "PAYMENTFAVOURING") ?? Value(bankNode, "TRANSACTIONNAME"));
+        var cross = CleanOptional(Value(bankNode, "CHEQUECROSSCOMMENT"));
+        var ifsc = CleanOptional(Value(bankNode, "IFSCODE", "IFSC"));
+        var acct = CleanOptional(Value(bankNode, "ACCOUNTNUMBER", "BANKACNO"));
+        var transferMode = CleanOptional(Value(bankNode, "TRANSFERMODE"));
+        if (txType == null && instNo == null && bankName == null && favouring == null && ifsc == null && acct == null)
+            return null;
+        var row = new Dictionary<string, object>
+        {
+            ["ledger_name"] = ledgerName,
+            ["amount"] = Math.Abs(Number(Value(bankNode, "AMOUNT")) ?? 0m)
+        };
+        if (txType != null) row["transaction_type"] = txType;
+        if (instNo != null) row["instrument_number"] = instNo;
+        if (instDate != null) row["instrument_date"] = instDate;
+        if (bankName != null) row["bank_name"] = bankName;
+        if (favouring != null) row["payment_favouring"] = favouring;
+        if (cross != null) row["cheque_cross_comment"] = cross;
+        if (ifsc != null) row["ifsc_code"] = ifsc;
+        if (acct != null) row["account_number"] = acct;
+        if (transferMode != null) row["transfer_mode"] = transferMode;
+        return row;
     }
 
     internal static void ApplyTopLevelVoucherFields(Voucher v)
@@ -174,6 +332,7 @@ internal static class VoucherInvoiceXml
         v.ReferenceNumber = NullIfBlank(d.ReferenceNumber);
         v.ReferenceDate = NullIfBlank(d.ReferenceDate);
         v.PartyGstin = NullIfBlank(d.PartyGstin);
+        v.CompanyGstin = NullIfBlank(d.CompanyGstin);
         v.EwayBillNumber = NullIfBlank(d.EwayBillNumber);
         v.VehicleNumber = NullIfBlank(d.EwayVehicleNumber ?? d.VehicleNumber);
         v.TransporterName = NullIfBlank(d.EwayTransporterName ?? d.CarrierName ?? d.DispatchThrough);
@@ -184,6 +343,21 @@ internal static class VoucherInvoiceXml
         v.IrnAckNo = NullIfBlank(d.IrnAckNo);
         v.IrnAckDate = NullIfBlank(d.IrnAckDate);
         v.IrnQrCode = NullIfBlank(d.IrnQrCode);
+        v.IsCancelled = d.IsCancelled == true;
+        v.IsOptional = d.IsOptional == true;
+        v.IsPostDated = d.IsPostDated == true;
+        v.EffectiveDate = NullIfBlank(d.EffectiveDate);
+
+        var primaryBank = d.BankAllocations.FirstOrDefault();
+        if (primaryBank != null)
+        {
+            v.BankName = primaryBank.TryGetValue("bank_name", out var bn) ? bn?.ToString()
+                : primaryBank.TryGetValue("ledger_name", out var ln) ? ln?.ToString() : null;
+            v.BankIfsc = primaryBank.TryGetValue("ifsc_code", out var ifsc) ? ifsc?.ToString() : null;
+            v.BankAccountNumber = primaryBank.TryGetValue("account_number", out var acct) ? acct?.ToString() : null;
+            v.BankInstrumentNumber = primaryBank.TryGetValue("instrument_number", out var inst) ? inst?.ToString() : null;
+            v.BankInstrumentDate = primaryBank.TryGetValue("instrument_date", out var dt) ? dt?.ToString() : null;
+        }
     }
 
     internal static Dictionary<string, object> CloudPartyDetails(VoucherInvoiceDetails details)
@@ -195,6 +369,7 @@ internal static class VoucherInvoiceXml
             if (value is string s && string.IsNullOrWhiteSpace(s)) return;
             snapshot[key] = value;
         }
+        Put("company_gstin", details.CompanyGstin);
         Put("party_address", details.PartyAddress);
         Put("party_gstin", details.PartyGstin);
         Put("party_state", details.PartyState);
@@ -205,6 +380,35 @@ internal static class VoucherInvoiceXml
         Put("gst_registration_type", details.GstRegistrationType);
         Put("reference_number", details.ReferenceNumber);
         Put("reference_date", details.ReferenceDate);
+        Put("original_invoice_number", details.OriginalInvoiceNumber);
+        Put("original_invoice_date", details.OriginalInvoiceDate);
+        Put("gst_nature_of_return", details.GstNatureOfReturn);
+        if (details.IsReverseCharge == true) snapshot["is_reverse_charge"] = true;
+        if (details.IsEcommerceSupply == true) snapshot["is_ecommerce_supply"] = true;
+        Put("ecommerce_gstin", details.EcommerceGstin);
+        Put("gst_supply_type", details.GstSupplyType);
+        Put("shipping_bill_no", details.ShippingBillNo);
+        Put("shipping_bill_date", details.ShippingBillDate);
+        Put("port_code", details.PortCode);
+        Put("lut_number", details.LutNumber);
+        Put("lut_date", details.LutDate);
+        Put("lut_expiry_date", details.LutExpiryDate);
+        Put("bond_number", details.BondNumber);
+        Put("bill_of_entry_no", details.BillOfEntryNo);
+        Put("bill_of_entry_date", details.BillOfEntryDate);
+        Put("dispatch_from_name", details.DispatchFromName);
+        Put("dispatch_from_place", details.DispatchFromPlace);
+        Put("dispatch_from_state", details.DispatchFromState);
+        Put("dispatch_from_pincode", details.DispatchFromPincode);
+        Put("bill_to_place", details.BillToPlace);
+        Put("ship_to_place", details.ShipToPlace);
+        if (details.IsCancelled == true) snapshot["is_cancelled"] = true;
+        if (details.IsOptional == true) snapshot["is_optional"] = true;
+        if (details.IsPostDated == true) snapshot["is_post_dated"] = true;
+        Put("effective_date", details.EffectiveDate);
+        Put("voucher_number_series", details.VoucherNumberSeries);
+        Put("entered_by", details.EnteredBy);
+        Put("altered_by", details.AlteredBy);
         Put("consignee_name", details.ConsigneeName);
         Put("consignee_gstin", details.ConsigneeGstin);
         Put("consignee_state", details.ConsigneeState);
@@ -250,6 +454,10 @@ internal static class VoucherInvoiceXml
         Put("irn_irp_source", details.IrnIrpSource);
         if (details.BillAllocations.Count > 0)
             snapshot["bill_allocations"] = details.BillAllocations;
+        if (details.BankAllocations.Count > 0)
+            snapshot["bank_allocations"] = details.BankAllocations;
+        if (details.CostCentreAllocations.Count > 0)
+            snapshot["cost_centre_allocations"] = details.CostCentreAllocations;
         return snapshot;
     }
 
@@ -274,6 +482,12 @@ internal static class VoucherInvoiceXml
         if (string.Equals(Value(node, "ISGSTASSESSABLEVALUEOVERRIDDEN"), "Yes", StringComparison.OrdinalIgnoreCase)
             && Number(Value(node, "GSTOVRDNASSESSABLEVALUE")) is decimal taxable)
             item.InvoiceTaxableValue = Math.Abs(taxable);
+        if (item.CessRate is > 0m)
+        {
+            var cessBase = item.InvoiceTaxableValue ?? item.Amount;
+            if (cessBase > 0m)
+                item.CessAmount = Math.Round(cessBase * item.CessRate.Value / 100m, 2, MidpointRounding.AwayFromZero);
+        }
 
         var descLines = node.Elements("BASICUSERDESCRIPTION.LIST").Elements("BASICUSERDESCRIPTION")
             .Select(d => d.Value.Trim()).Where(d => d.Length > 0).ToList();
@@ -282,13 +496,21 @@ internal static class VoucherInvoiceXml
         var batchNode = node.Elements("BATCHALLOCATIONS.LIST").FirstOrDefault();
         if (batchNode != null)
         {
-            var godown = Value(batchNode, "GODOWNNAME");
-            if (!string.IsNullOrWhiteSpace(godown) && !godown.Equals("Not Applicable", StringComparison.OrdinalIgnoreCase))
-                item.GodownName = godown;
-            var batch = Value(batchNode, "BATCHNAME");
-            if (!string.IsNullOrWhiteSpace(batch) && !batch.Equals("Not Applicable", StringComparison.OrdinalIgnoreCase))
-                item.BatchName = batch;
+            item.GodownName = CleanOptional(Value(batchNode, "GODOWNNAME"));
+            item.BatchName = CleanOptional(Value(batchNode, "BATCHNAME"));
+            item.MfgDate = ParseTallyIsoDate(Value(batchNode, "MFDON"));
+            item.ExpiryDate = ParseTallyIsoDate(Value(batchNode, "EXPIRYPERIOD")) ?? CleanOptional(Value(batchNode, "EXPIRYPERIOD"));
+            item.TrackingNumber = CleanOptional(Value(batchNode, "TRACKINGNUMBER"));
+            item.OrderNumber = CleanOptional(Value(batchNode, "ORDERNO"));
         }
+
+        var ccNames = node.Elements("CATEGORYALLOCATIONS.LIST")
+            .Elements("COSTCENTREALLOCATIONS.LIST")
+            .Select(c => CleanOptional(Value(c, "NAME")))
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (ccNames.Count > 0) item.CostCentre = string.Join(", ", ccNames);
     }
 
     internal static void ReadItemLedgers(XElement item, VoucherInvoiceDetails details)
@@ -303,6 +525,19 @@ internal static class VoucherInvoiceXml
     internal static bool IsHsn(string? value) => value != null && Regex.IsMatch(value, @"\A[0-9]{4,8}\z");
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static bool IsYes(XElement element, string tag) =>
+        string.Equals(Value(element, tag), "Yes", StringComparison.OrdinalIgnoreCase);
+
+    private static string? CleanOptional(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var clean = Regex.Replace(value, @"[\x00-\x1F\x7F]", "").Trim();
+        if (string.IsNullOrWhiteSpace(clean) ||
+            clean.Equals("Not Applicable", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return clean;
+    }
 
     private static string? ParseTallyIsoDate(string? raw)
     {
@@ -349,11 +584,13 @@ internal static class VoucherInvoiceXml
         var central = rates.FirstOrDefault(r => r.Duty is "CGST" or "CENTRAL TAX" && r.Rate.HasValue).Rate;
         var state = rates.FirstOrDefault(r =>
             r.Duty is "SGST" or "UTGST" or "SGST/UTGST" or "STATE TAX" or "UT TAX" or "STATE/UT TAX" && r.Rate.HasValue).Rate;
+        var cess = rates.Where(r => r.Duty != null && r.Duty.Contains("CESS") && r.Rate is > 0).Select(r => r.Rate!.Value).DefaultIfEmpty(0m).Sum();
         if (item != null)
         {
             item.IgstRate = integrated;
             item.CgstRate = central;
             item.SgstRate = state;
+            if (cess > 0m) item.CessRate = cess;
         }
         return integrated ?? (central.HasValue && state.HasValue ? central + state : null) ?? Number(Value(node, "GSTRATE"));
     }

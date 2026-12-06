@@ -174,6 +174,36 @@ namespace TallySyncApp.Models
         [JsonProperty("irn_qr_code")]
         public string? IrnQrCode { get; set; }
 
+        [JsonProperty("company_gstin")]
+        public string? CompanyGstin { get; set; }
+
+        [JsonProperty("bank_name")]
+        public string? BankName { get; set; }
+
+        [JsonProperty("bank_ifsc")]
+        public string? BankIfsc { get; set; }
+
+        [JsonProperty("bank_account_number")]
+        public string? BankAccountNumber { get; set; }
+
+        [JsonProperty("bank_instrument_number")]
+        public string? BankInstrumentNumber { get; set; }
+
+        [JsonProperty("bank_instrument_date")]
+        public string? BankInstrumentDate { get; set; }
+
+        [JsonProperty("is_cancelled")]
+        public bool IsCancelled { get; set; }
+
+        [JsonProperty("is_optional")]
+        public bool IsOptional { get; set; }
+
+        [JsonProperty("is_post_dated")]
+        public bool IsPostDated { get; set; }
+
+        [JsonProperty("effective_date")]
+        public string? EffectiveDate { get; set; }
+
         public override string ToString() => $"{VoucherType} #{VoucherNumber} - ₹{TotalAmount:N2}";
 
         /// <summary>
@@ -303,6 +333,27 @@ namespace TallySyncApp.Models
 
         [JsonIgnore]
         public decimal? IgstRate { get; set; }
+
+        [JsonIgnore]
+        public decimal? CessRate { get; set; }
+
+        [JsonIgnore]
+        public decimal? CessAmount { get; set; }
+
+        [JsonIgnore]
+        public string? CostCentre { get; set; }
+
+        [JsonIgnore]
+        public string? MfgDate { get; set; }
+
+        [JsonIgnore]
+        public string? ExpiryDate { get; set; }
+
+        [JsonIgnore]
+        public string? TrackingNumber { get; set; }
+
+        [JsonIgnore]
+        public string? OrderNumber { get; set; }
     }
 
     public sealed class VoucherInvoiceDetails
@@ -360,7 +411,39 @@ namespace TallySyncApp.Models
         public string? IrnCancelDate { get; set; }
         public string? IrnCancelReason { get; set; }
         public string? IrnIrpSource { get; set; }
+        public string? CompanyGstin { get; set; }
+        public string? OriginalInvoiceNumber { get; set; }
+        public string? OriginalInvoiceDate { get; set; }
+        public string? GstNatureOfReturn { get; set; }
+        public bool? IsReverseCharge { get; set; }
+        public bool? IsEcommerceSupply { get; set; }
+        public string? EcommerceGstin { get; set; }
+        public string? GstSupplyType { get; set; }
+        public string? ShippingBillNo { get; set; }
+        public string? ShippingBillDate { get; set; }
+        public string? PortCode { get; set; }
+        public string? LutNumber { get; set; }
+        public string? LutDate { get; set; }
+        public string? LutExpiryDate { get; set; }
+        public string? BondNumber { get; set; }
+        public string? BillOfEntryNo { get; set; }
+        public string? BillOfEntryDate { get; set; }
+        public string? DispatchFromName { get; set; }
+        public string? DispatchFromPlace { get; set; }
+        public string? DispatchFromState { get; set; }
+        public string? DispatchFromPincode { get; set; }
+        public string? BillToPlace { get; set; }
+        public string? ShipToPlace { get; set; }
+        public bool? IsCancelled { get; set; }
+        public bool? IsOptional { get; set; }
+        public bool? IsPostDated { get; set; }
+        public string? EffectiveDate { get; set; }
+        public string? VoucherNumberSeries { get; set; }
+        public string? EnteredBy { get; set; }
+        public string? AlteredBy { get; set; }
         public List<Dictionary<string, object>> BillAllocations { get; } = new();
+        public List<Dictionary<string, object>> BankAllocations { get; } = new();
+        public List<Dictionary<string, object>> CostCentreAllocations { get; } = new();
         public HashSet<string> ItemLedgerNames { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -708,6 +791,24 @@ namespace TallySyncApp.Models
         [JsonProperty("gst_applicable")]
         public bool GstApplicable { get; set; }
 
+        [JsonProperty("additional_unit")]
+        public string? AdditionalUnit { get; set; }
+
+        [JsonProperty("alternate_unit_conversion")]
+        public decimal? AlternateUnitConversion { get; set; }
+
+        [JsonProperty("alternate_units")]
+        public Dictionary<string, object> AlternateUnits { get; set; } = new();
+
+        [JsonProperty("taxability")]
+        public string? Taxability { get; set; }
+
+        [JsonProperty("raw_data")]
+        public Dictionary<string, object> RawData { get; set; } = new();
+
+        [JsonIgnore]
+        public string? PartNo { get; set; }
+
         /// <summary>Date-wise GST rate history from the item master.</summary>
         [JsonIgnore]
         public List<GstRateSlab> GstHistory { get; set; } = new();
@@ -776,6 +877,9 @@ namespace TallySyncApp.Models
 
         [JsonProperty("owner_id")]
         public string? OwnerId { get; set; }
+
+        [JsonIgnore]
+        public Dictionary<string, object> CompanyDetails { get; set; } = new();
 
         public override string ToString() => Name;
     }

@@ -147,6 +147,10 @@ namespace TallySyncApp.Services
             companyData["state"] = string.IsNullOrWhiteSpace(company.State) ? null : company.State.Trim();
             companyData["phone"] = string.IsNullOrWhiteSpace(company.Phone) ? null : company.Phone.Trim();
             companyData["email"] = string.IsNullOrWhiteSpace(company.Email) ? null : company.Email.Trim();
+            if (!string.IsNullOrWhiteSpace(company.FormalName))
+                companyData["formal_name"] = company.FormalName.Trim();
+            if (company.CompanyDetails != null && company.CompanyDetails.Count > 0)
+                companyData["tally_company_details"] = company.CompanyDetails;
 
             // RLS on companies is `owner_id = auth.uid()`; without it the insert is rejected (42501)
             var owner = !string.IsNullOrEmpty(company.OwnerId) ? company.OwnerId : _ownerId;
@@ -471,8 +475,9 @@ namespace TallySyncApp.Services
                         }
                         foreach (var optKey in new[]
                         {
-                            "reference_number", "reference_date", "party_gstin",
-                            "eway_bill_number", "vehicle_number", "transporter_name",
+                            "reference_number", "reference_date", "party_gstin", "company_gstin",
+                            "bank_name", "bank_ifsc", "bank_account_number", "bank_instrument_number", "bank_instrument_date",
+                            "effective_date", "eway_bill_number", "vehicle_number", "transporter_name",
                             "transporter_gstin", "transport_mode", "lr_number",
                             "irn", "irn_ack_no", "irn_ack_date", "irn_qr_code"
                         })
@@ -595,13 +600,14 @@ namespace TallySyncApp.Services
                             }
                         }
                         
-                        // Remove unsupported columns (but keep opening_value, closing_value!)
-                        dict.Remove("alias");
-                        dict.Remove("stock_category");
-                        dict.Remove("inward_quantity");
-                        dict.Remove("inward_value");
-                        dict.Remove("outward_quantity");
-                        dict.Remove("outward_value");
+                        // Preserve alias, stock_category, additional_unit, alternate_unit_conversion,
+                        // inward/outward totals, taxability and guarantee non-null jsonb columns.
+                        if (!dict.ContainsKey("alternate_units") || dict["alternate_units"] == null)
+                            dict["alternate_units"] = new Dictionary<string, object>();
+                        if (!dict.ContainsKey("gst_details") || dict["gst_details"] == null)
+                            dict["gst_details"] = new Dictionary<string, object>();
+                        if (!dict.ContainsKey("raw_data") || dict["raw_data"] == null)
+                            dict["raw_data"] = new Dictionary<string, object>();
                     }
                     // =============================================
                     // NEW MASTER DATA TABLES
@@ -699,6 +705,13 @@ namespace TallySyncApp.Services
                 // Vouchers and voucher-derived tables share one id scheme (see CompanyScopedVoucherIdsAsync).
                 bool companyScopedVoucherIds = await CompanyScopedVoucherIdsAsync(companyUuid);
 
+                var batchVoucherRowIds = vouchers
+                    .Select(v => VoucherRowId(companyUuid, v.VoucherId, companyScopedVoucherIds))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                await DeleteByForeignKeyAsync("voucher_ledger_entries", "voucher_id", companyUuid, batchVoucherRowIds);
+                await DeleteByForeignKeyAsync("voucher_stock_entries", "voucher_id", companyUuid, batchVoucherRowIds);
+
                 // 1. Extract and sync Ledger Entries to voucher_ledger_entries
                 var allLedgerEntries = new List<Dictionary<string, object>>();
                 foreach (var voucher in vouchers)
@@ -782,14 +795,23 @@ namespace TallySyncApp.Services
                             if (entry.CgstRate.HasValue) stockRow["cgst_rate"] = entry.CgstRate.Value;
                             if (entry.SgstRate.HasValue) stockRow["sgst_rate"] = entry.SgstRate.Value;
                             if (entry.IgstRate.HasValue) stockRow["igst_rate"] = entry.IgstRate.Value;
+                            if (entry.CessRate.HasValue) stockRow["cess_rate"] = entry.CessRate.Value;
+                            if (entry.CessAmount.HasValue) stockRow["cess_amount"] = entry.CessAmount.Value;
+                            if (!string.IsNullOrWhiteSpace(entry.CostCentre)) stockRow["cost_centre"] = entry.CostCentre;
                             if (!string.IsNullOrWhiteSpace(entry.ItemDescription))
                             {
                                 stockRow["item_description"] = entry.ItemDescription;
                             }
+                            stockRow["gst_details"] = new Dictionary<string, object>();
                             // raw_data is NOT NULL in Supabase (default '{}'), so mixed batches must never emit null.
-                            stockRow["raw_data"] = !string.IsNullOrWhiteSpace(entry.ItemDescription)
-                                ? new Dictionary<string, string> { ["description"] = entry.ItemDescription }
-                                : new Dictionary<string, string>();
+                            var rawStockMeta = new Dictionary<string, string>();
+                            if (!string.IsNullOrWhiteSpace(entry.ItemDescription)) rawStockMeta["description"] = entry.ItemDescription;
+                            if (!string.IsNullOrWhiteSpace(entry.MfgDate)) rawStockMeta["mfg_date"] = entry.MfgDate;
+                            if (!string.IsNullOrWhiteSpace(entry.ExpiryDate)) rawStockMeta["expiry_date"] = entry.ExpiryDate;
+                            if (!string.IsNullOrWhiteSpace(entry.TrackingNumber)) rawStockMeta["tracking_number"] = entry.TrackingNumber;
+                            if (!string.IsNullOrWhiteSpace(entry.OrderNumber)) rawStockMeta["order_number"] = entry.OrderNumber;
+                            if (!string.IsNullOrWhiteSpace(entry.CostCentre)) rawStockMeta["cost_centre"] = entry.CostCentre;
+                            stockRow["raw_data"] = rawStockMeta;
                             AddOwnerId(stockRow);
                             allStockEntries.Add(stockRow);
                             stockIdx++;
@@ -1833,6 +1855,59 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Generic Upsert to Supabase
         /// </summary>
+        /// <summary>
+        /// Deletes stale child rows owned by the vouchers/invoices in a batch before re-upserting,
+        /// so voucher edits (removed lines, renamed ledgers/items, changed cheque numbers) leave no orphans.
+        /// </summary>
+        public async Task PruneVoucherChildRowsAsync(string companyId, string table, string fkColumn, IReadOnlyCollection<string> rawParentIds)
+        {
+            if (rawParentIds.Count == 0) return;
+            string companyUuid = Guid.TryParse(companyId, out var existingGuid)
+                ? existingGuid.ToString()
+                : GenerateDeterministicGuid(companyId).ToString();
+            bool companyScoped = await CompanyScopedVoucherIdsAsync(companyUuid);
+            var resolvedIds = rawParentIds
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => Guid.TryParse(id, out _) ? id : VoucherRowId(companyUuid, id, companyScoped))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            await DeleteByForeignKeyAsync(table, fkColumn, companyUuid, resolvedIds);
+        }
+
+        private async Task DeleteByForeignKeyAsync(string table, string fkColumn, string companyUuid, IReadOnlyList<string> ids)
+        {
+            if (ids.Count == 0) return;
+            foreach (var chunk in ids.Chunk(40))
+            {
+                try
+                {
+                    var idList = string.Join(",", chunk.Select(Uri.EscapeDataString));
+                    var url = $"{_supabaseUrl}/rest/v1/{table}?company_id=eq.{Uri.EscapeDataString(companyUuid)}&{fkColumn}=in.({idList})";
+                    for (var attempt = 0; attempt < 2; attempt++)
+                    {
+                        AddAuthHeader();
+                        using var request = new HttpRequestMessage(HttpMethod.Delete, url);
+                        using var response = await _httpClient.SendAsync(request);
+                        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized && attempt == 0 && TokenRefresher != null)
+                        {
+                            var fresh = await TokenRefresher();
+                            if (!string.IsNullOrWhiteSpace(fresh)) { SetUserToken(fresh); continue; }
+                        }
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            var body = await response.Content.ReadAsStringAsync();
+                            SyncLogger.Log($"⚠️ Child cleanup ({table}.{fkColumn}): HTTP {(int)response.StatusCode} {body}");
+                        }
+                        break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SyncLogger.Log($"⚠️ Child cleanup failed ({table}): {ex.Message}");
+                }
+            }
+        }
+
         private async Task<ApiResponse<T>> UpsertAsync<T>(string table, object payload, string onConflict = "id")
         {
             try

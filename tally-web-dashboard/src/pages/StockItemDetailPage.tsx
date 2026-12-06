@@ -12,6 +12,7 @@ import { Card, Badge, Spinner, MetricCard, ListItem, EmptyState } from '@/compon
 import { motion, AnimatePresence } from 'framer-motion';
 import { format, subDays } from 'date-fns';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
+import { extractStockItemDetails } from '@/lib/tallyDetails.mjs';
 
 const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -384,22 +385,87 @@ export default function StockItemDetailPage() {
                                         <h3 className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[2px]">Item Specifications</h3>
                                     </div>
                                     <div className="divide-y divide-[var(--border)]">
-                                        <div className="flex justify-between p-4">
-                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">HSN / SAC</span>
-                                            <span className="text-xs font-black text-[var(--on-surface)]">{item.hsn_code || '---'}</span>
-                                        </div>
-                                        <div className="flex justify-between p-4">
-                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Tax Category</span>
-                                            <Badge variant="primary">{item.gst_rate || stats.maxGstRate || 0}% GST</Badge>
-                                        </div>
-                                        <div className="flex justify-between p-4">
-                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Stock Group</span>
-                                            <span className="text-xs font-black text-[var(--on-surface)] uppercase">{item.stock_group || 'General'}</span>
-                                        </div>
-                                        <div className="flex justify-between p-4">
-                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Base Unit</span>
-                                            <span className="text-xs font-black text-[var(--on-surface)] uppercase">{item.unit || 'Nos'}</span>
-                                        </div>
+                                        {(() => {
+                                            const sd = extractStockItemDetails(item);
+                                            return (
+                                                <>
+                                                    {sd.alias && (
+                                                        <div className="flex justify-between p-4">
+                                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Alias</span>
+                                                            <span className="text-xs font-black text-[var(--on-surface)]">{sd.alias}</span>
+                                                        </div>
+                                                    )}
+                                                    {sd.partNo && (
+                                                        <div className="flex justify-between p-4">
+                                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Part No</span>
+                                                            <span className="text-xs font-black text-[var(--on-surface)]">{sd.partNo}</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex justify-between p-4">
+                                                        <span className="text-xs font-bold text-[var(--text-muted)] uppercase">HSN / SAC</span>
+                                                        <span className="text-xs font-black text-[var(--on-surface)]">{item.hsn_code || '---'}</span>
+                                                    </div>
+                                                    <div className="flex justify-between p-4">
+                                                        <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Tax Category</span>
+                                                        <Badge variant="primary">{item.gst_rate || stats.maxGstRate || 0}% GST{sd.cessRate ? ` + ${sd.cessRate}% Cess` : ''}</Badge>
+                                                    </div>
+                                                    {sd.taxability && (
+                                                        <div className="flex justify-between p-4">
+                                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Taxability</span>
+                                                            <span className="text-xs font-black text-[var(--on-surface)]">{sd.taxability}</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex justify-between p-4">
+                                                        <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Stock Group</span>
+                                                        <span className="text-xs font-black text-[var(--on-surface)] uppercase">{item.stock_group || 'General'}</span>
+                                                    </div>
+                                                    {sd.stockCategory && (
+                                                        <div className="flex justify-between p-4">
+                                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Stock Category</span>
+                                                            <span className="text-xs font-black text-[var(--on-surface)] uppercase">{sd.stockCategory}</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex justify-between p-4">
+                                                        <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Base Unit</span>
+                                                        <span className="text-xs font-black text-[var(--on-surface)] uppercase">{item.unit || 'Nos'}</span>
+                                                    </div>
+                                                    {sd.additionalUnit && (
+                                                        <div className="flex justify-between p-4">
+                                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Alternate Unit</span>
+                                                            <span className="text-xs font-black text-[var(--on-surface)]">
+                                                                {sd.additionalUnit}{sd.alternateUnitConversion ? ` (${sd.denominator || 1} : ${sd.alternateUnitConversion})` : ''}
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    {sd.mrpRate && (
+                                                        <div className="flex justify-between p-4">
+                                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">MRP Rate</span>
+                                                            <span className="text-xs font-black text-[var(--on-surface)]">₹{sd.mrpRate.toFixed(2)}</span>
+                                                        </div>
+                                                    )}
+                                                    {(sd.costingMethod || sd.valuationMethod) && (
+                                                        <div className="flex justify-between p-4">
+                                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Costing / Valuation</span>
+                                                            <span className="text-xs font-black text-[var(--on-surface)]">{[sd.costingMethod, sd.valuationMethod].filter(Boolean).join(' / ')}</span>
+                                                        </div>
+                                                    )}
+                                                    {(sd.isBatchWise || sd.hasMfgDate || sd.isPerishable) && (
+                                                        <div className="flex justify-between p-4">
+                                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Tracking Flags</span>
+                                                            <span className="text-xs font-black text-[var(--on-surface)]">
+                                                                {[sd.isBatchWise ? 'Batch' : '', sd.hasMfgDate ? 'Mfg Date' : '', sd.isPerishable ? 'Expiry' : ''].filter(Boolean).join(' • ')}
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    {sd.description && (
+                                                        <div className="flex justify-between p-4 gap-4">
+                                                            <span className="text-xs font-bold text-[var(--text-muted)] uppercase shrink-0">Description</span>
+                                                            <span className="text-xs font-medium text-[var(--on-surface)] text-right">{sd.description}</span>
+                                                        </div>
+                                                    )}
+                                                </>
+                                            );
+                                        })()}
                                     </div>
                                 </Card>
 

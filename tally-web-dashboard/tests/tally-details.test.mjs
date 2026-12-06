@@ -5,6 +5,9 @@ import {
     extractVoucherExtendedDetails,
     buildInvoiceMetaPairs,
     extractItemDescription,
+    extractItemMeta,
+    formatItemSubLine,
+    extractStockItemDetails,
 } from '../src/lib/tallyDetails.mjs';
 
 test('extractPartyDetails merges top-level columns and tally_party_details JSON', () => {
@@ -75,4 +78,69 @@ test('extractVoucherExtendedDetails and buildInvoiceMetaPairs return only popula
     assert.equal(bare.hasEInvoice, false);
     assert.deepEqual(buildInvoiceMetaPairs(bare), []);
     assert.equal(extractItemDescription({ raw_data: { description: 'Size 9' } }), 'Size 9');
+});
+
+test('extractVoucherExtendedDetails handles export, RCM, origin, bank, cost centre and stock metadata', () => {
+    const party = extractPartyDetails({
+        tally_party_details: {
+            udyam_number: 'UDYAM-RJ-17-0012345',
+            msme_type: 'Small',
+            bank_name: 'SBI',
+            bank_branch: 'Sitapura',
+            swift_code: 'SBININBB123',
+            bsr_code: '0001234',
+        },
+    });
+    assert.equal(party.udyamNumber, 'UDYAM-RJ-17-0012345');
+    assert.equal(party.bank.branch, 'Sitapura');
+    assert.equal(party.bank.swiftCode, 'SBININBB123');
+
+    const full = extractVoucherExtendedDetails({
+        voucher_date: '2026-12-06',
+        effective_date: '2026-12-07',
+        is_optional: true,
+        bank_name: 'HDFC Bank',
+        bank_instrument_number: 'CHQ-100',
+        tally_invoice_details: {
+            original_invoice_number: 'SLS-OLD-1',
+            original_invoice_date: '2026-11-25',
+            gst_nature_of_return: '01-Sales Return',
+            is_reverse_charge: true,
+            ecommerce_gstin: '29ABCDE1234F1Z2',
+            shipping_bill_no: 'SB-99',
+            port_code: 'INNSA1',
+            bank_allocations: [{ transaction_type: 'Cheque', instrument_number: 'CHQ-100', bank_name: 'HDFC Bank' }],
+            cost_centre_allocations: [{ category: 'Primary', cost_centre: 'Jaipur Branch', amount: 5000 }],
+        },
+    });
+    assert.equal(full.isOptional, true);
+    assert.equal(full.hasStatusBadges, true);
+    assert.equal(full.hasOriginalInvoice, true);
+    assert.equal(full.hasExportImport, true);
+    assert.equal(full.hasBankAllocations, true);
+    assert.equal(full.hasCostCentres, true);
+
+    const pairs = buildInvoiceMetaPairs(full);
+    assert.ok(pairs.some((p) => p.label === 'Original Invoice No.' && p.value.includes('SLS-OLD-1')));
+    assert.ok(pairs.some((p) => p.label === 'Reverse Charge (RCM)' && p.value === 'Applicable'));
+
+    const sub = formatItemSubLine({
+        batch_name: 'B1',
+        raw_data: { description: 'Desc', mfg_date: '2026-12-01', expiry_date: '2027-12-01', cost_centre: 'Branch A' },
+    });
+    assert.ok(sub.includes('Desc'));
+    assert.ok(sub.includes('Batch: B1'));
+    assert.ok(sub.includes('CC: Branch A'));
+
+    const stock = extractStockItemDetails({
+        alias: 'ITEM-AL',
+        stock_category: 'Footwear',
+        additional_unit: 'box',
+        alternate_unit_conversion: 12,
+        raw_data: { part_no: 'PN-1', mrp_rate: 1499, is_batch_wise: true },
+    });
+    assert.equal(stock.alias, 'ITEM-AL');
+    assert.equal(stock.partNo, 'PN-1');
+    assert.equal(stock.mrpRate, 1499);
+    assert.equal(stock.isBatchWise, true);
 });

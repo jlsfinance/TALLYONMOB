@@ -18,6 +18,7 @@ public static class LedgerMasterXml
         "COUNTRYOFRESIDENCE, LEDSTATENAME, PINCODE, GSTREGISTRATIONTYPE, PARTYGSTIN, " +
         "GSTREGISTRATIONNUMBER, PANNUMBER, INCOMETAXNUMBER, ISBILLWISEON, BILLCREDITPERIOD, " +
         "CREDITLIMIT, DESCRIPTION, NARRATION, PAYMENTDETAILS.LIST, LANGUAGENAME.LIST, " +
+        "UDYAMREGNUMBER, MSMETYPE, ISCOSTCENTRESON, TDSDEDUCTEETYPE, BANKBRANCHNAME, SWIFTCODE, BSRCODE, " +
         "MASTERID, ALTERID";
 
     public static bool ValidIdentity(string? name, string? guid, string? parent, string? masterId, string? alterId) =>
@@ -180,10 +181,18 @@ public static class LedgerMasterXml
 
         var payNode = ledgerElement.Elements()
             .FirstOrDefault(e => e.Name.LocalName.Equals("PAYMENTDETAILS.LIST", StringComparison.OrdinalIgnoreCase));
-        var bankName = payNode != null ? DirectVal(payNode, "BANKNAME") : null;
-        var bankAccount = payNode != null ? DirectVal(payNode, "ACCOUNTNUMBER") ?? DirectVal(payNode, "BANKACNO") : null;
-        var bankIfsc = payNode != null ? DirectVal(payNode, "IFSCODE") ?? DirectVal(payNode, "IFSC") : null;
+        var bankName = payNode != null ? DirectVal(payNode, "BANKNAME") : DirectVal(ledgerElement, "BANKNAME");
+        var bankAccount = payNode != null ? DirectVal(payNode, "ACCOUNTNUMBER") ?? DirectVal(payNode, "BANKACNO") : DirectVal(ledgerElement, "BANKACNO") ?? DirectVal(ledgerElement, "ACCOUNTNUMBER");
+        var bankIfsc = payNode != null ? DirectVal(payNode, "IFSCODE") ?? DirectVal(payNode, "IFSC") : DirectVal(ledgerElement, "IFSCODE") ?? DirectVal(ledgerElement, "IFSC");
+        var bankBranch = (payNode != null ? DirectVal(payNode, "BANKBRANCHNAME") ?? DirectVal(payNode, "BRANCHNAME") : null)
+            ?? DirectVal(ledgerElement, "BANKBRANCHNAME") ?? DirectVal(ledgerElement, "BRANCHNAME");
+        var swiftCode = (payNode != null ? DirectVal(payNode, "SWIFTCODE") : null) ?? DirectVal(ledgerElement, "SWIFTCODE");
+        var bsrCode = (payNode != null ? DirectVal(payNode, "BSRCODE") : null) ?? DirectVal(ledgerElement, "BSRCODE");
         var bankFavouring = payNode != null ? DirectVal(payNode, "PAYMENTFAVOURING") : null;
+        var udyamNumber = DirectVal(ledgerElement, "UDYAMREGNUMBER");
+        var msmeType = DirectVal(ledgerElement, "MSMETYPE");
+        var isCostCentresOn = DirectVal(ledgerElement, "ISCOSTCENTRESON");
+        var tdsDeducteeType = DirectVal(ledgerElement, "TDSDEDUCTEETYPE");
 
         var partyDetails = new Dictionary<string, object>();
         void Put(string key, object? value)
@@ -217,7 +226,14 @@ public static class LedgerMasterXml
         Put("bank_name", bankName);
         Put("bank_account_number", bankAccount);
         Put("bank_ifsc", bankIfsc);
+        Put("bank_branch", bankBranch);
+        Put("swift_code", swiftCode);
+        Put("bsr_code", bsrCode);
         Put("bank_favouring", bankFavouring);
+        Put("udyam_number", udyamNumber);
+        Put("msme_type", msmeType);
+        Put("cost_centres_enabled", isCostCentresOn);
+        Put("tds_deductee_type", tdsDeducteeType);
 
         return new Ledger
         {

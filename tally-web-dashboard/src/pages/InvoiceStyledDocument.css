@@ -18,6 +18,11 @@
 .styled-invoice-ewb { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 12px; padding: 6px 10px; background: #f1f5f9; border-left: 3px solid var(--style-accent); }
 .styled-invoice-item-sub { display: block; margin-top: 2px; font-size: 0.85em; color: #475569; white-space: pre-line; font-weight: normal; }
 .styled-invoice-bills { margin-top: 10px; padding: 6px 8px; background: #f8fafc; border: 1px solid #cbd8dc; font-size: 0.9em; }
+.styled-invoice-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+.styled-invoice-badge { padding: 1px 6px; border-radius: 3px; font-size: 0.78em; font-weight: bold; text-transform: uppercase; border: 1px solid #cbd8dc; background: #f1f5f9; color: #334155; }
+.styled-invoice-badge-red { background: #fee2e2; border-color: #fca5a5; color: #b91c1c; }
+.styled-invoice-badge-amber { background: #fef3c7; border-color: #fcd34d; color: #b45309; }
+.styled-invoice-badge-indigo { background: #e0e7ff; border-color: #a5b4fc; color: #3730a3; }
 .styled-invoice-table-wrap { overflow-x: auto; }
 .styled-invoice table { width: 100%; border-collapse: collapse; table-layout: auto; }
 .styled-invoice th, .styled-invoice td { border: 1px solid #cbd8dc; padding: 5px 3px; text-align: right; vertical-align: top; }

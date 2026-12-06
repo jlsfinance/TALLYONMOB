@@ -1,27 +1,23 @@
 import { autoTable } from 'jspdf-autotable';
 import './InvoiceStyledDocument.css';
-import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemDescription, formatShortDate } from '../lib/tallyDetails.mjs';
+import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemMeta, formatItemSubLine, formatShortDate } from '../lib/tallyDetails.mjs';
 import { generateQrDataUrl, useQrDataUrl } from '../lib/qrCodeDataUrl';
 
 const money = value => Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const itemSubText = item => {
-    const desc = extractItemDescription(item);
-    const meta = [
-        item.batch_name ? `Batch: ${item.batch_name}` : '',
-        item.godown_name ? `Godown: ${item.godown_name}` : '',
-    ].filter(Boolean).join(' • ');
-    return [desc, meta].filter(Boolean).join('\n');
-};
+const itemSubText = item => formatItemSubLine(item);
 const details = (invoice, items, visibility) => {
+    const showCess = Boolean(visibility.hasCess || items.some(i => (extractItemMeta(i).cessRate || 0) > 0));
     const columns = [ { key: 'name', title: 'Description' } ];
     if (visibility.hasHSN) columns.push({ key: 'hsn', title: 'HSN' });
     if (visibility.hasGST) columns.push({ key: 'gst', title: 'GST %' });
+    if (showCess) columns.push({ key: 'cess', title: 'Cess %' });
     if (visibility.hasQty) columns.push({ key: 'qty', title: 'Qty' });
     if (visibility.hasRate) columns.push({ key: 'rate', title: 'Rate' });
     if (visibility.hasUnit) columns.push({ key: 'unit', title: 'Unit' });
     if (visibility.hasDiscount) columns.push({ key: 'discount', title: 'Disc %' });
     columns.push({ key: 'amount', title: 'Amount' });
     const rows = items.map(item => {
+        const meta = extractItemMeta(item);
         const sub = itemSubText(item);
         const hsn = item.hsn_code && item.hsn_code !== '-' ? item.hsn_code : '';
         const gst = Number(item.gst_rate) > 0 ? `${item.gst_rate}%` : '';
@@ -31,6 +27,7 @@ const details = (invoice, items, visibility) => {
             sub,
             hsn,
             gst,
+            cess: meta.cessRate ? `${meta.cessRate}%` : '',
             qty: item.quantity || 0,
             rate: money(item.rate),
             unit: item.unit || '',
@@ -41,6 +38,7 @@ const details = (invoice, items, visibility) => {
     const totals = [
         ['Taxable value', invoice.taxable_amount],
         ['CGST', invoice.cgst_amount], ['SGST', invoice.sgst_amount], ['IGST', invoice.igst_amount],
+        ['Cess', invoice.cess_amount],
         ...(invoice.adjustments || []).map(({ label, amount }) => [label, amount]),
         ['Round off', invoice.round_off],
     ].filter(([label, value]) => label === 'Taxable value' || Number(value));
@@ -68,12 +66,22 @@ function invoiceParties(invoice, company, ext) {
     };
 }
 
+function voucherHeading(invoice) {
+    const vt = String(invoice?.voucher_type || '').toLowerCase();
+    if (vt.includes('credit note')) return 'CREDIT NOTE';
+    if (vt.includes('debit note')) return 'DEBIT NOTE';
+    if (vt.includes('purchase')) return 'PURCHASE VOUCHER';
+    if (vt.includes('contra')) return 'CONTRA VOUCHER';
+    if (vt.includes('journal')) return 'JOURNAL VOUCHER';
+    return 'TAX INVOICE';
+}
+
 export function InvoiceStyledDocument({ invoice, company, items, visibility, theme, formatDate, numberToWords, hsnSummary }) {
     const { columns, rows, totals } = details(invoice, items, visibility);
     const ext = extractVoucherExtendedDetails(invoice, invoice?.party_ledger || null);
     const metaPairs = buildInvoiceMetaPairs(ext);
     const eInvoiceQrUrl = useQrDataUrl(ext.eInvoice.qrCode, 140);
-    const { purchase, seller, buyer } = invoiceParties(invoice, company, ext);
+    const { seller, buyer } = invoiceParties(invoice, company, ext);
     return <article className={`styled-invoice styled-invoice-${theme.id}`} style={{ '--style-accent': theme.color, '--style-tint': `rgb(${theme.tint.join(' ')})` }}>
         <header className="styled-invoice-header">
             <div>
@@ -82,7 +90,19 @@ export function InvoiceStyledDocument({ invoice, company, items, visibility, the
                 {seller.gstin && <small>GSTIN: {seller.gstin}</small>}
                 {seller.phone && <small>Contact: {seller.phone}</small>}
             </div>
-            <div className="styled-invoice-meta"><b>{purchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE'}</b><span>#{invoice.invoice_number || '—'}</span><span>{formatDate(invoice.invoice_date)}</span></div>
+            <div className="styled-invoice-meta">
+                <b>{voucherHeading(invoice)}</b>
+                <span>#{invoice.invoice_number || '—'}</span>
+                <span>{formatDate(invoice.invoice_date)}</span>
+                {ext.hasStatusBadges && (
+                    <div className="styled-invoice-badges">
+                        {ext.isCancelled && <span className="styled-invoice-badge styled-invoice-badge-red">Cancelled</span>}
+                        {ext.isOptional && <span className="styled-invoice-badge styled-invoice-badge-amber">Optional</span>}
+                        {ext.isPostDated && <span className="styled-invoice-badge styled-invoice-badge-amber">Post-Dated</span>}
+                        {ext.statutory.isReverseCharge && <span className="styled-invoice-badge styled-invoice-badge-indigo">RCM</span>}
+                    </div>
+                )}
+            </div>
         </header>
         <div className={ext.hasConsignee ? 'styled-invoice-parties' : ''}>
             <div className="styled-invoice-buyer">
@@ -138,7 +158,19 @@ export function InvoiceStyledDocument({ invoice, company, items, visibility, the
         {ext.billAllocations.length > 0 && (
             <div className="styled-invoice-bills">
                 <b>Bill References: </b>
-                {ext.billAllocations.map(b => `${b.bill_name || b.bill_type}${b.amount > 0 ? ` (Rs. ${money(b.amount)})` : ''}`).join('  |  ')}
+                {ext.billAllocations.map(b => `${b.bill_name || b.bill_type}${b.credit_period ? ` [${b.credit_period}]` : ''}${b.amount > 0 ? ` (Rs. ${money(b.amount)})` : ''}`).join('  |  ')}
+            </div>
+        )}
+        {ext.hasBankAllocations && (
+            <div className="styled-invoice-bills">
+                <b>Bank / Instrument: </b>
+                {ext.bankAllocations.map(b => [b.transaction_type, b.instrument_number ? `Inst ${b.instrument_number}` : '', b.instrument_date ? formatShortDate(b.instrument_date) : '', b.bank_name, b.ifsc_code ? `IFSC ${b.ifsc_code}` : ''].filter(Boolean).join(' • ')).join('  |  ')}
+            </div>
+        )}
+        {ext.hasCostCentres && (
+            <div className="styled-invoice-bills">
+                <b>Cost Centres: </b>
+                {ext.costCentreAllocations.map(c => `${c.category ? `${c.category} / ` : ''}${c.cost_centre}${c.amount > 0 ? ` (Rs. ${money(c.amount)})` : ''}`).join('  |  ')}
             </div>
         )}
         {visibility.hasGST && hsnSummary?.length > 0 && <div className="styled-invoice-table-wrap"><table><thead><tr><th>HSN</th><th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th></tr></thead><tbody>{hsnSummary.map((row, index) => <tr key={index}><td>{row.hsn}</td><td>{money(row.taxable)}</td><td>{money(row.cgst)}</td><td>{money(row.sgst)}</td><td>{money(row.igst)}</td></tr>)}</tbody></table></div>}
@@ -153,8 +185,14 @@ export async function renderStyledInvoicePDF(doc, { invoice, company, items, vis
     const eInvoiceQrPng = ext.eInvoice.qrCode ? await generateQrDataUrl(ext.eInvoice.qrCode, 140) : '';
     const width = doc.internal.pageSize.getWidth(), margin = theme.id === 'green' ? 16 : 12;
     const { purchase, seller, buyer } = invoiceParties(invoice, company, ext);
-    const heading = purchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE';
-    const headerHeight = seller.phone ? 33 : 28;
+    const heading = voucherHeading(invoice);
+    const statusFlags = [
+        ext.isCancelled && 'CANCELLED',
+        ext.isOptional && 'OPTIONAL',
+        ext.isPostDated && 'POST-DATED',
+        ext.statutory.isReverseCharge && 'REVERSE CHARGE',
+    ].filter(Boolean).join(' • ');
+    const headerHeight = seller.phone || statusFlags ? 35 : 28;
     doc.setFillColor(...theme.tint); doc.rect(margin, 12, width - 2 * margin, headerHeight, 'F');
     doc.setFillColor(theme.color); doc.rect(margin, 12, width - 2 * margin, 1.5, 'F');
     const center = ['desi', 'gold', 'retro'].includes(theme.id);
@@ -165,8 +203,8 @@ export async function renderStyledInvoicePDF(doc, { invoice, company, items, vis
     if (seller.address) doc.text(doc.splitTextToSize(String(seller.address), center ? 130 : 100).slice(0, 2), x, 25, { align: center ? 'center' : 'left' });
     if (seller.gstin) doc.text(`GSTIN: ${seller.gstin}`, x, 35, { align: center ? 'center' : 'left' });
     if (seller.phone) doc.text(`Contact: ${seller.phone}`, x, 40, { align: center ? 'center' : 'left' });
-    if (!center) { doc.setFont('helvetica', 'bold'); doc.text(heading, width - margin - 3, 19, { align: 'right' }); doc.setFont('helvetica', 'normal'); doc.text(`#${invoice.invoice_number || '—'} | ${formatDate(invoice.invoice_date)}`, width - margin - 3, 25, { align: 'right' }); }
-    else { doc.setFont('helvetica', 'bold'); doc.text(`${heading}  #${invoice.invoice_number || '—'}  |  ${formatDate(invoice.invoice_date)}`, width / 2, headerHeight + 18, { align: 'center' }); }
+    if (!center) { doc.setFont('helvetica', 'bold'); doc.text(heading, width - margin - 3, 19, { align: 'right' }); doc.setFont('helvetica', 'normal'); doc.text(`#${invoice.invoice_number || '—'} | ${formatDate(invoice.invoice_date)}`, width - margin - 3, 25, { align: 'right' }); if (statusFlags) { doc.setFontSize(7); doc.setFont('helvetica', 'bold'); doc.text(statusFlags, width - margin - 3, 30, { align: 'right' }); doc.setFontSize(8); } }
+    else { doc.setFont('helvetica', 'bold'); doc.text(`${heading}  #${invoice.invoice_number || '—'}  |  ${formatDate(invoice.invoice_date)}${statusFlags ? `  [${statusFlags}]` : ''}`, width / 2, headerHeight + 18, { align: 'center' }); }
     let y = headerHeight + (center ? 26 : 19);
 
     const colW = ext.hasConsignee ? (width - 2 * margin - 8) / 2 : (width - 2 * margin);
@@ -261,7 +299,19 @@ export async function renderStyledInvoicePDF(doc, { invoice, company, items, vis
     if (ext.billAllocations.length > 0) {
         const billText = `Bill References: ${ext.billAllocations.map(b => `${b.bill_name || b.bill_type}${b.amount > 0 ? ` (Rs. ${money(b.amount)})` : ''}`).join(' | ')}`;
         const billLines = doc.splitTextToSize(billText, width - 2 * margin);
-        doc.setFontSize(7.5); doc.text(billLines, margin, y); y += billLines.length * 3.8 + 4;
+        doc.setFontSize(7.5); doc.text(billLines, margin, y); y += billLines.length * 3.8 + 3;
+        doc.setFontSize(9);
+    }
+    if (ext.hasBankAllocations) {
+        const bText = `Bank / Instrument: ${ext.bankAllocations.map(b => [b.transaction_type, b.instrument_number ? `Inst ${b.instrument_number}` : '', b.instrument_date ? formatShortDate(b.instrument_date) : '', b.bank_name, b.ifsc_code ? `IFSC ${b.ifsc_code}` : ''].filter(Boolean).join(' • ')).join(' | ')}`;
+        const bLines = doc.splitTextToSize(bText, width - 2 * margin);
+        doc.setFontSize(7.5); doc.text(bLines, margin, y); y += bLines.length * 3.8 + 3;
+        doc.setFontSize(9);
+    }
+    if (ext.hasCostCentres) {
+        const cText = `Cost Centres: ${ext.costCentreAllocations.map(c => `${c.category ? `${c.category} / ` : ''}${c.cost_centre}${c.amount > 0 ? ` (Rs. ${money(c.amount)})` : ''}`).join(' | ')}`;
+        const cLines = doc.splitTextToSize(cText, width - 2 * margin);
+        doc.setFontSize(7.5); doc.text(cLines, margin, y); y += cLines.length * 3.8 + 3;
         doc.setFontSize(9);
     }
     if (visibility.hasGST && hsnSummary?.length) { autoTable(doc, { startY: y, head: [['HSN', 'Taxable', 'CGST', 'SGST', 'IGST']], body: hsnSummary.map(row => [row.hsn, money(row.taxable), money(row.cgst), money(row.sgst), money(row.igst)]), theme: 'grid', styles: { fontSize: 8, cellPadding: 2 }, headStyles: { fillColor: theme.tint, textColor: [20, 35, 45] }, margin: { left: margin, right: margin, bottom: 24 } }); y = doc.lastAutoTable.finalY + 8; }

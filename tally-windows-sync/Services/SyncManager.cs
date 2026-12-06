@@ -2541,6 +2541,8 @@ namespace TallySyncApp.Services
                         salesCount += sales.Count;
                         batchSalesCount += sales.Count;
 
+                        var salesIds = sales.Select(s => s.Id).ToList();
+                        await _apiClient!.PruneVoucherChildRowsAsync(company.Id, "sales_items", "sale_id", salesIds);
                         var salesItems = sales.Where(s => s.Items != null).SelectMany(s => s.Items!).ToList();
                         if (salesItems.Any()) await UploadRequiredVoucherDataAsync("sales_items", salesItems, "id");
 
@@ -2574,14 +2576,19 @@ namespace TallySyncApp.Services
                         purchaseCount += purchases.Count;
                         batchPurchaseCount += purchases.Count;
 
+                        var purchaseIds = purchases.Select(p => p.Id).ToList();
+                        await _apiClient!.PruneVoucherChildRowsAsync(company.Id, "purchase_items", "purchase_id", purchaseIds);
                         var purchaseItems = purchases.Where(p => p.Items != null).SelectMany(p => p.Items!).ToList();
                         if (purchaseItems.Any()) await UploadRequiredVoucherDataAsync("purchase_items", purchaseItems, "id");
                     }
                 }
 
+                var voucherIdsInBatch = vouchers.Select(v => v.VoucherId).ToList();
+                await _apiClient!.PruneVoucherChildRowsAsync(company.Id, "bill_allocations", "voucher_id", voucherIdsInBatch);
                 var billAlloc = _tallyConnector!.ExtractBillAllocations(vouchers, company.Name);
                 if (billAlloc.Count > 0) await UploadRequiredVoucherDataAsync("bill_allocations", billAlloc, "id");
 
+                await _apiClient!.PruneVoucherChildRowsAsync(company.Id, "bank_allocations", "voucher_id", voucherIdsInBatch);
                 var bankAlloc = _tallyConnector!.ExtractBankAllocations(vouchers, company.Name);
                 if (bankAlloc.Count > 0) await UploadRequiredVoucherDataAsync("bank_allocations", bankAlloc, "id");
 
