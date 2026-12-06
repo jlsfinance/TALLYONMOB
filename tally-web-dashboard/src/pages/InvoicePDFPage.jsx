@@ -530,8 +530,8 @@ export default function InvoicePDFPage() {
                         discountVal = Math.abs(Number(String(rawDiscount).replace(/[^0-9.-]/g, '')) || 0);
                     }
 
-                    // Legacy rows without a stored discount can contain a net item amount.
-                    if ((rawDiscount == null || rawDiscount === '') && quantity > 0 && rate > 0) {
+                    // Rows with no stored discount (null OR 0) can contain a net item amount.
+                    if (!discountVal && quantity > 0 && rate > 0) {
                         const grossAmount = Math.abs(quantity * rate);
                         const netAmount = Math.abs(amount);
                         if (grossAmount > netAmount && (grossAmount - netAmount) > 0.5) {
