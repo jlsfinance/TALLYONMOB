@@ -6,8 +6,10 @@ import {
     ArrowLeft, MessageCircle, Share2, Download,
     Calendar, User, FileText, Edit, RefreshCw, CheckCircle2,
     MoreVertical, Info, Package, Hash, Tag, Trash2, Printer,
-    ArrowUpRight, Share, Box, Send
+    ArrowUpRight, Share, Box, Send, Truck, ShieldCheck, MapPin
 } from 'lucide-react';
+import { extractVoucherExtendedDetails, extractItemDescription, formatShortDate } from '@/lib/tallyDetails.mjs';
+import { useQrDataUrl } from '@/lib/qrCodeDataUrl';
 import { Badge, Button } from '@/components/ui/GlassUI';
 import { pendingTransactionApi } from '@/lib/supabase';
 import { format } from 'date-fns';
@@ -104,17 +106,26 @@ export default function VoucherDetailPage() {
             }
 
             let mainVoucher = vData;
+            let partyLedgerData: any = null;
 
-            // Fallback: If party_ledger_id is missing but party_name exists, try to find it
-            if (!mainVoucher.party_ledger_id && mainVoucher.party_name) {
+            // Fetch party ledger (supports ID or name fallback) so party GSTIN/address/details are available
+            if (mainVoucher.party_ledger_id) {
                 const { data: pData } = await supabase
                     .from('ledgers')
-                    .select('id')
+                    .select('id, name, gstin, address, state, pincode, country, email, phone, tally_party_details')
+                    .eq('id', mainVoucher.party_ledger_id)
+                    .maybeSingle();
+                if (pData) partyLedgerData = pData;
+            } else if (mainVoucher.party_name) {
+                const { data: pData } = await supabase
+                    .from('ledgers')
+                    .select('id, name, gstin, address, state, pincode, country, email, phone, tally_party_details')
                     .eq('company_id', selectedCompany.id)
                     .ilike('name', mainVoucher.party_name.trim())
                     .maybeSingle();
 
                 if (pData) {
+                    partyLedgerData = pData;
                     mainVoucher = { ...mainVoucher, party_ledger_id: pData.id };
                 }
             }
@@ -126,6 +137,7 @@ export default function VoucherDetailPage() {
 
             setVoucher({
                 ...mainVoucher,
+                party_ledger: partyLedgerData,
                 context: ctxRes.data?.context || null,
                 inventory_entries: Array.isArray(mainVoucher.inventory_entries) ? mainVoucher.inventory_entries : [],
                 ledger_entries: Array.isArray(mainVoucher.ledger_entries) ? mainVoucher.ledger_entries : []
@@ -426,8 +438,10 @@ export default function VoucherDetailPage() {
         </div>
     );
 
-    const items = saleData?.sales_items || purchaseData?.purchase_items || voucher.inventory_entries || [];
+    const items = saleData?.sales_items || purchaseData?.purchase_items || voucher?.inventory_entries || [];
     const accountingVoucherWithoutItems = Boolean(voucher?.is_accounting_voucher) && items.length === 0;
+    const ext = extractVoucherExtendedDetails(voucher, voucher?.party_ledger || null);
+    const eInvoiceQrUrl = useQrDataUrl(ext.eInvoice.qrCode, 150);
     const status = (voucher.sync_status || 'Synced') === 'Synced' ? 'SYNCED' : 'PENDING';
     const voucherAmount = Math.abs(Number(voucher.total_amount || voucher.grand_total || 0));
     const fallbackIsDebit = DR_TYPES.has(voucher.voucher_type);
@@ -565,12 +579,18 @@ export default function VoucherDetailPage() {
                             >
                                 {voucher.party_name}
                             </h3>
-                            {(voucher.party_gstin || voucher.party_gst_number) && (
-                                <p className="text-[10px] font-bold text-[var(--text-muted)] mt-1 uppercase tracking-wide">GSTIN: {voucher.party_gstin || voucher.party_gst_number}</p>
+                            {ext.partyGstin && (
+                                <p className="text-[10px] font-bold text-[var(--text-muted)] mt-1 uppercase tracking-wide">GSTIN: {ext.partyGstin}</p>
+                            )}
+                            {(ext.partyAddress || ext.partyState || ext.partyPincode) && (
+                                <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed flex items-start gap-1.5">
+                                    <MapPin size={12} className="shrink-0 mt-0.5" />
+                                    <span>{[ext.partyAddress, ext.partyState, ext.partyPincode].filter(Boolean).join(', ')}</span>
+                                </p>
                             )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                             <div className="space-y-1">
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Invoice No</p>
                                 <p className="text-sm font-black text-[var(--on-surface)]">#{voucher.voucher_number}</p>
@@ -579,18 +599,148 @@ export default function VoucherDetailPage() {
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Date</p>
                                 <p className="text-sm font-black text-[var(--on-surface)]">{format(new Date(voucher.voucher_date), 'dd MMM, yyyy')}</p>
                             </div>
+                            {ext.referenceNumber && (
+                                <div className="space-y-1">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Reference No</p>
+                                    <p className="text-sm font-black text-[var(--on-surface)]">
+                                        {ext.referenceNumber}{ext.referenceDate ? ` (${formatShortDate(ext.referenceDate)})` : ''}
+                                    </p>
+                                </div>
+                            )}
+                            {ext.placeOfSupply && (
+                                <div className="space-y-1">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Place of Supply</p>
+                                    <p className="text-sm font-black text-[var(--on-surface)]">{ext.placeOfSupply}</p>
+                                </div>
+                            )}
                         </div>
 
                         {/* Company Bank Details (If visible/available) */}
-                        {selectedCompany.bank_details && (
+                        {(selectedCompany.bank_name || selectedCompany.account_number) && (
                             <div className="pt-4 border-t border-[var(--border)]/50">
                                 <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)] mb-1">Pay To</p>
-                                <p className="text-xs font-bold text-[var(--on-surface)]">{selectedCompany.bank_name}</p>
-                                <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wide">A/C: {selectedCompany.account_number} â€¢ IFSC: {selectedCompany.ifsc_code}</p>
+                                {selectedCompany.bank_name && <p className="text-xs font-bold text-[var(--on-surface)]">{selectedCompany.bank_name}</p>}
+                                {(selectedCompany.account_number || selectedCompany.ifsc_code) && (
+                                    <p className="text-[10px] text-[var(--text-muted)] uppercase tracking-wide">
+                                        {[selectedCompany.account_number ? `A/C: ${selectedCompany.account_number}` : '', selectedCompany.ifsc_code ? `IFSC: ${selectedCompany.ifsc_code}` : ''].filter(Boolean).join(' • ')}
+                                    </p>
+                                )}
                             </div>
                         )}
                     </div>
                 </div>
+
+                {/* 2b. e-Invoice IRN & QR Card (only when synced) */}
+                {ext.hasEInvoice && (
+                    <div className="bg-[var(--surface)] border border-emerald-500/30 rounded-[24px] p-5 shadow-sm">
+                        <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center gap-2">
+                                <ShieldCheck size={16} className={ext.eInvoice.cancelled ? 'text-rose-500' : 'text-emerald-500'} />
+                                <h4 className="text-xs font-black uppercase tracking-widest text-[var(--on-surface)]">
+                                    GST e-Invoice {ext.eInvoice.cancelled ? '(Cancelled)' : 'Details'}
+                                </h4>
+                            </div>
+                            {ext.eInvoice.irpSource && (
+                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500">
+                                    {ext.eInvoice.irpSource}
+                                </span>
+                            )}
+                        </div>
+                        <div className="flex flex-col sm:flex-row gap-4 items-start justify-between">
+                            <div className="space-y-2 text-xs flex-1 min-w-0">
+                                {ext.eInvoice.irn && (
+                                    <div>
+                                        <span className="text-[10px] font-bold uppercase text-[var(--text-muted)] block">IRN</span>
+                                        <span className="font-mono text-[11px] font-bold text-[var(--on-surface)] break-all">{ext.eInvoice.irn}</span>
+                                    </div>
+                                )}
+                                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                                    {ext.eInvoice.ackNo && (
+                                        <div>
+                                            <span className="text-[10px] font-bold uppercase text-[var(--text-muted)] block">Ack No</span>
+                                            <span className="font-mono font-bold text-[var(--on-surface)]">{ext.eInvoice.ackNo}</span>
+                                        </div>
+                                    )}
+                                    {ext.eInvoice.ackDate && (
+                                        <div>
+                                            <span className="text-[10px] font-bold uppercase text-[var(--text-muted)] block">Ack Date</span>
+                                            <span className="font-bold text-[var(--on-surface)]">{formatShortDate(ext.eInvoice.ackDate)}</span>
+                                        </div>
+                                    )}
+                                </div>
+                                {ext.eInvoice.cancelReason && (
+                                    <p className="text-[11px] text-rose-500 font-semibold">Cancel Reason: {ext.eInvoice.cancelReason}</p>
+                                )}
+                            </div>
+                            {eInvoiceQrUrl && (
+                                <div className="bg-white p-2 rounded-xl border border-slate-200 shrink-0">
+                                    <img src={eInvoiceQrUrl} alt="e-Invoice IRN QR" className="w-24 h-24 object-contain" />
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* 2c. Consignee, Dispatch, Order & E-Way Bill Cards (only populated blocks render) */}
+                {(ext.hasConsignee || ext.hasDispatch || ext.hasOrder || ext.hasEwayBill) && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {ext.hasConsignee && (
+                            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-1.5">
+                                <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Consignee (Ship To)</p>
+                                {ext.consignee.name && <p className="text-sm font-black text-[var(--on-surface)]">{ext.consignee.name}</p>}
+                                {ext.consignee.address && <p className="text-xs text-[var(--text-muted)] whitespace-pre-line">{ext.consignee.address}</p>}
+                                {(ext.consignee.state || ext.consignee.pincode || ext.consignee.country) && (
+                                    <p className="text-xs text-[var(--text-muted)]">{[ext.consignee.state, ext.consignee.pincode, ext.consignee.country].filter(Boolean).join(', ')}</p>
+                                )}
+                                {ext.consignee.gstin && <p className="text-[11px] font-mono font-bold text-[var(--on-surface)]">GSTIN: {ext.consignee.gstin}</p>}
+                            </div>
+                        )}
+
+                        {ext.hasDispatch && (
+                            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-1.5">
+                                <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
+                                    <Truck size={12} /> Dispatch & Transport
+                                </p>
+                                <div className="grid grid-cols-2 gap-2 text-xs">
+                                    {ext.dispatch.deliveryNote && <div><span className="text-[10px] text-[var(--text-muted)] block">Delivery Note</span><span className="font-bold text-[var(--on-surface)]">{ext.dispatch.deliveryNote}{ext.dispatch.deliveryNoteDate ? ` (${formatShortDate(ext.dispatch.deliveryNoteDate)})` : ''}</span></div>}
+                                    {ext.dispatch.dispatchDocNo && <div><span className="text-[10px] text-[var(--text-muted)] block">Dispatch Doc</span><span className="font-bold text-[var(--on-surface)]">{ext.dispatch.dispatchDocNo}</span></div>}
+                                    {ext.dispatch.dispatchThrough && <div><span className="text-[10px] text-[var(--text-muted)] block">Dispatch Through</span><span className="font-bold text-[var(--on-surface)]">{ext.dispatch.dispatchThrough}</span></div>}
+                                    {ext.dispatch.destination && <div><span className="text-[10px] text-[var(--text-muted)] block">Destination</span><span className="font-bold text-[var(--on-surface)]">{ext.dispatch.destination}</span></div>}
+                                    {ext.dispatch.carrierName && <div><span className="text-[10px] text-[var(--text-muted)] block">Carrier</span><span className="font-bold text-[var(--on-surface)]">{ext.dispatch.carrierName}</span></div>}
+                                    {ext.dispatch.lrNumber && <div><span className="text-[10px] text-[var(--text-muted)] block">LR / RR No</span><span className="font-bold text-[var(--on-surface)]">{ext.dispatch.lrNumber}{ext.dispatch.lrDate ? ` (${formatShortDate(ext.dispatch.lrDate)})` : ''}</span></div>}
+                                    {ext.dispatch.vehicleNumber && <div><span className="text-[10px] text-[var(--text-muted)] block">Vehicle No</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.dispatch.vehicleNumber}</span></div>}
+                                </div>
+                            </div>
+                        )}
+
+                        {ext.hasEwayBill && (
+                            <div className="bg-[var(--surface)] border border-blue-500/30 rounded-2xl p-4 space-y-1.5">
+                                <p className="text-[10px] font-black uppercase tracking-wider text-blue-400">E-Way Bill Details</p>
+                                <div className="grid grid-cols-2 gap-2 text-xs">
+                                    {ext.ewayBill.billNumber && <div><span className="text-[10px] text-[var(--text-muted)] block">EWB No</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.ewayBill.billNumber}</span></div>}
+                                    {ext.ewayBill.billDate && <div><span className="text-[10px] text-[var(--text-muted)] block">EWB Date</span><span className="font-bold text-[var(--on-surface)]">{formatShortDate(ext.ewayBill.billDate)}</span></div>}
+                                    {ext.ewayBill.distanceKm && <div><span className="text-[10px] text-[var(--text-muted)] block">Distance</span><span className="font-bold text-[var(--on-surface)]">{ext.ewayBill.distanceKm} km</span></div>}
+                                    {ext.ewayBill.transportMode && <div><span className="text-[10px] text-[var(--text-muted)] block">Mode</span><span className="font-bold text-[var(--on-surface)]">{ext.ewayBill.transportMode}</span></div>}
+                                    {ext.ewayBill.transporterName && <div><span className="text-[10px] text-[var(--text-muted)] block">Transporter</span><span className="font-bold text-[var(--on-surface)]">{ext.ewayBill.transporterName}</span></div>}
+                                    {ext.ewayBill.transporterId && <div><span className="text-[10px] text-[var(--text-muted)] block">Transporter ID</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.ewayBill.transporterId}</span></div>}
+                                    {ext.ewayBill.vehicleNumber && <div><span className="text-[10px] text-[var(--text-muted)] block">Vehicle No</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.ewayBill.vehicleNumber}</span></div>}
+                                </div>
+                            </div>
+                        )}
+
+                        {ext.hasOrder && (
+                            <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-1.5">
+                                <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Order & Terms</p>
+                                <div className="grid grid-cols-2 gap-2 text-xs">
+                                    {ext.order.buyersOrderNumber && <div><span className="text-[10px] text-[var(--text-muted)] block">Buyer's Order No</span><span className="font-bold text-[var(--on-surface)]">{ext.order.buyersOrderNumber}{ext.order.buyersOrderDate ? ` (${formatShortDate(ext.order.buyersOrderDate)})` : ''}</span></div>}
+                                    {ext.order.paymentTerms && <div><span className="text-[10px] text-[var(--text-muted)] block">Mode / Payment Terms</span><span className="font-bold text-[var(--on-surface)]">{ext.order.paymentTerms}</span></div>}
+                                    {ext.order.otherReferences && <div><span className="text-[10px] text-[var(--text-muted)] block">Other References</span><span className="font-bold text-[var(--on-surface)]">{ext.order.otherReferences}</span></div>}
+                                    {ext.order.termsOfDelivery && <div className="col-span-2"><span className="text-[10px] text-[var(--text-muted)] block">Terms of Delivery</span><span className="font-medium text-[var(--on-surface)]">{ext.order.termsOfDelivery}</span></div>}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {/* 3. Items List - Minimal Cards */}
                 <div className="space-y-4">
@@ -610,40 +760,72 @@ export default function VoucherDetailPage() {
                                 )}
                             </div>
                         ) : (
-                            items.map((item: any, idx: number) => (
-                                <div
-                                    key={idx}
-                                    className="bg-[var(--surface)] border border-[var(--border)] rounded-[24px] p-5 active:scale-[0.98] transition-transform flex justify-between items-start gap-4"
-                                >
-                                    <div className="space-y-1.5 flex-1">
-                                        <p
-                                            className="text-sm font-bold text-[var(--on-surface)] leading-snug cursor-pointer hover:text-[var(--primary)] transition-colors"
-                                            onClick={() => item.stock_item_id && navigate(`/stock/${item.stock_item_id}`)}
-                                        >
-                                            {item.stock_item_name || item.name}
-                                        </p>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <div className="bg-[var(--surface-variant)] px-2.5 py-1 rounded-lg text-[10px] font-bold text-[var(--on-surface)]">
-                                                {item.quantity} {item.unit}
+                            items.map((item: any, idx: number) => {
+                                const itemDesc = extractItemDescription(item);
+                                const hasHsn = item.hsn_code && item.hsn_code !== '-';
+                                return (
+                                    <div
+                                        key={idx}
+                                        className="bg-[var(--surface)] border border-[var(--border)] rounded-[24px] p-5 active:scale-[0.98] transition-transform flex justify-between items-start gap-4"
+                                    >
+                                        <div className="space-y-1.5 flex-1">
+                                            <p
+                                                className="text-sm font-bold text-[var(--on-surface)] leading-snug cursor-pointer hover:text-[var(--primary)] transition-colors"
+                                                onClick={() => item.stock_item_id && navigate(`/stock/${item.stock_item_id}`)}
+                                            >
+                                                {item.stock_item_name || item.name}
+                                            </p>
+                                            {itemDesc && (
+                                                <p className="text-xs text-[var(--text-muted)] whitespace-pre-line">{itemDesc}</p>
+                                            )}
+                                            {(item.batch_name || item.godown_name) && (
+                                                <p className="text-[10px] text-[var(--text-muted)] font-medium">
+                                                    {[item.batch_name ? `Batch: ${item.batch_name}` : '', item.godown_name ? `Godown: ${item.godown_name}` : ''].filter(Boolean).join(' • ')}
+                                                </p>
+                                            )}
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                {Number(item.quantity) > 0 && (
+                                                    <div className="bg-[var(--surface-variant)] px-2.5 py-1 rounded-lg text-[10px] font-bold text-[var(--on-surface)]">
+                                                        {item.quantity} {item.unit}
+                                                    </div>
+                                                )}
+                                                {Number(item.rate) > 0 && (
+                                                    <span className="text-[10px] text-[var(--text-muted)] font-medium">@ {formatCurrency(item.rate)}</span>
+                                                )}
+                                                {item.gst_rate > 0 && <span className="text-[9px] font-black text-amber-500 uppercase">GST {item.gst_rate}%</span>}
+                                                {hasHsn && <span className="text-[9px] font-black text-[var(--text-muted)] uppercase">HSN {item.hsn_code}</span>}
                                             </div>
-                                            <span className="text-[10px] text-[var(--text-muted)] font-medium">@ {formatCurrency(item.rate)}</span>
-                                            {item.gst_rate > 0 && <span className="text-[9px] font-black text-amber-500 uppercase">GST {item.gst_rate}%</span>}
-                                            <span className="text-[9px] font-black text-[var(--text-muted)] uppercase">HSN {item.hsn_code || '-'}</span>
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-sm font-black text-[var(--on-surface)]">
+                                                {formatCurrency(item.amount || (item.quantity * item.rate))}
+                                            </p>
+                                            {item.discount > 0 && (
+                                                <p className="text-[9px] font-bold text-emerald-500 mt-1">Disc -{item.discount}%</p>
+                                            )}
                                         </div>
                                     </div>
-                                    <div className="text-right">
-                                        <p className="text-sm font-black text-[var(--on-surface)]">
-                                            {formatCurrency(item.amount || (item.quantity * item.rate))}
-                                        </p>
-                                        {item.discount > 0 && (
-                                            <p className="text-[9px] font-bold text-emerald-500 mt-1">Disc -{item.discount}%</p>
-                                        )}
-                                    </div>
-                                </div>
-                            ))
+                                );
+                            })
                         )}
                     </div>
                 </div>
+
+                {/* 3b. Bill-by-Bill References (only when present) */}
+                {ext.billAllocations.length > 0 && (
+                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 space-y-2">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-muted)]">Bill-by-Bill References</p>
+                        <div className="flex flex-wrap gap-2">
+                            {ext.billAllocations.map((b: any, i: number) => (
+                                <span key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface-variant)] text-[11px] font-semibold text-[var(--on-surface)]">
+                                    <span>{b.bill_name || b.bill_type}</span>
+                                    {b.bill_type && <span className="text-[var(--text-muted)]">({b.bill_type})</span>}
+                                    {Number(b.amount) > 0 && <span className="font-mono font-bold">{formatCurrency(Number(b.amount))}</span>}
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* 4. Notes Section */}
                 <VoucherEditHistory companyId={selectedCompany?.id} voucherId={voucher.id} voucherGuid={voucher.guid || voucher.tally_guid} />

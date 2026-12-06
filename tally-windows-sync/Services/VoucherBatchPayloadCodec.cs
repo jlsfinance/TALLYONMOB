@@ -21,6 +21,7 @@ public static class VoucherBatchPayloadCodec
             var property = base.CreateProperty(member, serialization);
             if ((member.DeclaringType == typeof(VoucherLedgerEntry) &&
                  member.Name is nameof(VoucherLedgerEntry.BillAllocations) or nameof(VoucherLedgerEntry.BankAllocations))
+                || member.DeclaringType == typeof(VoucherInventoryEntry)
                 || (member.DeclaringType == typeof(Voucher) && member.Name == nameof(Voucher.InvoiceDetails)))
                 property.Ignored = false;
             return property;

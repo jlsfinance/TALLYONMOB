@@ -2,10 +2,12 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
-import { ArrowLeft, Printer, Share2, MessageCircle, Edit, MapPin, Hash } from 'lucide-react';
+import { ArrowLeft, Printer, Share2, MessageCircle, Edit, MapPin, Hash, ShieldCheck, Truck } from 'lucide-react';
 import { format } from 'date-fns';
 import { toast } from 'react-hot-toast';
 import { shareVoucherOnWhatsApp } from '@/lib/whatsappInvoice';
+import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemDescription, formatShortDate } from '@/lib/tallyDetails.mjs';
+import { useQrDataUrl } from '@/lib/qrCodeDataUrl';
 
 export default function InvoiceDetailPage() {
     const { id } = useParams();
@@ -97,15 +99,25 @@ export default function InvoiceDetailPage() {
 
                 salesData.sales_items = finalItems;
 
-                // Fallback for party_ledger_id
-                if (!salesData.party_ledger_id && salesData.party_ledger_name) {
+                // Fetch party ledger (by ID or name) for full Tally address/details fallback
+                if (salesData.party_ledger_id) {
                     const { data: pData } = await supabase
                         .from('ledgers')
-                        .select('id')
+                        .select('id, name, gstin, address, state, pincode, country, email, phone, tally_party_details')
+                        .eq('id', salesData.party_ledger_id)
+                        .maybeSingle();
+                    if (pData) salesData.party_ledger = pData;
+                } else if (salesData.party_ledger_name) {
+                    const { data: pData } = await supabase
+                        .from('ledgers')
+                        .select('id, name, gstin, address, state, pincode, country, email, phone, tally_party_details')
                         .eq('company_id', voucherData.company_id)
                         .ilike('name', salesData.party_ledger_name.trim())
                         .maybeSingle();
-                    if (pData) salesData.party_ledger_id = pData.id;
+                    if (pData) {
+                        salesData.party_ledger_id = pData.id;
+                        salesData.party_ledger = pData;
+                    }
                 }
 
                 setInvoice(salesData);
@@ -149,9 +161,21 @@ export default function InvoiceDetailPage() {
 
     if (!invoice) return null;
 
+    const ext = extractVoucherExtendedDetails(invoice, invoice?.party_ledger || null);
+    const metaPairs = buildInvoiceMetaPairs(ext);
+    const eInvoiceQrUrl = useQrDataUrl(ext.eInvoice.qrCode, 150);
+
+    // Dynamic column visibility: never render empty columns when data is missing
+    const lineItems = invoice.sales_items || [];
+    const hasHsn = lineItems.some((item: any) => item.hsn_code && item.hsn_code !== '-');
+    const hasQty = lineItems.some((item: any) => Number(item.quantity) > 0);
+    const hasRate = lineItems.some((item: any) => Number(item.rate) > 0);
+    const hasGst = lineItems.some((item: any) => Number(item.tax_rate ?? item.gst_rate ?? 0) > 0);
+    const hasBank = Boolean(selectedCompany?.bank_name || selectedCompany?.account_number || selectedCompany?.ifsc_code);
+
     // QR Code Generation
     const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(selectedCompany.name)}&am=${invoice.net_amount}&cu=INR`;
-    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(upiLink)}`;
+    const upiQrUrl = useQrDataUrl(upiId ? upiLink : '', 150);
 
     return (
         <div className="min-h-screen bg-gray-100 flex flex-col items-center py-8 font-sans text-gray-900 md:py-12 px-4 print:p-0 print:bg-white box-border">
@@ -203,67 +227,140 @@ export default function InvoiceDetailPage() {
                     </div>
                 </div>
 
-                {/* 2. Bill To Section */}
-                <div className="p-8 md:p-12 bg-gray-50 border-b border-gray-100 flex flex-col md:flex-row gap-12">
-                    <div className="flex-1 space-y-3">
-                        <p className="text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-200 pb-2 mb-2">Bill To</p>
-                        <h3
-                            className="text-xl font-black text-gray-900 cursor-pointer hover:text-blue-600 transition-colors"
-                            onClick={() => invoice.party_ledger_id && navigate(`/ledgers/${invoice.party_ledger_id}`)}
-                        >
-                            {invoice.party_ledger_name}
-                        </h3>
-                        <div className="text-xs font-medium text-gray-600 space-y-1">
-                            {invoice.party_gstin && (
-                                <p className="font-bold flex items-center gap-2"><Hash size={12} /> GSTIN: {invoice.party_gstin}</p>
-                            )}
-                            {/* Placeholder for address if available in future */}
-                            <p className="flex items-center gap-2 opacity-50"><MapPin size={12} /> Billing Address</p>
+                {/* 2. Bill To, Consignee & Invoice Meta Section (omits empty blocks) */}
+                <div className="p-8 md:p-12 bg-gray-50 border-b border-gray-100 space-y-6">
+                    <div className="flex flex-col md:flex-row gap-10">
+                        <div className="flex-1 space-y-2">
+                            <p className="text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-200 pb-2 mb-2">Bill To (Buyer)</p>
+                            <h3
+                                className="text-xl font-black text-gray-900 cursor-pointer hover:text-blue-600 transition-colors"
+                                onClick={() => invoice.party_ledger_id && navigate(`/ledgers/${invoice.party_ledger_id}`)}
+                            >
+                                {ext.partyMailingName || invoice.party_ledger_name}
+                            </h3>
+                            <div className="text-xs font-medium text-gray-600 space-y-1">
+                                {(ext.partyAddress || ext.partyState || ext.partyPincode) && (
+                                    <p className="flex items-start gap-2 whitespace-pre-line">
+                                        <MapPin size={12} className="shrink-0 mt-0.5 text-gray-400" />
+                                        <span>{[ext.partyAddress, [ext.partyState, ext.partyPincode].filter(Boolean).join(' - ')].filter(Boolean).join('\n')}</span>
+                                    </p>
+                                )}
+                                {ext.partyGstin && (
+                                    <p className="font-bold flex items-center gap-2"><Hash size={12} /> GSTIN: {ext.partyGstin}</p>
+                                )}
+                                {ext.placeOfSupply && (
+                                    <p className="font-semibold text-gray-700">Place of Supply: {ext.placeOfSupply}</p>
+                                )}
+                            </div>
                         </div>
+
+                        {ext.hasConsignee && (
+                            <div className="flex-1 space-y-2">
+                                <p className="text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-200 pb-2 mb-2">Consignee (Ship To)</p>
+                                {ext.consignee.name && <p className="text-base font-black text-gray-900">{ext.consignee.name}</p>}
+                                <div className="text-xs font-medium text-gray-600 space-y-1">
+                                    {(ext.consignee.address || ext.consignee.state || ext.consignee.pincode) && (
+                                        <p className="whitespace-pre-line">
+                                            {[ext.consignee.address, [ext.consignee.state, ext.consignee.pincode, ext.consignee.country].filter(Boolean).join(', ')].filter(Boolean).join('\n')}
+                                        </p>
+                                    )}
+                                    {ext.consignee.gstin && <p className="font-bold">GSTIN: {ext.consignee.gstin}</p>}
+                                </div>
+                            </div>
+                        )}
                     </div>
-                    <div className="flex-1 space-y-3">
-                        <p className="text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-200 pb-2 mb-2">Shipping / Supply</p>
-                        <p className="text-sm font-bold text-gray-900">Place of Supply: {invoice.place_of_supply || 'N/A'}</p>
-                        <p className="text-xs font-medium text-gray-500">Shipping Address Same as Billing</p>
-                    </div>
+
+                    {metaPairs.length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-4 border-t border-gray-200">
+                            {metaPairs.map((pair: any, idx: number) => (
+                                <div key={idx} className="bg-white border border-gray-200 rounded-lg px-3 py-2">
+                                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{pair.label}</p>
+                                    <p className="text-xs font-bold text-gray-900 mt-0.5">{pair.value}</p>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {ext.hasEInvoice && (
+                        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row gap-4 justify-between items-start">
+                            <div className="space-y-1.5 text-xs flex-1 min-w-0">
+                                <p className="text-[11px] font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                                    <ShieldCheck size={14} /> GST e-Invoice {ext.eInvoice.cancelled ? '(Cancelled)' : ''}
+                                </p>
+                                {ext.eInvoice.irn && <p className="font-mono text-[11px] font-bold text-gray-900 break-all">IRN: {ext.eInvoice.irn}</p>}
+                                <div className="flex flex-wrap gap-4 text-gray-700 font-semibold">
+                                    {ext.eInvoice.ackNo && <span>Ack No: <strong className="font-mono">{ext.eInvoice.ackNo}</strong></span>}
+                                    {ext.eInvoice.ackDate && <span>Ack Date: <strong>{formatShortDate(ext.eInvoice.ackDate)}</strong></span>}
+                                </div>
+                            </div>
+                            {eInvoiceQrUrl && (
+                                <img src={eInvoiceQrUrl} alt="e-Invoice QR" className="w-24 h-24 bg-white p-1.5 rounded-lg border border-emerald-200 shrink-0" />
+                            )}
+                        </div>
+                    )}
+
+                    {ext.hasEwayBill && (
+                        <div className="bg-blue-50/70 border border-blue-200 rounded-xl px-4 py-3 flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-800">
+                            <span className="font-black uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
+                                <Truck size={13} /> E-Way Bill
+                            </span>
+                            {ext.ewayBill.billNumber && <span>No: <strong className="font-mono">{ext.ewayBill.billNumber}</strong></span>}
+                            {ext.ewayBill.billDate && <span>Date: <strong>{formatShortDate(ext.ewayBill.billDate)}</strong></span>}
+                            {ext.ewayBill.distanceKm && <span>Distance: <strong>{ext.ewayBill.distanceKm} km</strong></span>}
+                            {ext.ewayBill.transportMode && <span>Mode: <strong>{ext.ewayBill.transportMode}</strong></span>}
+                            {ext.ewayBill.vehicleNumber && <span>Vehicle: <strong className="font-mono">{ext.ewayBill.vehicleNumber}</strong></span>}
+                            {ext.ewayBill.transporterName && <span>Transporter: <strong>{ext.ewayBill.transporterName}</strong></span>}
+                        </div>
+                    )}
                 </div>
 
-                {/* 3. Items Table */}
+                {/* 3. Items Table (omits empty columns) */}
                 <div className="p-8 md:p-12 flex-1">
                     <table className="w-full text-sm">
                         <thead className="bg-gray-100 print:bg-gray-100">
                             <tr>
                                 <th className="py-3 px-4 text-left font-black text-gray-900 uppercase tracking-wider text-xs w-12 rounded-l-lg">#</th>
                                 <th className="py-3 text-left font-black text-gray-900 uppercase tracking-wider text-xs">Description</th>
-                                <th className="py-3 text-center font-black text-gray-900 uppercase tracking-wider text-xs">HSN</th>
-                                <th className="py-3 text-center font-black text-gray-900 uppercase tracking-wider text-xs">Qty</th>
-                                <th className="py-3 text-right font-black text-gray-900 uppercase tracking-wider text-xs">Rate</th>
-                                <th className="py-3 text-center font-black text-gray-900 uppercase tracking-wider text-xs">GST %</th>
+                                {hasHsn && <th className="py-3 text-center font-black text-gray-900 uppercase tracking-wider text-xs">HSN</th>}
+                                {hasQty && <th className="py-3 text-center font-black text-gray-900 uppercase tracking-wider text-xs">Qty</th>}
+                                {hasRate && <th className="py-3 text-right font-black text-gray-900 uppercase tracking-wider text-xs">Rate</th>}
+                                {hasGst && <th className="py-3 text-center font-black text-gray-900 uppercase tracking-wider text-xs">GST %</th>}
                                 <th className="py-3 px-4 text-right font-black text-gray-900 uppercase tracking-wider text-xs rounded-r-lg">Amount</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
-                            {invoice.sales_items?.map((item: any, idx: number) => (
-                                <tr key={idx}>
-                                    <td className="py-4 px-4 text-gray-500 font-medium">{idx + 1}</td>
-                                    <td className="py-4">
-                                        <p
-                                            className="font-bold text-gray-900 cursor-pointer hover:text-blue-600 transition-colors"
-                                            onClick={() => item.stock_item_id && navigate(`/stock/${item.stock_item_id}`)}
-                                        >
-                                            {item.stock_item_name}
-                                        </p>
-                                        {Number(item.discount_percent) > 0 && (
-                                            <p className="text-[10px] text-emerald-600 font-bold mt-1">Includes Discount: {item.discount_percent}%</p>
-                                        )}
-                                    </td>
-                                    <td className="py-4 text-center text-gray-500 text-xs font-mono">{item.hsn_code}</td>
-                                    <td className="py-4 text-center font-bold text-gray-700">{item.quantity} {item.unit}</td>
-                                    <td className="py-4 text-right font-medium text-gray-600">{formatCurrency(item.rate)}</td>
-                                    <td className="py-4 text-center text-xs font-bold text-gray-500">{item.tax_rate}%</td>
-                                    <td className="py-4 px-4 text-right font-black text-gray-900">{formatCurrency(item.amount)}</td>
-                                </tr>
-                            ))}
+                            {lineItems.map((item: any, idx: number) => {
+                                const itemDesc = extractItemDescription(item);
+                                return (
+                                    <tr key={idx}>
+                                        <td className="py-4 px-4 text-gray-500 font-medium">{idx + 1}</td>
+                                        <td className="py-4">
+                                            <p
+                                                className="font-bold text-gray-900 cursor-pointer hover:text-blue-600 transition-colors"
+                                                onClick={() => item.stock_item_id && navigate(`/stock/${item.stock_item_id}`)}
+                                            >
+                                                {item.stock_item_name}
+                                            </p>
+                                            {itemDesc && (
+                                                <p className="text-[11px] text-gray-500 mt-0.5 whitespace-pre-line">{itemDesc}</p>
+                                            )}
+                                            {(item.batch_name || item.godown_name) && (
+                                                <p className="text-[10px] text-gray-400 mt-0.5">
+                                                    {[item.batch_name ? `Batch: ${item.batch_name}` : '', item.godown_name ? `Godown: ${item.godown_name}` : ''].filter(Boolean).join(' • ')}
+                                                </p>
+                                            )}
+                                            {Number(item.discount_percent) > 0 && (
+                                                <p className="text-[10px] text-emerald-600 font-bold mt-1">Includes Discount: {item.discount_percent}%</p>
+                                            )}
+                                        </td>
+                                        {hasHsn && <td className="py-4 text-center text-gray-500 text-xs font-mono">{item.hsn_code && item.hsn_code !== '-' ? item.hsn_code : ''}</td>}
+                                        {hasQty && <td className="py-4 text-center font-bold text-gray-700">{item.quantity} {item.unit}</td>}
+                                        {hasRate && <td className="py-4 text-right font-medium text-gray-600">{formatCurrency(item.rate)}</td>}
+                                        {hasGst && <td className="py-4 text-center text-xs font-bold text-gray-500">{Number(item.tax_rate ?? item.gst_rate ?? 0) > 0 ? `${item.tax_rate ?? item.gst_rate}%` : ''}</td>}
+                                        <td className="py-4 px-4 text-right font-black text-gray-900">{formatCurrency(item.amount)}</td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
@@ -271,19 +368,33 @@ export default function InvoiceDetailPage() {
                 {/* 4. Footer & Totals */}
                 <div className="bg-gray-50 p-8 md:p-12 border-t border-gray-200 break-inside-avoid">
                     <div className="flex flex-col md:flex-row gap-12">
-                        {/* Left: Bank & Notes */}
-                        <div className="flex-1 space-y-8">
-                            <div>
-                                <h4 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-3">Bank Details</h4>
-                                <div className="bg-white border border-gray-200 p-4 rounded-xl space-y-1 shadow-sm">
-                                    <p className="text-sm font-bold text-gray-900 uppercase">{selectedCompany.bank_name || 'Bank Not Added'}</p>
-                                    <div className="text-xs font-medium text-gray-500 grid grid-cols-2 gap-2 mt-2">
-                                        <span>A/C No: {selectedCompany.account_number || '-'}</span>
-                                        <span>IFSC: {selectedCompany.ifsc_code || '-'}</span>
-                                        <span className="col-span-2">Branch: {selectedCompany.branch_name || '-'}</span>
+                        {/* Left: Bank, Bill References & Notes */}
+                        <div className="flex-1 space-y-6">
+                            {hasBank && (
+                                <div>
+                                    <h4 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-3">Bank Details</h4>
+                                    <div className="bg-white border border-gray-200 p-4 rounded-xl space-y-1 shadow-sm">
+                                        {selectedCompany.bank_name && <p className="text-sm font-bold text-gray-900 uppercase">{selectedCompany.bank_name}</p>}
+                                        <div className="text-xs font-medium text-gray-500 grid grid-cols-2 gap-2 mt-2">
+                                            {selectedCompany.account_number && <span>A/C No: {selectedCompany.account_number}</span>}
+                                            {selectedCompany.ifsc_code && <span>IFSC: {selectedCompany.ifsc_code}</span>}
+                                            {selectedCompany.branch_name && <span className="col-span-2">Branch: {selectedCompany.branch_name}</span>}
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
+                            )}
+                            {ext.billAllocations.length > 0 && (
+                                <div>
+                                    <h4 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Bill References</h4>
+                                    <div className="flex flex-wrap gap-2">
+                                        {ext.billAllocations.map((b: any, i: number) => (
+                                            <span key={i} className="text-[11px] bg-white border border-gray-200 px-2.5 py-1 rounded-md font-semibold text-gray-700">
+                                                {b.bill_name || b.bill_type}{b.amount > 0 ? `: ${formatCurrency(b.amount)}` : ''}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                             <div>
                                 <h4 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Terms & Notes</h4>
                                 <p className="text-xs text-gray-500 italic leading-relaxed">
@@ -294,10 +405,10 @@ export default function InvoiceDetailPage() {
 
                         {/* MIDDLE: QR CODE */}
                         <div className="w-32 flex flex-col items-center justify-end pb-2">
-                            {upiId && !isEditingUpi ? (
+                            {upiId && !isEditingUpi && upiQrUrl ? (
                                 <div className="text-center group relative">
                                     <div className="bg-white p-2 rounded-lg border border-gray-200 shadow-sm inline-block">
-                                        <img src={qrCodeUrl} alt="UPI QR" className="w-24 h-24 mix-blend-multiply" />
+                                        <img src={upiQrUrl} alt="UPI QR" className="w-24 h-24 mix-blend-multiply" />
                                     </div>
                                     <p className="text-[10px] font-bold text-gray-500 mt-2 uppercase tracking-wide">Scan to Pay</p>
 

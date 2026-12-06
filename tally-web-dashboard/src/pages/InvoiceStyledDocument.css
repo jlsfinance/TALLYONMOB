@@ -6,7 +6,18 @@
 .styled-invoice-meta { flex: none; text-align: right; }
 .styled-invoice-meta b { color: var(--style-accent); font-size: 1.1em; }
 .styled-invoice-buyer { display: flex; flex-direction: column; gap: 3px; margin: 12px 0; }
+.styled-invoice-parties { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
+.styled-invoice-parties .styled-invoice-buyer { margin: 0; }
 .styled-invoice-buyer small { color: var(--style-accent); font-weight: bold; }
+.styled-invoice-meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 6px; margin: 10px 0; padding: 8px; background: #f8fafc; border: 1px solid #cbd8dc; border-radius: 4px; }
+.styled-invoice-meta-grid > div { display: flex; flex-direction: column; gap: 1px; }
+.styled-invoice-meta-grid small { font-size: 0.8em; color: #576579; text-transform: uppercase; font-weight: bold; }
+.styled-invoice-compliance { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 10px 0; padding: 8px 10px; border: 1px solid var(--style-accent); background: var(--style-tint); border-radius: 4px; }
+.styled-invoice-compliance-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; flex: 1; }
+.styled-invoice-compliance img { width: 72px; height: 72px; background: #fff; padding: 2px; border: 1px solid #cbd8dc; flex: none; }
+.styled-invoice-ewb { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 12px; padding: 6px 10px; background: #f1f5f9; border-left: 3px solid var(--style-accent); }
+.styled-invoice-item-sub { display: block; margin-top: 2px; font-size: 0.85em; color: #475569; white-space: pre-line; font-weight: normal; }
+.styled-invoice-bills { margin-top: 10px; padding: 6px 8px; background: #f8fafc; border: 1px solid #cbd8dc; font-size: 0.9em; }
 .styled-invoice-table-wrap { overflow-x: auto; }
 .styled-invoice table { width: 100%; border-collapse: collapse; table-layout: auto; }
 .styled-invoice th, .styled-invoice td { border: 1px solid #cbd8dc; padding: 5px 3px; text-align: right; vertical-align: top; }

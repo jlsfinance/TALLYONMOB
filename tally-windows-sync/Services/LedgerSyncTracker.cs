@@ -77,17 +77,28 @@ public sealed class LedgerSyncTracker
             ? ledger.Id.Trim()
             : $"{ledger.MasterId?.Trim()}|{ledger.Name?.Trim()}";
 
-    internal static string ComputeFingerprint(Ledger ledger) => string.Join("\u001F",
-        ledger.Name?.Trim() ?? string.Empty,
-        ledger.ParentGroup?.Trim() ?? string.Empty,
-        ledger.LedgerGroup?.Trim() ?? string.Empty,
-        ledger.OpeningBalance.ToString("0.####", CultureInfo.InvariantCulture),
-        ledger.ClosingBalance.ToString("0.####", CultureInfo.InvariantCulture),
-        ledger.Phone?.Trim() ?? string.Empty,
-        ledger.Email?.Trim() ?? string.Empty,
-        ledger.Gstin?.Trim() ?? string.Empty,
-        ledger.Pan?.Trim() ?? string.Empty,
-        ledger.Address?.Trim() ?? string.Empty,
-        ledger.MasterId?.Trim() ?? string.Empty,
-        ledger.AlterId?.Trim() ?? string.Empty);
+    internal static string ComputeFingerprint(Ledger ledger)
+    {
+        var detailsPart = ledger.PartyDetails == null || ledger.PartyDetails.Count == 0
+            ? string.Empty
+            : string.Join(";", ledger.PartyDetails.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                .Select(kv => $"{kv.Key}={kv.Value}"));
+        return string.Join("\u001F",
+            ledger.Name?.Trim() ?? string.Empty,
+            ledger.Alias?.Trim() ?? string.Empty,
+            ledger.ParentGroup?.Trim() ?? string.Empty,
+            ledger.LedgerGroup?.Trim() ?? string.Empty,
+            ledger.OpeningBalance.ToString("0.####", CultureInfo.InvariantCulture),
+            ledger.ClosingBalance.ToString("0.####", CultureInfo.InvariantCulture),
+            ledger.CreditPeriod?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            ledger.CreditLimit?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty,
+            ledger.Phone?.Trim() ?? string.Empty,
+            ledger.Email?.Trim() ?? string.Empty,
+            ledger.Gstin?.Trim() ?? string.Empty,
+            ledger.Pan?.Trim() ?? string.Empty,
+            ledger.Address?.Trim() ?? string.Empty,
+            ledger.MasterId?.Trim() ?? string.Empty,
+            ledger.AlterId?.Trim() ?? string.Empty,
+            detailsPart);
+    }
 }

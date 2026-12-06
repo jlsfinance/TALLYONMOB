@@ -1,4 +1,5 @@
 import { loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
+import { extractPartyDetails } from '@/lib/tallyDetails.mjs';
 import { cleanPhoneNumber } from '@/lib/whatsappInvoice';
 import { ReminderDialog } from '@/components/reminders/ReminderDialog';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
@@ -97,6 +98,7 @@ function LedgerDetail() {
 
     const periodFrom = customDateRange.from || fyDates.from;
     const periodTo = customDateRange.to || fyDates.to;
+    const partyDetails = useMemo(() => extractPartyDetails(ledger), [ledger]);
 
     // 1. Fetch Ledger & Transactions
     const loadLedgerDetails = useCallback(async () => {
@@ -142,6 +144,19 @@ function LedgerDetail() {
                 };
             }
             setLedger(ledgerData);
+            const parsedDetails = extractPartyDetails(ledgerData);
+            try {
+                const storedLimits = JSON.parse(localStorage.getItem('tallylink_credit_limits') || '{}');
+                if (storedLimits[id || ''] === undefined && parsedDetails.creditLimit > 0) {
+                    setCreditLimit(parsedDetails.creditLimit);
+                }
+            } catch {
+                if (parsedDetails.creditLimit > 0) setCreditLimit(parsedDetails.creditLimit);
+            }
+            const syncedNotes = [parsedDetails.description, parsedDetails.notes].filter(Boolean).join('\n');
+            if (syncedNotes) {
+                setNotes((prev) => (prev ? prev : syncedNotes));
+            }
 
             const statement = await loadLedgerPeriod(supabase, selectedCompany.id, targetPartyName,
                 ledgerData.opening_balance, periodFrom, periodTo, ledgerData.current_balance ?? ledgerData.closing_balance);
@@ -1048,8 +1063,56 @@ function LedgerDetail() {
                                     {renderPhoneSyncBadge()}
                                 </div>
                             </div>
-                            <div className="flex justify-between py-1"><span className="text-slate-400">GSTIN:</span><span className="font-mono text-white">{ledger.gstin || '-'}</span></div>
-                            <div className="flex justify-between py-1"><span className="text-slate-400">Address:</span><span className="text-right text-white max-w-[200px]">{ledger.address || '-'}</span></div>
+                            <div className="space-y-1.5 text-xs">
+                                {partyDetails.gstin && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">GSTIN:</span><span className="font-mono text-white text-right">{partyDetails.gstin}</span></div>
+                                )}
+                                {partyDetails.gstRegType && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">GST Reg Type:</span><span className="text-white text-right">{partyDetails.gstRegType}</span></div>
+                                )}
+                                {partyDetails.pan && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">PAN / IT No:</span><span className="font-mono text-white text-right">{partyDetails.pan}</span></div>
+                                )}
+                                {partyDetails.mailingName && partyDetails.mailingName !== ledger.name && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Mailing Name:</span><span className="text-white text-right max-w-[200px]">{partyDetails.mailingName}</span></div>
+                                )}
+                                {partyDetails.alias && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Alias:</span><span className="text-white text-right">{partyDetails.alias}</span></div>
+                                )}
+                                {partyDetails.contactPerson && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Contact Person:</span><span className="text-white text-right">{partyDetails.contactPerson}</span></div>
+                                )}
+                                {partyDetails.landlinePhone && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Phone:</span><span className="text-white text-right">{partyDetails.landlinePhone}</span></div>
+                                )}
+                                {partyDetails.fax && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Fax:</span><span className="text-white text-right">{partyDetails.fax}</span></div>
+                                )}
+                                {partyDetails.email && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Email:</span><a href={`mailto:${partyDetails.email}`} className="text-[#00E599] hover:underline text-right break-all">{partyDetails.email}</a></div>
+                                )}
+                                {partyDetails.emailCc && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Email CC:</span><span className="text-white text-right break-all">{partyDetails.emailCc}</span></div>
+                                )}
+                                {partyDetails.website && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Website:</span><a href={partyDetails.website.startsWith('http') ? partyDetails.website : `https://${partyDetails.website}`} target="_blank" rel="noreferrer" className="text-[#00E599] hover:underline text-right break-all">{partyDetails.website}</a></div>
+                                )}
+                                {partyDetails.address && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Address:</span><span className="text-right text-white max-w-[200px] whitespace-pre-line">{partyDetails.address}</span></div>
+                                )}
+                                {(partyDetails.state || partyDetails.pincode || partyDetails.country) && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Location:</span><span className="text-right text-white">{[partyDetails.state, partyDetails.pincode, partyDetails.country].filter(Boolean).join(', ')}</span></div>
+                                )}
+                                {(partyDetails.creditPeriodText || partyDetails.creditLimit > 0 || partyDetails.isBillwiseOn) && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Credit Terms:</span><span className="text-right text-white">{[partyDetails.creditPeriodText, partyDetails.creditLimit > 0 ? `Limit ₹${partyDetails.creditLimit.toLocaleString('en-IN')}` : '', partyDetails.isBillwiseOn ? 'Bill-by-Bill' : ''].filter(Boolean).join(' • ')}</span></div>
+                                )}
+                                {partyDetails.hasBankDetails && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Bank:</span><span className="text-right text-white max-w-[200px]">{[partyDetails.bank.name, partyDetails.bank.accountNumber ? `A/c ${partyDetails.bank.accountNumber}` : '', partyDetails.bank.ifsc ? `IFSC ${partyDetails.bank.ifsc}` : ''].filter(Boolean).join(' • ')}</span></div>
+                                )}
+                                {partyDetails.description && (
+                                    <div className="flex justify-between gap-3 py-1"><span className="text-slate-400">Description:</span><span className="text-right text-slate-200 max-w-[200px]">{partyDetails.description}</span></div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 )}
@@ -1531,9 +1594,57 @@ function LedgerDetail() {
                                     {renderPhoneSyncBadge()}
                                 </div>
                             </div>
-                            <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">GSTIN:</span><span className="text-xs font-mono text-white">{ledger.gstin || '-'}</span></div>
-                            <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">Parent Group:</span><span className="text-xs font-bold text-white">{ledger.parent_group || ledger.parent || '-'}</span></div>
-                            <div className="flex justify-between py-1.5"><span className="text-xs text-slate-400">Address:</span><span className="text-xs text-white max-w-xs text-right">{ledger.address || '-'}</span></div>
+                            {partyDetails.gstin && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">GSTIN:</span><span className="text-xs font-mono text-white text-right">{partyDetails.gstin}</span></div>
+                            )}
+                            {partyDetails.gstRegType && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">GST Reg Type:</span><span className="text-xs text-white text-right">{partyDetails.gstRegType}</span></div>
+                            )}
+                            {partyDetails.pan && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">PAN / IT No:</span><span className="text-xs font-mono text-white text-right">{partyDetails.pan}</span></div>
+                            )}
+                            {(ledger.parent_group || ledger.parent) && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Parent Group:</span><span className="text-xs font-bold text-white text-right">{ledger.parent_group || ledger.parent}</span></div>
+                            )}
+                            {partyDetails.mailingName && partyDetails.mailingName !== ledger.name && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Mailing Name:</span><span className="text-xs text-white text-right max-w-xs">{partyDetails.mailingName}</span></div>
+                            )}
+                            {partyDetails.alias && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Alias:</span><span className="text-xs text-white text-right">{partyDetails.alias}</span></div>
+                            )}
+                            {partyDetails.contactPerson && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Contact Person:</span><span className="text-xs text-white text-right">{partyDetails.contactPerson}</span></div>
+                            )}
+                            {partyDetails.landlinePhone && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Phone:</span><span className="text-xs text-white text-right">{partyDetails.landlinePhone}</span></div>
+                            )}
+                            {partyDetails.fax && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Fax:</span><span className="text-xs text-white text-right">{partyDetails.fax}</span></div>
+                            )}
+                            {partyDetails.email && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Email:</span><a href={`mailto:${partyDetails.email}`} className="text-xs text-[#00E599] hover:underline text-right break-all">{partyDetails.email}</a></div>
+                            )}
+                            {partyDetails.emailCc && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Email CC:</span><span className="text-xs text-white text-right break-all">{partyDetails.emailCc}</span></div>
+                            )}
+                            {partyDetails.website && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Website:</span><a href={partyDetails.website.startsWith('http') ? partyDetails.website : `https://${partyDetails.website}`} target="_blank" rel="noreferrer" className="text-xs text-[#00E599] hover:underline text-right break-all">{partyDetails.website}</a></div>
+                            )}
+                            {partyDetails.address && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Address:</span><span className="text-xs text-white max-w-xs text-right whitespace-pre-line">{partyDetails.address}</span></div>
+                            )}
+                            {(partyDetails.state || partyDetails.pincode || partyDetails.country) && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Location:</span><span className="text-xs text-white text-right">{[partyDetails.state, partyDetails.pincode, partyDetails.country].filter(Boolean).join(', ')}</span></div>
+                            )}
+                            {(partyDetails.creditPeriodText || partyDetails.creditLimit > 0 || partyDetails.isBillwiseOn) && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Credit Terms:</span><span className="text-xs text-white text-right">{[partyDetails.creditPeriodText, partyDetails.creditLimit > 0 ? `Limit ₹${partyDetails.creditLimit.toLocaleString('en-IN')}` : '', partyDetails.isBillwiseOn ? 'Bill-by-Bill' : ''].filter(Boolean).join(' • ')}</span></div>
+                            )}
+                            {partyDetails.hasBankDetails && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Bank Details:</span><span className="text-xs text-white max-w-xs text-right">{[partyDetails.bank.name, partyDetails.bank.accountNumber ? `A/c ${partyDetails.bank.accountNumber}` : '', partyDetails.bank.ifsc ? `IFSC ${partyDetails.bank.ifsc}` : ''].filter(Boolean).join(' • ')}</span></div>
+                            )}
+                            {partyDetails.description && (
+                                <div className="flex justify-between gap-4 py-1.5"><span className="text-xs text-slate-400">Description:</span><span className="text-xs text-slate-200 max-w-xs text-right">{partyDetails.description}</span></div>
+                            )}
                         </div>
                     </div>
                 )}

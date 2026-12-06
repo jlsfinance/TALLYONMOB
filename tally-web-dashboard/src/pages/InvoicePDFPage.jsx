@@ -19,6 +19,8 @@ import {
 import '../styles/Material3.css';
 import './InvoicePreview.css';
 import { InvoiceStyledDocument, renderStyledInvoicePDF, addSyncoraPDFFooter } from './InvoiceStyledDocument';
+import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemDescription, formatShortDate } from '../lib/tallyDetails.mjs';
+import { generateQrDataUrl, useQrDataUrl } from '../lib/qrCodeDataUrl';
 
 const INVOICE_STYLES = [
     { id: 'classic', name: 'Tally', description: 'Accounting grid', color: '#193a4a', tint: [255, 255, 255] },
@@ -233,7 +235,7 @@ export default function InvoicePDFPage() {
                             .eq('id', voucherData.party_ledger_id)
                             .eq('company_id', voucherData.company_id)
                             .maybeSingle(),
-                        'id, address, gstin, state, email, phone',
+                        'id, address, gstin, state, pincode, country, email, phone, tally_party_details',
                         'id, address, gstin, email, phone'
                     )
                     : voucherData.party_name
@@ -244,7 +246,7 @@ export default function InvoicePDFPage() {
                                 .eq('company_id', voucherData.company_id)
                                 .ilike('name', voucherData.party_name.trim())
                                 .maybeSingle(),
-                            'id, address, gstin, state, email, phone',
+                            'id, address, gstin, state, pincode, country, email, phone, tally_party_details',
                             'id, address, gstin, email, phone'
                         )
                         : Promise.resolve({ data: null });
@@ -554,6 +556,9 @@ export default function InvoicePDFPage() {
                         ...item,
                         stock_item_id: master.id,
                         stock_item_name: itemName,
+                        item_description: extractItemDescription(item),
+                        batch_name: item.batch_name || '',
+                        godown_name: item.godown_name || '',
                         hsn_code: resolveHsn(item.hsn_code, item.hsn, item.HsnCode, master.hsn_code),
                         unit: item.unit || item.Unit || master.unit || 'pcs',
                         gst_rate: gstRate,
@@ -728,18 +733,21 @@ export default function InvoicePDFPage() {
                         : Math.abs(residual) <= 10 ? residual : 0
                 );
 
+                const extLoaded = extractVoucherExtendedDetails(voucherData, partyDetails);
                 const sale = {
                     ...voucherData,
                     invoice_number: voucherData.voucher_number,
                     invoice_date: voucherData.voucher_date,
                     party_ledger_name: voucherData.party_name,
                     party_ledger_id: partyDetails.id || voucherData.party_ledger_id,
-                    party_gstin: partyGstin,
-                    party_address: tallyDetails.party_address || voucherData.party_address || partyDetails.address || '',
-                    party_state: partyState,
+                    party_ledger: partyDetails,
+                    party_gstin: extLoaded.partyGstin || partyGstin,
+                    party_address: extLoaded.partyAddress || '',
+                    party_state: extLoaded.partyState || partyState,
+                    party_pincode: extLoaded.partyPincode || '',
                     party_email: partyDetails.email || '',
                     party_phone: partyDetails.phone || '',
-                    place_of_supply: placeOfSupply,
+                    place_of_supply: extLoaded.placeOfSupply || placeOfSupply,
                     net_amount: netAmount,
                     taxable_amount: taxableAmount,
                     cgst_amount: cgstAmount,
@@ -970,10 +978,14 @@ export default function InvoicePDFPage() {
         const doc = new jsPDF('p', 'mm', 'a4');
         const type = String(invoice?.voucher_type || '').toLowerCase();
         if (template !== 'classic' && !type.includes('receipt') && !type.includes('payment')) {
-            renderStyledInvoicePDF(doc, { invoice, company: companyInfo, items, visibility: columnVisibility, theme: activeTemplate, formatDate, numberToWords, hsnSummary });
+            await renderStyledInvoicePDF(doc, { invoice, company: companyInfo, items, visibility: columnVisibility, theme: activeTemplate, formatDate, numberToWords, hsnSummary });
             await finishPDF(doc, action);
             return;
         }
+        const extPdf = extractVoucherExtendedDetails(invoice, invoice?.party_ledger || null);
+        const metaPairsPdf = buildInvoiceMetaPairs(extPdf);
+        const eInvoiceQrPng = extPdf.eInvoice.qrCode ? await generateQrDataUrl(extPdf.eInvoice.qrCode, 150) : '';
+        const upiQrPng = upiId ? await generateQrDataUrl(`upi://pay?pa=${upiId}&pn=${encodeURIComponent(companyInfo?.name || '')}&am=${invoice?.net_amount || 0}&cu=INR`, 150) : '';
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();
         const margin = 10;
@@ -1064,85 +1076,200 @@ export default function InvoicePDFPage() {
         doc.text(title, midX + ((pageWidth - margin - midX) / 2), rightY, { align: 'center' });
 
         const subY1 = y + 10;
-        const subY2 = y + 22; // Compacted rows
+        const headerBottom = y + headerH;
+        const hasHeaderRow2 = Boolean(extPdf.order.paymentTerms || extPdf.referenceNumber);
+        const subY2 = y + 20;
 
         doc.line(midX, subY1, pageWidth - margin, subY1);
-        doc.line(midX, subY2, pageWidth - margin, subY2);
+        if (hasHeaderRow2) doc.line(midX, subY2, pageWidth - margin, subY2);
 
         // Invoice No | Date
         const subMidX = midX + ((pageWidth - margin - midX) / 2);
-        doc.line(subMidX, subY1, subMidX, y + headerH);
+        doc.line(subMidX, subY1, subMidX, hasHeaderRow2 ? subY2 : headerBottom);
 
         // Row 1: Invoice No | Date
         doc.setFontSize(8);
         doc.setFont('helvetica', 'normal');
-        doc.text("Invoice No.", rightX, subY1 + 4);
-        doc.text("Dated", subMidX + 2, subY1 + 4);
+        doc.text("Invoice No.", rightX, subY1 + 3.8);
+        doc.text("Dated", subMidX + 2, subY1 + 3.8);
 
         doc.setFontSize(9);
         doc.setFont('helvetica', 'bold');
-        doc.text(invoice?.invoice_number || '-', rightX, subY1 + 9);
-        doc.text(formatDate(invoice?.invoice_date), subMidX + 2, subY1 + 9);
+        doc.text(invoice?.invoice_number || '-', rightX, subY1 + 8.5);
+        doc.text(formatDate(invoice?.invoice_date), subMidX + 2, subY1 + 8.5);
 
-        // Row 2: Mode/Terms
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'normal');
-        doc.text("Mode/Terms of Payment", rightX, subY2 + 4);
+        // Row 2: Payment Terms / Reference No (only if populated; no blank box!)
+        if (hasHeaderRow2) {
+            doc.setFontSize(7.5);
+            doc.setFont('helvetica', 'normal');
+            if (extPdf.order.paymentTerms && extPdf.referenceNumber) {
+                doc.line(subMidX, subY2, subMidX, headerBottom);
+                doc.text("Payment Terms", rightX, subY2 + 3.5);
+                doc.text("Reference No.", subMidX + 2, subY2 + 3.5);
+                doc.setFont('helvetica', 'bold');
+                doc.text(String(extPdf.order.paymentTerms).slice(0, 24), rightX, subY2 + 7.5);
+                doc.text(`${extPdf.referenceNumber}${extPdf.referenceDate ? ` (${formatShortDate(extPdf.referenceDate)})` : ''}`.slice(0, 24), subMidX + 2, subY2 + 7.5);
+            } else {
+                const lbl = extPdf.order.paymentTerms ? "Mode/Terms of Payment" : "Reference No.";
+                const val = extPdf.order.paymentTerms || `${extPdf.referenceNumber}${extPdf.referenceDate ? ` (${formatShortDate(extPdf.referenceDate)})` : ''}`;
+                doc.text(lbl, rightX, subY2 + 3.5);
+                doc.setFont('helvetica', 'bold');
+                doc.text(String(val).slice(0, 44), rightX, subY2 + 7.5);
+            }
+        }
 
         y += headerH;
 
         // --- BORDERS & GRID ---
         const contentStartY = y;
 
-        // --- SECOND INFO BAND: sale = Buyer (party), purchase = apna firm details ---
+        // --- SECOND INFO BAND: sale = Buyer (+ optional Consignee side-by-side), purchase = apna firm details ---
         doc.setFontSize(9);
-        const bandName = isPurchase ? (companyInfo?.name || 'Purchaser') : (invoice?.party_ledger_name || 'Cash');
-        const bandGstin = isPurchase ? companyInfo?.gstin : invoice?.party_gstin;
-        const bandState = isPurchase ? companyInfo?.state : (invoice?.party_state || invoice?.place_of_supply);
+        const bandName = isPurchase ? (companyInfo?.name || 'Purchaser') : (extPdf.partyMailingName || invoice?.party_ledger_name || 'Cash');
+        const bandGstin = isPurchase ? companyInfo?.gstin : extPdf.partyGstin;
+        const bandState = isPurchase ? companyInfo?.state : [extPdf.partyState, extPdf.partyPincode].filter(Boolean).join(' - ');
         const bandPhone = isPurchase ? companyInfo?.phone : null;
-        const bandAddr = isPurchase ? companyInfo?.address : invoice?.party_address;
-        const bandAddrLines = bandAddr ? doc.splitTextToSize(bandAddr, pageWidth - 2 * margin - 10) : [];
-        const partySectionH = Math.max(25, 15 + bandAddrLines.length * 4
-            + (bandPhone ? 4 : 0) + (bandGstin || bandState ? 4 : 0) + (invoice?.place_of_supply ? 4 : 0));
+        const bandAddr = isPurchase ? companyInfo?.address : extPdf.partyAddress;
+        const showConsigneePdf = !isPurchase && !isRcpPayP && extPdf.hasConsignee;
+        const contentWidth = pageWidth - 2 * margin;
+        const buyerBoxW = showConsigneePdf ? (contentWidth / 2) - 6 : contentWidth - 10;
+        const bandAddrLines = bandAddr ? doc.splitTextToSize(bandAddr, buyerBoxW) : [];
+        const shipAddrJoined = [extPdf.consignee.address, [extPdf.consignee.state, extPdf.consignee.pincode, extPdf.consignee.country].filter(Boolean).join(', ')].filter(Boolean).join('\n');
+        const shipAddrLines = showConsigneePdf && shipAddrJoined ? doc.splitTextToSize(shipAddrJoined, buyerBoxW) : [];
+        const buyerH = 14 + bandAddrLines.length * 3.8 + (bandPhone ? 4 : 0) + (bandGstin || bandState ? 4 : 0) + (extPdf.placeOfSupply ? 4 : 0);
+        const shipH = showConsigneePdf ? (14 + shipAddrLines.length * 3.8 + (extPdf.consignee.gstin ? 4 : 0)) : 0;
+        const partySectionH = Math.max(22, buyerH, shipH);
 
-        doc.rect(margin, y, pageWidth - 2 * margin, partySectionH);
+        doc.rect(margin, y, contentWidth, partySectionH);
+        if (showConsigneePdf) {
+            doc.line(margin + contentWidth / 2, y, margin + contentWidth / 2, y + partySectionH);
+        }
 
-        let partyY = y + 5;
-        // const leftX = margin + 4; // Reusing leftX from above
-
+        let partyY = y + 4.5;
         doc.setFontSize(8);
         doc.setFont('helvetica', 'bold');
         const partyLabel = isPurchase ? 'FIRM DETAILS (PURCHASER)' : isRcpPayP ? (isReceiptP ? 'PARTY (RECEIVED FROM)' : 'PARTY (PAID TO)') : 'BUYER (BILL TO)';
         doc.text(partyLabel, leftX, partyY);
-        partyY += 5;
+        partyY += 4.5;
 
-        doc.setFontSize(10);
-        doc.text(bandName, leftX, partyY);
-        partyY += 5;
+        doc.setFontSize(9.5);
+        doc.text(doc.splitTextToSize(bandName, buyerBoxW), leftX, partyY);
+        partyY += 4.5;
 
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9);
+        doc.setFontSize(8.5);
         if (bandAddrLines.length > 0) {
             doc.text(bandAddrLines, leftX, partyY);
-            partyY += (bandAddrLines.length * 4);
+            partyY += (bandAddrLines.length * 3.8) + 1;
         }
-
-        partyY += 2;
         if (bandPhone) {
             doc.setFont('helvetica', 'bold');
             doc.text(`Contact: ${bandPhone}`, leftX, partyY);
+            doc.setFont('helvetica', 'normal');
             partyY += 4;
         }
-        if (bandGstin || bandState) {
-            if (bandGstin) doc.text(`GSTIN/UIN: ${bandGstin}`, leftX, partyY);
-            if (bandState) {
-                doc.text(`State Name: ${bandState}`, bandGstin ? leftX + 80 : leftX, partyY);
+        if (bandGstin) {
+            doc.text(`GSTIN/UIN: ${bandGstin}`, leftX, partyY);
+            partyY += 4;
+        }
+        if (bandState || extPdf.placeOfSupply) {
+            const locText = [bandState ? `State: ${bandState}` : '', extPdf.placeOfSupply ? `Place of Supply: ${extPdf.placeOfSupply}` : ''].filter(Boolean).join('  |  ');
+            doc.text(doc.splitTextToSize(locText, buyerBoxW), leftX, partyY);
+        }
+
+        if (showConsigneePdf) {
+            let sy = y + 4.5;
+            const sx = margin + (contentWidth / 2) + 4;
+            doc.setFontSize(8);
+            doc.setFont('helvetica', 'bold');
+            doc.text('CONSIGNEE (SHIP TO)', sx, sy);
+            sy += 4.5;
+            if (extPdf.consignee.name) {
+                doc.setFontSize(9.5);
+                doc.text(doc.splitTextToSize(extPdf.consignee.name, buyerBoxW), sx, sy);
+                sy += 4.5;
             }
-            partyY += 4;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8.5);
+            if (shipAddrLines.length > 0) {
+                doc.text(shipAddrLines, sx, sy);
+                sy += (shipAddrLines.length * 3.8) + 1;
+            }
+            if (extPdf.consignee.gstin) {
+                doc.text(`GSTIN/UIN: ${extPdf.consignee.gstin}`, sx, sy);
+            }
         }
-        if (invoice?.place_of_supply) doc.text(`Place of Supply: ${invoice.place_of_supply}`, leftX, partyY);
 
         y += partySectionH; // Move Y past party section
+
+        // --- POPULATED DISPATCH / ORDER / REFERENCE METADATA (zero blank boxes) ---
+        if (!isRcpPayP && metaPairsPdf.length > 0) {
+            const metaRows = [];
+            for (let i = 0; i < metaPairsPdf.length; i += 2) {
+                const a = metaPairsPdf[i];
+                const b = metaPairsPdf[i + 1];
+                metaRows.push([
+                    `${a.label}: ${a.value}`,
+                    b ? `${b.label}: ${b.value}` : '',
+                ]);
+            }
+            autoTable(doc, {
+                startY: y,
+                body: metaRows,
+                theme: 'grid',
+                styles: { fontSize: 7.5, cellPadding: 1.4, textColor: [0, 0, 0], lineWidth: 0.1, lineColor: [0, 0, 0] },
+                margin: { left: margin, right: margin },
+            });
+            y = doc.lastAutoTable.finalY;
+        }
+
+        // --- GST E-INVOICE & E-WAY BILL BANDS (only when present) ---
+        if (!isRcpPayP && extPdf.hasEInvoice) {
+            const eTextW = eInvoiceQrPng ? (contentWidth - 28) : (contentWidth - 6);
+            const irnLines = extPdf.eInvoice.irn ? doc.splitTextToSize(`IRN: ${extPdf.eInvoice.irn}`, eTextW) : [];
+            const ackLine = [
+                extPdf.eInvoice.ackNo ? `Ack No: ${extPdf.eInvoice.ackNo}` : '',
+                extPdf.eInvoice.ackDate ? `Ack Date: ${formatShortDate(extPdf.eInvoice.ackDate)}` : '',
+                extPdf.eInvoice.irpSource ? `Source: ${extPdf.eInvoice.irpSource}` : '',
+            ].filter(Boolean).join('   |   ');
+            const eBoxH = Math.max(eInvoiceQrPng ? 24 : 11, 8 + irnLines.length * 3.6 + (ackLine ? 4.2 : 0));
+            doc.rect(margin, y, contentWidth, eBoxH);
+            let ey = y + 4;
+            doc.setFontSize(8);
+            doc.setFont('helvetica', 'bold');
+            doc.text(`GST e-Invoice${extPdf.eInvoice.cancelled ? ' (Cancelled)' : ''}`, margin + 3, ey);
+            ey += 4;
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(7.5);
+            if (irnLines.length > 0) {
+                doc.text(irnLines, margin + 3, ey);
+                ey += irnLines.length * 3.6;
+            }
+            if (ackLine) doc.text(ackLine, margin + 3, ey);
+            if (eInvoiceQrPng) {
+                doc.addImage(eInvoiceQrPng, 'PNG', pageWidth - margin - 23, y + 2, 20, 20);
+            }
+            y += eBoxH;
+        }
+
+        if (!isRcpPayP && extPdf.hasEwayBill) {
+            const ewbText = [
+                extPdf.ewayBill.billNumber ? `E-Way Bill No: ${extPdf.ewayBill.billNumber}` : 'E-Way Bill',
+                extPdf.ewayBill.billDate ? `Date: ${formatShortDate(extPdf.ewayBill.billDate)}` : '',
+                extPdf.ewayBill.distanceKm ? `Distance: ${extPdf.ewayBill.distanceKm} km` : '',
+                extPdf.ewayBill.transportMode ? `Mode: ${extPdf.ewayBill.transportMode}` : '',
+                extPdf.ewayBill.vehicleNumber ? `Vehicle: ${extPdf.ewayBill.vehicleNumber}` : '',
+                extPdf.ewayBill.transporterName ? `Transporter: ${extPdf.ewayBill.transporterName}` : '',
+                extPdf.ewayBill.transporterId ? `Transporter ID: ${extPdf.ewayBill.transporterId}` : '',
+            ].filter(Boolean).join('  |  ');
+            const ewbLines = doc.splitTextToSize(ewbText, contentWidth - 6);
+            const ewbH = 5 + ewbLines.length * 3.6;
+            doc.rect(margin, y, contentWidth, ewbH);
+            doc.setFontSize(7.5);
+            doc.setFont('helvetica', 'normal');
+            doc.text(ewbLines, margin + 3, y + 4);
+            y += ewbH;
+        }
 
         if (!isRcpPayP) {
         // --- ITEMS TABLE ---
@@ -1170,24 +1297,44 @@ export default function InvoicePDFPage() {
                 const hsnMatch = hsnSummary.find(h => h.hsn === summaryHsn(item.hsn_code));
                 if (hsnMatch && hsnMatch.gst_rate > 0) displayGst = hsnMatch.gst_rate;
             }
+            const descLines = [
+                item.stock_item_name || 'Item',
+                item.item_description || extractItemDescription(item),
+                [item.batch_name ? `Batch: ${item.batch_name}` : '', item.godown_name ? `Godown: ${item.godown_name}` : ''].filter(Boolean).join(' • '),
+            ].filter(Boolean).join('\n');
 
             return {
                 sno: index + 1,
-                desc: item.stock_item_name || 'Item',
-                hsn: item.hsn_code || '-',
-                gst: displayGst > 0 ? `${displayGst}%` : '0%', // Format cleanly
+                desc: descLines,
+                hsn: item.hsn_code && item.hsn_code !== '-' ? item.hsn_code : '',
+                gst: displayGst > 0 ? `${displayGst}%` : '',
                 qty: item.quantity || 0,
                 rate: formatNumber(item.rate),
                 unit: item.unit || '',
-                disc: item.discount ? `${item.discount}%` : '',
+                disc: (Number(item.discount) || Number(item.discount_percent)) ? `${item.discount || item.discount_percent}%` : '',
                 amount: formatNumber(item.amount)
             };
         });
+
+        const totalQtyVal = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+        const footRow = {
+            sno: '',
+            desc: 'Total',
+            ...(columnVisibility.hasHSN ? { hsn: '' } : {}),
+            ...(columnVisibility.hasGST ? { gst: '' } : {}),
+            ...(columnVisibility.hasQty ? { qty: totalQtyVal.toString() } : {}),
+            ...(columnVisibility.hasRate ? { rate: '' } : {}),
+            ...(columnVisibility.hasUnit ? { unit: '' } : {}),
+            ...(_hasDisc ? { disc: '' } : {}),
+            amount: formatNumber(invoice.taxable_amount),
+        };
 
         autoTable(doc, {
             startY: y,
             columns: tableColumns,
             body: tableBody,
+            foot: [footRow],
+            showFoot: 'lastPage',
             theme: 'plain',
             styles: {
                 lineWidth: 0.1,
@@ -1204,6 +1351,13 @@ export default function InvoicePDFPage() {
                 halign: 'center',
                 lineWidth: 0.1,
                 lineColor: [0, 0, 0]
+            },
+            footStyles: {
+                fillColor: [245, 247, 250],
+                textColor: [0, 0, 0],
+                fontStyle: 'bold',
+                lineWidth: 0.1,
+                lineColor: [0, 0, 0],
             },
             columnStyles: {
                 sno: { halign: 'center', cellWidth: 10 },
@@ -1222,21 +1376,6 @@ export default function InvoicePDFPage() {
         });
 
         y = doc.lastAutoTable.finalY;
-
-        // --- TOTALS ROW ---
-        doc.line(margin, y, pageWidth - margin, y);
-        y += 1;
-
-        const totalQtyVal = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
-
-        // Align totals with columns - simplified approach
-        doc.setFont('helvetica', 'bold');
-        doc.text('Total', margin + 60, y + 5, { align: 'right' });
-        doc.text(totalQtyVal.toString(), pageWidth - margin - 85, y + 5, { align: 'right' }); // Approx Qty col
-        doc.text(formatNumber(invoice.taxable_amount), pageWidth - margin - 2, y + 5, { align: 'right' }); // Amount col
-
-        y += 6;
-        doc.line(margin, y, pageWidth - margin, y);
         } else {
             // --- RECEIPT/PAYMENT: Dr/Cr particulars table ---
             const rcpRows = ledgerLineEntries.filter(l => l.ledger_name && Math.abs(Number(l.amount) || 0) > 0);
@@ -1321,6 +1460,16 @@ export default function InvoicePDFPage() {
 
         doc.line(margin, y, pageWidth - margin, y);
 
+        if (extPdf.billAllocations.length > 0) {
+            const billLine = `Bill References: ${extPdf.billAllocations.map(b => `${b.bill_name || b.bill_type}${b.amount > 0 ? ` (Rs. ${formatNumber(b.amount)})` : ''}`).join('  |  ')}`;
+            const billWrapped = doc.splitTextToSize(billLine, pageWidth - 2 * margin - 4);
+            doc.setFontSize(7.5);
+            doc.setFont('helvetica', 'normal');
+            doc.text(billWrapped, margin + 2, y + 4);
+            y += billWrapped.length * 3.8 + 2;
+            doc.line(margin, y, pageWidth - margin, y);
+        }
+
         // --- TAX ANALYSIS (HSN SUMMARY) ---
         if (columnVisibility.hasGST && hsnSummary.length > 0) {
             y += 4;
@@ -1398,7 +1547,7 @@ export default function InvoicePDFPage() {
         const footerH = 30;
         const contentW = pageWidth - 2 * margin;
 
-        if (upiId) {
+        if (upiQrPng) {
             // 3 Columns: Bank (40%), QR (20%), Sign (40%)
             const col1X = margin + (contentW * 0.4);
             const col2X = margin + (contentW * 0.6);
@@ -1406,43 +1555,43 @@ export default function InvoicePDFPage() {
             doc.line(col1X, footerY, col1X, footerY + footerH);
             doc.line(col2X, footerY, col2X, footerY + footerH);
 
-            // Fetch and Draw QR
             try {
-                const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=${upiId}&pn=${encodeURIComponent(companyInfo?.name || '')}&am=${invoice.net_amount}&cu=INR`)}`;
-
-                const loadImage = (src) => new Promise((resolve, reject) => {
-                    const img = new Image();
-                    img.crossOrigin = "Anonymous";
-                    img.onload = () => resolve(img);
-                    img.onerror = reject;
-                    img.src = src;
-                });
-
-                const qrImg = await loadImage(qrUrl);
                 const qrSize = 20;
                 const qrX = col1X + ((col2X - col1X) - qrSize) / 2;
                 const qrY = footerY + (footerH - qrSize) / 2 - 2;
-                doc.addImage(qrImg, 'PNG', qrX, qrY, qrSize, qrSize);
+                doc.addImage(upiQrPng, 'PNG', qrX, qrY, qrSize, qrSize);
                 doc.setFontSize(8);
                 doc.text("Scan to Pay", col1X + ((col2X - col1X) / 2), qrY + qrSize + 4, { align: 'center' });
-
             } catch (err) {
-                console.error("Failed to load QR for PDF", err);
+                console.error("Failed to draw QR for PDF", err);
             }
         } else {
             const middleX = pageWidth / 2;
             doc.line(middleX, footerY, middleX, footerY + footerH); // Vertical split
         }
 
-        // Left: Bank Details
-        doc.setFontSize(9);
-        doc.text('Company\'s Bank Details', margin + 2, footerY + 4);
-        doc.setFont('helvetica', 'bold');
-        doc.text(`Bank Name: ${companyInfo?.bank_name || '-'}`, margin + 2, footerY + 9);
-        doc.text(`A/C No: ${companyInfo?.bank_account || '-'}`, margin + 2, footerY + 14);
-        doc.text(`IFS Code: ${companyInfo?.bank_ifsc || '-'}`, margin + 2, footerY + 19);
-        if (companyInfo?.bank_branch) {
-            doc.text(`Branch: ${companyInfo?.bank_branch}`, margin + 2, footerY + 24);
+        // Left: Bank Details (only render populated bank lines, otherwise show narration/declaration)
+        doc.setFontSize(8.5);
+        let bankCursorY = footerY + 4.5;
+        if (companyInfo?.bank_name || companyInfo?.bank_account || companyInfo?.bank_ifsc) {
+            doc.setFont('helvetica', 'bold');
+            doc.text("Company's Bank Details", margin + 2, bankCursorY);
+            bankCursorY += 4.5;
+            doc.setFont('helvetica', 'normal');
+            if (companyInfo?.bank_name) { doc.text(`Bank Name: ${companyInfo.bank_name}`, margin + 2, bankCursorY); bankCursorY += 4.2; }
+            if (companyInfo?.bank_account) { doc.text(`A/C No: ${companyInfo.bank_account}`, margin + 2, bankCursorY); bankCursorY += 4.2; }
+            if (companyInfo?.bank_ifsc) { doc.text(`IFS Code: ${companyInfo.bank_ifsc}`, margin + 2, bankCursorY); bankCursorY += 4.2; }
+            if (companyInfo?.bank_branch) { doc.text(`Branch: ${companyInfo.bank_branch}`, margin + 2, bankCursorY); }
+        } else if (invoice?.narration) {
+            doc.setFont('helvetica', 'bold');
+            doc.text('Narration:', margin + 2, bankCursorY);
+            bankCursorY += 4.2;
+            doc.setFont('helvetica', 'normal');
+            doc.text(doc.splitTextToSize(String(invoice.narration), (upiQrPng ? contentW * 0.4 : contentW * 0.5) - 6).slice(0, 4), margin + 2, bankCursorY);
+        } else {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(7.5);
+            doc.text(doc.splitTextToSize('We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.', (upiQrPng ? contentW * 0.4 : contentW * 0.5) - 6), margin + 2, bankCursorY);
         }
         doc.setFont('helvetica', 'normal');
 
@@ -1539,6 +1688,11 @@ export default function InvoicePDFPage() {
             upi_id: upiId || companyInfo?.upi_id || ''
         });
     };
+
+    const ext = useMemo(() => extractVoucherExtendedDetails(invoice || {}, invoice?.party_ledger || null), [invoice]);
+    const metaPairs = useMemo(() => buildInvoiceMetaPairs(ext), [ext]);
+    const eInvoiceQrUrl = useQrDataUrl(ext.eInvoice.qrCode, 150);
+    const upiQrUrl = useQrDataUrl(upiId && invoice ? `upi://pay?pa=${upiId}&pn=${encodeURIComponent(companyInfo?.name || '')}&am=${invoice.net_amount || 0}&cu=INR` : '', 150);
 
     if (!selectedCompany) {
         return <div className="page-m3 flex justify-center items-center"><p>Please select a company first</p></div>;
@@ -1781,39 +1935,18 @@ export default function InvoicePDFPage() {
                                                         <p className="font-bold">{formatDate(invoice.invoice_date)}</p>
                                                     </div>
                                                 </div>
-                                                {/* Only show Delivery Note / Mode of Payment if data exists */}
-                                                {(invoice.delivery_note || invoice.payment_mode || invoice.voucher_type) && (
-                                                    <div className="grid grid-cols-2">
-                                                        {invoice.delivery_note ? (
-                                                            <div className="p-2 border-r border-black border-b border-black">
-                                                                <p className="font-semibold">Delivery Note</p>
-                                                                <p>{invoice.delivery_note}</p>
+                                                {/* Only populated Tally reference/dispatch/order pairs (zero blank boxes) */}
+                                                {metaPairs.length > 0 && (
+                                                    <div className="grid grid-cols-2 border-t border-black">
+                                                        {metaPairs.map((pair, idx) => (
+                                                            <div
+                                                                key={idx}
+                                                                className={`p-1.5 border-b border-black ${idx % 2 === 0 && idx + 1 < metaPairs.length ? 'border-r border-black' : ''} ${idx === metaPairs.length - 1 && idx % 2 === 0 ? 'col-span-2' : ''}`}
+                                                            >
+                                                                <p className="font-semibold text-[10px]">{pair.label}</p>
+                                                                <p className="text-[11px]">{pair.value}</p>
                                                             </div>
-                                                        ) : (
-                                                            <div className="p-2 border-r border-black border-b border-black"></div>
-                                                        )}
-                                                        <div className="p-2 border-b border-black">
-                                                            <p className="font-semibold">Mode/Terms</p>
-                                                            <p>{invoice.payment_mode || invoice.voucher_type}</p>
-                                                        </div>
-                                                    </div>
-                                                )}
-                                                {/* Buyer's Order - only if exists */}
-                                                {(invoice.buyers_order_number || invoice.dispatch_through || invoice.destination) && (
-                                                    <div className="grid grid-cols-2">
-                                                        <div className="p-2 border-r border-black">
-                                                            {invoice.buyers_order_number && (
-                                                                <><p className="font-semibold">Buyer's Order No.</p><p>{invoice.buyers_order_number}</p></>
-                                                            )}
-                                                            {invoice.dispatch_through && (
-                                                                <><p className="font-semibold mt-1">Dispatch Through</p><p>{invoice.dispatch_through}</p></>
-                                                            )}
-                                                        </div>
-                                                        <div className="p-2">
-                                                            {invoice.destination && (
-                                                                <><p className="font-semibold">Destination</p><p>{invoice.destination}</p></>
-                                                            )}
-                                                        </div>
+                                                        ))}
                                                     </div>
                                                 )}
                                             </div>
@@ -1837,45 +1970,99 @@ export default function InvoicePDFPage() {
                                             <span className="text-[7px] shrink-0 ml-1">{invoice.party_state || invoice.place_of_supply}</span>
                                         )}
                                     </div>
-                                    <div className="md:hidden px-1 text-[8px]">
+                                    <div className="md:hidden px-1 text-[8px] space-y-0.5 pb-1">
                                         {isPurchaseVch && companyInfo?.phone && <p>Contact: {companyInfo.phone}</p>}
-                                        {!isPurchaseVch && invoice.party_address && (
-                                            <p className="whitespace-pre-wrap break-words">{invoice.party_address}</p>
+                                        {!isPurchaseVch && ext.partyAddress && (
+                                            <p className="whitespace-pre-wrap break-words">{ext.partyAddress}</p>
+                                        )}
+                                        {!isPurchaseVch && ext.hasConsignee && (
+                                            <p className="pt-0.5 text-[7.5px] border-t border-gray-300">
+                                                <b>Ship To:</b> {[ext.consignee.name, ext.consignee.address, ext.consignee.state, ext.consignee.pincode, ext.consignee.gstin ? `GSTIN ${ext.consignee.gstin}` : ''].filter(Boolean).join(', ')}
+                                            </p>
+                                        )}
+                                        {metaPairs.length > 0 && (
+                                            <p className="pt-0.5 text-[7.5px] border-t border-gray-300">
+                                                {metaPairs.map((p) => `${p.label}: ${p.value}`).join(' • ')}
+                                            </p>
                                         )}
                                     </div>
                                     {/* Desktop: Full details */}
                                     <div className="hidden md:block">
-                                        <div className="bg-gray-100 px-2 py-1 text-[10px] font-bold border-b border-black uppercase">{isPurchaseVch ? 'Firm Details (Purchaser)' : 'Buyer (Bill to)'}</div>
-                                        <div className="p-2 text-[10px]">
-                                            {isPurchaseVch ? (
-                                                <>
-                                                    <p className="font-bold text-sm uppercase">{companyInfo?.name}</p>
-                                                    <p className="whitespace-pre-wrap max-w-md my-1">{companyInfo?.address || ''}</p>
-                                                    <div className="flex gap-4 mt-2">
-                                                        {companyInfo?.gstin && <p><span className="font-semibold">GSTIN/UIN:</span> {companyInfo.gstin}</p>}
-                                                        {companyInfo?.phone && <p><span className="font-semibold">Contact:</span> {companyInfo.phone}</p>}
-                                                        {companyInfo?.email && <p><span className="font-semibold">Email:</span> {companyInfo.email}</p>}
+                                        <div className={(!isPurchaseVch && ext.hasConsignee) ? 'grid md:grid-cols-2' : ''}>
+                                            <div className={(!isPurchaseVch && ext.hasConsignee) ? 'md:border-r-2 border-black' : ''}>
+                                                <div className="bg-gray-100 px-2 py-1 text-[10px] font-bold border-b border-black uppercase">{isPurchaseVch ? 'Firm Details (Purchaser)' : 'Buyer (Bill to)'}</div>
+                                                <div className="p-2 text-[10px]">
+                                                    {isPurchaseVch ? (
+                                                        <>
+                                                            <p className="font-bold text-sm uppercase">{companyInfo?.name}</p>
+                                                            {companyInfo?.address && <p className="whitespace-pre-wrap max-w-md my-1">{companyInfo.address}</p>}
+                                                            <div className="flex flex-wrap gap-4 mt-2">
+                                                                {companyInfo?.gstin && <p><span className="font-semibold">GSTIN/UIN:</span> {companyInfo.gstin}</p>}
+                                                                {companyInfo?.phone && <p><span className="font-semibold">Contact:</span> {companyInfo.phone}</p>}
+                                                                {companyInfo?.email && <p><span className="font-semibold">Email:</span> {companyInfo.email}</p>}
+                                                            </div>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <p
+                                                                className="font-bold text-sm uppercase cursor-pointer hover:text-blue-600 transition-colors"
+                                                                onClick={() => invoice.party_ledger_id && navigate(`/ledgers/${invoice.party_ledger_id}`)}
+                                                            >
+                                                                {ext.partyMailingName || invoice.party_ledger_name}
+                                                            </p>
+                                                            {ext.partyAddress && <p className="whitespace-pre-wrap max-w-md my-1">{ext.partyAddress}</p>}
+                                                            <div className="flex flex-wrap gap-4 mt-1.5">
+                                                                {ext.partyGstin && <p><span className="font-semibold">GSTIN/UIN:</span> {ext.partyGstin}</p>}
+                                                                {(ext.partyState || ext.partyPincode || ext.placeOfSupply) && (
+                                                                    <p><span className="font-semibold">State Name:</span> {[ext.partyState, ext.partyPincode].filter(Boolean).join(' - ') || ext.placeOfSupply}</p>
+                                                                )}
+                                                            </div>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            {!isPurchaseVch && ext.hasConsignee && (
+                                                <div>
+                                                    <div className="bg-gray-100 px-2 py-1 text-[10px] font-bold border-b border-t md:border-t-0 border-black uppercase">Consignee (Ship to)</div>
+                                                    <div className="p-2 text-[10px]">
+                                                        {ext.consignee.name && <p className="font-bold text-sm uppercase">{ext.consignee.name}</p>}
+                                                        {ext.consignee.address && <p className="whitespace-pre-wrap max-w-md my-1">{ext.consignee.address}</p>}
+                                                        <div className="flex flex-wrap gap-4 mt-1.5">
+                                                            {ext.consignee.gstin && <p><span className="font-semibold">GSTIN/UIN:</span> {ext.consignee.gstin}</p>}
+                                                            {(ext.consignee.state || ext.consignee.pincode || ext.consignee.country) && (
+                                                                <p>{[ext.consignee.state, ext.consignee.pincode, ext.consignee.country].filter(Boolean).join(', ')}</p>
+                                                            )}
+                                                        </div>
                                                     </div>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <p
-                                                        className="font-bold text-sm uppercase cursor-pointer hover:text-blue-600 transition-colors"
-                                                        onClick={() => invoice.party_ledger_id && navigate(`/ledgers/${invoice.party_ledger_id}`)}
-                                                    >
-                                                        {invoice.party_ledger_name}
-                                                    </p>
-                                                    <p className="whitespace-pre-wrap max-w-md my-1">{invoice.party_address || ''}</p>
-                                                    <div className="flex gap-4 mt-2">
-                                                        {invoice.party_gstin && <p><span className="font-semibold">GSTIN/UIN:</span> {invoice.party_gstin}</p>}
-                                                        {(invoice.party_state || invoice.place_of_supply) && (
-                                                            <p><span className="font-semibold">State Name:</span> {invoice.party_state || invoice.place_of_supply}</p>
-                                                        )}
-                                                    </div>
-                                                </>
+                                                </div>
                                             )}
                                         </div>
                                     </div>
+                                    {ext.hasEInvoice && (
+                                        <div className="border-t border-black bg-emerald-50/40 px-1.5 md:px-2 py-1 md:py-1.5 flex items-center justify-between gap-2 md:gap-3 text-[8px] md:text-[10px]">
+                                            <div className="space-y-0.5 min-w-0">
+                                                <p className="font-bold uppercase text-emerald-900">GST e-Invoice {ext.eInvoice.cancelled ? '(Cancelled)' : ''}</p>
+                                                {ext.eInvoice.irn && <p className="font-mono break-all"><span className="font-semibold">IRN:</span> {ext.eInvoice.irn}</p>}
+                                                {(ext.eInvoice.ackNo || ext.eInvoice.ackDate) && (
+                                                    <p>
+                                                        {[ext.eInvoice.ackNo ? `Ack No: ${ext.eInvoice.ackNo}` : '', ext.eInvoice.ackDate ? `Ack Date: ${formatShortDate(ext.eInvoice.ackDate)}` : ''].filter(Boolean).join('  •  ')}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            {eInvoiceQrUrl && <img src={eInvoiceQrUrl} alt="e-Invoice QR" className="w-11 h-11 md:w-16 md:h-16 border border-black bg-white p-0.5 shrink-0" />}
+                                        </div>
+                                    )}
+                                    {ext.hasEwayBill && (
+                                        <div className="border-t border-black bg-blue-50/40 px-1.5 md:px-2 py-1 flex flex-wrap gap-x-3 md:gap-x-4 gap-y-0.5 text-[7.5px] md:text-[10px]">
+                                            <span className="font-bold uppercase">E-Way Bill:</span>
+                                            {ext.ewayBill.billNumber && <span className="font-mono">No. <b>{ext.ewayBill.billNumber}</b></span>}
+                                            {ext.ewayBill.billDate && <span>Dt. <b>{formatShortDate(ext.ewayBill.billDate)}</b></span>}
+                                            {ext.ewayBill.distanceKm && <span><b>{ext.ewayBill.distanceKm} km</b></span>}
+                                            {ext.ewayBill.transportMode && <span>Mode: <b>{ext.ewayBill.transportMode}</b></span>}
+                                            {ext.ewayBill.vehicleNumber && <span>Vehicle: <b className="font-mono">{ext.ewayBill.vehicleNumber}</b></span>}
+                                            {ext.ewayBill.transporterName && <span>Transporter: <b>{ext.ewayBill.transporterName}</b></span>}
+                                        </div>
+                                    )}
                                     {invoice.place_of_supply && (
                                         <p className="px-1 py-0.5 text-[8px] md:px-2 md:text-[10px]">
                                             <span className="font-semibold">Place of Supply:</span> {invoice.place_of_supply}
@@ -1915,8 +2102,16 @@ export default function InvoicePDFPage() {
                                                         >
                                                             {item.stock_item_name}
                                                         </span>
+                                                        {(item.item_description || item.batch_name || item.godown_name) && (
+                                                            <div className="font-normal text-[7px] md:text-[9px] text-gray-600 mt-0.5 whitespace-pre-line">
+                                                                {item.item_description}
+                                                                {(item.batch_name || item.godown_name) && (
+                                                                    <div>{[item.batch_name ? `Batch: ${item.batch_name}` : '', item.godown_name ? `Godown: ${item.godown_name}` : ''].filter(Boolean).join(' • ')}</div>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </div>
-                                                    {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black text-center">{item.hsn_code || ''}</div>}
+                                                    {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black text-center">{item.hsn_code && item.hsn_code !== '-' ? item.hsn_code : ''}</div>}
                                                     {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black text-center">{displayGstRate > 0 ? `${displayGstRate}%` : ''}</div>}
                                                     {columnVisibility.hasQty && <div className="w-7 md:w-14 p-0.5 md:p-1.5 border-r border-black text-center font-bold">{item.quantity}</div>}
                                                     {columnVisibility.hasRate && <div className="w-10 md:w-20 p-0.5 md:p-1.5 border-r border-black text-right">{formatNumber(item.rate)}</div>}
@@ -1991,6 +2186,16 @@ export default function InvoicePDFPage() {
                                         </div>
                                 </div>
                                 </div>
+                                {ext.billAllocations.length > 0 && (
+                                    <div className="border-b-2 border-black px-2 py-1 text-[8px] md:text-[10px] bg-gray-50 flex flex-wrap gap-x-4 gap-y-0.5">
+                                        <span className="font-bold">Bill References:</span>
+                                        {ext.billAllocations.map((b, i) => (
+                                            <span key={i}>
+                                                {b.bill_name || b.bill_type}{b.amount > 0 ? ` (Rs. ${formatNumber(b.amount)})` : ''}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
                                 </>)}
 
                                 {/* Receipt / Payment: Tally-style Dr/Cr voucher */}
@@ -2142,12 +2347,11 @@ export default function InvoicePDFPage() {
                                         </div>
                                         {/* Right: QR + Signatory */}
                                         <div className="p-1 flex flex-col items-center justify-between">
-                                            {upiId && (
+                                            {upiId && upiQrUrl && (
                                                 <img
-                                                    src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=${upiId}&pn=${encodeURIComponent(companyInfo?.name || '')}&am=${invoice.net_amount}&cu=INR`)}`}
+                                                    src={upiQrUrl}
                                                     alt="UPI QR"
                                                     className="w-8 h-8 mix-blend-multiply"
-                                                    crossOrigin="anonymous"
                                                 />
                                             )}
                                             <p className="text-right w-full text-[6px] mt-0.5">for <span className="font-bold">{companyInfo?.name}</span></p>
@@ -2175,14 +2379,13 @@ export default function InvoicePDFPage() {
 
                                     {/* QR Code (20%) */}
                                     <div className="col-span-1 border-r-2 border-black flex flex-col items-center justify-center p-2">
-                                        {upiId && (
+                                        {upiId && upiQrUrl && (
                                             <>
                                                 <div className="bg-white p-0.5">
                                                     <img
-                                                        src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=${upiId}&pn=${encodeURIComponent(companyInfo?.name || '')}&am=${invoice.net_amount}&cu=INR`)}`}
+                                                        src={upiQrUrl}
                                                         alt="UPI QR"
                                                         className="w-16 h-16 mix-blend-multiply"
-                                                        crossOrigin="anonymous"
                                                     />
                                                 </div>
                                                 <p className="text-[9px] font-bold mt-1 text-center uppercase tracking-tight">Scan to Pay</p>

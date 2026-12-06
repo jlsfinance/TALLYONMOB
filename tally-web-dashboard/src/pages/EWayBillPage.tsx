@@ -4,9 +4,10 @@ import { supabase } from '../lib/insforge';
 import {
     Truck, FileText, Search, Filter, QrCode, Download,
     CheckCircle, AlertTriangle, Clock, ChevronRight, Loader2,
-    MapPin, IndianRupee, Calendar, Hash, Eye, Copy, Check, Plus
+    MapPin, IndianRupee, Calendar, Hash, Eye, Copy, Check, Plus, ShieldCheck
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { extractVoucherExtendedDetails, formatShortDate } from '../lib/tallyDetails.mjs';
 
 interface EWayBill {
     id: string;
@@ -16,11 +17,18 @@ interface EWayBill {
     voucher_date: string;
     grand_total: number;
     ewb_number?: string;
+    ewb_date?: string;
     ewb_status: 'pending' | 'generated' | 'cancelled' | 'expired';
     hsn_code?: string;
     transport_mode?: string;
     vehicle_number?: string;
+    transporter_name?: string;
+    transporter_id?: string;
     distance_km?: number;
+    irn?: string;
+    irn_ack_no?: string;
+    irn_ack_date?: string;
+    source?: 'tally' | 'local';
 }
 
 const TRANSPORT_MODES = ['Road', 'Rail', 'Air', 'Ship'];
@@ -64,16 +72,50 @@ export default function EWayBillPage() {
                 .from('vouchers')
                 .select('*')
                 .eq('company_id', selectedCompany.id)
-                .in('voucher_type', ['Sales', 'Purchase'])
+                .in('voucher_type', ['Sales', 'Purchase', 'Credit Note', 'Debit Note'])
                 .or('is_deleted.is.null,is_deleted.eq.false')
                 .order('voucher_date', { ascending: false })
                 .limit(200);
 
-            // Filter invoices above ₹50,000 (E-Way Bill threshold)
-            const eligible = (data || []).filter(v =>
-                Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0) >= 50000
-            );
+            const allRows = data || [];
+            const tallyBills: EWayBill[] = [];
+            allRows.forEach((v: any) => {
+                const ext = extractVoucherExtendedDetails(v);
+                if (ext.hasEwayBill || ext.hasEInvoice) {
+                    tallyBills.push({
+                        id: `tally-${v.id}`,
+                        voucher_id: v.id,
+                        voucher_number: v.voucher_number || '',
+                        party_name: v.party_name || '',
+                        voucher_date: v.voucher_date || '',
+                        grand_total: Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0),
+                        ewb_number: ext.ewayBill.billNumber || '',
+                        ewb_date: ext.ewayBill.billDate || '',
+                        ewb_status: ext.eInvoice.cancelled ? 'cancelled' : 'generated',
+                        transport_mode: ext.ewayBill.transportMode || '',
+                        vehicle_number: ext.ewayBill.vehicleNumber || ext.dispatch.vehicleNumber || '',
+                        transporter_name: ext.ewayBill.transporterName || '',
+                        transporter_id: ext.ewayBill.transporterId || '',
+                        distance_km: Number(ext.ewayBill.distanceKm) || 0,
+                        irn: ext.eInvoice.irn || '',
+                        irn_ack_no: ext.eInvoice.ackNo || '',
+                        irn_ack_date: ext.eInvoice.ackDate || '',
+                        source: 'tally',
+                    });
+                }
+            });
+
+            // Filter invoices above ₹50,000 without an existing Tally E-Way Bill
+            const eligible = allRows.filter((v: any) => {
+                const ext = extractVoucherExtendedDetails(v);
+                const total = Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0);
+                return total >= 50000 && !ext.ewayBill.billNumber;
+            });
             setInvoices(eligible);
+            setGeneratedBills((prev) => {
+                const localOnly = prev.filter((b) => b.source !== 'tally');
+                return [...localOnly, ...tallyBills];
+            });
         } catch {
             toast.error('Failed to load invoices');
         } finally {
@@ -169,12 +211,12 @@ export default function EWayBillPage() {
                     <p className="text-xl font-bold text-blue-400">{invoices.length}</p>
                 </div>
                 <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--border)]">
-                    <p className="text-xs text-[var(--text-muted)]">Bills Generated</p>
+                    <p className="text-xs text-[var(--text-muted)]">Bills & IRNs</p>
                     <p className="text-xl font-bold text-green-400">{generatedBills.length}</p>
                 </div>
                 <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--border)]">
                     <p className="text-xs text-[var(--text-muted)]">Pending</p>
-                    <p className="text-xl font-bold text-amber-400">{invoices.length - generatedBills.length}</p>
+                    <p className="text-xl font-bold text-amber-400">{invoices.length}</p>
                 </div>
             </div>
 
@@ -324,21 +366,40 @@ export default function EWayBillPage() {
                             <p className="text-sm text-[var(--text-muted)]">Generate your first E-Way Bill</p>
                         </div>
                     ) : generatedBills.map(bill => (
-                        <div key={bill.id} className="bg-[var(--surface)] rounded-xl border border-[var(--border)] p-4">
-                            <div className="flex items-center justify-between mb-2">
+                        <div key={bill.id} className="bg-[var(--surface)] rounded-xl border border-[var(--border)] p-4 space-y-2">
+                            <div className="flex items-center justify-between">
                                 <div>
                                     <h3 className="font-medium text-[var(--on-surface)]">{bill.party_name}</h3>
-                                    <p className="text-xs text-[var(--text-muted)] mt-0.5">Invoice #{bill.voucher_number}</p>
+                                    <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                                        Invoice #{bill.voucher_number}{bill.voucher_date ? ` • ${formatShortDate(bill.voucher_date)}` : ''}
+                                    </p>
                                 </div>
-                                <span className="text-xs px-2.5 py-1 rounded-full bg-green-500/20 text-green-400 font-medium">
-                                    ✅ Generated
+                                <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${bill.ewb_status === 'cancelled' ? 'bg-rose-500/20 text-rose-400' : 'bg-green-500/20 text-green-400'}`}>
+                                    {bill.source === 'tally' ? (bill.ewb_status === 'cancelled' ? 'Cancelled in Tally' : 'Synced from Tally') : 'Generated'}
                                 </span>
                             </div>
-                            <div className="flex items-center gap-4 mt-2 text-xs text-[var(--text-muted)]">
-                                <span className="flex items-center gap-1"><Hash className="w-3 h-3" /> {bill.ewb_number}</span>
-                                <span className="flex items-center gap-1"><Truck className="w-3 h-3" /> {bill.vehicle_number}</span>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--text-muted)]">
+                                {bill.ewb_number && <span className="flex items-center gap-1 font-mono text-[var(--on-surface)]"><Hash className="w-3 h-3" /> EWB: {bill.ewb_number}</span>}
+                                {bill.ewb_date && <span>Date: {formatShortDate(bill.ewb_date)}</span>}
+                                {bill.vehicle_number && <span className="flex items-center gap-1"><Truck className="w-3 h-3" /> {bill.vehicle_number}</span>}
+                                {bill.distance_km ? <span>{bill.distance_km} km</span> : null}
+                                {bill.transport_mode && <span>{bill.transport_mode}</span>}
+                                {bill.transporter_name && <span>{bill.transporter_name}</span>}
                                 <span className="flex items-center gap-1"><IndianRupee className="w-3 h-3" /> {formatCurrency(bill.grand_total)}</span>
                             </div>
+                            {bill.irn && (
+                                <div className="pt-2 border-t border-[var(--border)]/60 text-xs space-y-1">
+                                    <p className="flex items-center gap-1.5 text-emerald-400 font-semibold">
+                                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                        <span className="font-mono break-all">IRN: {bill.irn}</span>
+                                    </p>
+                                    {(bill.irn_ack_no || bill.irn_ack_date) && (
+                                        <p className="text-[11px] text-[var(--text-muted)]">
+                                            {[bill.irn_ack_no ? `Ack No: ${bill.irn_ack_no}` : '', bill.irn_ack_date ? `Ack Date: ${formatShortDate(bill.irn_ack_date)}` : ''].filter(Boolean).join(' • ')}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     ))}
                 </div>

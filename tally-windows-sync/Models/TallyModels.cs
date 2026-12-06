@@ -53,6 +53,9 @@ namespace TallySyncApp.Models
         [JsonIgnore]
         public string? State { get; set; }
 
+        [JsonIgnore]
+        public Dictionary<string, object> PartyDetails { get; set; } = new();
+
         [JsonProperty("master_id")]
         public string? MasterId { get; set; }
 
@@ -131,6 +134,45 @@ namespace TallySyncApp.Models
 
         [JsonProperty("updated_at")]
         public DateTime? UpdatedAt { get; set; }
+
+        [JsonProperty("reference_number")]
+        public string? ReferenceNumber { get; set; }
+
+        [JsonProperty("reference_date")]
+        public string? ReferenceDate { get; set; }
+
+        [JsonProperty("party_gstin")]
+        public string? PartyGstin { get; set; }
+
+        [JsonProperty("eway_bill_number")]
+        public string? EwayBillNumber { get; set; }
+
+        [JsonProperty("vehicle_number")]
+        public string? VehicleNumber { get; set; }
+
+        [JsonProperty("transporter_name")]
+        public string? TransporterName { get; set; }
+
+        [JsonProperty("transporter_gstin")]
+        public string? TransporterGstin { get; set; }
+
+        [JsonProperty("transport_mode")]
+        public string? TransportMode { get; set; }
+
+        [JsonProperty("lr_number")]
+        public string? LrNumber { get; set; }
+
+        [JsonProperty("irn")]
+        public string? Irn { get; set; }
+
+        [JsonProperty("irn_ack_no")]
+        public string? IrnAckNo { get; set; }
+
+        [JsonProperty("irn_ack_date")]
+        public string? IrnAckDate { get; set; }
+
+        [JsonProperty("irn_qr_code")]
+        public string? IrnQrCode { get; set; }
 
         public override string ToString() => $"{VoucherType} #{VoucherNumber} - ₹{TotalAmount:N2}";
 
@@ -240,6 +282,27 @@ namespace TallySyncApp.Models
 
         [JsonProperty("taxability")]
         public string? Taxability { get; set; }
+
+        [JsonIgnore]
+        public string? ActualUnit { get; set; }
+
+        [JsonIgnore]
+        public string? ItemDescription { get; set; }
+
+        [JsonIgnore]
+        public string? GodownName { get; set; }
+
+        [JsonIgnore]
+        public string? BatchName { get; set; }
+
+        [JsonIgnore]
+        public decimal? CgstRate { get; set; }
+
+        [JsonIgnore]
+        public decimal? SgstRate { get; set; }
+
+        [JsonIgnore]
+        public decimal? IgstRate { get; set; }
     }
 
     public sealed class VoucherInvoiceDetails
@@ -248,6 +311,56 @@ namespace TallySyncApp.Models
         public string? PartyGstin { get; set; }
         public string? PartyState { get; set; }
         public string? PlaceOfSupply { get; set; }
+        public string? PartyMailingName { get; set; }
+        public string? PartyPincode { get; set; }
+        public string? PartyCountry { get; set; }
+        public string? GstRegistrationType { get; set; }
+        public string? ReferenceNumber { get; set; }
+        public string? ReferenceDate { get; set; }
+        public string? ConsigneeName { get; set; }
+        public string? ConsigneeGstin { get; set; }
+        public string? ConsigneeState { get; set; }
+        public string? ConsigneeCountry { get; set; }
+        public string? ConsigneePincode { get; set; }
+        public string? ConsigneeAddress { get; set; }
+        public string? DeliveryNote { get; set; }
+        public string? DeliveryNoteDate { get; set; }
+        public string? DispatchDocNo { get; set; }
+        public string? DispatchThrough { get; set; }
+        public string? Destination { get; set; }
+        public string? CarrierName { get; set; }
+        public string? LrNumber { get; set; }
+        public string? LrDate { get; set; }
+        public string? VehicleNumber { get; set; }
+        public string? BuyersOrderNumber { get; set; }
+        public string? BuyersOrderDate { get; set; }
+        public string? PaymentTerms { get; set; }
+        public string? OtherReferences { get; set; }
+        public string? TermsOfDelivery { get; set; }
+        public string? EwayBillNumber { get; set; }
+        public string? EwayBillDate { get; set; }
+        public string? EwayDocType { get; set; }
+        public string? EwaySubType { get; set; }
+        public string? EwayDistanceKm { get; set; }
+        public string? EwayTransportMode { get; set; }
+        public string? EwayTransporterName { get; set; }
+        public string? EwayTransporterId { get; set; }
+        public string? EwayDocNo { get; set; }
+        public string? EwayVehicleNumber { get; set; }
+        public string? EwayVehicleType { get; set; }
+        public string? EwayConsignorPlace { get; set; }
+        public string? EwayConsignorPincode { get; set; }
+        public string? EwayConsigneePlace { get; set; }
+        public string? EwayConsigneePincode { get; set; }
+        public string? Irn { get; set; }
+        public string? IrnAckNo { get; set; }
+        public string? IrnAckDate { get; set; }
+        public string? IrnQrCode { get; set; }
+        public bool? IrnCancelled { get; set; }
+        public string? IrnCancelDate { get; set; }
+        public string? IrnCancelReason { get; set; }
+        public string? IrnIrpSource { get; set; }
+        public List<Dictionary<string, object>> BillAllocations { get; } = new();
         public HashSet<string> ItemLedgerNames { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 

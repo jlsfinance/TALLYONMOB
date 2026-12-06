@@ -466,7 +466,20 @@ namespace TallySyncApp.Services
                         dict.Remove("ledger_entries");
                         dict.Remove("inventory_entries");
                         if (item is Voucher voucher)
+                        {
                             dict["tally_invoice_details"] = VoucherInvoiceXml.CloudPartyDetails(voucher.InvoiceDetails);
+                        }
+                        foreach (var optKey in new[]
+                        {
+                            "reference_number", "reference_date", "party_gstin",
+                            "eway_bill_number", "vehicle_number", "transporter_name",
+                            "transporter_gstin", "transport_mode", "lr_number",
+                            "irn", "irn_ack_no", "irn_ack_date", "irn_qr_code"
+                        })
+                        {
+                            if (dict.TryGetValue(optKey, out var optVal) && (optVal == null || string.IsNullOrWhiteSpace(optVal.ToString())))
+                                dict.Remove(optKey);
+                        }
 
                         // Live vouchers uploaded from Tally must clear any stale soft-delete flag.
                         dict["is_deleted"] = false;
@@ -528,10 +541,15 @@ namespace TallySyncApp.Services
                             }
                         }
                         
-                        // Remove unsupported columns
-                        dict.Remove("alias");
-                        dict.Remove("credit_period");
-                        dict.Remove("credit_limit");
+                        // Upload alias, credit_period, credit_limit & extended party metadata
+                        if (item is Ledger ledgerObj && ledgerObj.PartyDetails.Count > 0)
+                        {
+                            dict["tally_party_details"] = ledgerObj.PartyDetails;
+                        }
+                        else
+                        {
+                            dict["tally_party_details"] = null!;
+                        }
                         // NOTE: address column now exists in ledgers table - DO NOT REMOVE
                     }
                     // =============================================
@@ -754,6 +772,24 @@ namespace TallySyncApp.Services
                                 ["discount_percent"] = entry.DiscountPercent,
                                 ["tax_rate"] = entry.InvoiceTaxRate ?? entry.TaxRate ?? 0m
                             };
+                            if (entry.BilledQuantity.HasValue) stockRow["billed_quantity"] = entry.BilledQuantity.Value;
+                            if (entry.ActualQuantity.HasValue) stockRow["actual_quantity"] = entry.ActualQuantity.Value;
+                            if (!string.IsNullOrWhiteSpace(entry.BilledUnit)) stockRow["billed_unit"] = entry.BilledUnit;
+                            if (!string.IsNullOrWhiteSpace(entry.ActualUnit)) stockRow["actual_unit"] = entry.ActualUnit;
+                            if (!string.IsNullOrWhiteSpace(entry.GodownName)) stockRow["godown_name"] = entry.GodownName;
+                            if (!string.IsNullOrWhiteSpace(entry.BatchName)) stockRow["batch_name"] = entry.BatchName;
+                            if (!string.IsNullOrWhiteSpace(entry.Taxability)) stockRow["taxability"] = entry.Taxability;
+                            if (entry.CgstRate.HasValue) stockRow["cgst_rate"] = entry.CgstRate.Value;
+                            if (entry.SgstRate.HasValue) stockRow["sgst_rate"] = entry.SgstRate.Value;
+                            if (entry.IgstRate.HasValue) stockRow["igst_rate"] = entry.IgstRate.Value;
+                            if (!string.IsNullOrWhiteSpace(entry.ItemDescription))
+                            {
+                                stockRow["item_description"] = entry.ItemDescription;
+                            }
+                            // raw_data is NOT NULL in Supabase (default '{}'), so mixed batches must never emit null.
+                            stockRow["raw_data"] = !string.IsNullOrWhiteSpace(entry.ItemDescription)
+                                ? new Dictionary<string, string> { ["description"] = entry.ItemDescription }
+                                : new Dictionary<string, string>();
                             AddOwnerId(stockRow);
                             allStockEntries.Add(stockRow);
                             stockIdx++;
@@ -1803,11 +1839,7 @@ namespace TallySyncApp.Services
             {
                 AddAuthHeader();
 
-                var json = JsonConvert.SerializeObject(payload, new JsonSerializerSettings
-                {
-                    NullValueHandling = NullValueHandling.Ignore,
-                    DateFormatString = "yyyy-MM-dd"
-                });
+                var json = PostgrestBatchSerializer.Serialize(payload);
 
                 var content = new StringContent(json, Encoding.UTF8, "application/json");
                 

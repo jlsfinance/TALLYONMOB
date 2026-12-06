@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using Net.Codecrete.QrCodeGenerator;
 using TallySyncApp.Models;
 
 namespace TallySyncApp.Services
@@ -86,6 +87,12 @@ namespace TallySyncApp.Services
             sb.Append(".tax-summary{margin-top:0}.tax-summary tfoot{font-weight:700;background:#eef3f5}");
             sb.Append(".invoice-footer{margin-top:12px;border-top:1px solid #cfd8dc;break-inside:avoid}");
             sb.Append(".invoice-footer td{padding:7px 3px;vertical-align:top;overflow-wrap:anywhere}");
+            sb.Append(".meta-grid{margin-top:8px;border:1px solid #cfd8dc;font-size:9.5px}.meta-grid td{padding:4px 6px;border-bottom:1px solid #eceff1;border-right:1px solid #eceff1;vertical-align:top}.meta-grid tr:last-child td{border-bottom:none}.meta-grid td:last-child{border-right:none}");
+            sb.Append(".box{margin-top:8px;padding:6px 8px;border:1px solid #cfd8dc;background:#fafbfc;font-size:10px;break-inside:avoid}");
+            sb.Append(".einvoice-box{margin-top:8px;padding:6px 8px;border:1px solid #0B7A5A;background:#f4fbf8;font-size:9.5px;break-inside:avoid}");
+            sb.Append(".einvoice-cancelled{border-color:#c62828;background:#fff5f5}");
+            sb.Append(".qr-svg svg{width:76px;height:76px;display:block}");
+            sb.Append(".sub-desc{font-size:9px;color:#546e7a;margin-top:2px}");
             sb.Append(".totals td{padding:3px 4px}");
             sb.Append(".totals .row{border-top:1px solid #eceff1}");
             sb.Append(".totals .grand{border-top:2px solid #0B7A5A;font-size:13px;font-weight:700}");
@@ -129,43 +136,186 @@ namespace TallySyncApp.Services
             List<VoucherLedgerEntry> ledgers, VoucherInvoiceBankDetails? bankDetails)
         {
             bool purchase = v.VoucherType.Contains("purchase", StringComparison.OrdinalIgnoreCase);
-            sb.Append($"<table class='meta'><tr><td style='width:62%'><div class='lbl'>{(purchase ? "Supplier" : "Bill To")}</div>");
+            var d = v.InvoiceDetails;
+            bool hasConsignee = !string.IsNullOrWhiteSpace(d.ConsigneeName) || !string.IsNullOrWhiteSpace(d.ConsigneeAddress);
+
+            // Top party / invoice identity block
+            sb.Append("<table class='meta'><tr>");
+            sb.Append($"<td style='width:{(hasConsignee ? "34%" : "62%")}'>");
+            sb.Append($"<div class='lbl'>{(purchase ? "Supplier" : hasConsignee ? "Buyer (Bill To)" : "Bill To")}</div>");
             sb.Append($"<div class='party'>{Esc(v.PartyName ?? "-")}</div>");
-            AppendDetail(sb, null, v.InvoiceDetails.PartyAddress);
-            AppendDetail(sb, "GSTIN", v.InvoiceDetails.PartyGstin);
-            AppendDetail(sb, "State", v.InvoiceDetails.PartyState);
-            AppendDetail(sb, "Place of Supply", v.InvoiceDetails.PlaceOfSupply);
-            AppendDetail(sb, "Narration", v.Narration);
-            sb.Append("</td><td style='width:38%;text-align:right'>");
+            if (!string.IsNullOrWhiteSpace(d.PartyMailingName) && !string.Equals(d.PartyMailingName, v.PartyName, StringComparison.OrdinalIgnoreCase))
+                AppendDetail(sb, null, d.PartyMailingName);
+            AppendDetail(sb, null, d.PartyAddress);
+            AppendDetail(sb, "GSTIN", v.PartyGstin ?? d.PartyGstin);
+            AppendDetail(sb, "State", d.PartyState);
+            AppendDetail(sb, "Place of Supply", d.PlaceOfSupply);
+            if (!hasConsignee) AppendDetail(sb, "Narration", v.Narration);
+            sb.Append("</td>");
+
+            if (hasConsignee)
+            {
+                sb.Append("<td style='width:34%;padding-left:8px'><div class='lbl'>Consignee (Ship To)</div>");
+                sb.Append($"<div class='party'>{Esc(d.ConsigneeName ?? v.PartyName ?? "-")}</div>");
+                AppendDetail(sb, null, d.ConsigneeAddress);
+                AppendDetail(sb, "GSTIN", d.ConsigneeGstin);
+                AppendDetail(sb, "State", d.ConsigneeState);
+                sb.Append("</td>");
+            }
+
+            sb.Append($"<td style='width:{(hasConsignee ? "32%" : "38%")};text-align:right'>");
             sb.Append($"<div class='muted'>Invoice No: <b>{Esc(v.VoucherType)} / {Esc(v.VoucherNumber)}</b></div>");
-            sb.Append($"<div class='muted'>Date: <b>{v.VoucherDate:dd-MM-yyyy}</b></div></td></tr></table>");
+            sb.Append($"<div class='muted'>Date: <b>{v.VoucherDate:dd-MM-yyyy}</b></div>");
+            if (!string.IsNullOrWhiteSpace(d.ReferenceNumber ?? v.ReferenceNumber))
+                sb.Append($"<div class='muted'>Ref No: <b>{Esc(d.ReferenceNumber ?? v.ReferenceNumber)}</b>{(string.IsNullOrWhiteSpace(d.ReferenceDate ?? v.ReferenceDate) ? "" : " (" + Esc(FormatIsoDate(d.ReferenceDate ?? v.ReferenceDate)) + ")")}</div>");
+            sb.Append("</td></tr></table>");
+
+            if (hasConsignee && !string.IsNullOrWhiteSpace(v.Narration))
+                AppendDetail(sb, "Narration", v.Narration);
+
+            // Compact grid of only populated Dispatch / Order / Reference metadata (zero blank boxes)
+            var metaPairs = new List<(string Label, string Value)>();
+            void AddMeta(string label, string? val, string? dateVal = null)
+            {
+                if (string.IsNullOrWhiteSpace(val)) return;
+                var text = string.IsNullOrWhiteSpace(dateVal) ? val.Trim() : $"{val.Trim()} ({FormatIsoDate(dateVal)})";
+                metaPairs.Add((label, text));
+            }
+            AddMeta("Delivery Note", d.DeliveryNote, d.DeliveryNoteDate);
+            AddMeta("Mode / Terms of Payment", d.PaymentTerms);
+            AddMeta("Buyer's Order No.", d.BuyersOrderNumber, d.BuyersOrderDate);
+            AddMeta("Other References", d.OtherReferences);
+            AddMeta("Dispatch Doc No.", d.DispatchDocNo);
+            AddMeta("Dispatched Through", d.DispatchThrough);
+            AddMeta("Destination", d.Destination);
+            AddMeta("LR / RR No.", d.LrNumber ?? v.LrNumber, d.LrDate);
+            AddMeta("Motor Vehicle No.", d.VehicleNumber ?? v.VehicleNumber);
+            AddMeta("Carrier / Transporter", d.CarrierName ?? v.TransporterName);
+            AddMeta("Terms of Delivery", d.TermsOfDelivery);
+
+            if (metaPairs.Count > 0)
+            {
+                sb.Append("<table class='meta-grid'>");
+                for (int idx = 0; idx < metaPairs.Count; idx += 2)
+                {
+                    sb.Append("<tr>");
+                    sb.Append($"<td style='width:50%'><span class='lbl'>{Esc(metaPairs[idx].Label)}:</span> <b>{Esc(metaPairs[idx].Value)}</b></td>");
+                    if (idx + 1 < metaPairs.Count)
+                        sb.Append($"<td style='width:50%'><span class='lbl'>{Esc(metaPairs[idx + 1].Label)}:</span> <b>{Esc(metaPairs[idx + 1].Value)}</b></td>");
+                    else
+                        sb.Append("<td style='width:50%'></td>");
+                    sb.Append("</tr>");
+                }
+                sb.Append("</table>");
+            }
+
+            // e-Invoice IRN + Offline SVG QR strip (only when IRN/Ack/QR exists)
+            var irn = v.Irn ?? d.Irn;
+            var irnAckNo = v.IrnAckNo ?? d.IrnAckNo;
+            var irnAckDate = v.IrnAckDate ?? d.IrnAckDate;
+            var irnQr = v.IrnQrCode ?? d.IrnQrCode;
+            if (!string.IsNullOrWhiteSpace(irn) || !string.IsNullOrWhiteSpace(irnAckNo) || !string.IsNullOrWhiteSpace(irnQr))
+            {
+                bool cancelled = d.IrnCancelled == true;
+                sb.Append($"<div class='einvoice-box{(cancelled ? " einvoice-cancelled" : "")}'><table><tr><td>");
+                sb.Append($"<b>e-Invoice Details{(cancelled ? " (CANCELLED)" : "")}</b>");
+                AppendDetail(sb, "IRN", irn);
+                var ackParts = new List<string>();
+                if (!string.IsNullOrWhiteSpace(irnAckNo)) ackParts.Add($"Ack No: {Esc(irnAckNo)}");
+                if (!string.IsNullOrWhiteSpace(irnAckDate)) ackParts.Add($"Ack Date: {Esc(FormatIsoDate(irnAckDate))}");
+                if (!string.IsNullOrWhiteSpace(d.IrnIrpSource)) ackParts.Add($"IRP: {Esc(d.IrnIrpSource)}");
+                if (ackParts.Count > 0) sb.Append($"<div class='muted'>{string.Join(" &nbsp;|&nbsp; ", ackParts)}</div>");
+                if (cancelled && (!string.IsNullOrWhiteSpace(d.IrnCancelReason) || !string.IsNullOrWhiteSpace(d.IrnCancelDate)))
+                    AppendDetail(sb, "Cancel Info", $"{FormatIsoDate(d.IrnCancelDate)} {d.IrnCancelReason}".Trim());
+                sb.Append("</td>");
+                if (!string.IsNullOrWhiteSpace(irnQr))
+                {
+                    var svg = BuildQrSvg(irnQr);
+                    if (!string.IsNullOrWhiteSpace(svg))
+                        sb.Append($"<td style='width:84px;text-align:right;vertical-align:middle'><div class='qr-svg'>{svg}</div></td>");
+                }
+                sb.Append("</tr></table></div>");
+            }
+
+            // E-Way Bill bar (only when EWB exists)
+            var ewbNo = v.EwayBillNumber ?? d.EwayBillNumber;
+            if (!string.IsNullOrWhiteSpace(ewbNo))
+            {
+                var ewbParts = new List<string> { $"<b>E-Way Bill No:</b> {Esc(ewbNo)}" };
+                if (!string.IsNullOrWhiteSpace(d.EwayBillDate)) ewbParts.Add($"Date: {Esc(FormatIsoDate(d.EwayBillDate))}");
+                if (!string.IsNullOrWhiteSpace(d.EwaySubType)) ewbParts.Add($"Type: {Esc(d.EwayDocType ?? "Tax Invoice")} ({Esc(d.EwaySubType)})");
+                if (!string.IsNullOrWhiteSpace(d.EwayTransportMode ?? v.TransportMode)) ewbParts.Add($"Mode: {Esc(d.EwayTransportMode ?? v.TransportMode)}");
+                if (!string.IsNullOrWhiteSpace(d.EwayDistanceKm)) ewbParts.Add($"Distance: {Esc(d.EwayDistanceKm)} km");
+                if (!string.IsNullOrWhiteSpace(d.EwayVehicleNumber ?? v.VehicleNumber)) ewbParts.Add($"Vehicle: {Esc(d.EwayVehicleNumber ?? v.VehicleNumber)}");
+                if (!string.IsNullOrWhiteSpace(d.EwayTransporterName ?? v.TransporterName))
+                {
+                    var tId = !string.IsNullOrWhiteSpace(d.EwayTransporterId ?? v.TransporterGstin) ? $" ({Esc(d.EwayTransporterId ?? v.TransporterGstin)})" : "";
+                    ewbParts.Add($"Transporter: {Esc(d.EwayTransporterName ?? v.TransporterName)}{tId}");
+                }
+                sb.Append($"<div class='box'>{string.Join(" &nbsp;|&nbsp; ", ewbParts)}</div>");
+            }
 
             var items = v.InventoryEntries;
             var adjustments = InvoiceAdjustments(v, ledgers, purchase || IsCreditNote(v));
             var postedItemRate = items.Count == 1 && Rate(items[0]) == null
                 ? InferSinglePostedGstRate(items[0], adjustments) : null;
+
+            bool showHsn = items.Count == 0 || items.Any(i => !string.IsNullOrWhiteSpace(i.HsnCode));
             bool showActual = items.Any(i => i.ActualQuantity.HasValue && i.BilledQuantity.HasValue
                 && Math.Abs(i.BilledQuantity.Value) != Math.Abs(i.ActualQuantity.Value));
-            sb.Append("<table class='items'><colgroup><col style='width:4%'><col><col style='width:10%'>");
-            if (showActual) sb.Append("<col style='width:10%'>");
-            sb.Append("<col style='width:11%'><col style='width:11%'><col style='width:8%'><col style='width:8%'>");
-            sb.Append("<col style='width:8%'><col style='width:14%'></colgroup>");
-            sb.Append("<thead><tr><th>#</th><th>Description of Goods</th><th>HSN/SAC</th>");
+            bool showQty = items.Count == 0 || items.Any(i => (i.BilledQuantity ?? i.Quantity) != 0m);
+            bool showRate = items.Count == 0 || items.Any(i => i.Rate != 0m);
+            bool showUnit = items.Count == 0 || items.Any(i => !string.IsNullOrWhiteSpace(i.RateUnit ?? i.BilledUnit ?? i.Unit));
+            bool showDisc = items.Any(i => i.DiscountPercent != 0m);
+            bool showGst = items.Any(i => (Rate(i) ?? postedItemRate).HasValue) || adjustments.Any(a => GstComponent(a.LedgerName) != null);
+
+            sb.Append("<table class='items'><colgroup><col style='width:4%'><col>");
+            if (showHsn) sb.Append("<col style='width:10%'>");
+            if (showActual) sb.Append("<col style='width:9%'>");
+            if (showQty) sb.Append("<col style='width:10%'>");
+            if (showRate) sb.Append("<col style='width:11%'>");
+            if (showUnit) sb.Append("<col style='width:7%'>");
+            if (showDisc) sb.Append("<col style='width:8%'>");
+            if (showGst) sb.Append("<col style='width:8%'>");
+            sb.Append("<col style='width:14%'></colgroup>");
+
+            sb.Append("<thead><tr><th>#</th><th>Description of Goods</th>");
+            if (showHsn) sb.Append("<th>HSN/SAC</th>");
             if (showActual) sb.Append("<th class='num'>Actual Qty</th>");
-            sb.Append("<th class='num'>Billed Qty</th><th class='num'>Rate</th><th>Per</th><th class='num'>Disc %</th>");
-            sb.Append("<th class='num'>GST%</th><th class='num'>Amount</th></tr></thead><tbody>");
+            if (showQty) sb.Append("<th class='num'>Billed Qty</th>");
+            if (showRate) sb.Append("<th class='num'>Rate</th>");
+            if (showUnit) sb.Append("<th>Per</th>");
+            if (showDisc) sb.Append("<th class='num'>Disc %</th>");
+            if (showGst) sb.Append("<th class='num'>GST%</th>");
+            sb.Append("<th class='num'>Amount</th></tr></thead><tbody>");
 
             if (items.Count == 0)
-                sb.Append($"<tr><td colspan='{(showActual ? 9 : 8)}'>{Esc(v.Narration ?? "Voucher amount")}</td><td class='num'>{v.TotalAmount:N2}</td></tr>");
+            {
+                int emptyColSpan = 2 + (showHsn ? 1 : 0) + (showActual ? 1 : 0) + (showQty ? 1 : 0)
+                    + (showRate ? 1 : 0) + (showUnit ? 1 : 0) + (showDisc ? 1 : 0) + (showGst ? 1 : 0);
+                sb.Append($"<tr><td colspan='{emptyColSpan}'>{Esc(v.Narration ?? "Voucher amount")}</td><td class='num'>{v.TotalAmount:N2}</td></tr>");
+            }
 
             for (var i = 0; i < items.Count; i++)
             {
                 var item = items[i];
-                sb.Append($"<tr><td>{i + 1}</td><td>{Esc(item.StockItemName)}</td><td>{Display(item.HsnCode)}</td>");
+                sb.Append($"<tr><td>{i + 1}</td><td><div>{Esc(item.StockItemName)}</div>");
+                if (!string.IsNullOrWhiteSpace(item.ItemDescription))
+                    sb.Append($"<div class='sub-desc'>{Esc(item.ItemDescription)}</div>");
+                var batchMeta = new List<string>();
+                if (!string.IsNullOrWhiteSpace(item.BatchName)) batchMeta.Add($"Batch: {Esc(item.BatchName)}");
+                if (!string.IsNullOrWhiteSpace(item.GodownName)) batchMeta.Add($"Godown: {Esc(item.GodownName)}");
+                if (batchMeta.Count > 0)
+                    sb.Append($"<div class='sub-desc'>{string.Join(" · ", batchMeta)}</div>");
+                sb.Append("</td>");
+                if (showHsn) sb.Append($"<td>{Display(item.HsnCode)}</td>");
                 if (showActual) sb.Append($"<td class='num'>{Math.Abs(item.ActualQuantity ?? item.Quantity):0.###}</td>");
-                sb.Append($"<td class='num'>{Math.Abs(item.BilledQuantity ?? item.Quantity):0.###}</td><td class='num'>{Math.Abs(item.Rate):N2}</td>");
-                sb.Append($"<td>{Display(item.RateUnit ?? item.BilledUnit ?? item.Unit)}</td><td class='num'>{item.DiscountPercent:0.##}</td>");
-                sb.Append($"<td class='num'>{(Rate(item) ?? postedItemRate)?.ToString("0.##") ?? "-"}</td><td class='num'>{item.Amount:N2}</td></tr>");
+                if (showQty) sb.Append($"<td class='num'>{Math.Abs(item.BilledQuantity ?? item.Quantity):0.###}</td>");
+                if (showRate) sb.Append($"<td class='num'>{Math.Abs(item.Rate):N2}</td>");
+                if (showUnit) sb.Append($"<td>{Display(item.RateUnit ?? item.BilledUnit ?? item.Unit)}</td>");
+                if (showDisc) sb.Append($"<td class='num'>{item.DiscountPercent:0.##}</td>");
+                if (showGst) sb.Append($"<td class='num'>{(Rate(item) ?? postedItemRate)?.ToString("0.##") ?? "-"}</td>");
+                sb.Append($"<td class='num'>{item.Amount:N2}</td></tr>");
             }
             sb.Append("</tbody></table>");
 
@@ -181,16 +331,58 @@ namespace TallySyncApp.Services
 
             AppendTaxSummary(sb, items, adjustments, postedItemRate);
             sb.Append($"<div class='words'><b>Amount in Words:</b> {Esc(AmountInWords(v.TotalAmount))}</div>");
-            sb.Append("<table class='invoice-footer'><tr><td>");
+
+            if (d.BillAllocations.Count > 0)
+            {
+                sb.Append("<div class='box'><b>Bill-by-Bill References:</b> ");
+                var refs = d.BillAllocations.Select(b =>
+                {
+                    var name = b.TryGetValue("bill_name", out var n) ? n?.ToString() : "";
+                    var type = b.TryGetValue("bill_type", out var t) ? t?.ToString() : "";
+                    var cr = b.TryGetValue("credit_period", out var c) ? $" ({c})" : "";
+                    var amt = b.TryGetValue("amount", out var a) && decimal.TryParse(a?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var m)
+                        ? $" ₹{m:N2}" : "";
+                    return $"{Esc(name)} [{Esc(type)}]{Esc(cr)}{amt}";
+                });
+                sb.Append(string.Join(" &nbsp;|&nbsp; ", refs));
+                sb.Append("</div>");
+            }
+
             if (bankDetails?.HasDetails == true)
             {
+                sb.Append("<table class='invoice-footer'><tr><td>");
                 sb.Append("<b>Bank Details</b>");
                 AppendDetail(sb, "Bank", bankDetails.Name);
                 AppendDetail(sb, "Account", bankDetails.Account);
                 AppendDetail(sb, "IFSC", bankDetails.Ifsc);
                 AppendDetail(sb, "Branch", bankDetails.Branch);
+                sb.Append($"</td><td style='text-align:right'><b>For {Esc(company.Name)}</b><div class='muted'>Authorized Signatory</div></td></tr></table>");
             }
-            sb.Append($"</td><td style='text-align:right'><b>For {Esc(company.Name)}</b><div class='muted'>Authorized Signatory</div></td></tr></table>");
+            else
+            {
+                sb.Append($"<table class='invoice-footer'><tr><td style='text-align:right'><b>For {Esc(company.Name)}</b><div class='muted'>Authorized Signatory</div></td></tr></table>");
+            }
+        }
+
+        private static string FormatIsoDate(string? isoOrText)
+        {
+            if (string.IsNullOrWhiteSpace(isoOrText)) return string.Empty;
+            return DateTime.TryParseExact(isoOrText.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                ? d.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)
+                : isoOrText.Trim();
+        }
+
+        private static string? BuildQrSvg(string content)
+        {
+            try
+            {
+                var qr = QrCode.EncodeText(content.Trim(), QrCode.Ecc.Low);
+                return qr.ToSvgString(1);
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         // Sales credits and purchase debits add to the total. A sales return reverses that polarity.

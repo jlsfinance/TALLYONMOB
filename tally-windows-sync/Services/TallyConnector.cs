@@ -839,7 +839,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""LedgerCollection"" ISMODIFY=""No"">
             <TYPE>Ledger</TYPE>
-            <FETCH>NAME, GUID, PARENT, OPENINGBALANCE, CLOSINGBALANCE, ADDRESS.LIST, LEDGERPHONE, LEDGERCONTACT, LEDGEREMAIL, LEDGERMOBILE, COUNTRYOFRESIDENCE, LEDSTATENAME, GSTREGISTRATIONTYPE, PARTYGSTIN, GSTREGISTRATIONNUMBER, PANNUMBER, MASTERID, ALTERID</FETCH>
+            <FETCH>{LedgerMasterXml.LedgerFetch}</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -857,39 +857,7 @@ namespace TallySyncApp.Services
                 {
                     try
                     {
-                        var addressParts = new List<string>();
-                        var addressList = ledgerElement.Descendants().Where(e => e.Name.LocalName.Equals("ADDRESS.LIST", StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
-                        if (addressList != null)
-                            addressParts.AddRange(addressList.Elements().Where(e => e.Name.LocalName.Equals("ADDRESS", StringComparison.OrdinalIgnoreCase)).Select(a => CleanTallyText(a.Value) ?? "").Where(v => !string.IsNullOrWhiteSpace(v)));
-                        if (addressParts.Count == 0)
-                            addressParts.AddRange(ledgerElement.Descendants("ADDRESS").Select(a => CleanTallyText(a.Value) ?? "").Where(v => !string.IsNullOrWhiteSpace(v)));
-                        var state = GetElementValue(ledgerElement, "LEDSTATENAME") ?? GetElementValue(ledgerElement, "COUNTRYOFRESIDENCE");
-                        if (!string.IsNullOrWhiteSpace(state) && !addressParts.Any(p => p.Contains(state, StringComparison.OrdinalIgnoreCase)))
-                            addressParts.Add(state);
-                        var fullAddress = string.Join(", ", addressParts);
-                        var phone = LedgerMasterXml.ContactPhone(ledgerElement);
-                        var email = GetElementValue(ledgerElement, "LEDGEREMAIL")
-                                 ?? GetElementValue(ledgerElement, "EMAIL");
-                        var gstin = GetElementValue(ledgerElement, "PARTYGSTIN")
-                                 ?? GetElementValue(ledgerElement, "GSTREGISTRATIONNUMBER");
-
-                        pageLedgers.Add(new Ledger
-                        {
-                            Id = GetElementValue(ledgerElement, "GUID")!.Trim(),
-                            Name = (GetAttribute(ledgerElement, "NAME") ?? GetElementValue(ledgerElement, "NAME"))!.Trim(),
-                            ParentGroup = GetElementValue(ledgerElement, "PARENT"),
-                            LedgerGroup = GetElementValue(ledgerElement, "PARENT"),
-                            OpeningBalance = LedgerMasterXml.WebBalance(GetElementValue(ledgerElement, "OPENINGBALANCE")),
-                            ClosingBalance = LedgerMasterXml.WebBalance(GetElementValue(ledgerElement, "CLOSINGBALANCE")),
-                            Address = fullAddress,
-                            State = state,
-                            Phone = phone,
-                            Email = email,
-                            Gstin = gstin,
-                            Pan = GetElementValue(ledgerElement, "PANNUMBER"),
-                            MasterId = GetElementValue(ledgerElement, "MASTERID")?.Trim(),
-                            AlterId = GetElementValue(ledgerElement, "ALTERID")?.Trim()
-                        });
+                        pageLedgers.Add(LedgerMasterXml.ParseLedger(ledgerElement));
                     }
                     catch (Exception ex)
                     {
@@ -948,7 +916,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""ModifiedLedgers"">
             <TYPE>Ledger</TYPE>
-            <FETCH>NAME, GUID, PARENT, OPENINGBALANCE, CLOSINGBALANCE, ADDRESS.LIST, LEDGERPHONE, LEDGERCONTACT, LEDGEREMAIL, LEDGERMOBILE, COUNTRYOFRESIDENCE, LEDSTATENAME, GSTREGISTRATIONTYPE, PARTYGSTIN, GSTREGISTRATIONNUMBER, PANNUMBER, MASTERID, ALTERID</FETCH>
+            <FETCH>{LedgerMasterXml.LedgerFetch}</FETCH>
             <FILTER>ModifiedAfter</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""ModifiedAfter"">$$NumValue:$ALTERID > {afterAlterId}</SYSTEM>
@@ -966,39 +934,7 @@ namespace TallySyncApp.Services
                 {
                     try
                     {
-                        var addressParts = new List<string>();
-                        var addressList = ledgerElement.Descendants().Where(e => e.Name.LocalName.Equals("ADDRESS.LIST", StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
-                        if (addressList != null)
-                            addressParts.AddRange(addressList.Elements().Where(e => e.Name.LocalName.Equals("ADDRESS", StringComparison.OrdinalIgnoreCase)).Select(a => CleanTallyText(a.Value) ?? "").Where(v => !string.IsNullOrWhiteSpace(v)));
-                        if (addressParts.Count == 0)
-                            addressParts.AddRange(ledgerElement.Descendants("ADDRESS").Select(a => CleanTallyText(a.Value) ?? "").Where(v => !string.IsNullOrWhiteSpace(v)));
-                        var state = GetElementValue(ledgerElement, "LEDSTATENAME") ?? GetElementValue(ledgerElement, "COUNTRYOFRESIDENCE");
-                        if (!string.IsNullOrWhiteSpace(state) && !addressParts.Any(p => p.Contains(state, StringComparison.OrdinalIgnoreCase)))
-                            addressParts.Add(state);
-                        var fullAddress = string.Join(", ", addressParts);
-                        var phone = LedgerMasterXml.ContactPhone(ledgerElement);
-                        var email = GetElementValue(ledgerElement, "LEDGEREMAIL")
-                                 ?? GetElementValue(ledgerElement, "EMAIL");
-                        var gstin = GetElementValue(ledgerElement, "PARTYGSTIN")
-                                 ?? GetElementValue(ledgerElement, "GSTREGISTRATIONNUMBER");
-
-                        pageLedgers.Add(new Ledger
-                        {
-                            Id = GetElementValue(ledgerElement, "GUID")!.Trim(),
-                            Name = (GetAttribute(ledgerElement, "NAME") ?? GetElementValue(ledgerElement, "NAME"))!.Trim(),
-                            ParentGroup = GetElementValue(ledgerElement, "PARENT"),
-                            LedgerGroup = GetElementValue(ledgerElement, "PARENT"),
-                            OpeningBalance = LedgerMasterXml.WebBalance(GetElementValue(ledgerElement, "OPENINGBALANCE")),
-                            ClosingBalance = LedgerMasterXml.WebBalance(GetElementValue(ledgerElement, "CLOSINGBALANCE")),
-                            Address = fullAddress,
-                            State = state,
-                            Phone = phone,
-                            Email = email,
-                            Gstin = gstin,
-                            Pan = GetElementValue(ledgerElement, "PANNUMBER"),
-                            MasterId = GetElementValue(ledgerElement, "MASTERID")?.Trim(),
-                            AlterId = GetElementValue(ledgerElement, "ALTERID")?.Trim()
-                        });
+                        pageLedgers.Add(LedgerMasterXml.ParseLedger(ledgerElement));
                     }
                     catch (Exception ex)
                     {
@@ -1054,7 +990,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""ModifiedVouchers"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
             <FILTER>ModifiedAfter</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""ModifiedAfter"">$$NumValue:$ALTERID > {afterAlterId}</SYSTEM>
@@ -1541,7 +1477,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""VoucherRepair"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, PLACEOFSUPPLY, PARTYGSTIN, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, PLACEOFSUPPLY, PARTYGSTIN, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
             <FILTER>VtVnFilter</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""VtVnFilter"">$VoucherTypeName = ""{EscapeXml(vtSafe)}"" AND ({vnFilter}) AND {FullHistoryDateFilter()}</SYSTEM>
@@ -1792,6 +1728,7 @@ namespace TallySyncApp.Services
                     };
                     
                     VoucherInvoiceXml.ReadParty(vNode, voucher.InvoiceDetails);
+                    VoucherInvoiceXml.ApplyTopLevelVoucherFields(voucher);
                     voucher.InvoiceDetails.ItemLedgerNames.UnionWith(invoiceDetails.ItemLedgerNames);
                     voucher.GenerateDeterministicId(companyId);
                     vouchers.Add(voucher);
@@ -1855,6 +1792,8 @@ namespace TallySyncApp.Services
                         InvoiceNumber = v.VoucherNumber,
                         InvoiceDate = v.VchDate,
                         PartyLedgerName = v.PartyName ?? "Cash",
+                        PartyGstin = v.PartyGstin ?? v.InvoiceDetails.PartyGstin,
+                        PlaceOfSupply = v.InvoiceDetails.PlaceOfSupply,
                         GrossAmount = v.TotalAmount,
                         NetAmount = v.TotalAmount,
                         TaxableAmount = v.TotalAmount,
@@ -1871,7 +1810,9 @@ namespace TallySyncApp.Services
                             Quantity = inv.Quantity,
                             Unit = inv.Unit,
                             Rate = inv.Rate,
+                            DiscountPercent = inv.DiscountPercent,
                             Amount = inv.Amount,
+                            TaxRate = inv.InvoiceTaxRate ?? inv.TaxRate ?? 0m,
                             HsnCode = inv.HsnCode
                         }).ToList()
                     };
@@ -1889,14 +1830,11 @@ namespace TallySyncApp.Services
                             .Sum(l => l.Amount));
                         
                         var totalTax = sale.CgstAmount + sale.SgstAmount + sale.IgstAmount;
-                        sale.TaxableAmount = sale.GrossAmount - totalTax;
-                        
-                        if (totalTax == 0 && v.InventoryEntries?.Count > 0)
-                        {
-                            sale.TaxableAmount = v.InventoryEntries.Sum(i => i.Amount);
-                        }
-                        
-                        sale.NetAmount = sale.TaxableAmount;
+                        sale.TaxableAmount = v.InventoryEntries != null && v.InventoryEntries.Count > 0
+                            ? v.InventoryEntries.Sum(i => i.Amount)
+                            : sale.GrossAmount - totalTax;
+
+                        sale.NetAmount = v.TotalAmount;
                     }
 
                     return sale;
