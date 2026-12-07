@@ -1,0 +1,64 @@
+/* One public-page shell: same header, hero, cards and footer as the policy pages. */
+.pf-page {
+    /* Re-point the shared tokens so page content (buttons, chips, links) uses the brand green. */
+    --primary: #087d69;
+    --on-primary: #ffffff;
+    --primary-container: #dcf4eb;
+    --on-primary-container: #00453a;
+    --info: #087d69;
+    --info-bg: #e6f7ef;
+    --surface: #ffffff;
+    --surface-hover: #f2f8f6;
+    --surface-variant: #e8f2ee;
+    --on-surface: #142e32;
+    --on-surface-variant: #4d6763;
+    --border: #e0ece8;
+    min-height:100vh; background:#f6f9f8; color:#142e32; font-family:Inter,system-ui,sans-serif;
+}
+.pf-shell { width:min(100%, 1120px); margin:auto; padding:0 24px; }
+.pf-header { position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:16px; width:min(100%, 1120px); min-height:78px; margin:auto; padding:16px 24px; background:rgba(246,249,248,.92); backdrop-filter:blur(14px); border-bottom:1px solid #e2ece9; }
+.pf-brand { display:inline-flex; align-items:center; gap:10px; text-decoration:none; }
+.pf-brand small { font-size:9px; letter-spacing:.1em; color:#809793; }
+.pf-back { display:inline-flex; align-items:center; gap:8px; padding:9px 14px; border:1px solid #dceae5; background:#fff; border-radius:999px; color:#007b68; font-size:13px; font-weight:750; text-decoration:none; }
+.pf-back:hover { background:#eef7f4; }
+.pf-main { width:min(100%, 1060px); margin:auto; padding:20px 24px 64px; }
+.pf-hero { display:flex; justify-content:space-between; align-items:center; gap:25px; padding:48px; border-radius:24px; background:#103d37; color:#fff; }
+.pf-kicker { display:inline-flex; align-items:center; gap:8px; font-weight:800; font-size:11px; letter-spacing:.16em; color:#55d7b1; text-transform:uppercase; }
+.pf-hero h1 { font-size:clamp(34px,5vw,52px); font-weight:850; line-height:1.08; letter-spacing:-.045em; margin:15px 0; }
+.pf-hero p { font-size:16px; line-height:1.7; max-width:660px; color:#d1e4df; margin:0; }
+.pf-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:24px; }
+.pf-hero-icon { display:grid; place-items:center; flex-shrink:0; width:100px; height:100px; border-radius:24px; background:#ffffff12; border:1px solid #ffffff26; color:#70e2bc; }
+.pf-grid { display:grid; gap:16px; margin-top:16px; }
+.pf-card { background:#fff; border:1px solid #e0ece8; border-radius:20px; padding:28px; }
+.pf-card h2 { margin:4px 0 12px; font-size:22px; font-weight:800; letter-spacing:-.025em; }
+.pf-card p { margin:12px 0; font-size:14px; line-height:1.8; color:#4d6763; }
+.pf-aside { display:grid; gap:16px; align-content:start; }
+.pf-aside-title { margin:0 0 14px; font-size:11px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:#008a71; }
+.pf-link-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; margin-top:10px; border:1px solid #e0ece8; border-radius:14px; font-size:13px; color:#213e39; text-decoration:none; }
+.pf-link-row:hover { background:#f4faf8; }
+.pf-link-row span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pf-meta { padding:12px 14px; margin-top:10px; border:1px solid #e0ece8; border-radius:14px; font-size:12px; line-height:1.7; color:#4d6763; }
+.pf-meta small { display:block; font-size:10px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:#7d948d; }
+.pf-meta b { display:block; margin-top:4px; font-size:13px; color:#213e39; }
+.pf-footer { width:min(100%, 1060px); margin:auto; padding:24px; color:#849c96; font-size:12px; display:flex; justify-content:space-between; gap:16px; }
+.pf-footer nav { display:flex; flex-wrap:wrap; gap:18px; }
+.pf-footer a { color:#66827a; text-decoration:none; }
+.pf-footer a:hover { color:#007b68; }
+
+@media (max-width: 900px) {
+    .pf-grid { grid-template-columns:1fr; }
+}
+@media (min-width: 901px) {
+    .pf-grid { grid-template-columns:1.45fr .55fr; }
+}
+@media (max-width: 640px) {
+    .pf-header { min-height:64px; padding:12px 16px; }
+    .pf-brand small { display:none; }
+    .pf-back { padding:8px 12px; font-size:12px; }
+    .pf-main { padding:12px 14px 40px; }
+    .pf-hero { padding:28px 22px; border-radius:20px; }
+    .pf-hero p { font-size:14px; }
+    .pf-hero-icon { display:none; }
+    .pf-card { padding:21px; border-radius:18px; }
+    .pf-footer { padding:20px 16px; flex-direction:column; }
+}

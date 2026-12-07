@@ -1,21 +1,30 @@
 # SYNCORA Tally on Mobile
 
-> Syncora is an independent mobile and web dashboard for viewing synced Tally company data. Use Syncora Connector on the Windows PC running TallyPrime.
+> Syncora is an independent mobile and web dashboard for viewing synced Tally company data. Install Syncora Connector on the Windows PC running TallyPrime or Tally.ERP 9, then review vouchers, party ledgers, balances and reports from an Android phone or any browser.
 
 ## Product
-- View company vouchers, party ledgers, balances and reports on mobile or desktop browsers.
+- View company vouchers, party ledgers, outstandings, balances and reports on mobile or desktop browsers.
+- Sync is read-only over Tally XML/ODBC (port 9000); Syncora never writes to your Tally books.
 - Sign in, install the Windows connector on the computer running Tally, sync a company and select it in the dashboard.
+- Optional: automatic WhatsApp voucher PDFs, daily 8 PM business summary, and payment reminders.
+- Android app: https://play.google.com/store/apps/details?id=com.syncoraa.app
+- Plans: monthly, six-month and yearly, with a 90-day free trial for new accounts.
 - Tally and TallyPrime are trademarks of their respective owners. SYNCORA works alongside Tally and does not replace it.
 
 ## Public pages
-- [Overview](https://tallyonmob.vercel.app/): Features and connection steps.
+- [Overview](https://tallyonmob.vercel.app/): Features, how it works, pricing summary and FAQs.
 - [Product overview](https://tallyonmob.vercel.app/product-overview): What Syncora does, where it runs, and which TallyPrime data users can review.
-- [Resources](https://tallyonmob.vercel.app/resources): Setup guides and reviewed accounting workflows.
-- [Pricing](https://tallyonmob.vercel.app/pricing): Available plans and their terms.
+- [Pricing](https://tallyonmob.vercel.app/pricing): Available plans, 90-day trial and terms.
 - [TallyPrime setup](https://tallyonmob.vercel.app/guides/tallyprime-setup): Windows connector setup and first sync.
 - [Party ledgers on mobile](https://tallyonmob.vercel.app/guides/tally-ledger-on-mobile): Find party transactions, filter by date and export a ledger PDF.
-- [For accountants](https://tallyonmob.vercel.app/for-accountants): Client review workflow and how to request a demo.
 - [Sync troubleshooting](https://tallyonmob.vercel.app/guides/tally-sync-troubleshooting): Check missing companies, stale figures and missing vouchers.
+- [For accountants](https://tallyonmob.vercel.app/for-accountants): Client review workflow and how to request a demo.
 - [Support](https://tallyonmob.vercel.app/support): Help with setup and account issues.
+- [Contact](https://tallyonmob.vercel.app/contact): Demo and support requests.
 - [About](https://tallyonmob.vercel.app/about): Information about the product.
-- [Privacy](https://tallyonmob.vercel.app/privacy): Privacy information.
+- [Security](https://tallyonmob.vercel.app/security): Account protections and responsible disclosure.
+- [Trust center](https://tallyonmob.vercel.app/trust-center): Privacy, security, billing and support policies.
+- [Privacy](https://tallyonmob.vercel.app/privacy): How account, Tally and business data is handled.
+- [Terms](https://tallyonmob.vercel.app/terms): Terms for the website, mobile app and Windows connector.
+- [Refund policy](https://tallyonmob.vercel.app/refund): Cancellations, refunds and billing disputes.
+- [Account deletion](https://tallyonmob.vercel.app/account-deletion): Request deletion of an account and its data.
