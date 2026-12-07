@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { ledgerApi, masterApi, pendingTransactionApi } from '@/lib/supabase';
+import { ledgerApi, masterApi, pendingTransactionApi, supabase } from '@/lib/supabase';
 import { checkCreditLimit } from '@/lib/creditLimit';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -110,7 +110,12 @@ export default function CreateInvoicePage() {
     async function fetchTallyPartyLedgers(companyName: string) {
         if (!companyName) return [];
         try {
-            const res = await fetch(`/api/tally/sync?companyName=${encodeURIComponent(String(companyName))}&type=ledgers`, { headers: { Accept: "application/json" } });
+            const { data: { session } } = await supabase.auth.getSession();
+            const headers: Record<string, string> = { Accept: 'application/json' };
+            if (session?.access_token) {
+                headers.Authorization = `Bearer ${session.access_token}`;
+            }
+            const res = await fetch(`/api/tally/sync?companyName=${encodeURIComponent(String(companyName))}&type=ledgers`, { headers });
             const data = await res.json();
             if (!res.ok || !data || (data.ok === false) || !Array.isArray(data.ledgers)) return [];
             return data.ledgers.map(l => ({

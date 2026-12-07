@@ -84,7 +84,7 @@ export async function assertClientAccess({ databases, userId, clientId }) {
         || resolveDocumentField(company, "user_id")
         || resolveDocumentField(company, "created_by");
 
-    if (ownerId && String(ownerId) !== String(userId)) {
+    if (!ownerId || String(ownerId) !== String(userId)) {
         const error = new Error("Forbidden: client does not belong to this user");
         error.code = 403;
         throw error;

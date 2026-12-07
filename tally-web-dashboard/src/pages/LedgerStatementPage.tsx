@@ -74,12 +74,20 @@ export default function LedgerStatementPage() {
         if (!printContent) return;
         const printWindow = window.open('', '_blank');
         if (!printWindow) return;
+        printWindow.opener = null;
+
+        const safeLedgerTitle = String(ledger?.name || 'Ledger')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
 
         printWindow.document.write(`
             <!DOCTYPE html>
             <html>
             <head>
-                <title>Ledger Statement - ${ledger?.name}</title>
+                <title>Ledger Statement - ${safeLedgerTitle}</title>
                 <style>
                     * { margin: 0; padding: 0; box-sizing: border-box; }
                     body { font-family: 'Segoe UI', Arial, sans-serif; padding: 20px; font-size: 12px; }

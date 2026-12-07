@@ -1,8 +1,10 @@
 import pdfParse from "pdf-parse";
 import { callGemini, resolveGeminiApiKeyFromRequest } from "../_lib/geminiService.js";
 import { toNumber } from "../_lib/json.js";
+import { requireSupabaseUser, enforceRateLimit } from "../_lib/auth.js";
 
 const GSTIN_REGEX = /[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]/i;
+const MAX_BASE64_LENGTH = 14_000_000;
 
 function capture(text, regex, groupIndex = 1) {
     const match = text.match(regex);
@@ -60,18 +62,43 @@ function normalizeInvoiceFields(raw) {
     };
 }
 
+function parseImageDataUrl(imageValue) {
+    const raw = String(imageValue || "").trim();
+    if (!raw) return { mimeType: "", base64: "" };
+    const match = raw.match(/^data:([^;]+);base64,(.+)$/i);
+    if (match) {
+        return { mimeType: match[1].trim(), base64: match[2].trim() };
+    }
+    return { mimeType: "image/jpeg", base64: raw };
+}
+
 export default async function handler(req, res) {
     if (req.method !== "POST") {
         return res.status(405).json({ error: "Method Not Allowed" });
     }
 
+    const auth = await requireSupabaseUser(req, res);
+    if (!auth) return;
+    if (!enforceRateLimit(req, res, { bucket: "invoice-extract", limit: 20, subject: auth.user.id })) return;
+
     const base64Pdf = String(req.body?.base64Pdf || "").trim();
-    const base64File = String(req.body?.base64File || "").trim();
-    const mimeType = String(req.body?.mimeType || "").trim();
+    let base64File = String(req.body?.base64File || "").trim();
+    let mimeType = String(req.body?.mimeType || "").trim();
+
+    if (!base64Pdf && !base64File && req.body?.image) {
+        const parsedImage = parseImageDataUrl(req.body.image);
+        base64File = parsedImage.base64;
+        if (!mimeType) mimeType = parsedImage.mimeType;
+    }
+
     const apiKey = resolveGeminiApiKeyFromRequest(req);
 
     if (!base64Pdf && !base64File) {
-        return res.status(400).json({ error: "base64Pdf or base64File is required" });
+        return res.status(400).json({ error: "base64Pdf, base64File, or image is required" });
+    }
+
+    if (base64Pdf.length > MAX_BASE64_LENGTH || base64File.length > MAX_BASE64_LENGTH) {
+        return res.status(413).json({ error: "Uploaded file exceeds maximum allowed size" });
     }
 
     try {

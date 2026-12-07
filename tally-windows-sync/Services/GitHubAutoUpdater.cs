@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -26,7 +28,8 @@ namespace TallySyncApp.Services
         string DownloadUrl,
         string AssetName,
         long AssetSize,
-        string ReleaseNotes);
+        string ReleaseNotes,
+        string? ExpectedSha256 = null);
 
     public sealed record AutoUpdateStatus(
         AutoUpdateState State,
@@ -87,6 +90,65 @@ namespace TallySyncApp.Services
         public static string GetPendingMarkerPath(string? localAppDataOverride = null) =>
             Path.Combine(GetUpdatesDirectory(localAppDataOverride), "pending-update.json");
 
+        public static bool IsTrustedDownloadUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return false;
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
+
+            if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+            {
+                return uri.AbsolutePath.StartsWith("/jlsfinance/TALLYONMOB/releases/download/", StringComparison.OrdinalIgnoreCase);
+            }
+
+            return uri.Host.Equals("objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string? ExtractExpectedSha256(string? assetDigest, string? releaseBody, string assetName)
+        {
+            if (!string.IsNullOrWhiteSpace(assetDigest))
+            {
+                var digestMatch = Regex.Match(assetDigest.Trim(), @"^(?:sha256:)?([0-9a-fA-F]{64})$", RegexOptions.IgnoreCase);
+                if (digestMatch.Success)
+                {
+                    return digestMatch.Groups[1].Value.ToLowerInvariant();
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(releaseBody)) return null;
+
+            string? genericMatch = null;
+            foreach (var rawLine in releaseBody.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var line = rawLine.Trim();
+                var m = Regex.Match(line, @"SHA-?256\s*(?:\([^)]*\))?\s*[:=-]\s*([0-9a-fA-F]{64})", RegexOptions.IgnoreCase);
+                if (!m.Success) continue;
+
+                var hex = m.Groups[1].Value.ToLowerInvariant();
+                if (!string.IsNullOrWhiteSpace(assetName) &&
+                    line.Contains(assetName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return hex;
+                }
+
+                genericMatch ??= hex;
+            }
+
+            return genericMatch;
+        }
+
+        public static bool VerifyFileSha256(string filePath, string? expectedSha256)
+        {
+            if (string.IsNullOrWhiteSpace(expectedSha256)) return true;
+            if (!File.Exists(filePath)) return false;
+
+            using var sha = SHA256.Create();
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, useAsync: false);
+            var hash = sha.ComputeHash(stream);
+            return Convert.ToHexString(hash).Equals(expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
         public static GitHubReleaseInfo? ParseLatestReleaseJson(string json)
         {
             if (string.IsNullOrWhiteSpace(json)) return null;
@@ -109,6 +171,7 @@ namespace TallySyncApp.Services
                 string assetName = $"SyncoraConnector-Setup-{version}.exe";
                 string downloadUrl = $"https://github.com/jlsfinance/TALLYONMOB/releases/download/v{version}/{assetName}";
                 long assetSize = 0;
+                string? assetDigest = null;
 
                 if (obj["assets"] is JArray assets)
                 {
@@ -118,17 +181,21 @@ namespace TallySyncApp.Services
                         var url = asset["browser_download_url"]?.ToString()?.Trim() ?? string.Empty;
                         if (name.StartsWith("SyncoraConnector-Setup-", StringComparison.OrdinalIgnoreCase) &&
                             name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
-                            !string.IsNullOrWhiteSpace(url))
+                            IsTrustedDownloadUrl(url))
                         {
                             assetName = name;
                             downloadUrl = url;
                             assetSize = asset["size"]?.Value<long>() ?? 0;
+                            assetDigest = asset["digest"]?.ToString()?.Trim();
                             break;
                         }
                     }
                 }
 
-                return new GitHubReleaseInfo(version, downloadUrl, assetName, assetSize, releaseNotes);
+                if (!IsTrustedDownloadUrl(downloadUrl)) return null;
+
+                var expectedSha256 = ExtractExpectedSha256(assetDigest, body, assetName);
+                return new GitHubReleaseInfo(version, downloadUrl, assetName, assetSize, releaseNotes, expectedSha256);
             }
             catch
             {
@@ -278,6 +345,18 @@ namespace TallySyncApp.Services
                         $"You are on the latest version (v{currentVer})."));
                 }
 
+                if (!IsTrustedDownloadUrl(release.DownloadUrl))
+                {
+                    return Publish(new AutoUpdateStatus(
+                        AutoUpdateState.Error,
+                        currentVer,
+                        release.Version,
+                        0,
+                        null,
+                        release.ReleaseNotes,
+                        "Untrusted update download URL blocked."));
+                }
+
                 var updatesDir = GetUpdatesDirectory();
                 Directory.CreateDirectory(updatesDir);
                 var finalPath = Path.Combine(updatesDir, release.AssetName);
@@ -290,7 +369,7 @@ namespace TallySyncApp.Services
                     bool matchesExpected = release.AssetSize > 0
                         ? existingSize == release.AssetSize
                         : existingSize > 10_000_000;
-                    if (matchesExpected)
+                    if (matchesExpected && VerifyFileSha256(finalPath, release.ExpectedSha256))
                     {
                         WritePendingMarker(pendingMarker, release.Version, finalPath);
                         return Publish(new AutoUpdateStatus(
@@ -302,6 +381,8 @@ namespace TallySyncApp.Services
                             release.ReleaseNotes,
                             $"SYNCORA Connector v{release.Version} is ready — click Restart & Update."));
                     }
+
+                    try { File.Delete(finalPath); } catch { }
                 }
 
                 Publish(new AutoUpdateStatus(
@@ -374,6 +455,19 @@ namespace TallySyncApp.Services
                         null,
                         release.ReleaseNotes,
                         "Downloaded installer was incomplete. Will retry later."));
+                }
+
+                if (!VerifyFileSha256(partPath, release.ExpectedSha256))
+                {
+                    try { File.Delete(partPath); } catch { }
+                    return Publish(new AutoUpdateStatus(
+                        AutoUpdateState.Error,
+                        currentVer,
+                        release.Version,
+                        0,
+                        null,
+                        release.ReleaseNotes,
+                        "Downloaded installer failed SHA-256 integrity check. Will retry later."));
                 }
 
                 File.Move(partPath, finalPath, overwrite: true);

@@ -1,4 +1,6 @@
-﻿function xmlEscape(value) {
+﻿import { requireSupabaseUser, enforceRateLimit } from "./_lib/auth.js";
+
+function xmlEscape(value) {
     return String(value ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
@@ -81,6 +83,10 @@ export default async function handler(req, res) {
     if (req.method !== "POST") {
         return res.status(405).json({ error: "Method Not Allowed" });
     }
+
+    const auth = await requireSupabaseUser(req, res);
+    if (!auth) return;
+    if (!enforceRateLimit(req, res, { bucket: "generate-xml", limit: 60, subject: auth.user.id })) return;
 
     const clientId = String(req.body?.clientId || "").trim();
     const ledgers = Array.isArray(req.body?.ledgers) ? req.body.ledgers : [];

@@ -36,7 +36,7 @@ export function selectWindowsRelease(releases) {
 }
 
 // Keep the previous public installer usable when GitHub is briefly unreachable.
-const fallback = releaseInfo('3.2.47');
+const fallback = releaseInfo('3.2.48');
 
 export default async function handler(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {

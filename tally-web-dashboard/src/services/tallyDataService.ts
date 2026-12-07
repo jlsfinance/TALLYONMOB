@@ -130,9 +130,14 @@ export async function fetchTallyData(params: {
     if (params.companyName) url.searchParams.set('companyName', params.companyName);
 
     try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (session?.access_token) {
+            headers.Authorization = `Bearer ${session.access_token}`;
+        }
         const response = await fetch(url.toString(), {
             method: 'GET',
-            headers: { Accept: 'application/json' },
+            headers,
             signal: params.signal,
         });
         const payload = await readJsonResponse(response);

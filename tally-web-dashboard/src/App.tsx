@@ -104,6 +104,7 @@ const LandingPage3D = lazyPage('LandingPage3D', () => import('./pages/LandingPag
 const LandingPage = lazyPage('LandingPage', () => import('./pages/LandingPage'));
 const ProfitLossPage = lazyPage('ProfitLossPage', () => import('./pages/ProfitLossPage'));
 const BalanceSheetPage = lazyPage('BalanceSheetPage', () => import('./pages/BalanceSheetPage'));
+const TrialBalancePage = lazyPage('TrialBalancePage', () => import('./pages/TrialBalancePage'));
 const AuthCallback = lazyPage('AuthCallback', () => import('./pages/AuthCallback'));
 const ResetPassword = lazyPage('ResetPassword', () => import('./pages/ResetPassword'));
 const LicensePage = lazyPage('LicensePage', () => import('./pages/LicensePage'));
@@ -445,6 +446,7 @@ function AppContent() {
                                     <Route path="/invoice/:id" element={<InvoicePDFPage />} />
                                     <Route path="/profit-loss" element={<ProfitLossPage />} />
                                     <Route path="/balance-sheet" element={<BalanceSheetPage />} />
+                                    <Route path="/trial-balance" element={<TrialBalancePage />} />
                                     <Route path="/business-health" element={<Navigate to="/" replace />} />
                                     <Route path="/business-insights" element={<Navigate to="/" replace />} />
                                     <Route path="/sales-analytics" element={<SalesAnalyticsPage />} />

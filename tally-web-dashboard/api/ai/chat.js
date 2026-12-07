@@ -1,9 +1,16 @@
 import { callGemini, resolveGeminiApiKeyFromRequest } from "../_lib/geminiService.js";
+import { requireSupabaseUser, enforceRateLimit } from "../_lib/auth.js";
+
+const MAX_QUERY_CHARS = 4000;
 
 export default async function handler(req, res) {
     if (req.method !== "POST") {
         return res.status(405).json({ error: "Method Not Allowed" });
     }
+
+    const auth = await requireSupabaseUser(req, res);
+    if (!auth) return;
+    if (!enforceRateLimit(req, res, { bucket: "ai-chat", limit: 30, subject: auth.user.id })) return;
 
     const query = String(req.body?.query || "").trim();
     const dataContext = req.body?.dataContext ?? {};
@@ -13,6 +20,10 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "query is required" });
     }
 
+    if (query.length > MAX_QUERY_CHARS) {
+        return res.status(413).json({ error: "Query exceeds maximum allowed length" });
+    }
+
     const systemPrompt = [
         "Act as an expert Accounting Assistant for an Indian business using Tally.",
         "Respond concisely and use markdown formatting where useful.",
@@ -20,7 +31,7 @@ export default async function handler(req, res) {
     ].join(" ");
 
     const userPrompt = [
-        `USER QUESTION: \"${query}\"`,
+        `USER QUESTION: "${query}"`,
         "",
         "DATA CONTEXT:",
         JSON.stringify(dataContext, null, 2),

@@ -114,11 +114,20 @@ export default function InvoiceViewPage() {
             // 2. Fallback: Query Supabase by ID if no token or token invalid
             if (id) {
                 try {
-                    const { data: vData } = await supabase
+                    let { data: vData } = await supabase
                         .from('vouchers')
                         .select('*')
-                        .or(`id.eq.${id},voucher_number.eq.${id}`)
+                        .eq('id', id)
                         .maybeSingle();
+
+                    if (!vData) {
+                        const byNumber = await supabase
+                            .from('vouchers')
+                            .select('*')
+                            .eq('voucher_number', id)
+                            .maybeSingle();
+                        vData = byNumber.data;
+                    }
 
                     if (vData && isMounted) {
                         const [stockRes, ledgerRes, companyRes] = await Promise.all([

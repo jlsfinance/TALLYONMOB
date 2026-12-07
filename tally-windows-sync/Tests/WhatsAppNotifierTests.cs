@@ -261,5 +261,66 @@ namespace TallySyncApp.Tests
             Assert.Contains("/VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART", script);
             Assert.Contains("start \"\" \"C:\\App\\SyncoraConnector.exe\"", script);
         }
+
+        [Fact]
+        public void GitHubAutoUpdater_ValidatesTrustedUrlsAndVerifiesSha256Digest()
+        {
+            const string digestHex = "51ea7103fd5d0f94a63ea8c7d0522066627b959e3b48a1b0f6bf33c302d1cd10";
+            string withAssetDigest = $@"{{
+              ""tag_name"": ""v3.2.48"",
+              ""body"": ""Release notes"",
+              ""assets"": [
+                {{
+                  ""name"": ""SyncoraConnector-Setup-3.2.48.exe"",
+                  ""size"": 88581476,
+                  ""digest"": ""sha256:{digestHex}"",
+                  ""browser_download_url"": ""https://github.com/jlsfinance/TALLYONMOB/releases/download/v3.2.48/SyncoraConnector-Setup-3.2.48.exe""
+                }}
+              ]
+            }}";
+
+            var parsedDigest = GitHubAutoUpdater.ParseLatestReleaseJson(withAssetDigest);
+            Assert.NotNull(parsedDigest);
+            Assert.Equal(digestHex, parsedDigest!.ExpectedSha256);
+
+            string withBodyDigest = $@"{{
+              ""tag_name"": ""v3.2.48"",
+              ""body"": ""- Security hardening\n- SHA256 (SyncoraConnector-Setup-3.2.48.exe): {digestHex.ToUpperInvariant()}"",
+              ""assets"": [
+                {{
+                  ""name"": ""SyncoraConnector-Setup-3.2.48.exe"",
+                  ""size"": 88581476,
+                  ""browser_download_url"": ""https://github.com/jlsfinance/TALLYONMOB/releases/download/v3.2.48/SyncoraConnector-Setup-3.2.48.exe""
+                }}
+              ]
+            }}";
+
+            var parsedBody = GitHubAutoUpdater.ParseLatestReleaseJson(withBodyDigest);
+            Assert.NotNull(parsedBody);
+            Assert.Equal(digestHex, parsedBody!.ExpectedSha256);
+
+            Assert.True(GitHubAutoUpdater.IsTrustedDownloadUrl("https://github.com/jlsfinance/TALLYONMOB/releases/download/v3.2.48/SyncoraConnector-Setup-3.2.48.exe"));
+            Assert.True(GitHubAutoUpdater.IsTrustedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/12345"));
+            Assert.False(GitHubAutoUpdater.IsTrustedDownloadUrl("http://github.com/jlsfinance/TALLYONMOB/releases/download/v3.2.48/SyncoraConnector-Setup-3.2.48.exe"));
+            Assert.False(GitHubAutoUpdater.IsTrustedDownloadUrl("https://github.com/evil/other-repo/releases/download/v3.2.48/SyncoraConnector-Setup-3.2.48.exe"));
+            Assert.False(GitHubAutoUpdater.IsTrustedDownloadUrl("https://evil.example.com/SyncoraConnector-Setup-3.2.48.exe"));
+
+            var tmp = Path.Combine(Path.GetTempPath(), $"syncora-sha-test-{Guid.NewGuid():N}.bin");
+            try
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes("syncora-connector-integrity-check");
+                File.WriteAllBytes(tmp, bytes);
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                var actualHex = Convert.ToHexString(sha.ComputeHash(bytes));
+
+                Assert.True(GitHubAutoUpdater.VerifyFileSha256(tmp, actualHex));
+                Assert.True(GitHubAutoUpdater.VerifyFileSha256(tmp, null));
+                Assert.False(GitHubAutoUpdater.VerifyFileSha256(tmp, new string('0', 64)));
+            }
+            finally
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
+        }
     }
 }

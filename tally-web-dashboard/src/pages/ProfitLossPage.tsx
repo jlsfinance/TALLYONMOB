@@ -1,25 +1,28 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useFY } from '@/contexts/FYContext';
 import { supabase } from '@/lib/supabase';
-import { GlassCard, Badge, Button, Spinner } from '@/components/ui/GlassUI';
+import { fetchFinancialStatementInputs, computeProfitAndLoss, type ProfitLossResult } from '@/lib/financialStatements';
+import { exportToCSV } from '@/lib/exportToCSV';
+import { CompactYearFilter } from '@/components/shared/CompactYearFilter';
+import { Spinner } from '@/components/ui/GlassUI';
 import {
     Calendar, Download, ChevronRight, ChevronDown, TrendingUp, TrendingDown,
-    RefreshCw, Filter, BarChart3
+    RefreshCw, Info, AlertCircle
 } from 'lucide-react';
-import { format, startOfYear, endOfYear, parseISO } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
 import toast from 'react-hot-toast';
 
 const formatCurrency = (amount: number) => {
-    const absAmount = Math.abs(amount || 0);
-    return new Intl.NumberFormat('en-IN', {
+    const val = Number(amount) || 0;
+    const formatted = new Intl.NumberFormat('en-IN', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
-    }).format(absAmount);
+    }).format(Math.abs(val));
+    return val < 0 ? `-${formatted}` : formatted;
 };
 
-// Clickable row component
 const PLRow = ({
     label,
     amount,
@@ -35,282 +38,185 @@ const PLRow = ({
     const hasChildren = children && children.length > 0;
 
     return (
-        <>
-            <div
-                onClick={isClickable ? onClick : undefined}
-                className={`
-                    flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)]/30
-                    transition-all group
-                    ${isClickable ? 'cursor-pointer hover:bg-blue-500/10' : ''}
-                    ${isSubtotal ? 'bg-[var(--surface-variant)]/50 font-bold border-t-2 border-b-2 border-[var(--border)]' : ''}
-                    ${isProfit ? 'bg-emerald-500/10' : ''}
-                    ${isLoss ? 'bg-red-500/10' : ''}
-                `}
-                style={{ paddingLeft: `${16 + indent * 20}px` }}
-            >
-                <div className="flex items-center gap-2">
-                    {hasChildren && (
-                        <span className="text-[var(--text-muted)]">
-                            {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                        </span>
-                    )}
-                    {isClickable && !hasChildren && (
-                        <ChevronRight size={14} className="text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity" />
-                    )}
-                    <span className={`
-                        ${isSubtotal ? 'font-bold text-[var(--on-surface)]' : 'text-[var(--on-surface)]'}
-                        ${isProfit ? 'text-emerald-500 font-bold' : ''}
-                        ${isLoss ? 'text-red-500 font-bold' : ''}
-                    `}>
-                        {label}
+        <div
+            onClick={isClickable ? onClick : undefined}
+            className={`
+                flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)]/30
+                transition-all group
+                ${isClickable ? 'cursor-pointer hover:bg-blue-500/10' : ''}
+                ${isSubtotal ? 'bg-[var(--surface-variant)]/50 font-bold border-t-2 border-b-2 border-[var(--border)]' : ''}
+                ${isProfit ? 'bg-emerald-500/10' : ''}
+                ${isLoss ? 'bg-red-500/10' : ''}
+            `}
+            style={{ paddingLeft: `${16 + indent * 20}px` }}
+        >
+            <div className="flex items-center gap-2 min-w-0">
+                {hasChildren && (
+                    <span className="text-[var(--text-muted)] shrink-0">
+                        {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     </span>
-                </div>
+                )}
+                {isClickable && !hasChildren && (
+                    <ChevronRight size={14} className="text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                )}
                 <span className={`
-                    font-mono text-sm
-                    ${isSubtotal ? 'font-bold text-[var(--on-surface)]' : 'text-[var(--text-muted)]'}
+                    truncate
+                    ${isSubtotal ? 'font-bold text-[var(--on-surface)]' : 'text-[var(--on-surface)]'}
                     ${isProfit ? 'text-emerald-500 font-bold' : ''}
                     ${isLoss ? 'text-red-500 font-bold' : ''}
                 `}>
-                    {formatCurrency(amount)}
+                    {label}
                 </span>
             </div>
-        </>
+            <span className={`
+                font-mono text-sm shrink-0 ml-2
+                ${isSubtotal ? 'font-bold text-[var(--on-surface)]' : Number(amount) < 0 ? 'text-rose-400' : 'text-[var(--text-muted)]'}
+                ${isProfit ? 'text-emerald-500 font-bold' : ''}
+                ${isLoss ? 'text-red-500 font-bold' : ''}
+            `}>
+                {formatCurrency(amount)}
+            </span>
+        </div>
     );
 };
 
 export default function ProfitLossPage() {
-    const { selectedCompany } = useAuth() as any;
+    const { selectedCompany, can } = useAuth() as any;
+    const canExportReport = typeof can === 'function' ? can('Reports:Export') : true;
+    const { selectedFY, setSelectedFY, fyDates } = useFY();
     const navigate = useNavigate();
+
     const [loading, setLoading] = useState(true);
-    const [data, setData] = useState<any>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [data, setData] = useState<ProfitLossResult | null>(null);
     const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
     const [dateRange, setDateRange] = useState({
-        from: selectedCompany?.fy_start || new Date().toISOString().split('T')[0],
-        to: new Date().toISOString().split('T')[0]
+        from: fyDates.from,
+        to: fyDates.to
     });
+    const requestIdRef = useRef(0);
 
     useEffect(() => {
-        if (selectedCompany?.id) loadPLData();
-    }, [selectedCompany, dateRange]);
+        setDateRange({ from: fyDates.from, to: fyDates.to });
+    }, [fyDates.from, fyDates.to]);
+
+    useEffect(() => {
+        if (selectedCompany?.id && dateRange.from && dateRange.to) {
+            void loadPLData();
+        }
+    }, [selectedCompany?.id, dateRange.from, dateRange.to]);
 
     const loadPLData = async () => {
+        if (!selectedCompany?.id) return;
+        const currentReq = ++requestIdRef.current;
         setLoading(true);
+        setLoadError(null);
         try {
-            // Fetch all ledgers with their groups
-            const { data: ledgers, error: ledgersError } = await supabase
-                .from('ledgers')
-                .select('*')
-                .eq('company_id', selectedCompany.id);
-
-            if (ledgersError) throw ledgersError;
-
-            // Fetch stock items
-            const { data: stockItems } = await supabase
-                .from('stock_items')
-                .select('*')
-                .eq('company_id', selectedCompany.id);
-
-            // Calculate P&L directly (no Web Worker to avoid CSP issues)
-            const plData = {
-                openingStock: 0,
-                purchaseAccounts: { total: 0, ledgers: [] as any[] },
-                directExpenses: { total: 0, ledgers: [] as any[] },
-                grossLossCo: 0, grossLossBf: 0,
-                grossProfitCo: 0,
-                indirectExpenses: { total: 0, ledgers: [] as any[] },
-                nettProfit: 0,
-                salesAccounts: { total: 0, ledgers: [] as any[] },
-                directIncomes: { total: 0, ledgers: [] as any[] },
-                closingStock: 0,
-                grossProfitBf: 0,
-                indirectIncomes: { total: 0, ledgers: [] as any[] },
-                nettLoss: 0,
-                tradingDebitTotal: 0,
-                tradingCreditTotal: 0,
-                plDebitTotal: 0,
-                plCreditTotal: 0,
-            };
-
-            (ledgers || []).forEach(l => {
-                const balance = Number(l.current_balance ?? l.closing_balance ?? l.opening_balance) || 0;
-                const absBalance = Math.abs(balance);
-                if (absBalance === 0) return;
-
-                const group = l.parent || l.parent_group || l.ledger_type || l.ledger_group || '';
-
-                if (group.includes('Sales Accounts')) {
-                    plData.salesAccounts.total += absBalance;
-                    plData.salesAccounts.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-                } else if (group.includes('Purchase Accounts')) {
-                    plData.purchaseAccounts.total += absBalance;
-                    plData.purchaseAccounts.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-                } else if (group.includes('Direct Expenses')) {
-                    plData.directExpenses.total += absBalance;
-                    plData.directExpenses.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-                } else if (group.includes('Direct Incomes')) {
-                    plData.directIncomes.total += absBalance;
-                    plData.directIncomes.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-                } else if (group.includes('Indirect Expenses')) {
-                    plData.indirectExpenses.total += absBalance;
-                    plData.indirectExpenses.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-                } else if (group.includes('Indirect Incomes')) {
-                    plData.indirectIncomes.total += absBalance;
-                    plData.indirectIncomes.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-                } else if (group.includes('Stock-in-Hand')) {
-                    plData.closingStock += absBalance;
-                }
-            });
-
-            if (stockItems && stockItems.length > 0) {
-                const openingVal = stockItems.reduce((sum: number, item: any) => sum + (Number(item.opening_value) || 0), 0);
-                const closingVal = stockItems.reduce((sum: number, item: any) => sum + (Number(item.closing_value) || 0), 0);
-
-                if (openingVal > 0 || closingVal > 0) {
-                    plData.openingStock = openingVal;
-                    if (plData.closingStock === 0) plData.closingStock = closingVal;
-                } else {
-                    plData.openingStock = stockItems.reduce((sum: number, item: any) => sum + ((Number(item.opening_stock) || 0) * (Number(item.rate) || 0)), 0);
-                    const itemsClosingValue = stockItems.reduce((sum: number, item: any) => sum + ((Number(item.current_stock) || 0) * (Number(item.rate) || 0)), 0);
-                    if (itemsClosingValue > 0 && plData.closingStock === 0) {
-                        plData.closingStock = itemsClosingValue;
-                    }
-                }
-            }
-
-            const tradingCredit = plData.salesAccounts.total + plData.directIncomes.total + plData.closingStock;
-            const tradingDebit = plData.openingStock + plData.purchaseAccounts.total + plData.directExpenses.total;
-
-            if (tradingCredit >= tradingDebit) {
-                plData.grossProfitCo = tradingCredit - tradingDebit;
-                plData.grossProfitBf = plData.grossProfitCo;
-            } else {
-                plData.grossLossCo = tradingDebit - tradingCredit;
-                plData.grossLossBf = plData.grossLossCo;
-            }
-
-            const plCredit = (plData.grossProfitBf || 0) + plData.indirectIncomes.total;
-            const plDebit = (plData.grossLossBf || 0) + plData.indirectExpenses.total;
-
-            if (plCredit >= plDebit) {
-                plData.nettProfit = plCredit - plDebit;
-            } else {
-                plData.nettLoss = plDebit - plCredit;
-            }
-
-            plData.tradingDebitTotal = tradingDebit + (plData.grossProfitCo || 0);
-            plData.tradingCreditTotal = tradingCredit + (plData.grossLossCo || 0);
-            plData.plDebitTotal = plDebit + (plData.nettProfit || 0);
-            plData.plCreditTotal = plCredit + (plData.nettLoss || 0);
-
+            const { summaryRows, stockSummary, ledgerGroups } = await fetchFinancialStatementInputs(
+                supabase,
+                selectedCompany.id,
+                dateRange.from,
+                dateRange.to
+            );
+            if (currentReq !== requestIdRef.current) return;
+            const plData = computeProfitAndLoss(summaryRows, ledgerGroups, stockSummary);
             setData(plData);
-            setLoading(false);
-        } catch (error) {
+        } catch (error: any) {
+            if (currentReq !== requestIdRef.current) return;
             console.error('Error loading P&L data:', error);
+            setLoadError(error?.message || 'Failed to load Profit & Loss');
             toast.error('Failed to load Profit & Loss');
-            setLoading(false);
+        } finally {
+            if (currentReq === requestIdRef.current) {
+                setLoading(false);
+            }
         }
     };
 
-    const fallbackPLCalculation = (ledgers: any[], stockItems: any[]) => {
-        const plData: any = {
-            openingStock: 0,
-            purchaseAccounts: { total: 0, ledgers: [] },
-            directExpenses: { total: 0, ledgers: [] },
-            grossLossCo: 0, grossLossBf: 0,
-                grossProfitCo: 0,
-            indirectExpenses: { total: 0, ledgers: [] },
-            nettProfit: 0,
-            salesAccounts: { total: 0, ledgers: [] },
-            directIncomes: { total: 0, ledgers: [] },
-            closingStock: 0,
-            grossProfitBf: 0,
-            indirectIncomes: { total: 0, ledgers: [] },
-            nettLoss: 0
-        };
+    const handleFromChange = (value: string) => {
+        if (!value) return;
+        setDateRange((prev) => ({
+            from: value,
+            to: value > prev.to ? value : prev.to
+        }));
+    };
 
-        ledgers?.forEach(l => {
-            const balance = Number(l.current_balance ?? l.closing_balance ?? l.opening_balance) || 0;
-            const absBalance = Math.abs(balance);
-            if (absBalance === 0) return;
-
-            const group = l.parent || l.parent_group || l.ledger_type || l.ledger_group || '';
-
-            if (group.includes('Sales Accounts')) {
-                plData.salesAccounts.total += absBalance;
-                plData.salesAccounts.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-            } else if (group.includes('Purchase Accounts')) {
-                plData.purchaseAccounts.total += absBalance;
-                plData.purchaseAccounts.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-            } else if (group.includes('Direct Expenses')) {
-                plData.directExpenses.total += absBalance;
-                plData.directExpenses.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-            } else if (group.includes('Direct Incomes')) {
-                plData.directIncomes.total += absBalance;
-                plData.directIncomes.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-            } else if (group.includes('Indirect Expenses')) {
-                plData.indirectExpenses.total += absBalance;
-                plData.indirectExpenses.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-            } else if (group.includes('Indirect Incomes')) {
-                plData.indirectIncomes.total += absBalance;
-                plData.indirectIncomes.ledgers.push({ name: l.name, amount: absBalance, id: l.id });
-            } else if (group.includes('Stock-in-Hand')) {
-                plData.closingStock += absBalance;
-            }
-        });
-
-        if (stockItems && stockItems.length > 0) {
-            const openingVal = stockItems.reduce((sum, item) => sum + (Number(item.opening_value) || 0), 0);
-            const closingVal = stockItems.reduce((sum, item) => sum + (Number(item.closing_value) || 0), 0);
-
-            if (openingVal > 0 || closingVal > 0) {
-                plData.openingStock = openingVal;
-                if (plData.closingStock === 0) plData.closingStock = closingVal;
-            } else {
-                plData.openingStock = stockItems.reduce((sum, item) => sum + ((Number(item.opening_stock) || 0) * (Number(item.rate) || 0)), 0);
-                const itemsClosingValue = stockItems.reduce((sum, item) => sum + ((Number(item.current_stock) || 0) * (Number(item.rate) || 0)), 0);
-                if (itemsClosingValue > 0 && plData.closingStock === 0) {
-                    plData.closingStock = itemsClosingValue;
-                }
-            }
-        }
-
-        const tradingCredit = plData.salesAccounts.total + plData.directIncomes.total + plData.closingStock;
-        const tradingDebit = plData.openingStock + plData.purchaseAccounts.total + plData.directExpenses.total;
-
-        if (tradingCredit >= tradingDebit) {
-            plData.grossProfitCo = tradingCredit - tradingDebit;
-            plData.grossProfitBf = plData.grossProfitCo;
-        } else {
-            plData.grossLossCo = tradingDebit - tradingCredit;
-            plData.grossLossBf = plData.grossLossCo;
-        }
-
-        const plCredit = (plData.grossProfitBf || 0) + plData.indirectIncomes.total;
-        const plDebit = (plData.grossLossBf || 0) + plData.indirectExpenses.total;
-
-        if (plCredit >= plDebit) {
-            plData.nettProfit = plCredit - plDebit;
-        } else {
-            plData.nettLoss = plDebit - plCredit;
-        }
-
-        plData.tradingDebitTotal = tradingDebit + (plData.grossProfitCo || 0);
-        plData.tradingCreditTotal = tradingCredit + (plData.grossLossCo || 0);
-        plData.plDebitTotal = plDebit + (plData.nettProfit || 0);
-        plData.plCreditTotal = plCredit + (plData.nettLoss || 0);
-
-        setData(plData);
+    const handleToChange = (value: string) => {
+        if (!value) return;
+        setDateRange((prev) => ({
+            from: value < prev.from ? value : prev.from,
+            to: value
+        }));
     };
 
     const toggleGroup = (groupName: string) => {
-        setExpandedGroups(prev => ({
+        setExpandedGroups((prev) => ({
             ...prev,
             [groupName]: !prev[groupName]
         }));
     };
 
-    const navigateToLedger = (ledgerId: string) => {
-        navigate(`/ledgers/${ledgerId}`);
+    const navigateToLedger = (ledgerId: string | null) => {
+        if (ledgerId) navigate(`/ledgers/${ledgerId}`);
+    };
+
+    const handleExportCSV = () => {
+        if (!canExportReport) {
+            toast.error('You do not have permission to export reports');
+            return;
+        }
+        if (!data) {
+            toast.error('No Profit & Loss data to export');
+            return;
+        }
+
+        const rows: Array<{ side: string; group: string; ledger: string; amount: string }> = [];
+        const addBucket = (side: string, groupLabel: string, bucket: { total: number; ledgers: any[] }) => {
+            rows.push({ side, group: groupLabel, ledger: `${groupLabel} (Total)`, amount: bucket.total.toFixed(2) });
+            for (const l of bucket.ledgers) {
+                rows.push({ side, group: groupLabel, ledger: l.name, amount: Number(l.amount || 0).toFixed(2) });
+            }
+        };
+
+        rows.push({ side: 'Debit', group: 'Trading Account', ledger: 'Opening Stock', amount: data.openingStock.toFixed(2) });
+        addBucket('Debit', 'Purchase Accounts', data.purchaseAccounts);
+        addBucket('Debit', 'Direct Expenses', data.directExpenses);
+        if (data.grossProfitCo > 0) {
+            rows.push({ side: 'Debit', group: 'Trading Account', ledger: 'Gross Profit c/o', amount: data.grossProfitCo.toFixed(2) });
+        }
+        addBucket('Debit', 'Indirect Expenses', data.indirectExpenses);
+        if (data.grossLossBf > 0) {
+            rows.push({ side: 'Debit', group: 'P&L Account', ledger: 'Gross Loss b/f', amount: data.grossLossBf.toFixed(2) });
+        }
+        if (data.nettProfit > 0) {
+            rows.push({ side: 'Debit', group: 'P&L Account', ledger: 'Nett Profit', amount: data.nettProfit.toFixed(2) });
+        }
+
+        addBucket('Credit', 'Sales Accounts', data.salesAccounts);
+        addBucket('Credit', 'Direct Incomes', data.directIncomes);
+        rows.push({ side: 'Credit', group: 'Trading Account', ledger: 'Closing Stock', amount: data.closingStock.toFixed(2) });
+        if (data.grossLossCo > 0) {
+            rows.push({ side: 'Credit', group: 'Trading Account', ledger: 'Gross Loss c/o', amount: data.grossLossCo.toFixed(2) });
+        }
+        if (data.grossProfitBf > 0) {
+            rows.push({ side: 'Credit', group: 'P&L Account', ledger: 'Gross Profit b/f', amount: data.grossProfitBf.toFixed(2) });
+        }
+        addBucket('Credit', 'Indirect Incomes', data.indirectIncomes);
+        if (data.nettLoss > 0) {
+            rows.push({ side: 'Credit', group: 'P&L Account', ledger: 'Nett Loss', amount: data.nettLoss.toFixed(2) });
+        }
+
+        exportToCSV(
+            rows,
+            [
+                { key: 'side', label: 'Side' },
+                { key: 'group', label: 'Group' },
+                { key: 'ledger', label: 'Particulars' },
+                { key: 'amount', label: 'Amount (INR)' }
+            ],
+            `ProfitAndLoss_${dateRange.from}_to_${dateRange.to}_${selectedCompany?.name || 'Company'}.csv`
+        );
+        toast.success('Profit & Loss exported');
     };
 
     if (loading) {
@@ -318,101 +224,177 @@ export default function ProfitLossPage() {
             <div className="min-h-screen flex items-center justify-center">
                 <div className="text-center">
                     <Spinner size="lg" />
-                    <p className="mt-4 text-sm text-[var(--text-muted)]">Loading Profit & Loss...</p>
+                    <p className="mt-4 text-sm text-[var(--text-muted)]">Calculating period Profit & Loss...</p>
                 </div>
             </div>
         );
     }
 
+    if (loadError) {
+        return (
+            <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center space-y-4">
+                <AlertCircle size={40} className="text-rose-500" />
+                <div>
+                    <h2 className="text-lg font-bold text-[var(--on-surface)]">Unable to Load Profit & Loss</h2>
+                    <p className="text-sm text-[var(--text-muted)] mt-1">{loadError}</p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => void loadPLData()}
+                    className="px-4 py-2 rounded-xl bg-[var(--primary)] text-white text-sm font-semibold flex items-center gap-2"
+                >
+                    <RefreshCw size={15} /> Retry
+                </button>
+            </div>
+        );
+    }
+
+    const hasNoActivity = data &&
+        data.openingStock === 0 &&
+        data.closingStock === 0 &&
+        data.salesAccounts.total === 0 &&
+        data.purchaseAccounts.total === 0 &&
+        data.directExpenses.total === 0 &&
+        data.directIncomes.total === 0 &&
+        data.indirectExpenses.total === 0 &&
+        data.indirectIncomes.total === 0;
+
     return (
-        <div className="min-h-screen bg-[var(--background)]">
+        <div className="min-h-screen bg-[var(--background)] pb-24">
             <HeaderPortal type="title">
                 <div>
                     <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tight uppercase leading-none">Profit & Loss</h1>
                     <p className="hidden md:block text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest mt-0.5">
-                        {selectedCompany?.name} • Statement
+                        {selectedCompany?.name} • {dateRange.from} to {dateRange.to}
                     </p>
                 </div>
             </HeaderPortal>
 
             <HeaderPortal type="filters">
-                <div className="flex items-center gap-1.5 bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl px-2 py-1">
-                    <Calendar size={12} className="text-[var(--text-muted)]" />
-                    <input
-                        type="date"
-                        value={dateRange.from}
-                        onChange={(e) => setDateRange(prev => ({ ...prev, from: e.target.value }))}
-                        className="bg-transparent text-[9px] font-bold uppercase outline-none w-20 text-[var(--on-surface)]"
-                    />
-                    <span className="text-[var(--text-muted)] text-[8px] font-black italic">TO</span>
-                    <input
-                        type="date"
-                        value={dateRange.to}
-                        onChange={(e) => setDateRange(prev => ({ ...prev, to: e.target.value }))}
-                        className="bg-transparent text-[9px] font-bold uppercase outline-none w-20 text-[var(--on-surface)]"
-                    />
-                    <div className="w-px h-4 bg-[var(--border)] mx-1" />
-                    <button
-                        onClick={() => loadPLData()}
-                        className="p-1 rounded-lg hover:bg-[var(--surface-active)] text-[var(--on-surface-variant)] transition-colors"
-                        title="Refresh"
-                    >
-                        <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-                    </button>
+                <div className="flex items-center gap-1.5">
+                    <CompactYearFilter selectedFy={selectedFY} onFyChange={setSelectedFY} />
+                    <div className="hidden sm:flex items-center gap-1.5 bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl px-2 py-1">
+                        <Calendar size={12} className="text-[var(--text-muted)]" />
+                        <input
+                            type="date"
+                            aria-label="From date"
+                            value={dateRange.from}
+                            onChange={(e) => handleFromChange(e.target.value)}
+                            className="bg-transparent text-[10px] font-bold uppercase outline-none w-24 text-[var(--on-surface)]"
+                        />
+                        <span className="text-[var(--text-muted)] text-[8px] font-black italic">TO</span>
+                        <input
+                            type="date"
+                            aria-label="To date"
+                            value={dateRange.to}
+                            onChange={(e) => handleToChange(e.target.value)}
+                            className="bg-transparent text-[10px] font-bold uppercase outline-none w-24 text-[var(--on-surface)]"
+                        />
+                        <div className="w-px h-4 bg-[var(--border)] mx-0.5" />
+                        <button
+                            type="button"
+                            onClick={() => void loadPLData()}
+                            className="p-1 rounded-lg hover:bg-[var(--surface-active)] text-[var(--on-surface-variant)] transition-colors"
+                            title="Refresh"
+                        >
+                            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+                        </button>
+                    </div>
                 </div>
             </HeaderPortal>
 
             <HeaderPortal type="actions">
-                <button
-                    className="w-9 h-9 flex items-center justify-center bg-[var(--primary)] text-white rounded-xl shadow-lg shadow-[var(--primary-glow)] hover:scale-105 transition-transform"
-                    title="Export Report"
-                >
-                    <Download size={18} />
-                </button>
+                {canExportReport && (
+                    <button
+                        type="button"
+                        onClick={handleExportCSV}
+                        className="w-9 h-9 flex items-center justify-center bg-[var(--primary)] text-white rounded-xl shadow-lg shadow-[var(--primary-glow)] hover:scale-105 transition-transform"
+                        title="Export CSV"
+                    >
+                        <Download size={18} />
+                    </button>
+                )}
             </HeaderPortal>
 
+            <div className="max-w-7xl mx-auto p-4 space-y-3">
+                {/* Mobile date range strip */}
+                <div className="flex sm:hidden items-center justify-between gap-2 bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2">
+                    <input
+                        type="date"
+                        aria-label="From date"
+                        value={dateRange.from}
+                        onChange={(e) => handleFromChange(e.target.value)}
+                        className="bg-transparent text-xs font-semibold outline-none text-[var(--on-surface)] min-w-0"
+                    />
+                    <span className="text-[10px] font-bold text-[var(--text-muted)]">TO</span>
+                    <input
+                        type="date"
+                        aria-label="To date"
+                        value={dateRange.to}
+                        onChange={(e) => handleToChange(e.target.value)}
+                        className="bg-transparent text-xs font-semibold outline-none text-[var(--on-surface)] min-w-0"
+                    />
+                    <button
+                        type="button"
+                        onClick={() => void loadPLData()}
+                        className="p-1.5 rounded-lg bg-[var(--surface-variant)] text-[var(--on-surface)]"
+                        title="Refresh"
+                    >
+                        <RefreshCw size={14} />
+                    </button>
+                </div>
 
-            {/* T-Account Layout */}
-            <div className="max-w-7xl mx-auto p-4">
+                {data?.stockSource === 'reconstructed' && (
+                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs text-blue-300">
+                        <Info size={14} className="shrink-0" />
+                        <span>Historical period stock is reconstructed from synced stock voucher movements relative to current stock.</span>
+                    </div>
+                )}
+
+                {hasNoActivity && (
+                    <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text-muted)]">
+                        <Info size={14} className="shrink-0" />
+                        <span>No revenue, expense, or stock movements recorded between {dateRange.from} and {dateRange.to}.</span>
+                    </div>
+                )}
+
+                {/* T-Account Layout */}
                 <div className="grid md:grid-cols-2 gap-0 border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--surface)]">
-
                     {/* LEFT SIDE - Expenses/Debit */}
-                    <div className="border-r border-[var(--border)]">
-                        {/* Header */}
+                    <div className="border-b md:border-b-0 md:border-r border-[var(--border)]">
                         <div className="bg-[var(--surface-variant)] px-4 py-3 border-b border-[var(--border)] flex justify-between">
-                            <span className="font-black text-sm text-[var(--on-surface)] uppercase tracking-wider">Particulars</span>
+                            <span className="font-black text-sm text-[var(--on-surface)] uppercase tracking-wider">Particulars (Dr)</span>
                             <span className="font-black text-sm text-[var(--on-surface)] uppercase tracking-wider">Amount (₹)</span>
                         </div>
 
                         {/* Trading Account - Debit Side */}
                         <div className="border-b-2 border-[var(--border)]">
-                            {/* Opening Stock */}
                             <PLRow
                                 label="Opening Stock"
                                 amount={data?.openingStock || 0}
                                 onClick={() => navigate('/stock')}
                             />
 
-                            {/* Purchase Accounts */}
                             <PLRow
                                 label="Purchase Accounts"
                                 amount={data?.purchaseAccounts?.total || 0}
                                 isExpanded={expandedGroups['purchase']}
+                                isClickable={(data?.purchaseAccounts?.ledgers?.length || 0) > 0}
                                 onClick={() => toggleGroup('purchase')}
                                 children={data?.purchaseAccounts?.ledgers}
                             />
-                            {expandedGroups['purchase'] && data?.purchaseAccounts?.ledgers?.map((l: any) => (
+                            {expandedGroups['purchase'] && data?.purchaseAccounts?.ledgers?.map((l, idx) => (
                                 <PLRow
-                                    key={l.id}
+                                    key={l.id || `${l.name}-${idx}`}
                                     label={l.name}
                                     amount={l.amount}
                                     indent={1}
+                                    isClickable={Boolean(l.id)}
                                     onClick={() => navigateToLedger(l.id)}
                                 />
                             ))}
 
-                            {/* Direct Expenses */}
-                            {data?.directExpenses?.total > 0 && (
+                            {(data?.directExpenses?.ledgers?.length || 0) > 0 && (
                                 <>
                                     <PLRow
                                         label="Direct Expenses"
@@ -421,19 +403,19 @@ export default function ProfitLossPage() {
                                         onClick={() => toggleGroup('directExp')}
                                         children={data?.directExpenses?.ledgers}
                                     />
-                                    {expandedGroups['directExp'] && data?.directExpenses?.ledgers?.map((l: any) => (
+                                    {expandedGroups['directExp'] && data?.directExpenses?.ledgers?.map((l, idx) => (
                                         <PLRow
-                                            key={l.id}
+                                            key={l.id || `${l.name}-${idx}`}
                                             label={l.name}
                                             amount={l.amount}
                                             indent={1}
+                                            isClickable={Boolean(l.id)}
                                             onClick={() => navigateToLedger(l.id)}
                                         />
                                     ))}
                                 </>
                             )}
 
-                            {/* Gross Profit c/o */}
                             {(data?.grossProfitCo || 0) > 0 && (
                                 <PLRow
                                     label="Gross Profit c/o"
@@ -443,9 +425,8 @@ export default function ProfitLossPage() {
                                 />
                             )}
 
-                            {/* Trading Total */}
                             <PLRow
-                                label=""
+                                label="Trading Total"
                                 amount={data?.tradingDebitTotal || 0}
                                 isSubtotal
                                 isClickable={false}
@@ -454,25 +435,25 @@ export default function ProfitLossPage() {
 
                         {/* P&L Account - Debit Side */}
                         <div>
-                            {/* Indirect Expenses */}
                             <PLRow
                                 label="Indirect Expenses"
                                 amount={data?.indirectExpenses?.total || 0}
                                 isExpanded={expandedGroups['indirectExp']}
+                                isClickable={(data?.indirectExpenses?.ledgers?.length || 0) > 0}
                                 onClick={() => toggleGroup('indirectExp')}
                                 children={data?.indirectExpenses?.ledgers}
                             />
-                            {expandedGroups['indirectExp'] && data?.indirectExpenses?.ledgers?.map((l: any) => (
+                            {expandedGroups['indirectExp'] && data?.indirectExpenses?.ledgers?.map((l, idx) => (
                                 <PLRow
-                                    key={l.id}
+                                    key={l.id || `${l.name}-${idx}`}
                                     label={l.name}
                                     amount={l.amount}
                                     indent={1}
+                                    isClickable={Boolean(l.id)}
                                     onClick={() => navigateToLedger(l.id)}
                                 />
                             ))}
 
-                            {/* Gross Loss b/f */}
                             {(data?.grossLossBf || 0) > 0 && (
                                 <PLRow
                                     label="Gross Loss b/f"
@@ -482,7 +463,6 @@ export default function ProfitLossPage() {
                                 />
                             )}
 
-                            {/* Net Profit */}
                             {(data?.nettProfit || 0) > 0 && (
                                 <PLRow
                                     label="Nett Profit"
@@ -492,9 +472,8 @@ export default function ProfitLossPage() {
                                 />
                             )}
 
-                            {/* P&L Total */}
                             <PLRow
-                                label=""
+                                label="Total"
                                 amount={data?.plDebitTotal || 0}
                                 isSubtotal
                                 isClickable={false}
@@ -504,34 +483,33 @@ export default function ProfitLossPage() {
 
                     {/* RIGHT SIDE - Income/Credit */}
                     <div>
-                        {/* Header */}
                         <div className="bg-[var(--surface-variant)] px-4 py-3 border-b border-[var(--border)] flex justify-between">
-                            <span className="font-black text-sm text-[var(--on-surface)] uppercase tracking-wider">Particulars</span>
+                            <span className="font-black text-sm text-[var(--on-surface)] uppercase tracking-wider">Particulars (Cr)</span>
                             <span className="font-black text-sm text-[var(--on-surface)] uppercase tracking-wider">Amount (₹)</span>
                         </div>
 
                         {/* Trading Account - Credit Side */}
                         <div className="border-b-2 border-[var(--border)]">
-                            {/* Sales Accounts */}
                             <PLRow
                                 label="Sales Accounts"
                                 amount={data?.salesAccounts?.total || 0}
                                 isExpanded={expandedGroups['sales']}
+                                isClickable={(data?.salesAccounts?.ledgers?.length || 0) > 0}
                                 onClick={() => toggleGroup('sales')}
                                 children={data?.salesAccounts?.ledgers}
                             />
-                            {expandedGroups['sales'] && data?.salesAccounts?.ledgers?.map((l: any) => (
+                            {expandedGroups['sales'] && data?.salesAccounts?.ledgers?.map((l, idx) => (
                                 <PLRow
-                                    key={l.id}
+                                    key={l.id || `${l.name}-${idx}`}
                                     label={l.name}
                                     amount={l.amount}
                                     indent={1}
+                                    isClickable={Boolean(l.id)}
                                     onClick={() => navigateToLedger(l.id)}
                                 />
                             ))}
 
-                            {/* Direct Incomes */}
-                            {data?.directIncomes?.total > 0 && (
+                            {(data?.directIncomes?.ledgers?.length || 0) > 0 && (
                                 <>
                                     <PLRow
                                         label="Direct Incomes"
@@ -540,26 +518,25 @@ export default function ProfitLossPage() {
                                         onClick={() => toggleGroup('directInc')}
                                         children={data?.directIncomes?.ledgers}
                                     />
-                                    {expandedGroups['directInc'] && data?.directIncomes?.ledgers?.map((l: any) => (
+                                    {expandedGroups['directInc'] && data?.directIncomes?.ledgers?.map((l, idx) => (
                                         <PLRow
-                                            key={l.id}
+                                            key={l.id || `${l.name}-${idx}`}
                                             label={l.name}
                                             amount={l.amount}
                                             indent={1}
+                                            isClickable={Boolean(l.id)}
                                             onClick={() => navigateToLedger(l.id)}
                                         />
                                     ))}
                                 </>
                             )}
 
-                            {/* Closing Stock */}
                             <PLRow
                                 label="Closing Stock"
                                 amount={data?.closingStock || 0}
                                 onClick={() => navigate('/stock')}
                             />
 
-                            {/* Gross Loss c/o */}
                             {(data?.grossLossCo || 0) > 0 && (
                                 <PLRow
                                     label="Gross Loss c/o"
@@ -569,9 +546,8 @@ export default function ProfitLossPage() {
                                 />
                             )}
 
-                            {/* Trading Total */}
                             <PLRow
-                                label=""
+                                label="Trading Total"
                                 amount={data?.tradingCreditTotal || 0}
                                 isSubtotal
                                 isClickable={false}
@@ -580,7 +556,6 @@ export default function ProfitLossPage() {
 
                         {/* P&L Account - Credit Side */}
                         <div>
-                            {/* Gross Profit b/f */}
                             {(data?.grossProfitBf || 0) > 0 && (
                                 <PLRow
                                     label="Gross Profit b/f"
@@ -590,8 +565,7 @@ export default function ProfitLossPage() {
                                 />
                             )}
 
-                            {/* Indirect Incomes */}
-                            {data?.indirectIncomes?.total > 0 && (
+                            {(data?.indirectIncomes?.ledgers?.length || 0) > 0 && (
                                 <>
                                     <PLRow
                                         label="Indirect Incomes"
@@ -600,19 +574,19 @@ export default function ProfitLossPage() {
                                         onClick={() => toggleGroup('indirectInc')}
                                         children={data?.indirectIncomes?.ledgers}
                                     />
-                                    {expandedGroups['indirectInc'] && data?.indirectIncomes?.ledgers?.map((l: any) => (
+                                    {expandedGroups['indirectInc'] && data?.indirectIncomes?.ledgers?.map((l, idx) => (
                                         <PLRow
-                                            key={l.id}
+                                            key={l.id || `${l.name}-${idx}`}
                                             label={l.name}
                                             amount={l.amount}
                                             indent={1}
+                                            isClickable={Boolean(l.id)}
                                             onClick={() => navigateToLedger(l.id)}
                                         />
                                     ))}
                                 </>
                             )}
 
-                            {/* Net Loss */}
                             {(data?.nettLoss || 0) > 0 && (
                                 <PLRow
                                     label="Nett Loss"
@@ -622,9 +596,8 @@ export default function ProfitLossPage() {
                                 />
                             )}
 
-                            {/* P&L Total */}
                             <PLRow
-                                label=""
+                                label="Total"
                                 amount={data?.plCreditTotal || 0}
                                 isSubtotal
                                 isClickable={false}
@@ -634,31 +607,37 @@ export default function ProfitLossPage() {
                 </div>
 
                 {/* Footer - Grand Total */}
-                <div className="mt-4 bg-gradient-to-r from-[#1e3a8a] to-[#1e40af] text-white rounded-xl p-4">
-                    <div className="flex items-center justify-between">
+                <div className="bg-gradient-to-r from-[#1e3a8a] to-[#1e40af] text-white rounded-xl p-4">
+                    <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
-                            {(data?.nettProfit || 0) > 0 ? (
+                            {(data?.nettLoss || 0) > 0 ? (
                                 <>
-                                    <TrendingUp size={24} className="text-emerald-400" />
+                                    <TrendingDown size={24} className="text-red-400" />
                                     <div>
-                                        <p className="text-sm text-blue-200">Net Profit</p>
-                                        <p className="text-2xl font-black text-emerald-400">₹{formatCurrency(data?.nettProfit || 0)}</p>
+                                        <p className="text-sm text-blue-200">Net Loss ({dateRange.from} to {dateRange.to})</p>
+                                        <p className="text-2xl font-black text-red-400">₹{formatCurrency(data?.nettLoss || 0)}</p>
                                     </div>
                                 </>
                             ) : (
                                 <>
-                                    <TrendingDown size={24} className="text-red-400" />
+                                    <TrendingUp size={24} className="text-emerald-400" />
                                     <div>
-                                        <p className="text-sm text-blue-200">Net Loss</p>
-                                        <p className="text-2xl font-black text-red-400">₹{formatCurrency(data?.nettLoss || 0)}</p>
+                                        <p className="text-sm text-blue-200">Net Profit ({dateRange.from} to {dateRange.to})</p>
+                                        <p className="text-2xl font-black text-emerald-400">₹{formatCurrency(data?.nettProfit || 0)}</p>
                                     </div>
                                 </>
                             )}
                         </div>
-                        <button className="px-4 py-2 bg-white/10 rounded-lg hover:bg-white/20 flex items-center gap-2">
-                            <Download size={16} />
-                            Export
-                        </button>
+                        {canExportReport && (
+                            <button
+                                type="button"
+                                onClick={handleExportCSV}
+                                className="px-4 py-2 bg-white/10 rounded-lg hover:bg-white/20 flex items-center gap-2 text-sm font-semibold"
+                            >
+                                <Download size={16} />
+                                Export CSV
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>

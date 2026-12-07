@@ -1,4 +1,5 @@
 ﻿import { asArray, toNumber } from "./_lib/json.js";
+import { requireSupabaseUser, enforceRateLimit } from "./_lib/auth.js";
 
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i;
 
@@ -66,6 +67,10 @@ export default async function handler(req, res) {
     if (req.method !== "POST") {
         return res.status(405).json({ error: "Method Not Allowed" });
     }
+
+    const auth = await requireSupabaseUser(req, res);
+    if (!auth) return;
+    if (!enforceRateLimit(req, res, { bucket: "generate-gst-json", limit: 60, subject: auth.user.id })) return;
 
     const clientId = String(req.body?.clientId || "").trim();
     const invoices = asArray(req.body?.invoices).map(normalizeInvoice);

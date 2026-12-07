@@ -18,15 +18,27 @@ function jsonResponse(payload: Record<string, unknown>, status = 200) {
   });
 }
 
+const ALLOWED_REDIRECT_ORIGINS = new Set([
+  'https://tallyonmob.vercel.app',
+  'https://syncoraa.com',
+  'https://www.syncoraa.com',
+]);
+
 function sanitizeRedirectUrl(raw?: unknown): string {
   if (typeof raw !== 'string') return DEFAULT_REDIRECT;
   const trimmed = raw.trim();
-  if (
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://localhost') ||
-    trimmed.startsWith('http://127.0.0.1')
-  ) {
-    return trimmed;
+  if (!trimmed) return DEFAULT_REDIRECT;
+  try {
+    const parsed = new URL(trimmed);
+    const isAllowedHttps = parsed.protocol === 'https:' && ALLOWED_REDIRECT_ORIGINS.has(parsed.origin);
+    const isAllowedLocal =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+    if (isAllowedHttps || isAllowedLocal) {
+      return parsed.toString();
+    }
+  } catch {
+    return DEFAULT_REDIRECT;
   }
   return DEFAULT_REDIRECT;
 }

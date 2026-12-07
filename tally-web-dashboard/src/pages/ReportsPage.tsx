@@ -16,7 +16,7 @@ const categories: Category[] = [
   { id: 'entries', name: 'My Entries', icon: FileText, reports: [
     { name: 'My Vouchers', path: '/vouchers' }, { name: 'My Quotation' }, { name: 'My Parties', path: '/ledgers' }, { name: 'My Stock Items', path: '/stock' }, { name: 'My eWay Bills', path: '/eway-bill' }, { name: 'My eInvoices' }, { name: 'Tracking Report', path: '/sync-history' },
   ] },
-  { id: 'financial', name: 'Financial Reports', icon: TrendingUp, reports: [{ name: 'Balance Sheet', path: '/balance-sheet' }, { name: 'Profit & Loss', path: '/profit-loss' }, { name: 'Trial Balance', path: '/reports/view/trial-balance' }] },
+  { id: 'financial', name: 'Financial Reports', icon: TrendingUp, reports: [{ name: 'Balance Sheet', path: '/balance-sheet' }, { name: 'Profit & Loss', path: '/profit-loss' }, { name: 'Trial Balance', path: '/trial-balance' }] },
   { id: 'top', name: 'Top Reports', icon: ListChecks, reports: [
     { name: 'Top Customer', path: '/reports/view/top-customer' }, { name: 'Top Suppliers', path: '/reports/view/top-supplier' },
     { name: 'Items Sold By Value', path: '/reports/view/items-sold-value' }, { name: 'Items Purchased By Value', path: '/reports/view/items-purchased-value' },

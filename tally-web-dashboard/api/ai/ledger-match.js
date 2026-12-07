@@ -1,6 +1,7 @@
 import { callGemini, resolveGeminiApiKeyFromRequest } from "../_lib/geminiService.js";
 import { bestFuzzyLedgerMatch } from "../_lib/fuzzy.js";
 import { toNumber } from "../_lib/json.js";
+import { requireSupabaseUser, enforceRateLimit } from "../_lib/auth.js";
 
 function clampConfidence(value) {
     const n = toNumber(value, 0);
@@ -13,6 +14,10 @@ export default async function handler(req, res) {
     if (req.method !== "POST") {
         return res.status(405).json({ error: "Method Not Allowed" });
     }
+
+    const auth = await requireSupabaseUser(req, res);
+    if (!auth) return;
+    if (!enforceRateLimit(req, res, { bucket: "ai-ledger-match", limit: 60, subject: auth.user.id })) return;
 
     const narration = String(req.body?.narration || "").trim();
     const ledgerList = Array.isArray(req.body?.ledgerList)

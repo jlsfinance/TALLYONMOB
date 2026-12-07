@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, FileText, RefreshCw } from 'lucide-react';
 import { queryClient } from '@/lib/queryClient';
@@ -211,13 +211,17 @@ export default function ReportViewPage() {
     const { data: rows, isLoading, isError, error, refetch, isFetching } = useQuery(
         ['report-view', user?.id, key, selectedCompany?.id, from, to],
         () => def!.load(selectedCompany.id, from, to),
-        { enabled: !!def && !!selectedCompany?.id && !!user?.id, staleTime: 5 * 60 * 1000, cacheTime: 30 * 60 * 1000, refetchOnWindowFocus: false, refetchOnMount: true }
+        { enabled: key !== 'trial-balance' && !!def && !!selectedCompany?.id && !!user?.id, staleTime: 5 * 60 * 1000, cacheTime: 30 * 60 * 1000, refetchOnWindowFocus: false, refetchOnMount: true }
     );
 
     const list = rows || [];
     const total = useMemo(() => list.reduce((s, r) => s + (Number(r.value) || 0), 0), [list]);
     const count = useMemo(() => list.reduce((s, r) => s + (Number(r.count) || 0), 0), [list]);
     const money = (v: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(v || 0);
+
+    if (key === 'trial-balance') {
+        return <Navigate to="/trial-balance" replace />;
+    }
 
     if (!def) {
         return (

@@ -23,7 +23,7 @@ import {
     Bot, UserX, MessageCircle, ClipboardList, Truck, MapPin,
     Palette, CreditCard, ScanLine, Database, ShieldCheck,
     Repeat, Globe, FileSpreadsheet, Settings, Search, Crown,
-    Mail, Link, CheckCircle, Command, Clock, Receipt, Briefcase, Download, Phone
+    Mail, Link, CheckCircle, Command, Clock, Receipt, Briefcase, Download, Phone, ListChecks
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import SafeLink from '../common/SafeLink';
@@ -43,6 +43,7 @@ const routePrefetchMap: Record<string, () => Promise<any>> = {
     '/stock': () => import('../../pages/StockPage'),
     '/profit-loss': () => import('../../pages/ProfitLossPage'),
     '/balance-sheet': () => import('../../pages/BalanceSheetPage'),
+    '/trial-balance': () => import('../../pages/TrialBalancePage'),
     '/gst-reports': () => import('../../pages/GSTReportsPage'),
     '/settings': () => import('../../pages/SettingsPage'),
     '/ai-assistant': () => import('../../pages/AIAssistantPage'),
@@ -251,6 +252,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     { to: '/purchases', icon: <Package size={18} />, label: t('nav.purchases') },
                     { to: '/profit-loss', icon: <BarChart3 size={18} />, label: t('reports.profit_loss') },
                     { to: '/balance-sheet', icon: <Scale size={18} />, label: t('reports.balance_sheet') },
+                    { to: '/trial-balance', icon: <ListChecks size={18} />, label: 'Trial Balance' },
                     { to: '/gst-reports', icon: <Shield size={18} />, label: t('nav.gst_reports') },
                 ]
             },

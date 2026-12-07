@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { Camera, Upload, FileText, Loader2, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { supabase } from '@/lib/supabase';
 
 interface ExtractedData {
     gstin?: string;
@@ -55,10 +56,16 @@ export default function ReceiptScanner({ onExtract, onClose }: ReceiptScannerPro
         setResult(null);
 
         try {
+            const { data: { session } } = await supabase.auth.getSession();
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+            if (session?.access_token) {
+                headers.Authorization = `Bearer ${session.access_token}`;
+            }
+
             // Use the existing invoice extraction API
             const response = await fetch('/api/invoice/extract', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers,
                 body: JSON.stringify({ image }),
             });
 

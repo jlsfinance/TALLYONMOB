@@ -3,10 +3,17 @@ import {
     buildReportRequest,
     normalizeTallyPayload,
 } from "../_lib/tallyXml.js";
-
 import connectorDownload from "../_lib/connector-download.js";
+import { requireSupabaseUser, enforceRateLimit } from "../_lib/auth.js";
 
 const DEFAULT_TALLY_URL = "http://127.0.0.1:9000";
+const BLOCKED_METADATA_HOSTS = new Set([
+    "169.254.169.254",
+    "metadata.google.internal",
+    "metadata.goog",
+    "fd00:ec2::254",
+    "[fd00:ec2::254]",
+]);
 
 const ledgerMethods = [
     "Name",
@@ -57,12 +64,25 @@ export default async function handler(req, res) {
         return res.status(405).json({ error: "Method not allowed" });
     }
 
+    const auth = await requireSupabaseUser(req, res);
+    if (!auth) return;
+    if (!enforceRateLimit(req, res, { bucket: "tally-sync", limit: 60, subject: auth.user.id })) return;
+
     const startedAt = Date.now();
-    const params = req.method === "POST" ? (req.body || {}) : req.query;
+    const params = req.method === "POST" ? (req.body || {}) : (req.query || {});
     const fromDate = normalizeDate(params.fromDate) || normalizeDate(params.from) || defaultFromDate();
     const toDate = normalizeDate(params.toDate) || normalizeDate(params.to) || today();
     const companyName = String(params.companyName || params.company || "").trim();
-    const tallyUrl = getTallyUrl(params.tallyUrl);
+
+    let tallyUrl;
+    try {
+        tallyUrl = getTallyUrl();
+    } catch (error) {
+        return res.status(503).json({
+            ok: false,
+            error: error instanceof Error ? error.message : "Tally URL is not configured safely",
+        });
+    }
 
     try {
         let ledgersXml = "";
@@ -181,15 +201,31 @@ async function postTallyXml(tallyUrl, xml) {
     }
 }
 
-function getTallyUrl(requestedUrl) {
+function getTallyUrl() {
     const raw = String(
-        requestedUrl
-        || process.env.TALLY_XML_URL
+        process.env.TALLY_XML_URL
         || process.env.TALLY_BASE_URL
         || process.env.TALLY_MIDDLEWARE_URL
         || DEFAULT_TALLY_URL
     ).trim();
-    return raw.replace(/\/$/, "");
+
+    let parsed;
+    try {
+        parsed = new URL(raw);
+    } catch {
+        throw new Error("Configured Tally URL is invalid");
+    }
+
+    if (!["http:", "https:"].includes(parsed.protocol)) {
+        throw new Error("Configured Tally URL protocol is not allowed");
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    if (BLOCKED_METADATA_HOSTS.has(host) || host.startsWith("169.254.")) {
+        throw new Error("Configured Tally URL host is blocked");
+    }
+
+    return parsed.toString().replace(/\/$/, "");
 }
 
 function normalizeDate(value) {
