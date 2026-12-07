@@ -8,6 +8,8 @@ export const searchPages = {
   '/guides/tallyprime-setup': ['How to Connect TallyPrime to Syncora | Windows Setup', 'Install the Syncora Windows connector, select a TallyPrime company and check that its data is available on your phone or browser.'],
   '/guides/tally-ledger-on-mobile': ['View Tally Party Ledgers on Mobile | Syncora Guide', 'Find a customer or supplier ledger, choose a date range, check debit and credit entries, and download a ledger PDF in Syncora.'],
   '/for-accountants': ['Syncora for CAs & Accountants | Tally on Mobile', 'Use Syncora to review synced Tally vouchers, party balances and reports with your clients. Find setup steps and ask for a demo.'],
+  '/vs/livekeeping': ['Syncora vs LiveKeeping for Tally on Mobile', 'Compare Syncora and LiveKeeping for viewing TallyPrime and Tally ERP 9 data on mobile and web: what each product does, where it goes further, and how to choose.'],
+  '/vs/bizanalyst': ['Syncora vs Biz Analyst for Tally on Mobile', 'Compare Syncora and Biz Analyst for TallyPrime and Tally ERP 9 on mobile: offline data, per-device pricing, entry creation and read-only reporting.'],
   '/about': ['About Syncora | Tally on Mobile & Web', 'Learn how the Syncora Windows connector makes selected Tally company data available to your team on mobile and web.'],
   '/support': ['Syncora Support | Tally Connector & Account Help', 'Get help connecting TallyPrime, troubleshooting sync and resolving account or billing issues in Syncora.'],
   '/contact': ['Contact Syncora | Product Demo & Support', 'Contact Syncora for a demo, help with the Windows connector, or questions about your account.'],

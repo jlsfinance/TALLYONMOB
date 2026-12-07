@@ -45,6 +45,36 @@
 .pf-footer a { color:#66827a; text-decoration:none; }
 .pf-footer a:hover { color:#007b68; }
 
+.pf-about-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:6px; }
+.pf-about-tile { display:grid; gap:6px; padding:16px; border:1px solid #e0ece8; border-radius:14px; color:#087d69; }
+.pf-about-tile strong { font-size:13px; color:#213e39; }
+.pf-about-tile span { font-size:12px; line-height:1.6; color:#4d6763; }
+.pf-audience { display:grid; gap:10px; margin:6px 0 0; padding:0; list-style:none; }
+.pf-audience li { position:relative; padding-left:22px; font-size:14px; line-height:1.7; color:#4d6763; }
+.pf-audience li::before { content:""; position:absolute; left:0; top:9px; width:7px; height:7px; border-radius:50%; background:#1bba88; }
+
+@media (max-width: 720px) {
+    .pf-about-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+.pf-cta { display:inline-flex; align-items:center; justify-content:center; gap:9px; padding:13px 18px; border:0; border-radius:12px; background:#087d69; color:#fff; font-size:13px; font-weight:750; text-decoration:none; cursor:pointer; }
+.pf-cta:hover { background:#066554; }
+.pf-cta:disabled { opacity:.6; cursor:default; }
+.pf-contact-list { display:grid; gap:10px; }
+.pf-contact-row { display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid #e0ece8; border-radius:14px; color:#087d69; }
+.pf-contact-row div { display:grid; gap:3px; min-width:0; }
+.pf-contact-row small { font-size:10px; font-weight:800; letter-spacing:.13em; text-transform:uppercase; color:#7d948d; }
+.pf-contact-row a, .pf-contact-row b { font-size:14px; font-weight:700; color:#213e39; text-decoration:none; word-break:break-word; }
+.pf-contact-row a:hover { color:#087d69; }
+.pf-form { display:grid; gap:12px; }
+.pf-form label { display:grid; gap:6px; }
+.pf-form small { font-size:10px; font-weight:800; letter-spacing:.13em; text-transform:uppercase; color:#7d948d; }
+.pf-form input, .pf-form textarea { width:100%; padding:11px 13px; border:1px solid #dceae5; border-radius:12px; background:#f7fbf9; color:#142e32; font:inherit; font-size:14px; }
+.pf-form input:focus, .pf-form textarea:focus { outline:2px solid #087d6933; border-color:#087d69; }
+.pf-form textarea { resize:vertical; }
+
+
+
 @media (max-width: 900px) {
     .pf-grid { grid-template-columns:1fr; }
 }

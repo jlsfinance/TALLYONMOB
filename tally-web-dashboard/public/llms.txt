@@ -19,6 +19,9 @@
 - [Party ledgers on mobile](https://tallyonmob.vercel.app/guides/tally-ledger-on-mobile): Find party transactions, filter by date and export a ledger PDF.
 - [Sync troubleshooting](https://tallyonmob.vercel.app/guides/tally-sync-troubleshooting): Check missing companies, stale figures and missing vouchers.
 - [For accountants](https://tallyonmob.vercel.app/for-accountants): Client review workflow and how to request a demo.
+- [Resources](https://tallyonmob.vercel.app/resources): Short checklists and guides for reviewing synced Tally data.
+- [Syncora vs LiveKeeping](https://tallyonmob.vercel.app/vs/livekeeping): How the two Tally mobile products differ and how to choose.
+- [Syncora vs Biz Analyst](https://tallyonmob.vercel.app/vs/bizanalyst): Offline data, per-device pricing and read-only reporting compared.
 - [Support](https://tallyonmob.vercel.app/support): Help with setup and account issues.
 - [Contact](https://tallyonmob.vercel.app/contact): Demo and support requests.
 - [About](https://tallyonmob.vercel.app/about): Information about the product.

@@ -53,6 +53,36 @@ const guides = {
       ['Try Syncora with a client', 'New accounts can start with a 90-day trial. Contact Syncora for a short demo of company setup, ledger review and the Windows connector.'],
     ],
   },
+  '/vs/livekeeping': {
+    title: 'Syncora vs LiveKeeping for Tally on Mobile',
+    description: 'Compare Syncora and LiveKeeping for viewing TallyPrime and Tally ERP 9 data on mobile and web: what each product does, where it goes further, and how to choose.',
+    sections: [
+      ['The short answer', 'Both products connect to the Tally computer and show the synced company on a phone. LiveKeeping is the larger suite: it adds entry creation, e-invoicing, e-Way bills, payment reminders and backup, and it is run by an IndiaMART company. Syncora is a narrower product built around reviewing a synced company from Android or a browser, with party ledgers, vouchers, reports, ledger PDFs and optional WhatsApp alerts.'],
+      ['What Syncora covers', 'Connect TallyPrime or Tally ERP 9 with the Windows connector, select the company in the app, and review the day book, vouchers, party ledgers, outstandings, stock and financial reports. Sync stays read-only, so your books are never edited by the app, and new accounts start with a 90-day trial.'],
+      ['Where LiveKeeping goes further', 'LiveKeeping also handles compliance work such as GST e-invoices and e-Way bills, entry creation from the phone, automated SMS or email reminders and scheduled data backup. If those are the reason you are buying, compare their current plans directly on livekeeping.com, since pricing and features change.'],
+      ['How to choose', 'If your team needs entry creation and GST filing from the phone, a full accounting suite fits better. If you mainly need to check vouchers, ledgers, outstandings and reports while away from the accounting PC, a read-only tool like Syncora keeps the setup simpler. Many businesses run Syncora next to Tally rather than replacing anything.'],
+      ['Try both, then decide', 'Both products publish trial periods: check the current terms on each site. Start a Syncora trial, run the Windows connector against one company, and compare the ledger and voucher screens you use daily before paying for either.'],
+      ['Setup and day-to-day effort', 'Both products need a Windows connector installed on the computer that runs Tally, and both read the company you open there. Syncora keeps setup to one connector and a sign-in; LiveKeeping adds optional compliance and reminder modules you can leave switched off until you need them.'],
+      ['Pricing and how each one bills', 'Syncora publishes monthly, six-month and yearly plans for an account, and new accounts get a 90-day trial. LiveKeeping publishes yearly and three-year plans with feature tiers from read-only access upwards, so the price depends on which modules you need. Confirm both on the day you buy, since plans change.'],
+      ['Data handling', 'Neither product replaces Tally: your books stay in Tally and the synced copy is what the phone reads. Syncora syncs read-only, so no entry can be created or edited from the app. LiveKeeping allows entry creation, which suits teams that want to post transactions away from the accounting PC.'],
+      ['Support', 'Both companies offer email and phone support during business hours; Syncora also lists its support hours and contact details on the support page. Keep the connector version and the last successful sync time ready when you raise a ticket, since that is what both teams ask for first.'],
+    ],
+  },
+  '/vs/bizanalyst': {
+    title: 'Syncora vs Biz Analyst for Tally on Mobile',
+    description: 'Compare Syncora and Biz Analyst for TallyPrime and Tally ERP 9 on mobile: offline data, per-device pricing, entry creation and read-only reporting.',
+    sections: [
+      ['The short answer', 'Both products sync a Tally company so a phone or browser can show the same vouchers, ledgers and reports. Biz Analyst stores the synced copy on the device and is priced per device, with sales-team features such as check-in, order entry and reminders. Syncora is a web-based dashboard for Android and the browser, priced per account, with read-only sync and a 90-day trial.'],
+      ['What Syncora covers', 'Sign in on Android or any browser, select your synced company, then review the day book, vouchers, party ledgers, outstandings, stock and financial statements. Ledgers export as PDF, and optional WhatsApp alerts can send voucher PDFs and a daily summary. Data stays read-only.'],
+      ['Where Biz Analyst goes further', 'Biz Analyst has a longer feature list for field sales teams: offline access to the synced data, creating sales and purchase orders from the phone, geo-tagged customer visits, and per-user permissions for sales staff. Check bizanalyst.com for current plans and device pricing.'],
+      ['How to choose', 'Choose per device when each salesperson needs their own offline copy and entry tools. Choose per account when the people who need access work from different devices and mainly review data. Also compare how each product handles multiple companies and how often it syncs.'],
+      ['Try both, then decide', 'Install both trials on the same company and compare a customer ledger, a sales voucher and last month\'s sales report side by side. The product that matches your daily screen matters more than the longest feature list.'],
+      ['Setup and day-to-day effort', 'Both need a connector on the Windows PC running Tally. Biz Analyst then copies the company to each phone, so every device holds its own copy and needs its own login. Syncora keeps one synced copy in the cloud and the phone reads it, so adding a device is just another sign-in.'],
+      ['Pricing and how each one bills', 'Biz Analyst prices per device per year, with multi-year discounts and additional devices sold separately. Syncora prices per account with monthly, six-month and yearly plans, and new accounts get a 90-day trial. Check both sites on the day you buy.'],
+      ['Data handling', 'Your Tally books stay untouched in both products. Biz Analyst is built for offline use, so the synced data lives on the phone. Syncora syncs read-only to the cloud and reads it from the app or browser, which means the data follows the login rather than the handset.'],
+      ['Which one fits which team', 'A field sales team that needs order entry, check-ins and a copy of the data without a network is the case Biz Analyst is designed for. An owner or accountant who reviews vouchers, ledgers and reports across devices is the case Syncora is designed for.'],
+    ],
+  },
 };
 
 export default function SyncoraGuidePage() {

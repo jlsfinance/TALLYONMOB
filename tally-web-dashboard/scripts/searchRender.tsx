@@ -31,6 +31,8 @@ const pages = {
     '/guides/tallyprime-setup': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-ledger-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/for-accountants': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/vs/livekeeping': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/vs/bizanalyst': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/pricing': [PricingPreview, 'SubscriptionPage'],
 } as const;
 
