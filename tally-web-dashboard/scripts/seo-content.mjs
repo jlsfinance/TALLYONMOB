@@ -9,6 +9,18 @@ export const escapeHtml = text => text.replace(/[&<>"']/g, character =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const validText = (text, max) => typeof text === 'string' && text.trim().length > 0 && text.length <= max;
 
+export function formatArticleTitle(title) {
+    const clean = String(title || '').trim();
+    if (!clean) return 'Syncora';
+    const hasBrand = /\bsyncora\b/i.test(clean);
+    const withSuffix = hasBrand ? clean : `${clean} | Syncora`;
+    if (withSuffix.length <= 60) return withSuffix;
+    if (clean.length <= 60) return clean;
+    const sliced = clean.slice(0, 59);
+    const lastSpace = sliced.lastIndexOf(' ');
+    return (lastSpace > 24 ? sliced.slice(0, lastSpace) : sliced).replace(/[,:;|-]+$/, '').trim() + '…';
+}
+
 export function readArticle(text, slug) {
     const article = JSON.parse(text);
     if (!slugPattern.test(slug) || article?.slug !== slug
@@ -61,32 +73,102 @@ export async function writeApprovedArticle(slug, release) {
     }
 }
 
-function articleShell({ path, title, description, body }) {
+function buildResourceSchema({ path, canonical, title, description, isArticle, category }) {
+    const org = {
+        '@type': 'Organization',
+        '@id': siteOrigin + '/#organization',
+        name: 'Syncora',
+        url: siteOrigin + '/',
+        logo: siteOrigin + '/syncora-mark.svg',
+    };
+    const breadcrumbItems = isArticle
+        ? [['Home', '/'], ['Resources', '/resources'], [title, path]]
+        : [['Home', '/'], [title, path]];
+    const graph = [
+        org,
+        {
+            '@type': 'BreadcrumbList',
+            '@id': canonical + '#breadcrumb',
+            itemListElement: breadcrumbItems.map(([name, itemPath], index) => ({
+                '@type': 'ListItem',
+                position: index + 1,
+                name,
+                item: new URL(itemPath, siteOrigin).href,
+            })),
+        },
+        isArticle
+            ? {
+                '@type': 'Article',
+                '@id': canonical + '#article',
+                headline: title,
+                description,
+                articleSection: category || 'TallyPrime Guides',
+                mainEntityOfPage: canonical,
+                author: { '@id': siteOrigin + '/#organization' },
+                publisher: { '@id': siteOrigin + '/#organization' },
+            }
+            : {
+                '@type': 'CollectionPage',
+                '@id': canonical + '#collection',
+                name: title,
+                description,
+                url: canonical,
+                publisher: { '@id': siteOrigin + '/#organization' },
+            },
+    ];
+    return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll('<', '\\u003c');
+}
+
+function articleShell({ path, title, description, body, isArticle = false, category = '' }) {
     const canonical = siteOrigin + path;
+    const seoTitle = formatArticleTitle(title);
+    const schemaJson = buildResourceSchema({ path, canonical, title, description, isArticle, category });
     return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
         '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-        '<title>' + escapeHtml(title) + ' | Syncora</title>' +
+        '<title>' + escapeHtml(seoTitle) + '</title>' +
         '<meta name="description" content="' + escapeHtml(description) + '">' +
-        '<meta name="robots" content="index, follow"><link rel="canonical" href="' + canonical + '">' +
-        '<meta property="og:title" content="' + escapeHtml(title) + '">' +
+        '<meta name="robots" content="index, follow, max-image-preview:large"><link rel="canonical" href="' + canonical + '">' +
+        '<meta property="og:type" content="' + (isArticle ? 'article' : 'website') + '">' +
+        '<meta property="og:site_name" content="Syncora"><meta property="og:locale" content="en_IN">' +
+        '<meta property="og:title" content="' + escapeHtml(seoTitle) + '">' +
         '<meta property="og:description" content="' + escapeHtml(description) + '">' +
         '<meta property="og:url" content="' + canonical + '">' +
         '<meta property="og:image" content="' + siteOrigin + '/syncora-social.png">' +
+        '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' +
+        '<meta property="og:image:alt" content="Syncora — Tally on mobile and web">' +
+        '<meta name="twitter:card" content="summary_large_image">' +
+        '<meta name="twitter:title" content="' + escapeHtml(seoTitle) + '">' +
+        '<meta name="twitter:description" content="' + escapeHtml(description) + '">' +
+        '<meta name="twitter:image" content="' + siteOrigin + '/syncora-social.png">' +
         '<link rel="icon" type="image/svg+xml" href="/app_icon.svg">' +
         '<link rel="icon" href="/favicon.ico" sizes="any">' +
-        '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><style>' +
+        '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">' +
+        '<script id="public-search-schema" type="application/ld+json">' + schemaJson + '</script><style>' +
         ':root{color-scheme:light;font:100%/1.65 system-ui,sans-serif;background:#f4f8fb;color:#132d3b}' +
-        'body{margin:0}header{background:#fff;border-bottom:1px solid #d6e4ec}nav,main{max-width:720px;margin:auto;padding:1rem 1.25rem}' +
-        'nav{display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap}a{color:#075c78;text-underline-offset:.2em}.brand-link{display:inline-flex;align-items:center;gap:.55rem;text-decoration:none}main{padding-block:2.5rem 4rem}' +
-        'h1{font-size:clamp(2rem,7vw,3.25rem);line-height:1.08;letter-spacing:-.035em;margin:.5rem 0 1rem}' +
-        'h2{line-height:1.25;margin:1.75rem 0 .5rem}p,li{overflow-wrap:anywhere}li+li{margin-top:.65rem}.intro{font-size:1.15rem}.topics ul{list-style:none;display:flex;flex-wrap:wrap;gap:.6rem;padding:0}.topics li{margin:0}.topics a{display:block;background:#e1eff6;border-radius:2rem;padding:.35rem .8rem}h2[id]{scroll-margin-top:1rem}' +
-        '</style></head><body><header><nav><a href="/" class="brand-link" aria-label="Syncora home"><img src="/app_icon.svg" alt="" width="26" height="26" style="border-radius:7px"><img src="/syncora-wordmark.svg" alt="Syncora" height="17"></a><a href="/resources">Resources</a><a href="/support">Support</a></nav></header>' +
+        'body{margin:0}header{background:#fff;border-bottom:1px solid #d6e4ec}nav,main,footer{max-width:760px;margin:auto;padding:1rem 1.25rem}' +
+        'nav{display:flex;align-items:center;gap:1rem 1.25rem;flex-wrap:wrap}a{color:#075c78;text-underline-offset:.2em}.brand-link{display:inline-flex;align-items:center;gap:.55rem;text-decoration:none;margin-right:auto}.nav-cta{background:#075c78;color:#fff;padding:.35rem .85rem;border-radius:999px;text-decoration:none;font-weight:600;font-size:.92rem}main{padding-block:2.25rem 3rem}' +
+        'h1{font-size:clamp(1.9rem,6vw,3rem);line-height:1.1;letter-spacing:-.03em;margin:.5rem 0 1rem}' +
+        'h2{line-height:1.25;margin:1.75rem 0 .5rem}p,li{overflow-wrap:anywhere}li+li{margin-top:.65rem}.intro{font-size:1.12rem;color:#304b59}.topics ul{list-style:none;display:flex;flex-wrap:wrap;gap:.6rem;padding:0}.topics li{margin:0}.topics a{display:block;background:#e1eff6;border-radius:2rem;padding:.35rem .8rem}h2[id]{scroll-margin-top:1rem}' +
+        '.cta-box{margin-top:2.25rem;padding:1.25rem 1.4rem;border-radius:14px;background:#fff;border:1px solid #cfe0ea}.cta-actions{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:.85rem}.cta-actions a{display:inline-block;padding:.5rem .95rem;border-radius:10px;text-decoration:none;font-weight:600}.cta-primary{background:#075c78;color:#fff}.cta-secondary{background:#e1eff6;color:#075c78}' +
+        'footer{border-top:1px solid #d6e4ec;color:#466271;font-size:.92rem;display:flex;flex-wrap:wrap;gap:.75rem 1.25rem}' +
+        '</style></head><body><header><nav aria-label="Resource navigation"><a href="/" class="brand-link" aria-label="Syncora home"><img src="/app_icon.svg" alt="" width="26" height="26" style="border-radius:7px"><img src="/syncora-wordmark.svg" alt="Syncora" height="17"></a><a href="/resources">Resources</a><a href="/guides/tallyprime-setup">Setup</a><a href="/pricing">Pricing</a><a href="/vs/livekeeping">Compare</a><a href="/support">Support</a><a href="/login" class="nav-cta">Start free trial</a></nav></header>' +
         '<main><h1>' + escapeHtml(title) + '</h1><p class="intro">' + escapeHtml(description) + '</p>' +
-        body + '</main></body></html>';
+        body +
+        '<section class="cta-box" aria-label="Try Syncora"><h2>Try Syncora free for 90 days</h2><p>Connect TallyPrime or Tally.ERP 9 in read-only mode to access vouchers, party ledgers, Period-accurate P&amp;L/Balance Sheet, and automatic WhatsApp PDFs on mobile and web.</p><div class="cta-actions"><a class="cta-primary" href="/login">Start 90-day free trial</a><a class="cta-secondary" href="/api/connector-download">Download Windows Connector</a><a class="cta-secondary" href="/pricing">See plans (₹159/mo)</a></div></section>' +
+        '</main><footer><a href="/">Home</a><a href="/product-overview">Product overview</a><a href="/guides/tally-whatsapp-automation">WhatsApp automation</a><a href="/guides/tally-reports-on-mobile">Tally reports on mobile</a><a href="/vs/livekeeping">Syncora vs LiveKeeping</a><a href="/vs/bizanalyst">Syncora vs Biz Analyst</a><a href="/for-accountants">For CAs</a><a href="/trust-center">Trust center</a></footer></body></html>';
 }
 
 export function renderResourcePages(articles) {
-    const resourceLinks = ['/guides/tallyprime-setup', '/guides/tally-ledger-on-mobile', '/guides/tally-sync-troubleshooting'];
+    const resourceLinks = [
+        '/guides/tallyprime-setup',
+        '/guides/tally-ledger-on-mobile',
+        '/guides/tally-sync-troubleshooting',
+        '/guides/tally-whatsapp-automation',
+        '/guides/tally-reports-on-mobile',
+        '/guides/tally-erp-9-on-mobile',
+        '/vs/livekeeping',
+        '/vs/bizanalyst',
+    ];
     const link = path => '<li><a href="' + path + '">' + escapeHtml(searchPages[path][0]) + '</a></li>';
     const groups = new Map(['Setup', 'Vouchers and Day Book', 'Ledgers and PDFs', 'Sync troubleshooting',
         'Stock and balances', 'Accountant and team workflows', 'More accounting guides'].map(label => [label, []]));
@@ -99,8 +181,10 @@ export function renderResourcePages(articles) {
     const links = sections.map(([label]) => '<li><a href="#' + sectionAnchor(label) + '">' + escapeHtml(label) + '</a></li>');
     const hub = {
         path: '/resources',
-        title: 'TallyPrime Resources',
-        description: 'Practical guides for setting up Syncora, checking TallyPrime vouchers, exporting ledgers and reviewing synced records with your team.',
+        title: 'TallyPrime Resources & Mobile Guides',
+        description: 'Practical guides for setting up Syncora, fixing TallyPrime sync errors, viewing ledgers & reports on mobile, and automating WhatsApp bills.',
+        isArticle: false,
+        category: 'Resources',
         body: '<h2>Start here</h2><ul>' + resourceLinks.map(link).join('') + '</ul>' +
             (links.length ? '<div class="topics"><h2>Browse by topic</h2><ul>' + links.join('') + '</ul></div>' : '') +
             sections.map(([label, items]) => '<section aria-labelledby="' + sectionAnchor(label) + '"><h2 id="' +
@@ -111,6 +195,8 @@ export function renderResourcePages(articles) {
         path: '/resources/' + article.slug,
         title: article.title,
         description: article.description,
+        isArticle: true,
+        category: article.category || 'TallyPrime Guides',
         body: '<article>' + article.sections.map(section =>
             '<section><h2>' + escapeHtml(section.heading) + '</h2><p>' + escapeHtml(section.body) + '</p></section>').join('') +
             '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + '</ul>',

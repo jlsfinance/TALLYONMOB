@@ -98,6 +98,18 @@ export default function SupportPage() {
                     </div>
                 </div>
             </section>
+
+            <section className="rounded-[28px] border border-[var(--border)] bg-[var(--surface)]/92 p-6 shadow-[var(--shadow-sm)]">
+                <h2 className="text-2xl font-black tracking-tight text-[var(--on-surface)]">Fixes to try before raising a ticket</h2>
+                <div className="mt-4 space-y-3 text-sm leading-7 text-[var(--on-surface-variant)]">
+                    <p><b>Company not shown after sync.</b> Open the company in TallyPrime again, run Sync Now in the connector, then confirm the company selected in the app and the dates on screen. A company that was closed in Tally is not read.</p>
+                    <p><b>Connector cannot open the company.</b> Tally must be running on the same PC with the local Tally connection enabled. Tally normally listens on port 9000; if another program has taken that port, close it and re-run the connector.</p>
+                    <p><b>New voucher missing in the app.</b> Compare the voucher date, type and number in Tally, then check the date filter and the last successful sync. Entries made after the last run appear on the next sync.</p>
+                    <p><b>Cannot sign in.</b> Sign in with the same email the account was created with, check for a typo in the password, and use the reset link before writing in. If the session closes repeatedly, sign out and in again rather than reinstalling.</p>
+                    <p><b>Payment taken but access not opened.</b> Send the payment reference, the date and the registered email; the subscription record is checked against the payment and access updated.</p>
+                </div>
+                <p className="mt-4 text-sm text-[var(--on-surface-variant)]">If none of these fixes it, email support with the connector version, the company name, the last successful sync time and the exact error text.</p>
+            </section>
         </PublicPageLayout>
     );
 }

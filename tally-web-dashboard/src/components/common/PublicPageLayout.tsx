@@ -17,10 +17,19 @@ interface PublicPageLayoutProps {
 }
 
 const quickLinks = [
+    { label: 'Product overview', to: '/product-overview' },
+    { label: 'Pricing', to: '/pricing' },
+    { label: 'Setup guide', to: '/guides/tallyprime-setup' },
+    { label: 'WhatsApp automation', to: '/guides/tally-whatsapp-automation' },
+    { label: 'Tally reports', to: '/guides/tally-reports-on-mobile' },
+    { label: 'vs LiveKeeping', to: '/vs/livekeeping' },
+    { label: 'vs Biz Analyst', to: '/vs/bizanalyst' },
+    { label: 'For accountants', to: '/for-accountants' },
     { label: 'Trust Center', to: APP_INFO.trustCenterPath },
     { label: 'Privacy', to: APP_INFO.privacyPath },
     { label: 'Terms', to: APP_INFO.termsPath },
     { label: 'Support', to: APP_INFO.supportPath },
+    { label: 'Contact', to: '/contact' },
 ];
 
 export default function PublicPageLayout({

@@ -1,4 +1,5 @@
 import { Target, Zap, Shield, Users, Globe, TrendingUp, Info } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import PublicPageLayout from '../components/common/PublicPageLayout';
 
 const FEATURES = [
@@ -51,6 +52,20 @@ export default function AboutUsPage() {
                 <ul className="pf-audience">
                     {AUDIENCE.map((item) => <li key={item}>{item}</li>)}
                 </ul>
+            </section>
+
+            <section className="pf-card">
+                <h2>Explore Syncora</h2>
+                <p>
+                    <Link to="/product-overview">Product overview</Link> ·{' '}
+                    <Link to="/pricing">Pricing (90-day trial)</Link> ·{' '}
+                    <Link to="/guides/tallyprime-setup">TallyPrime setup</Link> ·{' '}
+                    <Link to="/guides/tally-whatsapp-automation">WhatsApp automation</Link> ·{' '}
+                    <Link to="/vs/livekeeping">Syncora vs LiveKeeping</Link> ·{' '}
+                    <Link to="/vs/bizanalyst">Syncora vs Biz Analyst</Link> ·{' '}
+                    <a href="/resources">TallyPrime resources</a> ·{' '}
+                    <Link to="/contact">Contact support</Link>
+                </p>
             </section>
         </PublicPageLayout>
     );

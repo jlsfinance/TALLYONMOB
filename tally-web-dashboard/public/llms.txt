@@ -1,27 +1,30 @@
 # SYNCORA Tally on Mobile
 
-> Syncora is an independent mobile and web dashboard for viewing synced Tally company data. Install Syncora Connector on the Windows PC running TallyPrime or Tally.ERP 9, then review vouchers, party ledgers, balances and reports from an Android phone or any browser.
+> Syncora is an independent mobile and web dashboard for viewing synced TallyPrime and Tally.ERP 9 company data. Install Syncora Connector on the Windows PC running Tally, then review vouchers, party ledgers, Trial Balance, Profit & Loss, Balance Sheet, stock summaries and automated WhatsApp PDFs from Android or any browser.
 
 ## Product
-- View company vouchers, party ledgers, outstandings, balances and reports on mobile or desktop browsers.
+- View company vouchers, full-range Day Book, party ledgers, FIFO outstandings, Trial Balance, period-accurate P&L and Balance Sheet on mobile or desktop browsers.
 - Sync is read-only over Tally XML/ODBC (port 9000); Syncora never writes to your Tally books.
-- Sign in, install the Windows connector on the computer running Tally, sync a company and select it in the dashboard.
-- Optional: automatic WhatsApp voucher PDFs, daily 8 PM business summary, and payment reminders.
+- Sign in, install the Windows connector (v3.2.48) on the computer running Tally, sync a company and select it in the dashboard.
+- Optional: automatic WhatsApp voucher PDFs (Sales, Receipt, Payment, Credit Note), daily 8 PM business summary, and payment reminders.
 - Android app: https://play.google.com/store/apps/details?id=com.syncoraa.app
-- Plans: monthly, six-month and yearly, with a 90-day free trial for new accounts.
-- Tally and TallyPrime are trademarks of their respective owners. SYNCORA works alongside Tally and does not replace it.
+- Plans: 90-day free trial, then ₹159 monthly (30 days), ₹599 six-month (180 days), or ₹999 yearly (365 days) + 18% GST per account.
+- Tally, TallyPrime, and Tally.ERP 9 are trademarks of their respective owners. SYNCORA works alongside Tally and does not replace it.
 
 ## Public pages
 - [Overview](https://tallyonmob.vercel.app/): Features, how it works, pricing summary and FAQs.
 - [Product overview](https://tallyonmob.vercel.app/product-overview): What Syncora does, where it runs, and which TallyPrime data users can review.
-- [Pricing](https://tallyonmob.vercel.app/pricing): Available plans, 90-day trial and terms.
+- [Pricing](https://tallyonmob.vercel.app/pricing): INR per-account plans (₹159/mo, ₹599/6-mo, ₹999/yr), 90-day trial and FAQs.
 - [TallyPrime setup](https://tallyonmob.vercel.app/guides/tallyprime-setup): Windows connector setup and first sync.
 - [Party ledgers on mobile](https://tallyonmob.vercel.app/guides/tally-ledger-on-mobile): Find party transactions, filter by date and export a ledger PDF.
-- [Sync troubleshooting](https://tallyonmob.vercel.app/guides/tally-sync-troubleshooting): Check missing companies, stale figures and missing vouchers.
+- [Tally WhatsApp automation](https://tallyonmob.vercel.app/guides/tally-whatsapp-automation): Auto-send voucher PDFs and 8 PM business summaries on WhatsApp.
+- [Tally reports on mobile](https://tallyonmob.vercel.app/guides/tally-reports-on-mobile): Period-accurate P&L, Balance Sheet, Trial Balance, Day Book and GST summaries.
+- [Tally.ERP 9 on mobile](https://tallyonmob.vercel.app/guides/tally-erp-9-on-mobile): Access legacy Tally.ERP 9 companies from phone and web without upgrading Tally.
+- [Sync troubleshooting](https://tallyonmob.vercel.app/guides/tally-sync-troubleshooting): Fix missing companies, Error Code 6000, Memory Access Violation crashes, and stale data.
 - [For accountants](https://tallyonmob.vercel.app/for-accountants): Client review workflow and how to request a demo.
 - [Resources](https://tallyonmob.vercel.app/resources): Short checklists and guides for reviewing synced Tally data.
-- [Syncora vs LiveKeeping](https://tallyonmob.vercel.app/vs/livekeeping): How the two Tally mobile products differ and how to choose.
-- [Syncora vs Biz Analyst](https://tallyonmob.vercel.app/vs/bizanalyst): Offline data, per-device pricing and read-only reporting compared.
+- [Syncora vs LiveKeeping](https://tallyonmob.vercel.app/vs/livekeeping): Comparison table, pricing, trial and read-only safety.
+- [Syncora vs Biz Analyst](https://tallyonmob.vercel.app/vs/bizanalyst): Per-account vs per-device pricing, web browser access and workflows compared.
 - [Support](https://tallyonmob.vercel.app/support): Help with setup and account issues.
 - [Contact](https://tallyonmob.vercel.app/contact): Demo and support requests.
 - [About](https://tallyonmob.vercel.app/about): Information about the product.

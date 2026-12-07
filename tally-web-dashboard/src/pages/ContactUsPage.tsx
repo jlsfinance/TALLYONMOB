@@ -92,6 +92,18 @@ export default function ContactUsPage() {
                     </button>
                 </form>
             </section>
+
+            <section className="pf-card">
+                <h2>What to include in your message</h2>
+                <p>Support answers faster when the first message already has the details needed to reproduce the problem. Include the email or phone number registered with Syncora, the company name you were viewing, the feature involved (connector, sync, login, ledger, reports or payment) and the exact text of any error.</p>
+                <p>For a sync question, also note the last successful sync time and the connector version shown on the Windows PC. For a payment question, include the payment reference and the date. Screenshots help, but leave passwords, access tokens and unrelated customer names out of them.</p>
+            </section>
+
+            <section className="pf-card">
+                <h2>What happens next</h2>
+                <p>Messages are read in the order they arrive during the support window, Monday to Saturday, 10:00 AM to 7:00 PM IST. Most questions about setup, login and the connector are answered the same working day. A question that needs a check in the backend or a payment record can take longer, and you will be told what is being checked instead of waiting without an answer.</p>
+                <p>For a demo, mention the type of business and how many Tally companies you want to connect, so the call can go straight to the setup you actually need. For refunds and account deletion, say so in the first line so the request is routed without extra back-and-forth.</p>
+            </section>
         </PublicPageLayout>
     );
 }

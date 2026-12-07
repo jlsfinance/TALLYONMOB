@@ -13,6 +13,8 @@ import SecurityPage from '../src/pages/SecurityPage';
 import TrustCenterPage from '../src/pages/TrustCenterPage';
 import AccountDeletionPage from '../src/pages/AccountDeletionPage';
 import PublicPricingIntro from '../src/components/common/PublicPricingIntro';
+import { pageFaqs } from '../src/config/searchPages.mjs';
+import { APP_INFO } from '../src/config/appInfo';
 
 const pages = {
     '/': [SyncoraLandingPage, 'SyncoraLandingPage'],
@@ -30,20 +32,92 @@ const pages = {
     '/guides/tally-sync-troubleshooting': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tallyprime-setup': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-ledger-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/guides/tally-whatsapp-automation': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/guides/tally-reports-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/guides/tally-erp-9-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/for-accountants': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/vs/livekeeping': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/vs/bizanalyst': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/pricing': [PricingPreview, 'SubscriptionPage'],
 } as const;
 
+const pricingTiers = [
+    ['90-Day Free Trial', '₹0', '90 days', 'Full access across Windows Connector, Android & Web — no card needed'],
+    ['Monthly Plan', '₹159 + 18% GST', '30 days', 'Ideal for short audit reviews or monthly flexibility per account'],
+    ['6 Months Plan', '₹599 + 18% GST', '180 days', 'Lower effective monthly rate for growing businesses per account'],
+    ['Yearly Plan', '₹999 + 18% GST', '365 days', 'Full financial year coverage per account across mobile & browser'],
+];
+
 function PricingPreview() {
+    const pricingFaqs = pageFaqs['/pricing'] || [];
     return (
         <main className="subscription-page">
             <div className="subscription-wrap">
-                <header className="subscription-nav"><Link to="/">Syncora home</Link></header>
-                <h1>Syncora pricing</h1>
+                <header className="subscription-nav">
+                    <Link to="/">Syncora home</Link> · <Link to="/product-overview">Overview</Link> · <Link to="/vs/livekeeping">Compare vs LiveKeeping</Link> · <Link to="/vs/bizanalyst">Compare vs Biz Analyst</Link>
+                </header>
+                <h1>Syncora Pricing &amp; 90-Day Free Trial</h1>
                 <PublicPricingIntro />
-                <p><Link to="/login">Sign in to view your subscription</Link></p>
+                <p>
+                    <Link to="/login">Start 90-day free trial</Link> · <a href={APP_INFO.pcDownloadUrl}>Download Windows Connector v3.2.48</a>
+                </p>
+
+                <section>
+                    <h2>Plans and INR Pricing</h2>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Plan</th>
+                                <th>Price</th>
+                                <th>Validity</th>
+                                <th>Included access</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {pricingTiers.map(([plan, price, validity, notes]) => (
+                                <tr key={plan}>
+                                    <td>{plan}</td>
+                                    <td>{price}</td>
+                                    <td>{validity}</td>
+                                    <td>{notes}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </section>
+
+                <section>
+                    <h2>What the 90-day trial includes</h2>
+                    <p>Every new Syncora account starts with a 90-day trial that runs the full product: the Windows connector, synced companies, the Android app, period-accurate Trial Balance/P&amp;L/Balance Sheet, automated WhatsApp bill PDFs, and the web dashboard. No feature is held back during the trial, no card is needed, and the trial never auto-charges.</p>
+                </section>
+                <section>
+                    <h2>Per-account pricing vs per-phone pricing</h2>
+                    <p>Prices are billed per Syncora account, not per handset: an owner, accountant, and manager can sign in to the same account from Android or any modern browser without buying separate per-device licenses.</p>
+                </section>
+                <section>
+                    <h2>Read-only safety for Tally books</h2>
+                    <p>One account connects the TallyPrime or Tally.ERP 9 companies you sync from the Windows connector over port 9000. Syncing is read-only so vouchers and ledgers stay safe, leaving your Tally PC as the accounting source of truth.</p>
+                </section>
+
+                {pricingFaqs.length > 0 && (
+                    <section>
+                        <h2>Pricing FAQs</h2>
+                        {pricingFaqs.map((faq) => (
+                            <div key={faq.question}>
+                                <h3>{faq.question}</h3>
+                                <p>{faq.answer}</p>
+                            </div>
+                        ))}
+                    </section>
+                )}
+
+                <p>
+                    <Link to="/guides/tallyprime-setup">Connect TallyPrime first</Link> ·{' '}
+                    <Link to="/guides/tally-whatsapp-automation">WhatsApp automation</Link> ·{' '}
+                    <Link to="/guides/tally-reports-on-mobile">Tally reports on mobile</Link> ·{' '}
+                    <Link to="/refund">Refund policy</Link> ·{' '}
+                    <Link to="/contact">Ask a question</Link>
+                </p>
             </div>
         </main>
     );

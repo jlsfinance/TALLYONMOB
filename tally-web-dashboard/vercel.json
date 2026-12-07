@@ -49,7 +49,7 @@
             "destination": "/search-pages/:page.html"
         },
         {
-            "source": "/guides/:page(tallyprime-setup|tally-ledger-on-mobile|tally-sync-troubleshooting)",
+            "source": "/guides/:page(tallyprime-setup|tally-ledger-on-mobile|tally-sync-troubleshooting|tally-whatsapp-automation|tally-reports-on-mobile|tally-erp-9-on-mobile)",
             "destination": "/search-pages/guides/:page.html"
         },
         {

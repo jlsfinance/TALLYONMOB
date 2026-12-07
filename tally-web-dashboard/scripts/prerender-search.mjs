@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
-import { getSearchPage, productSchema, searchPages, siteOrigin, socialImage } from '../src/config/searchPages.mjs';
+import { buildPageSchema, getSearchPage, searchPages, siteOrigin, socialImage } from '../src/config/searchPages.mjs';
 
 import { digest, loadApprovedArticles, renderResourcePages } from './seo-content.mjs';
 
@@ -20,6 +20,7 @@ const base = template
     .replace(/<title>[\s\S]*?<\/title>/i, '')
     .replace(/<meta\b[^>]*(?:name="(?:description|robots|twitter:[^"]+)"|property="og:[^"]+")[^>]*>/gi, '')
     .replace(/<link\b[^>]*rel="canonical"[^>]*>/gi, '')
+    .replace(/<script\b[^>]*type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<noscript>[\s\S]*?<\/noscript>/i, '');
 if (!base.includes('<div id="root"></div>')) throw new Error('App root missing from built HTML');
 
@@ -60,6 +61,7 @@ try {
             `<link rel="canonical" href="${escape(canonical)}" />`,
             meta('property', 'og:type', 'website'),
             meta('property', 'og:site_name', 'Syncora'),
+            meta('property', 'og:locale', 'en_IN'),
             meta('property', 'og:title', title),
             meta('property', 'og:description', description),
             meta('property', 'og:url', canonical),
@@ -74,10 +76,8 @@ try {
             ...[...styles].filter(style => !base.includes(`href="/${style}"`))
                 .map(style => `<link rel="stylesheet" href="/${escape(style)}" />`),
         ];
-        if (canonical === siteOrigin + '/') {
-            const json = JSON.stringify(productSchema).replaceAll('<', '\\u003c');
-            head.push(`<script id="public-search-schema" type="application/ld+json">${json}</script>`);
-        }
+        const schemaJson = JSON.stringify(buildPageSchema(canonical === siteOrigin + '/' ? '/' : path)).replaceAll('<', '\\u003c');
+        head.push(`<script id="public-search-schema" type="application/ld+json">${schemaJson}</script>`);
         const pageBase = staticGuidePaths.has(path) ? staticGuideBase : base;
         const html = pageBase.replace('</head>', () => `${head.join('\n')}\n</head>`)
             .replace('<div id="root"></div>', () => `<div id="root">${markup}</div>`);
@@ -92,7 +92,8 @@ try {
     }
     await writeFile(resolve(dist, 'app-shell.html'), base.replace('</head>', `<title>Syncora</title>${robots}</head>`));
     const publicPaths = [...Object.keys(searchPages), ...resources.map(page => page.path)];
-    const locations = publicPaths.map(path => `  <url><loc>${escape(new URL(path, siteOrigin).href)}</loc></url>`);
+    const lastmod = new Date().toISOString().slice(0, 10);
+    const locations = publicPaths.map(path => `  <url><loc>${escape(new URL(path, siteOrigin).href)}</loc><lastmod>${lastmod}</lastmod></url>`);
     await writeFile(resolve(dist, 'sitemap.xml'), [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { getSearchPage, productSchema, siteOrigin, socialImage } from '../../config/searchPages.mjs';
+import { buildPageSchema, getSearchPage, siteOrigin, socialImage } from '../../config/searchPages.mjs';
 
 interface SEOProps {
     title?: string;
@@ -122,18 +122,14 @@ export function SearchMetadata() {
             document.head.appendChild(canonical);
         }
         canonical.href = page.canonical;
-        if (page.canonical === siteOrigin + '/') {
-            if (!schema) {
-                const script = document.createElement('script');
-                script.id = 'public-search-schema';
-                script.type = 'application/ld+json';
-                document.head.appendChild(script);
-                schema = script;
-            }
-            schema.textContent = JSON.stringify(productSchema);
-        } else {
-            schema?.remove();
+        if (!schema) {
+            const script = document.createElement('script');
+            script.id = 'public-search-schema';
+            script.type = 'application/ld+json';
+            document.head.appendChild(script);
+            schema = script;
         }
+        schema.textContent = JSON.stringify(buildPageSchema(pathname));
     }, [pathname]);
     return null;
 }
