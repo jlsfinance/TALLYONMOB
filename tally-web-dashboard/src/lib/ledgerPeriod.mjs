@@ -79,10 +79,13 @@ export async function loadLedgerItems(db, companyId, vouchers) {
   return { stockEntries, rawById: new Map(fallback.map(row => [row.id, row.raw_data])) };
 }
 
+const ledgerVoucherFields = 'id,voucher_date,voucher_number,voucher_type,total_amount,grand_total,is_cancelled,is_optional,party_name';
+const compareLedgerVouchers = (a,b) => a.voucher_date.localeCompare(b.voucher_date) || a.id.localeCompare(b.id);
+
 export async function loadLedgerHistory(db, companyId, ledgerName) {
   // Escape LIKE metacharacters while matching the full ledger name case-insensitively.
   const exactName = ledgerName.replace(/[\\%_]/g, '\\$&');
-  const vouchersQuery = () => db.from('vouchers').select('id,voucher_date,voucher_number,voucher_type,total_amount,grand_total,is_cancelled,is_optional,party_name').eq('company_id', companyId)
+  const vouchersQuery = () => db.from('vouchers').select(ledgerVoucherFields).eq('company_id', companyId)
     .eq('is_deleted', false).order('id');
   const [entries, primary] = await Promise.all([
     readAllPages(() => db.from('voucher_ledger_entries').select('id,voucher_id,amount,is_debit')
@@ -94,8 +97,7 @@ export async function loadLedgerHistory(db, companyId, ledgerName) {
   const linked = [...new Set(entries.data.map(row => row.voucher_id))].filter(id => id && !vouchers.has(id));
   const additional = await readBatches(linked, chunk => vouchersQuery().in('id', chunk));
   for (const row of additional) vouchers.set(row.id, row);
-  const ordered = [...vouchers.values()].sort((a, b) =>
-    a.voucher_date.localeCompare(b.voucher_date) || a.id.localeCompare(b.id));
+  const ordered = [...vouchers.values()].sort(compareLedgerVouchers);
   return { vouchers: ordered, entries: entries.data };
 }
 
@@ -111,4 +113,45 @@ export function reconcileLedgerPeriod(ordered, entries, opening, from, to, closi
   // Keep the candidate visible as provisional when the fiscal books differ.
   if (!fy.historyComplete || fy.masterMismatch) fy.openingVerified = false;
   return { ...fy, fiscalAnchor: start };
+}
+
+// Only simple literal names go into PostgREST's OR expression. Other names
+// continue through the individual escaped lookup above.
+export function canBatchLedger(party) {
+  return !!party.name && !party.is_pending_create && /^[0-9a-f-]{36}$/i.test(party.id)
+    && /^[\p{L}\p{N}\p{M} .&+/-]{1,80}$/u.test(party.name) && party.name.trim() !== '';
+}
+
+export async function readVisibleLedgers(db, companyId, parties) {
+  const eligible = parties.filter(canBatchLedger).slice(0, 8);
+  if (!eligible.length) return [];
+  const names = [...new Set(eligible.map(p => p.name))];
+  const filter = column => names.map(name => column + '.ilike."' + name + '"').join(',');
+  const base = (table, fields, column) => db.from(table).select(fields, {count:'exact'})
+    .eq('company_id',companyId).eq('is_deleted',false).or(filter(column)).limit(600);
+  const [masters, entries, vouchers] = await Promise.all([
+    db.from('ledgers').select('*').eq('company_id',companyId).eq('is_deleted',false)
+      .in('id',eligible.map(p => p.id)),
+    base('voucher_ledger_entries','id,voucher_id,amount,is_debit,ledger_name','ledger_name'),
+    base('vouchers',ledgerVoucherFields,'party_name'),
+  ]);
+  if (masters.error) return [];
+  // A full page may be a truncated response. Never publish a partial statement.
+  const complete = [entries,vouchers].every(r => !r.error && r.count === r.data?.length);
+  return masters.data.map(master => {
+    const name = master.name.toLowerCase();
+    if (!complete || !names.includes(master.name)) return {master};
+    const lines = entries.data.filter(e => e.ledger_name.toLowerCase() === name);
+    const rows = vouchers.data.filter(v => v.party_name.toLowerCase() === name);
+    const ids = new Set(rows.map(v => v.id));
+    // A bank / indirect ledger can have lines on another party's voucher.
+    // Leave those to the normal linked-voucher loader.
+    if (lines.some(e => !ids.has(e.voucher_id))) return {master};
+    return {master, history:{entries:lines, vouchers:rows.sort(compareLedgerVouchers)}};
+  });
+}
+
+export function adjacentLedgerYear(from, direction) {
+  const start = Number(from.slice(0,4)) - (Number(from.slice(5,7)) < 4 ? 1 : 0) + direction;
+  return { from: start + '-04-01', to: (start + 1) + '-03-31' };
 }

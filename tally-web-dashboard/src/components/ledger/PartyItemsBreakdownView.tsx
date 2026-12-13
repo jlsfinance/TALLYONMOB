@@ -6,7 +6,8 @@ import {
     ArrowUpDown, ArrowDown, ArrowUp, X, Package, Download,
     ExternalLink
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
+import { useProgressiveList } from '@/hooks/useProgressiveList';
 import { toast } from 'react-hot-toast';
 
 export interface PartyTransactedItem {
@@ -34,7 +35,11 @@ interface PartyItemsBreakdownViewProps {
     initialType?: 'sold' | 'purchased';
     itemsSold: PartyTransactedItem[];
     itemsPurchased: PartyTransactedItem[];
-    selectedFY?: string;
+    from: string;
+    to: string;
+    loading: boolean;
+    error: React.ReactNode;
+    onStepYear: (direction: -1 | 1) => void;
     isStandalone?: boolean;
     onBack?: () => void;
     navigate: (path: string) => void;
@@ -48,7 +53,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
     initialType,
     itemsSold = [],
     itemsPurchased = [],
-    selectedFY = 'FY 2025-26',
+    from, to, loading, error, onStepYear,
     isStandalone = true,
     onBack,
     navigate
@@ -65,29 +70,16 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
     const [sortField, setSortField] = useState<SortField>('date');
     const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
     const [expandedItem, setExpandedItem] = useState<string | null>(null);
-    const [dateOffset, setDateOffset] = useState(0);
-
-    // Auto switch if initial selection was empty but items loaded
+    useEffect(() => { setExpandedItem(null); }, [from, to, viewType]);
+    const [manualTab, setManualTab] = useState(false);
     useEffect(() => {
-        if (!initialType) {
-            if (itemsSold.length === 0 && itemsPurchased.length > 0 && viewType === 'sold') {
-                setViewType('purchased');
-            } else if (itemsPurchased.length === 0 && itemsSold.length > 0 && viewType === 'purchased') {
-                setViewType('sold');
-            }
-        }
-    }, [itemsSold.length, itemsPurchased.length, initialType, viewType]);
-
-    const dateRangeLabel = useMemo(() => {
-        const yearMatch = selectedFY.match(/\b(20\d{2})\b/);
-        let startYear = yearMatch ? parseInt(yearMatch[1], 10) : 2025;
-        startYear += dateOffset;
-        const endYear = startYear + 1;
-        const startStr = `01 Apr ${String(startYear).slice(-2)}`;
-        const endStr = `31 Mar ${String(endYear).slice(-2)}`;
-        return `${startStr} - ${endStr}`;
-    }, [selectedFY, dateOffset]);
-
+        if (!initialType && !manualTab && !loading && !error) setViewType(smartInitial);
+    }, [smartInitial, initialType, manualTab, loading, error]);
+    const choose = (type: 'sold' | 'purchased') => {
+        setManualTab(true);
+        setViewType(type);
+    };
+    const dateRangeLabel = format(parseISO(from), 'dd MMM yy') + ' - ' + format(parseISO(to), 'dd MMM yy');
     const currentItems = viewType === 'sold' ? itemsSold : itemsPurchased;
 
     // Filter and Sort
@@ -101,9 +93,8 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
 
         list.sort((a, b) => {
             if (sortField === 'date') {
-                const dateA = a.lastDate ? new Date(a.lastDate).getTime() : 0;
-                const dateB = b.lastDate ? new Date(b.lastDate).getTime() : 0;
-                return sortOrder === 'desc' ? dateB - dateA : dateA - dateB;
+                const order = (a.lastDate || '').localeCompare(b.lastDate || '');
+                return sortOrder === 'desc' ? -order : order;
             } else {
                 return sortOrder === 'desc' ? b.totalQty - a.totalQty : a.totalQty - b.totalQty;
             }
@@ -112,6 +103,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
         return list;
     }, [currentItems, searchQuery, sortField, sortOrder]);
 
+    const page = useProgressiveList(displayedItems, JSON.stringify(['party-items', partyName, from, to, viewType, searchQuery, sortField, sortOrder]));
     const totalQtySum = useMemo(() => {
         return displayedItems.reduce((acc, curr) => acc + curr.totalQty, 0);
     }, [displayedItems]);
@@ -198,24 +190,24 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                                 </h1>
                                 <div className="flex items-center rounded-lg bg-[#142032] p-0.5 border border-[#22334c]">
                                     <button
-                                        onClick={() => setViewType('sold')}
+                                        onClick={() => choose('sold')}
                                         className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all ${
                                             viewType === 'sold'
                                                 ? 'bg-emerald-500 text-black shadow-xs font-black'
                                                 : 'text-slate-400 hover:text-white'
                                         }`}
                                     >
-                                        Sold ({itemsSold.length})
+                                        Sold ({loading || error ? '…' : itemsSold.length})
                                     </button>
                                     <button
-                                        onClick={() => setViewType('purchased')}
+                                        onClick={() => choose('purchased')}
                                         className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all ${
                                             viewType === 'purchased'
                                                 ? 'bg-cyan-500 text-black shadow-xs font-black'
                                                 : 'text-slate-400 hover:text-white'
                                         }`}
                                     >
-                                        Purchased ({itemsPurchased.length})
+                                        Purchased ({loading || error ? '…' : itemsPurchased.length})
                                     </button>
                                 </div>
                             </div>
@@ -229,7 +221,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                         <PageSearch iconOnly label="Search items" placeholder={`Search ${viewType} items by name...`} value={searchQuery} onValue={setSearchQuery} />
 
                         <button
-                            onClick={handleExportPDF}
+                            disabled={loading || !!error} onClick={handleExportPDF}
                             className="h-9 px-2.5 rounded-xl bg-[#142032] hover:bg-[#1a2942] border border-[#22334c] flex items-center gap-1.5 text-slate-200 transition-all cursor-pointer group"
                             title="Download PDF"
                         >
@@ -246,7 +238,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                     {/* Segmented Pill Switcher */}
                     <div className="flex bg-[#142032] p-1 rounded-xl border border-[#1f2f48] text-xs">
                         <button
-                            onClick={() => setViewType('sold')}
+                            onClick={() => choose('sold')}
                             className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
                                 viewType === 'sold'
                                     ? 'bg-emerald-500 text-black shadow-xs font-black'
@@ -257,11 +249,11 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                             <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
                                 viewType === 'sold' ? 'bg-black/20 text-black font-extrabold' : 'bg-[#1e2f48] text-slate-300'
                             }`}>
-                                {itemsSold.length}
+                                {loading || error ? '…' : itemsSold.length}
                             </span>
                         </button>
                         <button
-                            onClick={() => setViewType('purchased')}
+                            onClick={() => choose('purchased')}
                             className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
                                 viewType === 'purchased'
                                     ? 'bg-cyan-400 text-black shadow-xs font-black'
@@ -272,7 +264,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                             <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
                                 viewType === 'purchased' ? 'bg-black/20 text-black font-extrabold' : 'bg-[#1e2f48] text-slate-300'
                             }`}>
-                                {itemsPurchased.length}
+                                {loading || error ? '…' : itemsPurchased.length}
                             </span>
                         </button>
                     </div>
@@ -282,7 +274,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                         <PageSearch iconOnly label="Search items" placeholder={`Search ${viewType} items by name...`} value={searchQuery} onValue={setSearchQuery} />
 
                         <button
-                            onClick={handleExportPDF}
+                            disabled={loading || !!error} onClick={handleExportPDF}
                             className="h-8 px-2 rounded-xl bg-[#142032] hover:bg-[#1c2c44] border border-[#1f2f48] flex items-center gap-1 text-slate-200 transition-all cursor-pointer group"
                             title="Download PDF"
                         >
@@ -301,7 +293,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
             {/* 3. DATE RANGE SELECTOR STRIP (< 📅 01 Apr 25 - 31 Mar 26 >) */}
             <div className="party-items-period bg-[#09111c] border-b border-[#162235] px-4 py-2 flex items-center justify-between text-xs">
                 <button
-                    onClick={() => setDateOffset(prev => prev - 1)}
+                    onClick={() => onStepYear(-1)}
                     className="w-7 h-7 rounded-lg bg-[#111b2b] hover:bg-[#18263d] border border-[#1c2c44] flex items-center justify-center text-slate-300 hover:text-white active:scale-95 transition-all"
                     title="Previous Year"
                 >
@@ -316,7 +308,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                 </div>
 
                 <button
-                    onClick={() => setDateOffset(prev => prev + 1)}
+                    onClick={() => onStepYear(1)}
                     className="w-7 h-7 rounded-lg bg-[#111b2b] hover:bg-[#18263d] border border-[#1c2c44] flex items-center justify-center text-slate-300 hover:text-white active:scale-95 transition-all"
                     title="Next Year"
                 >
@@ -357,7 +349,11 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
 
             {/* 5. ITEM LIST FEED (Matching Image 2 Reference) */}
             <main className="party-items-list flex-1 divide-y divide-[#131d2e]">
-                {displayedItems.length === 0 ? (
+                {error || (loading ? (
+                    <div role="status" aria-label="Loading items" className="p-4 space-y-4">
+                        {[1,2,3].map(i => <div key={i} className="motion-safe:animate-pulse h-8 rounded-lg bg-slate-400/20" />)}
+                    </div>
+                ) : displayedItems.length === 0 ? (
                     <div className="py-16 flex flex-col items-center justify-center space-y-2 text-center px-4">
                         <div className="w-12 h-12 rounded-2xl bg-[#111a2a] border border-[#1c2a40] flex items-center justify-center text-slate-500">
                             <Package size={22} />
@@ -367,14 +363,14 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                         </p>
                         <p className="text-[11px] text-slate-500 max-w-xs">
                             {viewType === 'sold' && itemsPurchased.length > 0 ? (
-                                <span>Switch to <button onClick={() => setViewType('purchased')} className="text-cyan-400 font-bold underline">Purchased ({itemsPurchased.length})</button> to view purchase items</span>
+                                <span>Switch to <button onClick={() => choose('purchased')} className="text-cyan-400 font-bold underline">Purchased ({loading || error ? '…' : itemsPurchased.length})</button> to view purchase items</span>
                             ) : (
                                 <span>No entries found for this party in the selected period.</span>
                             )}
                         </p>
                     </div>
                 ) : (
-                    displayedItems.map((item, idx) => {
+                    page.visible.map((item, idx) => {
                         const isExpanded = expandedItem === item.name;
                         const dateFormatted = item.lastDate
                             ? format(new Date(item.lastDate), 'dd MMM yy')
@@ -461,19 +457,22 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                             </div>
                         );
                     })
-                )}
+                ))}
+                {!loading && !error && page.hasMore && <div ref={page.sentinelRef}>
+                    <button className="w-full p-3" onClick={page.loadMore}>Show more items</button>
+                </div>}
             </main>
 
             {/* 6. BOTTOM TOTAL SUMMARY STRIP */}
             <footer className="party-items-footer bg-[#09111c] border-t border-[#162235] px-4 py-2.5 flex items-center justify-between text-xs">
                 <div className="flex items-center gap-1.5 text-slate-400 text-[11px]">
                     <span>Total Items:</span>
-                    <span className="font-mono font-bold text-white">{displayedItems.length}</span>
+                    <span className="font-mono font-bold text-white">{loading || error ? "—" : displayedItems.length}</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px]">
                     <span className="text-slate-400">Total Quantity:</span>
                     <span className="font-mono font-black text-cyan-400 text-xs">
-                        {totalQtySum.toFixed(2)}
+                        {loading || error ? "—" : totalQtySum.toFixed(2)}
                     </span>
                 </div>
             </footer>

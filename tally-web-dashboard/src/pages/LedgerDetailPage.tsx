@@ -4,7 +4,7 @@ import { PageSearch } from '@/components/shared/PageSearch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { historyQuery, ledgerCache, masterQuery } from '@/lib/ledgerQueries';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
-import { loadLedgerItems, reconcileLedgerPeriod, loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
+import { adjacentLedgerYear, loadLedgerItems, reconcileLedgerPeriod, loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
 import { extractPartyDetails } from '@/lib/tallyDetails.mjs';
 import { cleanPhoneNumber } from '@/lib/whatsappInvoice';
 import { ReminderDialog } from '@/components/reminders/ReminderDialog';
@@ -36,8 +36,8 @@ function formatCurrency(amount: number) {
 
 export default function LedgerDetailPage() {
     const { id } = useParams();
-    const { selectedCompany } = useAuth() as any;
-    return <LedgerDetail key={JSON.stringify([selectedCompany?.id, id])} />;
+    const { selectedCompany, user } = useAuth() as any;
+    return <LedgerDetail key={JSON.stringify([user?.id, selectedCompany?.id, id])} />;
 }
 
 function LedgerDetail() {
@@ -49,7 +49,12 @@ function LedgerDetail() {
     const supabase: any = insforgeClient;
 
     // Core Data State
-    const [ledger, setLedger] = useState<any>(null);
+    const queryClient = useQueryClient();
+    const [ledger, setLedger] = useState<any>(() =>
+        queryClient.getQueryData<any[]>(['ledgers', selectedCompany?.id, 'directory', user?.id])
+            ?.find(row => row.id === id) ?? null);
+    const [loadError, setLoadError] = useState(false);
+    const [masterReady, setMasterReady] = useState(false);
     const [transactions, setTransactions] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState<'ledger' | 'items' | 'summary' | 'notes'>('ledger');
@@ -58,7 +63,6 @@ function LedgerDetail() {
     const [openingBalance, setOpeningBalance] = useState(0);
     const [openingVerified, setOpeningVerified] = useState(false);
     const [balanceIssue, setBalanceIssue] = useState<string | null>(null);
-    const balanceVerified = openingVerified && !balanceIssue;
 
     const phone = typeof ledger?.phone === 'string' ? ledger.phone.trim() : '';
     const dialablePhone = phone.replace(/[().\s-]/g, '');
@@ -78,9 +82,7 @@ function LedgerDetail() {
     const [exporting, setExporting] = useState(false);
 
     // Items and Notes Data
-    const queryClient = useQueryClient();
     const [loadedPeriod, setLoadedPeriod] = useState('');
-    const [itemsViewType, setItemsViewType] = useState<'sold' | 'purchased'>('sold');
     const [itemsDetailScreen, setItemsDetailScreen] = useState<'sold' | 'purchased' | null>(null);
     const [voucherSummary, setVoucherSummary] = useState<Record<string, number>>({});
     const [notes, setNotes] = useState<string>('');
@@ -108,6 +110,11 @@ function LedgerDetail() {
     const partyDetails = useMemo(() => extractPartyDetails(ledger), [ledger]);
 
     const periodKey = JSON.stringify([periodFrom, periodTo]);
+    const ready = !loading && !loadError && loadedPeriod === periodKey;
+    const balanceVerified = ready && openingVerified && !balanceIssue;
+    const balancePlaceholder = loadError ? <span>—</span> : (
+        <span role="status" aria-label="Calculating balance" className="ledger-amount-skeleton" />
+    );
     // 1. Fetch Ledger & Transactions
     const ledgerRequest = useRef(0);
     const [calculationNote,setCalculationNote] = useState('');
@@ -115,11 +122,13 @@ function LedgerDetail() {
         if (!id || !selectedCompany?.id) return;
         const request = ++ledgerRequest.current;
         setLoading(true);
+        setLoadError(false);
 
         try {
             const ledgerData = await queryClient.fetchQuery(masterQuery(supabase, user?.id, selectedCompany.id, id));
             if (request !== ledgerRequest.current) return;
             setLedger(ledgerData);
+            setMasterReady(true);
             const parsedDetails = extractPartyDetails(ledgerData);
             try {
                 const storedLimits = JSON.parse(localStorage.getItem('tallylink_credit_limits') || '{}');
@@ -170,7 +179,7 @@ function LedgerDetail() {
             setVoucherSummary(summaryMap);
         } catch (err: any) {
             if (request !== ledgerRequest.current) return;
-            setLedger(null);
+            setLoadError(true);
             console.error('Failed to load ledger details:', err);
             toast.error(err.message || 'Failed to load ledger');
         } finally {
@@ -179,7 +188,8 @@ function LedgerDetail() {
     }, [id, user?.id, selectedCompany?.id, periodFrom, periodTo, periodKey, queryClient]);
 
     useEffect(() => {
-        loadLedgerDetails();
+        void loadLedgerDetails();
+        return () => { ledgerRequest.current++; };
     }, [loadLedgerDetails]);
 
     // Helper to parse quantity and unit cleanly (e.g. "30.00 PAIR" -> 30, "PAIR")
@@ -197,10 +207,18 @@ function LedgerDetail() {
         return { qty: Math.abs(Number(rawQty) || 0), unit: rawUnit || 'PAIR' };
     };
 
+    const [warmPeriod, setWarmPeriod] = useState('');
+    const itemsOpen = activeTab === 'items' || !!itemsDetailScreen;
+    useEffect(() => {
+        if (!ready || itemsOpen || warmPeriod === periodKey || transactions.length > 225) return;
+        const timer = window.setTimeout(() => setWarmPeriod(periodKey), 300);
+        return () => window.clearTimeout(timer);
+    }, [ready, itemsOpen, periodKey, warmPeriod, transactions]);
     const itemQuery = useQuery({
         ...ledgerCache,
         queryKey: ['ledger-items', user?.id, selectedCompany?.id, id, periodKey],
-        enabled: !!ledger && !loading && loadedPeriod === periodKey && (activeTab === 'items' || !!itemsDetailScreen),
+        enabled: !!ledger && ready && (itemsOpen || warmPeriod === periodKey),
+        refetchOnWindowFocus: itemsOpen,
         queryFn: async () => {
             const { stockEntries, rawById } = await loadLedgerItems(supabase, selectedCompany.id, transactions);
             const voucherRows = transactions.map(v => ({ ...v, raw_data: rawById.get(v.id) }));
@@ -305,11 +323,19 @@ function LedgerDetail() {
             return { sold: finalizeItems(soldMap), purchased: finalizeItems(purchasedMap) };
         },
     });
-    const itemsSold = itemQuery.data?.sold ?? [];
-    const itemsPurchased = itemQuery.data?.purchased ?? [];
-    const itemState = itemQuery.isError
+    const itemsSold = ready ? itemQuery.data?.sold ?? [] : [];
+    const itemsPurchased = ready ? itemQuery.data?.purchased ?? [] : [];
+    const retry = <button className="p-3 text-sm text-sky-500" onClick={loadLedgerDetails}>
+        Unable to load ledger entries · Retry
+    </button>;
+    const itemError = loadError ? retry : ready && itemQuery.isError
         ? <button className="p-5" onClick={() => itemQuery.refetch()}>Could not load items. Retry</button>
-        : itemQuery.isLoading ? <PageSkeleton /> : null;
+        : null;
+    const periodProps = {
+        from:periodFrom, to:periodTo, loading:!ready || itemQuery.isLoading, error:itemError,
+        onStepYear:(direction: -1 | 1) => setCustomDateRange(previous =>
+            adjacentLedgerYear(previous.from || fyDates.from, direction)),
+    };
 
     // Calculate Closing Balance & Statistics
     const {
@@ -351,9 +377,10 @@ function LedgerDetail() {
         };
     }, [transactions, openingBalance]);
 
-    const balanceBreakdown = (
+    const balanceBreakdown = loadError ? retry : (
         <details className="ledger-math">
             <summary>Balance calculation · {periodFrom} – {periodTo}</summary>
+            {!ready ? <p role="status">Calculating balances…</p> : <>
             <dl>
                 <dt>Opening</dt><dd>{formatCurrency(openingBalance)} {openingBalance < 0 ? 'Cr' : 'Dr'}</dd>
                 <dt>+ Debit</dt><dd>{formatCurrency(totalDebits)}</dd>
@@ -361,12 +388,23 @@ function LedgerDetail() {
                 <dt>Closing</dt><dd>{formatCurrency(closingBalance)} {closingBalance < 0 ? 'Cr' : 'Dr'}</dd>
             </dl>
             <p>Credit balances are negative in this calculation. {balanceIssue && 'Provisional figures include only available ledger entries.'}</p>
+            </>}
         </details>
     );
 
     // Filter Transactions
     const filteredTransactions = useMemo(() => {
-        return transactions.filter(v => {
+        // Cached bills are a preview, never an input to the ledger calculation.
+        const sameParty = preview?.companyId === selectedCompany?.id && preview?.userId === user?.id
+            && preview?.id === id && preview?.fy === selectedFY;
+        const dashboard = !ready && queryClient.getQueryState<any>(['dashboard-fy-v4', selectedCompany?.id, selectedFY, user?.id]);
+        const cached = dashboard && !dashboard.isInvalidated && Date.now() - dashboard.dataUpdatedAt < 60000
+            ? dashboard.data?.recentVouchers : undefined;
+        const previewRows: any[] = cached ?? (sameParty && Array.isArray(preview?.rows) ? preview.rows : []);
+        const source = ready ? transactions : previewRows.filter(v => v.party_name === ledger?.name &&
+            !v.is_deleted && !v.is_cancelled && !v.is_optional &&
+            v.voucher_date >= periodFrom && v.voucher_date <= periodTo);
+        return source.filter(v => {
             const matchSearch = !searchQuery ||
                 (v.voucher_number && String(v.voucher_number).toLowerCase().includes(searchQuery.toLowerCase())) ||
                 (v.total_amount && String(v.total_amount).includes(searchQuery));
@@ -396,7 +434,8 @@ function LedgerDetail() {
 
             return true;
         });
-    }, [transactions, searchQuery, typeFilter, customDateRange]);
+    }, [transactions, searchQuery, typeFilter, customDateRange, ready, preview, selectedCompany?.id,
+        user?.id, id, selectedFY, ledger?.name, periodFrom, periodTo, queryClient]);
 
     // Actions
     const handleCall = () => {
@@ -535,8 +574,8 @@ function LedgerDetail() {
             setTempFromDate(format(subDays(now, 30), 'yyyy-MM-dd'));
             setTempToDate(format(now, 'yyyy-MM-dd'));
         } else if (preset === 'year') {
-            setTempFromDate('2025-04-01');
-            setTempToDate('2026-03-31');
+            setTempFromDate(fyDates.from);
+            setTempToDate(fyDates.to);
         }
     };
 
@@ -573,47 +612,17 @@ function LedgerDetail() {
         media.addEventListener('change', update);
         return () => media.removeEventListener('change', update);
     }, []);
+    const waitingRows = !ready && !loadError && !filteredTransactions.length &&
+        <p role="status" className="p-4 text-sm text-slate-400">Loading entries…</p>;
     const moreRows = list.hasMore && <div ref={list.sentinelRef} className="text-center">
         <button onClick={list.loadMore} className="p-3">Show more ({list.visible.length} / {filteredTransactions.length})</button>
     </div>;
 
-    if (loading) {
-        const known = ledger || queryClient.getQueryData<any[]>(['ledgers', selectedCompany?.id, 'directory', user?.id])
-            ?.find(row => row.id === id);
-        if (!known) return <PageSkeleton />;
-        const balance = known.current_balance ?? known.closing_balance;
-        const recent = preview?.companyId === selectedCompany?.id && preview?.userId === user?.id &&
-            preview?.id === id && preview?.fy === selectedFY && !customDateRange.from && !customDateRange.to
-            ? preview?.rows?.filter((row: any) => row.party_name === known.name) : [];
-        return <div className="ledger-detail-page min-h-screen bg-[#0B1118] text-slate-100 p-4">
-            <section className="mx-auto max-w-4xl">
-                <button onClick={() => navigate('/ledgers')} className="flex items-center gap-2 py-3 font-semibold">
-                    <ChevronLeft size={19}/> {known.name}
-                </button>
-                <div className="rounded-2xl border border-slate-700 bg-[#101b2a] p-4">
-                    <p className="text-xs text-slate-300">{known.parent_group || known.parent} {known.phone}</p>
-                    {balance != null && <div className="mt-3">
-                        <div className="text-xs text-slate-400">Last synced Tally balance</div>
-                        <strong className="text-2xl text-emerald-400">{formatCurrency(Math.abs(balance))} {Number(balance) < 0 ? 'Cr' : 'Dr'}</strong>
-                    </div>}
-                </div>
-                <div role="status" className="py-4 text-sm text-slate-400">Loading ledger entries…</div>
-                {recent?.length > 0 && <section>
-                    <h2 className="text-xs font-semibold uppercase tracking-wide">Recent vouchers</h2>
-                    {recent.map((v: any) => <button key={v.id} onClick={() => openVoucher(v)}
-                        className="flex w-full items-center justify-between border-b border-slate-700 py-3 text-sm">
-                        <span>{v.voucher_type} #{v.voucher_number}<small className="block text-left text-slate-400">{v.voucher_date}</small></span>
-                        <strong>{formatCurrency(Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0))}</strong>
-                    </button>)}
-                </section>}
-            </section>
-        </div>;
-    }
-
+    if (!ledger && loading) return <PageSkeleton />;
     if (!ledger) {
         return (
             <div className="min-h-screen bg-[#0B1118] text-white p-6 flex flex-col items-center justify-center">
-                <p className="text-base font-bold">Party not found</p>
+                {loadError ? retry : <p className="text-base font-bold">Party not found</p>}
                 <button onClick={() => navigate('/ledgers')} className="mt-4 px-4 py-2 rounded-xl bg-[#16202C] border border-[#223244] text-xs font-bold text-slate-300">
                     ← Back to Parties
                 </button>
@@ -622,14 +631,13 @@ function LedgerDetail() {
     }
 
     if (itemsDetailScreen) {
-        if (itemState) return <><button className="p-4" onClick={() => setItemsDetailScreen(null)}>Back to ledger</button>{itemState}</>;
         return (
             <PartyItemsBreakdownView
                 partyName={ledger.name}
                 initialType={itemsDetailScreen}
                 itemsSold={itemsSold}
                 itemsPurchased={itemsPurchased}
-                selectedFY={selectedFY}
+                {...periodProps}
                 onBack={() => setItemsDetailScreen(null)}
                 navigate={navigate}
             />
@@ -673,7 +681,7 @@ function LedgerDetail() {
                                     {partyPhone ? (
                                         <button
                                             type="button"
-                                            onClick={openPhoneModal}
+                                            disabled={!masterReady} onClick={openPhoneModal}
                                             title="Edit phone number"
                                             className="inline-flex items-center gap-1 text-slate-300 hover:text-white cursor-pointer"
                                         >
@@ -683,7 +691,7 @@ function LedgerDetail() {
                                     ) : (
                                         <button
                                             type="button"
-                                            onClick={openPhoneModal}
+                                            disabled={!masterReady} onClick={openPhoneModal}
                                             className="text-emerald-400 font-bold underline underline-offset-2 cursor-pointer"
                                         >
                                             + Add Phone
@@ -697,7 +705,7 @@ function LedgerDetail() {
                         {/* WhatsApp Chat Button */}
                         <button
                             onClick={handleWhatsApp}
-                            disabled={!partyPhone}
+                            disabled={!ready || !partyPhone}
                             title={partyPhone ? 'WhatsApp' : 'No phone synced from Tally'}
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shrink-0 cursor-pointer active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -712,13 +720,13 @@ function LedgerDetail() {
                     {/* Closing Balance */}
                     <div className="border-r border-[#1E2B38]/60 pr-2">
                         <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">CLOSING BALANCE</p>
-                        <p className="text-2xl font-black text-[#00E599] mt-0.5 tracking-tight">{formatCurrency(Math.abs(closingBalance))}{!balanceVerified && <small className="block text-xs">{closingBalance < 0 ? 'Cr' : 'Dr'} · Calculated</small>}</p>
+                        {ready ? <p className="text-2xl font-black text-[#00E599] mt-0.5 tracking-tight">{formatCurrency(Math.abs(closingBalance))}{!balanceVerified && <small className="block text-xs">{closingBalance < 0 ? 'Cr' : 'Dr'} · Calculated</small>}</p> : balancePlaceholder}
                         {balanceVerified && (
                             <p className="text-xs font-bold text-[#00E599] flex items-center gap-0.5 mt-0.5">
                                 <ArrowUpRight size={14} /> {closingBalance >= 0 ? 'To Collect (Dr)' : 'To Pay (Cr)'}
                             </p>
                         )}
-                        {balanceIssue && (
+                        {ready && balanceIssue && (
                             <p className="mt-1 text-xs text-slate-400">
                                 {balanceIssue} {calculationNote}
                                 {tallyClosing != null && <span className="block font-semibold">Last synced Tally balance · {formatCurrency(Math.abs(tallyClosing))} {tallyClosing < 0 ? 'Cr' : 'Dr'} {ledger?.synced_at && new Date(ledger.synced_at).toLocaleDateString('en-IN')}</span>}
@@ -728,7 +736,7 @@ function LedgerDetail() {
                     {/* Opening Balance */}
                     <div className="pl-1">
                         <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">OPENING BALANCE</p>
-                        <p className="text-2xl font-black text-white mt-0.5 tracking-tight">{formatCurrency(Math.abs(openingBalance))}<small className="block text-xs">{openingBalance < 0 ? 'Cr' : 'Dr'}{!openingVerified && ' · Calculated'}</small></p>
+                        {ready ? <p className="text-2xl font-black text-white mt-0.5 tracking-tight">{formatCurrency(Math.abs(openingBalance))}<small className="block text-xs">{openingBalance < 0 ? 'Cr' : 'Dr'}{!openingVerified && ' · Calculated'}</small></p> : balancePlaceholder}
                         <div className="mt-1">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#1A2634] text-slate-300">
                                 Credit Limit: {creditLimit > 0 ? formatCurrency(creditLimit) : 'Not Set'}
@@ -764,7 +772,7 @@ function LedgerDetail() {
                     </button>
 
                     <button
-                        onClick={handleShareLedger}
+                        disabled={!ready} onClick={handleShareLedger}
                         className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] flex flex-col items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
                     >
                         <div className="w-9 h-9 rounded-full bg-[#1A2634] text-cyan-400 flex items-center justify-center">
@@ -774,7 +782,7 @@ function LedgerDetail() {
                     </button>
 
                     <button
-                        onClick={handleSetReminder}
+                        disabled={!ready} onClick={handleSetReminder}
                         className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] flex flex-col items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
                     >
                         <div className="w-9 h-9 rounded-full bg-[#1A2634] text-amber-400 flex items-center justify-center">
@@ -795,12 +803,7 @@ function LedgerDetail() {
                         Ledger
                     </button>
                     <button
-                        onClick={() => {
-                            if (itemsSold.length === 0 && itemsPurchased.length > 0) {
-                                setItemsViewType('purchased');
-                            }
-                            setActiveTab('items');
-                        }}
+                        onClick={() => setActiveTab('items')}
                         className={`flex-1 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
                             activeTab === 'items' ? 'bg-[#00D284] text-black shadow-md' : 'text-slate-400 hover:text-white'
                         }`}
@@ -842,7 +845,7 @@ function LedgerDetail() {
                                         : 'bg-[#121B24] text-slate-400 border border-[#1E2B38]'
                                 }`}
                             >
-                                All ({transactions.length})
+                                All ({ready ? transactions.length : '…'})
                             </button>
                             <button
                                 onClick={() => setTypeFilter('sales')}
@@ -852,7 +855,7 @@ function LedgerDetail() {
                                         : 'bg-[#121B24] text-slate-400 border border-[#1E2B38]'
                                 }`}
                             >
-                                Sales ({salesCount})
+                                Sales ({ready ? salesCount : '…'})
                             </button>
                             <button
                                 onClick={() => setTypeFilter('receipts')}
@@ -862,7 +865,7 @@ function LedgerDetail() {
                                         : 'bg-[#121B24] text-slate-400 border border-[#1E2B38]'
                                 }`}
                             >
-                                Receipts ({receiptsCount})
+                                Receipts ({ready ? receiptsCount : '…'})
                             </button>
                             <button
                                 onClick={() => setTypeFilter('purchases')}
@@ -872,7 +875,7 @@ function LedgerDetail() {
                                         : 'bg-[#121B24] text-slate-400 border border-[#1E2B38]'
                                 }`}
                             >
-                                Purchases ({purchasesCount})
+                                Purchases ({ready ? purchasesCount : '…'})
                             </button>
                             <button
                                 onClick={() => setTypeFilter('payments')}
@@ -882,7 +885,7 @@ function LedgerDetail() {
                                         : 'bg-[#121B24] text-slate-400 border border-[#1E2B38]'
                                 }`}
                             >
-                                Payments ({paymentsCount})
+                                Payments ({ready ? paymentsCount : '…'})
                             </button>
                             <button
                                 onClick={handleOpenDatePicker}
@@ -900,13 +903,14 @@ function LedgerDetail() {
                         {/* Transactions Header */}
                         <div className="flex items-center justify-between text-xs pt-1">
                             <span className="font-black text-slate-300 uppercase tracking-wider text-[11px]">
-                                TRANSACTIONS ({filteredTransactions.length})
+                                {ready ? 'TRANSACTIONS (' + filteredTransactions.length + ')' : 'RECENT VOUCHERS'}
                             </span>
                             <span className="text-[11px] text-slate-500">Sorted by: Newest</span>
                         </div>
 
                         {/* Transaction Cards List */}
                         <div className="ledger-detail-list pb-6">
+                            {!desktop && waitingRows}
                             {!desktop && list.visible.map(v => {
                                 const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
                                 const isReceipt = v.voucher_type === 'Receipt';
@@ -953,10 +957,10 @@ function LedgerDetail() {
                                         </div>
                                         <div className="text-right shrink-0">
                                             <p className={`text-xs font-black ${isReceipt ? 'text-[#00E599]' : 'text-white'}`}>
-                                                {formatCurrency(amt)}
+                                                {formatCurrency(ready ? amt : Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0))}
                                             </p>
                                             <p className="text-[9px] text-slate-400 mt-0.5">
-                                                {v.ledgerEntries.length === 0 ? 'Entry missing' : v.ledgerDebit && v.ledgerCredit ? 'Debit / Credit' : v.ledgerDebit ? 'Debit' : 'Credit'}
+                                                {!ready ? 'Voucher total' : v.ledgerEntries.length === 0 ? 'Entry missing' : v.ledgerDebit && v.ledgerCredit ? 'Debit / Credit' : v.ledgerDebit ? 'Debit' : 'Credit'}
                                             </p>
                                         </div>
                                     </div>
@@ -968,23 +972,23 @@ function LedgerDetail() {
                 )}
 
                 {/* Tab: ITEMS */}
-                {activeTab === 'items' && (
+                {!desktop && activeTab === 'items' && (
                     <div className="mx-4 mt-3 rounded-2xl overflow-hidden border border-[#1E2B38] bg-[#0B1118]">
-                        {itemState || <PartyItemsBreakdownView
+                        <PartyItemsBreakdownView
                             partyName={ledger.name}
-                            initialType={itemsSold.length === 0 && itemsPurchased.length > 0 ? 'purchased' : itemsViewType}
                             itemsSold={itemsSold}
                             itemsPurchased={itemsPurchased}
-                            selectedFY={selectedFY}
+                            {...periodProps}
                             isStandalone={false}
                             onBack={() => setActiveTab('ledger')}
                             navigate={navigate}
-                        />}
+                        />
                     </div>
                 )}
 
                 {/* Tab: SUMMARY */}
-                {activeTab === 'summary' && (
+                {activeTab === 'summary' && !ready && (loadError ? retry : <PageSkeleton />)}
+                {activeTab === 'summary' && ready && (
                     <div className="p-4 space-y-3 text-xs">
                         <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38] space-y-2.5">
                             <div className="flex items-center justify-between">
@@ -1039,7 +1043,7 @@ function LedgerDetail() {
                                         <span className="font-bold text-white">{partyPhone ? phone : 'No phone synced'}</span>
                                         <button
                                             type="button"
-                                            onClick={openPhoneModal}
+                                            disabled={!masterReady} onClick={openPhoneModal}
                                             className={
                                                 partyPhone
                                                     ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-[#1A2634] border border-slate-300 dark:border-[#223244] text-[11px] font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:text-white cursor-pointer'
@@ -1198,7 +1202,7 @@ function LedgerDetail() {
                                 <h1 className="text-sm font-black text-[var(--on-surface)] tracking-tight truncate max-w-[150px] lg:max-w-[220px] xl:max-w-[300px]">{ledger.name}</h1>
                             </div>
                             <p className="text-[10px] text-[var(--text-muted)] truncate flex items-center gap-1">
-                                <span>Closing: <span className="font-bold text-[#00A36C] dark:text-[#00E599]">{formatCurrency(Math.abs(closingBalance))}{!balanceVerified && <small className="block text-xs">{closingBalance < 0 ? 'Cr' : 'Dr'} · Calculated</small>}</span></span>
+                                <span>Closing: {ready ? <span className="font-bold text-[#00A36C] dark:text-[#00E599]">{formatCurrency(Math.abs(closingBalance))}{!balanceVerified && <small className="block text-xs">{closingBalance < 0 ? 'Cr' : 'Dr'} · Calculated</small>}</span> : balancePlaceholder}</span>
                                 <span className="hidden lg:inline-flex items-center gap-1">
                                     <span>•</span>
                                     {partyPhone ? (
@@ -1206,7 +1210,7 @@ function LedgerDetail() {
                                             <span>{phone}</span>
                                             <button
                                                 type="button"
-                                                onClick={openPhoneModal}
+                                                disabled={!masterReady} onClick={openPhoneModal}
                                                 title="Edit phone number"
                                                 className="inline-flex items-center text-[var(--text-muted)] hover:text-[var(--on-surface)] cursor-pointer p-0.5 rounded"
                                             >
@@ -1216,7 +1220,7 @@ function LedgerDetail() {
                                     ) : (
                                         <button
                                             type="button"
-                                            onClick={openPhoneModal}
+                                            disabled={!masterReady} onClick={openPhoneModal}
                                             className="text-[#00A36C] dark:text-[#00E599] font-bold hover:underline cursor-pointer"
                                         >
                                             + Add Phone
@@ -1247,7 +1251,7 @@ function LedgerDetail() {
                             <span className="hidden xl:inline">CREATE ENTRY</span>
                         </button>
                         <button
-                            onClick={handleShareLedger}
+                            disabled={!ready} onClick={handleShareLedger}
                             title="Share ledger"
                             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--on-surface)] text-[11px] font-bold hover:bg-[var(--surface-container)] transition-all cursor-pointer"
                         >
@@ -1255,7 +1259,7 @@ function LedgerDetail() {
                             <span className="hidden xl:inline">SHARE</span>
                         </button>
                         <button
-                            onClick={handleSetReminder}
+                            disabled={!ready} onClick={handleSetReminder}
                             title="Set reminder"
                             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--on-surface)] text-[11px] font-bold hover:bg-[var(--surface-container)] transition-all cursor-pointer"
                         >
@@ -1275,7 +1279,7 @@ function LedgerDetail() {
                     >
                         LEDGER
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#00D28420] text-[#00D284]">
-                            {transactions.length} entries
+                            {ready ? transactions.length : '…'} entries
                         </span>
                     </button>
                     <button
@@ -1313,7 +1317,7 @@ function LedgerDetail() {
                             {/* Card 1: OPENING BALANCE */}
                             <div className="p-5 rounded-2xl bg-[#121B24] border border-[#1E2B38] shadow-xs">
                                 <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">OPENING BALANCE</p>
-                                <p className="text-3xl font-black text-white mt-2 tracking-tight">{formatCurrency(Math.abs(openingBalance))}<small className="block text-xs">{openingBalance < 0 ? 'Cr' : 'Dr'}{!openingVerified && ' · Calculated'}</small></p>
+                                {ready ? <p className="text-3xl font-black text-white mt-2 tracking-tight">{formatCurrency(Math.abs(openingBalance))}<small className="block text-xs">{openingBalance < 0 ? 'Cr' : 'Dr'}{!openingVerified && ' · Calculated'}</small></p> : balancePlaceholder}
                                 <p className="text-xs text-slate-500 mt-2">{periodFrom} to {periodTo}</p>
                             </div>
 
@@ -1327,8 +1331,8 @@ function LedgerDetail() {
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-3xl font-black text-[#00E599] mt-2 tracking-tight">{formatCurrency(Math.abs(closingBalance))}{!balanceVerified && <small className="block text-xs">{closingBalance < 0 ? 'Cr' : 'Dr'} · Calculated</small>}</p>
-                                {balanceIssue ? (
+                                {ready ? <p className="text-3xl font-black text-[#00E599] mt-2 tracking-tight">{formatCurrency(Math.abs(closingBalance))}{!balanceVerified && <small className="block text-xs">{closingBalance < 0 ? 'Cr' : 'Dr'} · Calculated</small>}</p> : balancePlaceholder}
+                                {!ready ? null : balanceIssue ? (
                                     <p className="mt-2 text-xs text-slate-400">
                                         {balanceIssue} {calculationNote}
                                 {tallyClosing != null && <span className="block font-semibold">Last synced Tally balance · {formatCurrency(Math.abs(tallyClosing))} {tallyClosing < 0 ? 'Cr' : 'Dr'} {ledger?.synced_at && new Date(ledger.synced_at).toLocaleDateString('en-IN')}</span>}
@@ -1377,7 +1381,7 @@ function LedgerDetail() {
                                             : 'bg-[#16202C] text-slate-400 border border-[#223244] hover:text-white'
                                     }`}
                                 >
-                                    Sales Only ({salesCount})
+                                    Sales Only ({ready ? salesCount : '…'})
                                 </button>
                                 <button
                                     onClick={() => setTypeFilter('receipts')}
@@ -1387,7 +1391,7 @@ function LedgerDetail() {
                                             : 'bg-[#16202C] text-slate-400 border border-[#223244] hover:text-white'
                                     }`}
                                 >
-                                    Receipts Only ({receiptsCount})
+                                    Receipts Only ({ready ? receiptsCount : '…'})
                                 </button>
                                 <button
                                     onClick={() => setTypeFilter('purchases')}
@@ -1397,7 +1401,7 @@ function LedgerDetail() {
                                             : 'bg-[#16202C] text-slate-400 border border-[#223244] hover:text-white'
                                     }`}
                                 >
-                                    Purchases Only ({purchasesCount})
+                                    Purchases Only ({ready ? purchasesCount : '…'})
                                 </button>
                                 <button
                                     onClick={() => setTypeFilter('payments')}
@@ -1407,7 +1411,7 @@ function LedgerDetail() {
                                             : 'bg-[#16202C] text-slate-400 border border-[#223244] hover:text-white'
                                     }`}
                                 >
-                                    Payments Only ({paymentsCount})
+                                    Payments Only ({ready ? paymentsCount : '…'})
                                 </button>
                                 <button
                                     onClick={handleOpenDatePicker}
@@ -1438,12 +1442,13 @@ function LedgerDetail() {
                             </div>
 
                             <p className="text-xs text-slate-400 font-medium">
-                                Showing {filteredTransactions.length} of {transactions.length} transactions
+                                {ready ? 'Showing ' + filteredTransactions.length + ' of ' + transactions.length + ' transactions' : 'Recent vouchers'}
                             </p>
                         </div>
 
                         {/* 5. Desktop Transactions Rows (Cards) */}
                         <div className="space-y-2.5">
+                            {desktop && waitingRows}
                             {desktop && list.visible.map(v => {
                                 const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
                                 const isReceipt = v.voucher_type === 'Receipt';
@@ -1493,10 +1498,10 @@ function LedgerDetail() {
                                         <div className="flex items-center gap-4">
                                             <div className="text-right">
                                                 <p className={`text-base font-black ${isReceipt ? 'text-[#00E599]' : 'text-white'}`}>
-                                                    {formatCurrency(amt)}
+                                                    {formatCurrency(ready ? amt : Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0))}
                                                 </p>
                                                 <p className="text-[10px] font-black uppercase text-slate-500 tracking-wider">
-                                                    {v.ledgerEntries.length === 0 ? 'Entry missing' : v.ledgerDebit && v.ledgerCredit ? 'Debit / Credit' : v.ledgerDebit ? 'Debit' : 'Credit'}
+                                                    {!ready ? 'Voucher total' : v.ledgerEntries.length === 0 ? 'Entry missing' : v.ledgerDebit && v.ledgerCredit ? 'Debit / Credit' : v.ledgerDebit ? 'Debit' : 'Credit'}
                                                 </p>
                                             </div>
                                             <ChevronRight size={18} className="text-slate-500 group-hover:text-white transition-colors" />
@@ -1510,23 +1515,23 @@ function LedgerDetail() {
                 )}
 
                 {/* Tab 2: ITEMS (Desktop) */}
-                {activeTab === 'items' && (
+                {desktop && activeTab === 'items' && (
                     <div className="rounded-2xl overflow-hidden border border-[#1E2B38] bg-[#0B1118]">
-                        {itemState || <PartyItemsBreakdownView
+                        <PartyItemsBreakdownView
                             partyName={ledger.name}
-                            initialType={itemsSold.length === 0 && itemsPurchased.length > 0 ? 'purchased' : itemsViewType}
                             itemsSold={itemsSold}
                             itemsPurchased={itemsPurchased}
-                            selectedFY={selectedFY}
+                            {...periodProps}
                             isStandalone={false}
                             onBack={() => setActiveTab('ledger')}
                             navigate={navigate}
-                        />}
+                        />
                     </div>
                 )}
 
                 {/* Tab 3: SUMMARY (Desktop) */}
-                {activeTab === 'summary' && (
+                {activeTab === 'summary' && !ready && (loadError ? retry : <PageSkeleton />)}
+                {activeTab === 'summary' && ready && (
                     <div className="grid grid-cols-2 gap-4">
                         <div className="p-5 rounded-2xl bg-[#121B24] border border-[#1E2B38] space-y-3">
                             <div className="flex items-center justify-between">
@@ -1578,7 +1583,7 @@ function LedgerDetail() {
                                         <span className="text-xs font-bold text-white">{partyPhone ? phone : 'No phone synced'}</span>
                                         <button
                                             type="button"
-                                            onClick={openPhoneModal}
+                                            disabled={!masterReady} onClick={openPhoneModal}
                                             className={
                                                 partyPhone
                                                     ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#16202C] border border-[#223244] text-[11px] font-bold text-slate-300 hover:text-white hover:border-[#00D284]/50 transition-colors cursor-pointer'
@@ -1695,18 +1700,18 @@ function LedgerDetail() {
                 <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38] flex items-center justify-between text-xs shadow-xs">
                     <div className="flex items-center gap-2 text-slate-400">
                         <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                        <span>Synced with TallyPrime 4.1</span>
+                        <span>{ready ? 'Synced with TallyPrime 4.1' : loadError ? 'Unable to load entries' : 'Loading entries…'}</span>
                     </div>
 
                     <div className="flex items-center gap-6 font-bold">
                         <div>
                             <span className="text-slate-400">Total Debits: </span>
-                            <span className="text-rose-400 font-black text-sm">{formatCurrency(totalDebits)}</span>
+                            <span className="text-rose-400 font-black text-sm">{ready ? formatCurrency(totalDebits) : '—'}</span>
                         </div>
                         <div className="h-4 w-px bg-[#1E2B38]"></div>
                         <div>
                             <span className="text-slate-400">Total Credits: </span>
-                            <span className="text-emerald-400 font-black text-sm">{formatCurrency(totalCredits)}</span>
+                            <span className="text-emerald-400 font-black text-sm">{ready ? formatCurrency(totalCredits) : '—'}</span>
                         </div>
                     </div>
                 </div>
@@ -1867,7 +1872,7 @@ function LedgerDetail() {
                                     onClick={() => setDatePreset('year')}
                                     className="px-2.5 py-1.5 rounded-xl bg-[#16202C] border border-[#223244] text-xs font-bold text-slate-300 hover:text-white hover:border-[#00D284]"
                                 >
-                                    FY 2025-26
+                                    {selectedFY}
                                 </button>
                             </div>
                         </div>

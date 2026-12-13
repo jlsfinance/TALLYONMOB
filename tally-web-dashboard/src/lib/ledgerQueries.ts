@@ -1,4 +1,4 @@
-import { loadLedgerHistory } from './ledgerPeriod.mjs';
+import { loadLedgerHistory, readVisibleLedgers, canBatchLedger } from './ledgerPeriod.mjs';
 
 export const ledgerCache = { staleTime: 30_000, cacheTime: 180_000, retry: false };
 
@@ -63,4 +63,30 @@ export function warmLedger(client: import('@tanstack/react-query').QueryClient, 
     void import('../pages/LedgerDetailPage').catch(() => {});
     void client.prefetchQuery(masterQuery(db, userId, companyId, party.id || party.name));
     void client.prefetchQuery(historyQuery(db, userId, companyId, party.name));
+}
+
+type VisibleParty = { id: string; name: string; is_pending_create?: boolean };
+
+export async function prepareVisibleLedgers(client: import('@tanstack/react-query').QueryClient,
+    db: any, userId: string, companyId: string, visible: VisibleParty[]) {
+    if (!userId || !companyId) return;
+    const started = Date.now();
+    const cold = (key: unknown[]) => {
+        const state = client.getQueryState(key);
+        return !state || (state.fetchStatus === 'idle' && (state.isInvalidated ||
+            started - state.dataUpdatedAt >= ledgerCache.staleTime));
+    };
+    const parties = visible.filter(p => canBatchLedger(p) &&
+        cold(masterQuery(db, userId, companyId, p.id).queryKey)).slice(0, 8);
+    if (!parties.length) return;
+    const results = await readVisibleLedgers(db, companyId, parties);
+    for (const {master, history} of results) {
+        const save = (key: unknown[], value: unknown) => {
+            if (cold(key) && !client.getQueryState(key)?.isInvalidated) {
+                client.setQueryData(key, value, {updatedAt:started});
+            }
+        };
+        save(masterQuery(db, userId, companyId, master.id).queryKey, master);
+        if (history) save(historyQuery(db, userId, companyId, master.name).queryKey, history);
+    }
 }

@@ -1,4 +1,4 @@
-import { warmLedger } from '@/lib/ledgerQueries';
+import { warmLedger, prepareVisibleLedgers } from '@/lib/ledgerQueries';
 import { PageSearch } from '@/components/shared/PageSearch';
 import {masterNameKey} from '../lib/invoiceMasterFields.mjs';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
@@ -213,6 +213,7 @@ export default function LedgersPage() {
             warmLedger(queryClient, supabase, user?.id, selectedCompany?.id, party), 250);
         return () => window.clearTimeout(timer);
     }, [filteredLedgers, searchTerm, queryClient, selectedCompany?.id, user?.id]);
+    const warming = useRef<Promise<void> | null>(null);
     const partyList = useProgressiveList(filteredLedgers, JSON.stringify(['parties', selectedCompany?.id, selectedFy, selectedGroup, searchTerm, sortBy]));
     const loading = ledgersLoading && ledgersData === undefined;
 
@@ -270,7 +271,7 @@ export default function LedgersPage() {
                     staleTime: 60000,
                     queryFn: async () => {
                         const {data,error} = await readAllPages(() => supabase.from('vouchers')
-                            .select('id,party_name,voucher_number,voucher_type,voucher_date,total_amount,grand_total')
+                            .select('id,party_name,voucher_number,voucher_type,voucher_date,total_amount,grand_total,is_cancelled,is_optional')
                             .eq('company_id',selectedCompany.id).in('party_name',batch)
                             .or('is_deleted.eq.false,is_deleted.is.null')
                             .gte('voucher_date',fyDates.from).lte('voucher_date',fyDates.to)
@@ -337,6 +338,38 @@ export default function LedgersPage() {
         document.querySelectorAll('[data-party-index]').forEach(row => observer.observe(row));
         return () => observer.disconnect();
     }, [filteredLedgers, scope, loading, partyList.count]);
+
+    // On touch devices there is no hover. Prime only the rows that stay on screen.
+    useEffect(() => {
+        if (!selectedCompany?.id || !filteredLedgers.length || !window.IntersectionObserver) return;
+        const indices = new Set<number>();
+        let timer: number;
+        let disposed = false;
+        const prepare = async () => {
+            if (warming.current) await warming.current;
+            if (disposed || warming.current) return;
+            const visible = [...indices].sort((a,b) => a-b).map(i => filteredLedgers[i]).filter(Boolean);
+            if (!visible.length) return;
+            warming.current = prepareVisibleLedgers(queryClient, supabase, user?.id, selectedCompany.id, visible)
+                .catch(() => { /* Individual navigation retries on demand. */ })
+                .finally(() => { warming.current = null; });
+        };
+        const observer = new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                const index = Number((entry.target as HTMLElement).dataset.partyIndex);
+                if (entry.isIntersecting) indices.add(index);
+                else indices.delete(index);
+            }
+            window.clearTimeout(timer);
+            timer = window.setTimeout(prepare, 220);
+        });
+        document.querySelectorAll('[data-party-index]').forEach(row => observer.observe(row));
+        return () => {
+            disposed = true;
+            observer.disconnect();
+            window.clearTimeout(timer);
+        };
+    }, [filteredLedgers, scope, partyList.count, queryClient]);
 
     if (!selectedCompany) return null;
     if (ledgersError && !ledgersData) return <div role="alert" className="p-5">Could not load all parties. <button onClick={() => retryLedgers()}>Retry</button></div>;
@@ -567,7 +600,7 @@ export default function LedgersPage() {
                                     <div key={ledger.id || i} data-party-index={i} onMouseEnter={() => prepareParty(ledger)} onMouseLeave={cancelHover}
                                         className="party-table-row group bg-[#0f172a]/80 hover:bg-[#142038] border border-[#1b2848] hover:border-cyan-500/40 rounded-xl transition-all cursor-pointer shadow-sm"
                                         onPointerDown={event => {
-                                            if (!ledger.is_pending_create && !(event.target as HTMLElement).closest('button,a')) {
+                                            if (event.pointerType !== 'touch' && !ledger.is_pending_create && !(event.target as HTMLElement).closest('button,a')) {
                                                 warmLedger(queryClient, supabase, user?.id, selectedCompany?.id, ledger);
                                             }
                                         }}
@@ -687,7 +720,7 @@ export default function LedgersPage() {
                                                 <div
                                                     className={`party-list-card ${bal.isSettled ? 'party-settled' : (ledger.current_balance || 0) >= 0 ? 'party-debit' : 'party-credit'} p-3.5 rounded-2xl bg-[#0f172a] border border-[#1b2848] hover:border-cyan-500/40 transition-all shadow-sm active:scale-[0.99] cursor-pointer`}
                                                     onPointerDown={event => {
-                                                        if (!ledger.is_pending_create && !(event.target as HTMLElement).closest('button,a')) {
+                                                        if (event.pointerType !== 'touch' && !ledger.is_pending_create && !(event.target as HTMLElement).closest('button,a')) {
                                                             warmLedger(queryClient, supabase, user?.id, selectedCompany?.id, ledger);
                                                         }
                                                     }}

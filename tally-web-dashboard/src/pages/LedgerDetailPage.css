@@ -52,3 +52,31 @@
 .ledger-math dl{display:grid;grid-template-columns:1fr auto;gap:6px;padding:12px 0;font-variant-numeric:tabular-nums}
 .ledger-math dd{text-align:right}.ledger-math dl>:nth-last-child(-n+2){font-weight:700;border-top:1px solid var(--border);padding-top:7px}
 .ledger-math p{color:var(--on-surface-variant);font-size:12px}
+
+.ledger-detail-page .ledger-amount-skeleton {
+    display: inline-block;
+    width: min(8rem, 85%);
+    height: 1.65em;
+    margin-top: .35rem;
+    vertical-align: middle;
+    border-radius: .5rem;
+    background: #7494ac;
+    opacity: .38;
+    animation: ledger-balance-pulse 1.3s ease-in-out infinite alternate;
+}
+@keyframes ledger-balance-pulse {
+    to { opacity: .17; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ledger-detail-page .ledger-amount-skeleton { animation: none; }
+}
+
+.ledger-detail-balance .ledger-amount-skeleton {
+    display: block;
+    height: 1.5rem;
+    margin: .25rem 0 1rem;
+}
+.ledger-detail-page .ledger-detail-actions button:disabled:not([title]) {
+    opacity: .55;
+    cursor: wait;
+}
