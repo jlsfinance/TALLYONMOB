@@ -934,7 +934,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 <div className="invoice-header-actions flex items-center gap-1 md:gap-2">
                     <button
                         disabled={settingsBusy || pay.loading || loading} onClick={handleWhatsAppShare}
-                        className="p-1.5 md:p-2 md:px-3 md:py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
+                        className="p-1.5 md:p-2 md:px-3 md:py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg md:rounded-xl hidden md:flex items-center gap-1.5 transition-all active:scale-95"
                         title="WhatsApp"
                         aria-label="Share on WhatsApp"
                     >
@@ -943,7 +943,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     </button>
                     <button
                         disabled={settingsBusy || pay.loading || loading} onClick={handleSharePDF}
-                        className="p-1.5 md:p-2 md:px-3 md:py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
+                        className="p-1.5 md:p-2 md:px-3 md:py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg md:rounded-xl hidden md:flex items-center gap-1.5 transition-all active:scale-95"
                         title="Share"
                         aria-label="Share PDF"
                     >
@@ -952,7 +952,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     </button>
                     <button
                         disabled={settingsBusy || pay.loading || loading || exporting} onClick={() => generatePDF('download')}
-                        className="p-1.5 md:p-2 md:px-3 md:py-2 bg-purple-500 hover:bg-purple-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
+                        className="p-1.5 md:p-2 md:px-3 md:py-2 bg-purple-500 hover:bg-purple-600 text-white rounded-lg md:rounded-xl hidden md:flex items-center gap-1.5 transition-all active:scale-95"
                         title="Download"
                         aria-label="Download PDF"
                     >
@@ -961,11 +961,13 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     </button>
                     <button
                         onClick={() => setActionsOpen(o => !o)}
-                        className="hidden md:flex p-1.5 md:p-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg md:rounded-xl items-center transition-all active:scale-95"
+                        aria-expanded={actionsOpen}
+                        className="flex p-1.5 md:p-2 bg-slate-600 hover:bg-slate-700 text-white rounded-lg md:rounded-xl items-center transition-all active:scale-95"
                         title="Edit / delete voucher"
                         aria-label="Edit or delete voucher"
                     >
-                        <MoreVertical size={16} />
+                        <MoreVertical className="hidden md:block" size={16} />
+                        <Pencil className="md:hidden" size={16} />
                     </button>
                     <button
                         disabled={loading || settingsBusy} onClick={() => setTemplateSettingsOpen(true)}
@@ -979,11 +981,11 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 </div>
             </HeaderPortal>
 
-            {/* Edit / delete menu: desktop ⋮ in header, mobile pencil FAB */}
+            {/* Edit / delete menu */}
             {actionsOpen && (
                 <>
                     <div className="fixed inset-0 z-[70] bg-black/20" onClick={() => setActionsOpen(false)} />
-                    <div className="fixed z-[71] right-3 top-3 md:top-16 w-44 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl overflow-hidden">
+                    <div className="fixed z-[71] right-3 top-14 md:top-16 w-44 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl overflow-hidden">
                         <button
                             type="button"
                             onClick={() => { setActionsOpen(false); navigate(`/edit-invoice/${id}`); }}
@@ -1002,18 +1004,18 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 </>
             )}
 
-            <button
-                type="button"
-                onClick={() => setActionsOpen(o => !o)}
-                aria-label="Edit or delete voucher"
-                className="md:hidden fixed bottom-44 right-3 z-[60] h-11 w-11 rounded-full bg-slate-700/95 text-white shadow-xl flex items-center justify-center active:scale-95"
-            >
-                <Pencil size={18} />
-            </button>
-
             {!isMobile && partyPhone}
+            <header className="invoice-preview-details md:hidden print:hidden" aria-label="Invoice details">
+                <div className="invoice-preview-party">
+                    <h2>{invoice.party_ledger_name || 'Cash'}</h2>
+                    {isMobile && partyPhone}
+                </div>
+                <div className="invoice-preview-amount">
+                    <strong>{formatCurrency(invoice.net_amount)}</strong>
+                    <span>{invoice.voucher_type || 'Invoice'} · {formatDate(invoice.invoice_date)}</span>
+                </div>
+            </header>
             {/* Universal Document Preview (Scales for Mobile) */}
-            <div className="invoice-preview-label md:hidden"><span>{kind.isAccountingVoucher ? 'VOUCHER PREVIEW' : 'INVOICE PREVIEW'}</span><span>#{invoice?.invoice_number || '—'}</span></div>
             <div className="invoice-preview-document w-full flex justify-center items-start overflow-x-auto pt-2">
                 <div className="relative w-full">
                     {defaults.isError ? <button className="p-4" onClick={() => defaults.refetch()}>Could not load company PDF settings. Retry</button>
@@ -1627,8 +1629,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     </div>}
                 </div>
             </div>
-            <section className="invoice-preview-summary md:hidden" aria-label="Invoice details and actions">
-                <div className="invoice-preview-summary-heading"><div><span className="invoice-preview-caption">{invoice.voucher_type || 'Invoice'} · {formatDate(invoice.invoice_date)}</span><h2>{invoice.party_ledger_name || 'Cash'}</h2>{isMobile && partyPhone}</div><strong>{formatCurrency(invoice.net_amount)}</strong></div>
+            <section className="invoice-preview-summary md:hidden" aria-label="Invoice actions">
                 <div className="invoice-preview-actions">
                     <button type="button" disabled={settingsBusy || pay.loading || loading || exporting} onClick={() => generatePDF('download')}><Download size={19} /><span>{exporting?'Preparing…':'Download'}</span></button>
                     <button type="button" disabled={settingsBusy || pay.loading || loading} onClick={handleSharePDF}><Share2 size={19} /><span>Share PDF</span></button>

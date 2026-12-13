@@ -115,7 +115,7 @@ html:not(.dark) .app-shell {
 .app-shell .reports-hub .reports-card-text small { margin:0; font-size:11px; color:var(--text-muted); }
 .app-shell .reports-hub .reports-card-star { top:50%; transform:translateY(-50%); right:8px; width:36px; height:36px; }
 .app-shell .reports-hub .reports-card-arrow { display:none; }
-.app-shell .invoice-preview-summary { border-radius:18px; padding:14px 16px; box-shadow:var(--panel-shadow); }
+.app-shell .invoice-preview-summary { border-radius:18px; box-shadow:var(--panel-shadow); }
 .app-shell .invoice-preview-actions button.invoice-preview-done { color:var(--on-primary); border-radius:12px; }
 @media(min-width:768px){
  .app-shell .dashboard-app .g-home { display:none!important; }
