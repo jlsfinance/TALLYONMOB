@@ -1,8 +1,9 @@
+import {loadEntryMasters} from '../lib/voucherMasters.mjs';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { ledgerApi, masterApi, pendingTransactionApi, supabase } from '@/lib/supabase';
+import { pendingTransactionApi, supabase } from '@/lib/supabase';
 import { checkCreditLimit } from '@/lib/creditLimit';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -65,6 +66,11 @@ function formatCurrency(amount: number) {
 }
 
 export default function CreateInvoicePage() {
+    const {user,selectedCompany}=useAuth() as any;
+    return <InvoiceEntry key={JSON.stringify([user?.id,selectedCompany?.id])}/>;
+}
+
+function InvoiceEntry() {
     const { selectedCompany, can } = useAuth() as any;
     const canCreateVoucher = typeof can === 'function' ? can('Vouchers:Create') : true;
     const navigate = useNavigate();
@@ -104,7 +110,7 @@ export default function CreateInvoicePage() {
     // Load Data
     useEffect(() => {
         if (selectedCompany) loadMasters();
-    }, [selectedCompany]);
+    }, [selectedCompany?.id]);
 
     // Fetch party ledger masters from Tally (source of truth)
     async function fetchTallyPartyLedgers(companyName: string) {
@@ -140,19 +146,20 @@ export default function CreateInvoicePage() {
         setLoading(true);
         try {
             const companyName = selectedCompany?.name || selectedCompany?.company_name || '';
-            const tallyLedgers = await fetchTallyPartyLedgers(companyName);
-            if (tallyLedgers && tallyLedgers.length > 0) {
-                setLedgers(tallyLedgers);
-            } else {
-                const lRes = await ledgerApi.list(selectedCompany.id);
-                setLedgers(lRes.data || []);
-            }
-            const sRes = await masterApi.getStockItems(selectedCompany.id);
-            setStockItems(sRes.data || []);
+            const [live,items]=await Promise.allSettled([
+                fetchTallyPartyLedgers(companyName),
+                loadEntryMasters(supabase,selectedCompany.id,'stock_items')
+            ]);
+            if(items.status==='fulfilled') setStockItems(items.value);
+            else toast.error('Unable to load stock. Please retry.');
+            const fromTally = live.status==='fulfilled' ? live.value : [];
+            if (fromTally?.length) setLedgers(fromTally);
+            else setLedgers(await loadEntryMasters(supabase,selectedCompany.id,'ledgers'));
 
             setInvoiceNumber(`INV-${Date.now().toString().slice(-6)}`);
         } catch (error) {
             console.error('Error loading masters:', error);
+            toast.error('Unable to load ledgers. Please retry.');
         } finally {
             setLoading(false);
         }

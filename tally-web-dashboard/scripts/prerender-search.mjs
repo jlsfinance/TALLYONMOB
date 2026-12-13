@@ -24,7 +24,6 @@ const base = template
     .replace(/<noscript>[\s\S]*?<\/noscript>/i, '');
 if (!base.includes('<div id="root"></div>')) throw new Error('App root missing from built HTML');
 
-const staticGuidePaths = new Set(['/product-overview', '/guides/tally-sync-troubleshooting']);
 const staticGuideBase = base
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<link\b[^>]*(?:rel="(?:modulepreload|manifest)"|href="https:\/\/fonts\.(?:googleapis|gstatic)\.com[^"]*")[^>]*>/gi, '');
@@ -78,7 +77,7 @@ try {
         ];
         const schemaJson = JSON.stringify(buildPageSchema(canonical === siteOrigin + '/' ? '/' : path)).replaceAll('<', '\\u003c');
         head.push(`<script id="public-search-schema" type="application/ld+json">${schemaJson}</script>`);
-        const pageBase = staticGuidePaths.has(path) ? staticGuideBase : base;
+        const pageBase = file.endsWith('/SyncoraGuidePage.tsx') ? staticGuideBase : base;
         const html = pageBase.replace('</head>', () => `${head.join('\n')}\n</head>`)
             .replace('<div id="root"></div>', () => `<div id="root">${markup}</div>`);
         const output = resolve(dist, path === '/' ? 'index.html' : `search-pages${path}.html`);
@@ -92,8 +91,8 @@ try {
     }
     await writeFile(resolve(dist, 'app-shell.html'), base.replace('</head>', `<title>Syncora</title>${robots}</head>`));
     const publicPaths = [...Object.keys(searchPages), ...resources.map(page => page.path)];
-    const lastmod = new Date().toISOString().slice(0, 10);
-    const locations = publicPaths.map(path => `  <url><loc>${escape(new URL(path, siteOrigin).href)}</loc><lastmod>${lastmod}</lastmod></url>`);
+    // A build is not a content edit. Omit optional lastmod until per-page revision dates are available.
+    const locations = publicPaths.map(path => `  <url><loc>${escape(new URL(path, siteOrigin).href)}</loc></url>`);
     await writeFile(resolve(dist, 'sitemap.xml'), [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',

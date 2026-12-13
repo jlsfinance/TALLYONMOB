@@ -104,6 +104,10 @@ export default function ContactUsPage() {
                 <p>Messages are read in the order they arrive during the support window, Monday to Saturday, 10:00 AM to 7:00 PM IST. Most questions about setup, login and the connector are answered the same working day. A question that needs a check in the backend or a payment record can take longer, and you will be told what is being checked instead of waiting without an answer.</p>
                 <p>For a demo, mention the type of business and how many Tally companies you want to connect, so the call can go straight to the setup you actually need. For refunds and account deletion, say so in the first line so the request is routed without extra back-and-forth.</p>
             </section>
+            <section className="pf-card">
+                <h2>Need help before your first sync?</h2>
+                <p>Follow the <a href="/guides/tallyprime-setup">TallyPrime setup guide</a> or check the <a href="/guides/tally-sync-troubleshooting">sync troubleshooting steps</a>. If you contact support, include the connector version and the time of the last successful sync. Hide customer names and balances in screenshots.</p>
+            </section>
         </PublicPageLayout>
     );
 }

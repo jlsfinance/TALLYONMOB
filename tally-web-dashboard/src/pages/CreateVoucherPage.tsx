@@ -1,8 +1,8 @@
 import { SearchPicker } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase, masterApi, pendingTransactionApi } from '../lib/insforge';
+import { supabase, ledgerApi, pendingTransactionApi } from '../lib/insforge';
 import {
     Plus, Save, X, Users, Package, Loader2, ChevronLeft,
     ChevronDown, ChevronRight, Calendar, FileText, IndianRupee
@@ -18,6 +18,8 @@ import {
     serializeExtendedFieldsForPayload,
 } from '../lib/voucherExtendedFields.mjs';
 import { TallyExtendedSections } from '../components/vouchers/TallyExtendedSections';
+
+import {entryGroups, loadEntryMasters, searchMasters} from '../lib/voucherMasters.mjs';
 
 interface LedgerEntry {
     ledger_name: string;
@@ -79,7 +81,35 @@ function applyStockRowTotals(row: StockEntry): StockEntry {
     };
 }
 
+function LedgerField({rows,index,value,onChange,loading,error,retry}:{
+    rows:any[];index:number;value:string;onChange:(text:string)=>void;loading:boolean;error:boolean;retry:()=>void;
+}) {
+    const [open,setOpen] = useState(false);
+    const [limit,setLimit] = useState(60);
+    const matches = useMemo(()=>open ? searchMasters(rows,value) : [],[open,rows,value]);
+    return <div className="min-w-0">
+        <SearchPicker label={'Ledger '+(index+1)} placeholder="Ledger name" value={value}
+            onValue={text=>{setLimit(60);onChange(text);}} open={open}
+            onOpen={()=>{setLimit(60);setOpen(true);}} onClose={()=>setOpen(false)}>
+            {error && <button type="button" className="entry-more" onClick={retry}>Ledger refresh failed. Retry</button>}
+            {!matches.length && <p className="p-3 text-sm">{loading?'Loading ledgers...':'No matching ledger.'}</p>}
+            {matches.slice(0,limit).map((ledger:any)=><button key={ledger.id} type="button"
+                className="block w-full text-left p-3 text-sm border-b border-[var(--border)]"
+                onClick={()=>{onChange(ledger.name);setOpen(false);}}>
+                {ledger.name}<small className="block text-[var(--text-muted)]">{ledger.parent || ledger.parent_group}</small>
+            </button>)}
+            {matches.length>limit && <button className="entry-more" type="button" onClick={()=>setLimit(n=>n+60)}>Show more ledgers</button>}
+        </SearchPicker>
+    </div>;
+}
+
 export default function CreateVoucherPage() {
+    const {user, selectedCompany} = useAuth() as any;
+    return <EntryForm key={JSON.stringify([user?.id,selectedCompany?.id])} userId={user?.id}/>;
+}
+
+const EMPTY: any[] = [];
+function EntryForm({userId}:{userId?:string}) {
     const { selectedCompany, can } = useAuth() as any;
     const canCreateVoucher = typeof can === 'function' ? can('Vouchers:Create') : true;
     const navigate = useNavigate();
@@ -111,14 +141,9 @@ export default function CreateVoucherPage() {
     const [extended, setExtended] = useState<Record<string, any>>(emptyExtendedFields);
     const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({});
 
-    const [ledgerError, setLedgerError] = useState('');
-    const [masterError, setMasterError] = useState('');
     const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
     const [stockEntries, setStockEntries] = useState<StockEntry[]>([]);
     const [saving, setSaving] = useState(false);
-    const [allLedgers, setAllLedgers] = useState<any[]>([]);
-    const [allStockItems, setAllStockItems] = useState<any[]>([]);
-    const [partySearch, setPartySearch] = useState('');
     const [showPartyDropdown, setShowPartyDropdown] = useState(false);
     const [showItemDropdown, setShowItemDropdown] = useState<number | null>(null);
 
@@ -127,11 +152,24 @@ export default function CreateVoucherPage() {
     const isMoneyVoucher = ['Receipt', 'Payment'].includes(voucherType);
     const isLedgerVoucher = ['Contra', 'Journal'].includes(voucherType);
 
-    useEffect(() => {
-        if (selectedCompany?.id) {
-            loadMasterData();
-        }
-    }, [selectedCompany]);
+    const companyId = selectedCompany?.id;
+    const [showAll,setShowAll] = useState(false);
+    const [partyLimit,setPartyLimit] = useState(60);
+    const [itemLimit,setItemLimit] = useState(60);
+    const options = {enabled:!!companyId && canCreateVoucher, staleTime:0, refetchOnWindowFocus:false};
+    const ledgers = useQuery(['entry-ledgers',userId,companyId],
+        () => loadEntryMasters(supabase,companyId,'ledgers'),options);
+    const groups = useQuery(['entry-groups',userId,companyId],async()=>{
+        const result = await ledgerApi.listGroupHierarchy(companyId);
+        if (result.error) throw result.error;
+        return result.data;
+    },options);
+    const stock = useQuery(['entry-stock',userId,companyId],
+        () => loadEntryMasters(supabase,companyId,'stock_items'),{...options,enabled:options.enabled && hasStockEntries});
+    const allLedgers:any[] = ledgers.data || EMPTY;
+    const allStockItems:any[] = stock.data || EMPTY;
+    const ledgerError = ledgers.isError ? 'Ledger refresh failed.' : groups.isError ? 'Group details unavailable. Search all ledgers.' : '';
+    const masterError = stock.isError ? 'Stock refresh failed.' : '';
 
     useEffect(() => {
         const requestedType = VOUCHER_TYPES.find(t => t.type === initialType)?.type;
@@ -141,46 +179,8 @@ export default function CreateVoucherPage() {
         }
     }, [initialType]);
 
-    const loadMasterData = async () => {
-        const companyId = selectedCompany.id;
-        const loadLedgers = async () => {
-            const rows: any[] = [];
-            for (let offset = 0; ; offset += 1000) {
-                const { data, error } = await supabase.from('ledgers').select('*')
-                    .eq('company_id', companyId).order('name').order('id').range(offset, offset + 999);
-                if (error) return { data: [], error };
-                rows.push(...(data || []));
-                if (!data || data.length < 1000) return { data: rows, error: null };
-            }
-        };
-        const [ledgers, stock] = await Promise.all([
-            loadLedgers(),
-            masterApi.getStockItems(companyId)
-        ]);
-        setCashBankLedger('');
-        setAccountLedger('');
-        setLedgerError(ledgers.error ? 'Ledgers load nahi hue. Connection check karke page dobara kholen.' : '');
-        setMasterError(stock.error ? 'Items load nahi hue. Connection check karke page dobara kholen.' : '');
-        setAllLedgers(ledgers.data || []);
-        setAllStockItems(stock.data || []);
-    };
-
-    const partyLedgers = useMemo(() => {
-        const isPartyGroup = (value: unknown) => /^(sundry\s+debtors?|sundry\s+creditors?|debtors?|creditors?)\b/i.test(String(value || '').trim());
-        return allLedgers.filter(l => isPartyGroup(l.parent) || isPartyGroup(l.ledger_type));
-    }, [allLedgers]);
-
-    const cashBankLedgers = useMemo(() => allLedgers.filter(l =>
-        ['cash-in-hand', 'bank accounts', 'bank od accounts', 'bank occ a/c'].includes(String(l.parent || '').trim().toLowerCase())
-    ), [allLedgers]);
-
-    const salesLedgers = useMemo(() => allLedgers.filter(l =>
-        String(l.parent || '').trim().toLowerCase() === 'sales accounts'
-    ), [allLedgers]);
-
-    const purchaseLedgers = useMemo(() => allLedgers.filter(l =>
-        String(l.parent || '').trim().toLowerCase() === 'purchase accounts'
-    ), [allLedgers]);
+    const {parties:partyLedgers,cash:cashBankLedgers,sales:salesLedgers,purchase:purchaseLedgers} =
+        useMemo(()=>entryGroups(allLedgers,groups.data || EMPTY),[allLedgers,groups.data]);
 
     const availableAccountLedgers = isPurchaseAccount ? purchaseLedgers : salesLedgers;
 
@@ -192,21 +192,19 @@ export default function CreateVoucherPage() {
         }
     }, [voucherType, availableAccountLedgers, hasStockEntries]);
 
-    const filteredParties = useMemo(() => {
-        if (!partySearch) return partyLedgers;
-        return partyLedgers.filter(p => p.name.toLowerCase().includes(partySearch.toLowerCase()));
-    }, [partyLedgers, partySearch]);
+    const filteredParties = useMemo(()=>showPartyDropdown
+        ? searchMasters(showAll ? allLedgers : partyLedgers,partyName) : EMPTY,
+        [showPartyDropdown,showAll,allLedgers,partyLedgers,partyName]);
+    const itemText = showItemDropdown === null ? '' : stockEntries[showItemDropdown]?.item_name;
+    const suggestions = useMemo(()=>showItemDropdown===null ? EMPTY : searchMasters(allStockItems,itemText),
+        [showItemDropdown,allStockItems,itemText]);
 
-    const itemSuggestions = (index: number) => {
-        const query = (stockEntries[index]?.item_name || '').trim().toLowerCase();
-        return allStockItems.filter(item => String(item.name || '').toLowerCase().includes(query)).slice(0, 30);
-    };
+    const clearPartyDetails = () => setExtended(prev=>({...prev,party_mailing_name:'',party_gstin:'',
+        gst_registration_type:'',party_state:'',place_of_supply:'',party_pincode:'',party_country:'India',party_address:''}));
 
-    const applyPartyDefaults = (name: string) => {
-        setPartyName(name);
-        setPartySearch(name);
-        const match = allLedgers.find(l => String(l.name || '').trim().toLowerCase() === name.trim().toLowerCase());
-        if (!match) return;
+    const applyPartyDefaults = (match:any) => {
+        if (partyName!==match.name) clearPartyDetails();
+        setPartyName(match.name);
         const fromKey = resolvePartyStateKey(selectedCompany);
         const toKey = resolvePartyStateKey(match);
         if (fromKey && toKey) setTaxMode(fromKey === toKey ? 'intra' : 'inter');
@@ -234,7 +232,7 @@ export default function CreateVoucherPage() {
             setLedgerEntries(nextIsLedger ? [{ ledger_name: '', amount: 0, type: 'Dr' }, { ledger_name: '', amount: 0, type: 'Cr' }] : []);
             setStockEntries([]);
             setPartyName('');
-            setPartySearch('');
+            setShowAll(false);
             setNarration('');
             setAmount('');
             setReferenceNumber('');
@@ -591,12 +589,19 @@ export default function CreateVoucherPage() {
 
                             >
                                 <label className={LABEL_CLS}>Party / Ledger</label>
-                                <SearchPicker open={showPartyDropdown} onOpen={() => setShowPartyDropdown(true)}
+                                <SearchPicker open={showPartyDropdown} onOpen={() => {setShowPartyDropdown(true);setPartyLimit(60);}}
                                     onClose={() => setShowPartyDropdown(false)} label="Party Name" placeholder="Select or type party name"
-                                    value={partyName} onValue={text => { setPartyName(text); setPartySearch(text); }}>
+                                    value={partyName} onValue={text => { if (text!==partyName && partyName) clearPartyDetails(); setPartyName(text); setPartyLimit(60); }}>
+                                <div className="entry-scope">
+                                    <button type="button" aria-pressed={!showAll} onClick={()=>{setShowAll(false);setPartyLimit(60);}}>Parties</button>
+                                    <button type="button" aria-pressed={showAll} onClick={()=>{setShowAll(true);setPartyLimit(60);}}>All ledgers</button>
+                                    <small aria-live="polite">{filteredParties.length} matches</small>
+                                </div>
+                                {ledgerError && <button type="button" className="entry-more" onClick={()=>{ledgers.refetch();groups.refetch();}}>{ledgerError} Retry</button>}
+                                {!filteredParties.length && <p className="p-3 text-sm">{ledgers.isLoading || groups.isLoading ? 'Loading ledgers...' : showAll ? 'No matching ledger. Check the spelling or sync Tally.' : 'No matching party. Try All ledgers.'}</p>}
                                 {showPartyDropdown && filteredParties.length > 0 && (
-                                    <div className="absolute z-30 w-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl max-h-52 overflow-y-auto">
-                                        {filteredParties.map(p => {
+                                    <div className="absolute z-30 w-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl">
+                                        {filteredParties.slice(0,partyLimit).map((p:any) => {
                                             const balance = Number(p.current_balance ?? p.closing_balance ?? 0);
                                             return (
                                                 <button
@@ -604,18 +609,19 @@ export default function CreateVoucherPage() {
                                                     type="button"
                                                     onClick={(e) => {
                                                         e.preventDefault();
-                                                        applyPartyDefaults(p.name);
+                                                        applyPartyDefaults(p);
                                                         setShowPartyDropdown(false);
                                                     }}
                                                     className="w-full text-left px-4 py-2.5 hover:bg-[var(--surface-variant)] text-sm text-[var(--on-surface)] border-b border-[var(--border)]/40 last:border-0 flex justify-between items-center cursor-pointer"
                                                 >
-                                                    <span className="truncate font-semibold">{p.name}</span>
+                                                    <span className="min-w-0 break-words font-semibold">{p.name}<small className="block font-normal text-[var(--text-muted)]">{[p.parent || p.parent_group,p.gstin].filter(Boolean).join(' / ')}</small></span>
                                                     <span className={`text-xs font-mono ${balance > 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
                                                         {formatCurrency(Math.abs(balance))}
                                                     </span>
                                                 </button>
                                             );
                                         })}
+                                        {filteredParties.length>partyLimit && <button className="entry-more" type="button" onClick={()=>setPartyLimit(n=>n+60)}>Show more ledgers</button>}
                                     </div>
                                 )}
                                 </SearchPicker>
@@ -822,14 +828,9 @@ export default function CreateVoucherPage() {
 
                         {ledgerEntries.map((entry, index) => (
                             <div key={index} className="grid grid-cols-1 sm:grid-cols-[1fr_5.5rem_8rem_auto] gap-2 items-center">
-                                <input
-                                    list="voucher-ledger-options"
-                                    aria-label={`Ledger ${index + 1}`}
-                                    value={entry.ledger_name}
-                                    onChange={e => setLedgerEntries(ledgerEntries.map((row, i) => i === index ? { ...row, ledger_name: e.target.value } : row))}
-                                    placeholder="Ledger name"
-                                    className={INPUT_CLS}
-                                />
+                                <LedgerField rows={allLedgers} index={index} value={entry.ledger_name}
+                                    loading={ledgers.isLoading} error={ledgers.isError} retry={()=>ledgers.refetch()}
+                                    onChange={name=>setLedgerEntries(prev=>prev.map((row,i)=>i===index ? {...row,ledger_name:name} : row))}/>
                                 <select
                                     aria-label={`Side ${index + 1}`}
                                     value={entry.type}
@@ -859,9 +860,6 @@ export default function CreateVoucherPage() {
                                 </button>
                             </div>
                         ))}
-                        <datalist id="voucher-ledger-options">
-                            {allLedgers.map(l => <option key={l.id} value={l.name} />)}
-                        </datalist>
                         <p className={`text-xs font-bold ${Math.abs(drTotal - crTotal) <= 0.009 && drTotal > 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
                             Dr {formatCurrency(drTotal)} · Cr {formatCurrency(crTotal)}
                         </p>
@@ -893,17 +891,20 @@ export default function CreateVoucherPage() {
                                     <div key={i} className="bg-[var(--surface-variant)]/50 border border-[var(--border)] rounded-2xl p-4 space-y-3">
                                         <div className="flex items-center gap-2">
                                             <div className="relative flex-1 min-w-0">
-                                                <SearchPicker open={showItemDropdown === i} onOpen={() => setShowItemDropdown(i)}
+                                                <SearchPicker open={showItemDropdown === i} onOpen={() => {setShowItemDropdown(i);setItemLimit(60);}}
                                                     onClose={() => setShowItemDropdown(null)} label={`Item ${i + 1}`}
                                                     placeholder="Search stock item..." value={entry.item_name}
                                                     onValue={text => {
+                                                        setItemLimit(60);
                                                         updateStockEntry(i, 'item_name', text);
                                                         const match = allStockItems.find(s => s.name.toLowerCase() === text.toLowerCase());
                                                         if (match) selectStockItem(i, match);
                                                     }}>
-                                                {showItemDropdown === i && itemSuggestions(i).length > 0 && (
-                                                    <div className="absolute z-30 w-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-2xl max-h-48 overflow-y-auto">
-                                                        {itemSuggestions(i).map(s => (
+                                                {masterError && <button type="button" className="entry-more" onClick={()=>stock.refetch()}>Stock refresh failed. Retry</button>}
+                                                {!suggestions.length && <p className="p-3 text-sm">{stock.isLoading ? 'Loading items...' : 'No matching stock item.'}</p>}
+                                                {showItemDropdown === i && suggestions.length > 0 && (
+                                                    <div className="absolute z-30 w-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-2xl">
+                                                        {suggestions.slice(0,itemLimit).map((s:any) => (
                                                             <button
                                                                 key={s.id}
                                                                 type="button"
@@ -920,6 +921,7 @@ export default function CreateVoucherPage() {
                                                                 </span>
                                                             </button>
                                                         ))}
+                                                        {suggestions.length>itemLimit && <button className="entry-more" type="button" onClick={()=>setItemLimit(n=>n+60)}>Show more items</button>}
                                                     </div>
                                                 )}
                                                 </SearchPicker>

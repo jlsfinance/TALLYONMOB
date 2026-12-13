@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { siteOrigin, searchPages } from '../src/config/searchPages.mjs';
+import { siteOrigin, searchPages, socialImage } from '../src/config/searchPages.mjs';
 
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const digest = text => createHash('sha256').update(text).digest('hex');
@@ -101,6 +101,9 @@ function buildResourceSchema({ path, canonical, title, description, isArticle, c
                 '@type': 'Article',
                 '@id': canonical + '#article',
                 headline: title,
+                url: canonical,
+                image: socialImage,
+                inLanguage: 'en-IN',
                 description,
                 articleSection: category || 'TallyPrime Guides',
                 mainEntityOfPage: canonical,
@@ -154,11 +157,63 @@ function articleShell({ path, title, description, body, isArticle = false, categ
         '</style></head><body><header><nav aria-label="Resource navigation"><a href="/" class="brand-link" aria-label="Syncora home"><img src="/app_icon.svg" alt="" width="26" height="26" style="border-radius:7px"><img src="/syncora-wordmark.svg" alt="Syncora" height="17"></a><a href="/resources">Resources</a><a href="/guides/tallyprime-setup">Setup</a><a href="/pricing">Pricing</a><a href="/vs/livekeeping">Compare</a><a href="/support">Support</a><a href="/login" class="nav-cta">Start free trial</a></nav></header>' +
         '<main><h1>' + escapeHtml(title) + '</h1><p class="intro">' + escapeHtml(description) + '</p>' +
         body +
-        '<section class="cta-box" aria-label="Try Syncora"><h2>Try Syncora free for 90 days</h2><p>Connect TallyPrime or Tally.ERP 9 in read-only mode to access vouchers, party ledgers, Period-accurate P&amp;L/Balance Sheet, and automatic WhatsApp PDFs on mobile and web.</p><div class="cta-actions"><a class="cta-primary" href="/login">Start 90-day free trial</a><a class="cta-secondary" href="/api/connector-download">Download Windows Connector</a><a class="cta-secondary" href="/pricing">See plans (₹159/mo)</a></div></section>' +
+        '<section class="cta-box" aria-label="Try Syncora"><h2>Try Syncora free for 90 days</h2><p>Connect TallyPrime or Tally.ERP 9 to review vouchers, party ledgers and financial reports, and share invoice PDFs via WhatsApp on mobile and web.</p><div class="cta-actions"><a class="cta-primary" href="/login">Start 90-day free trial</a><a class="cta-secondary" href="/api/connector-download">Download Windows Connector</a><a class="cta-secondary" href="/pricing">See plans (₹159/mo)</a></div></section>' +
         '</main><footer><a href="/">Home</a><a href="/product-overview">Product overview</a><a href="/guides/tally-whatsapp-automation">WhatsApp automation</a><a href="/guides/tally-reports-on-mobile">Tally reports on mobile</a><a href="/vs/livekeeping">Syncora vs LiveKeeping</a><a href="/vs/bizanalyst">Syncora vs Biz Analyst</a><a href="/for-accountants">For CAs</a><a href="/trust-center">Trust center</a></footer></body></html>';
 }
 
+// Keep approved source articles intact. These labels apply to published pages only.
+const ledgerSnippets = {
+    "tally-customer-supplier-ledger-lookup": [
+        "How to Find a Customer or Supplier Ledger in Tally",
+        "Find the right party ledger in Tally when names look alike. Check the company, opening balance and a known transaction before sharing a statement."
+    ],
+    "customer-ledger-month-end-checklist": [
+        "Tally Customer Ledger: Month-End Checklist",
+        "Review your Tally customer ledger before sending the monthly PDF. Check opening and closing balances, invoices, receipts and the statement period."
+    ],
+    "tally-ledger-pdf-date-range": [
+        "How to Set the Date Range for a Tally Ledger PDF",
+        "Choose dates for a monthly Tally ledger PDF, custom statement or invoice follow-up. Check the opening balance and last entry before sharing the file."
+    ],
+    "check-customer-ledger-pdf-before-sending": [
+        "Tally Ledger PDF: Checks Before Sending to a Party",
+        "Check the customer name, reporting period, balances and recipient before you share a Tally ledger PDF. Verify the downloaded file matches the statement."
+    ],
+    "compare-tally-ledger-opening-closing-balance": [
+        "Tally Ledger Opening and Closing Balances Explained",
+        "Trace a balance difference in a Tally ledger. Compare opening and closing figures for the same dates and review debit and credit entries against the other ledger."
+    ],
+    "compare-voucher-and-party-ledger": [
+        "How to Match a Tally Voucher to a Party Ledger",
+        "Compare a Tally voucher with its party ledger entry. Verify the company, transaction date and party to identify the correct entry when references look similar."
+    ],
+    "tally-credit-note-ledger-check": [
+        "How to Find a Credit Note in a Tally Ledger",
+        "Locate a credit note in a Tally customer ledger by voucher type and date. Match it to the original entry before checking the customer statement."
+    ]
+};
+
+function productLinks(slug) {
+    if (slug === 'tally-customer-supplier-ledger-lookup') {
+        return '<section><h2>What if the party appears in Parties but is missing during voucher entry?</h2>' +
+            '<p>Check the selected company and last sync in Syncora. Open the party field in a receipt or payment and try All ledgers. A customer can sit inside a local group such as North Route under Sundry Debtors. Confirm the full group path in Tally before creating another ledger.</p>' +
+            '<p>For example, if invoice 104 for INR 8,400 belongs to Sunrise Traders, check the invoice date and amount against the ledger. A receipt for INR 8,400 from Sunrise Trading is a different transaction even though the amount matches.</p>' +
+            '<p>Use <a href="/">Tally on mobile</a> to <a href="/guides/tally-ledger-on-mobile">check the statement balance</a>, then <a href="/resources/tally-ledger-pdf-date-range">choose the PDF dates</a>. See the <a href="/product-overview">Syncora app features</a> for other voucher workflows.</p></section>';
+    }
+    const feature = slug.includes('ledger')
+        ? '<a href="/guides/tally-ledger-on-mobile">check party balances and download ledger PDFs</a>'
+        : /setup|sync|odbc|connect/.test(slug)
+            ? '<a href="/guides/tallyprime-setup">connect TallyPrime to your phone</a>'
+            : '<a href="/guides/tally-reports-on-mobile">review reports from your phone</a>';
+    return '<p>Using <a href="/">Tally on mobile</a>? Learn how to ' + feature +
+        ' or explore the <a href="/product-overview">Syncora app features</a>.</p>';
+}
+
 export function renderResourcePages(articles) {
+    articles = articles.map(article => {
+        const snippet = ledgerSnippets[article.slug];
+        return snippet ? { ...article, title: snippet[0], description: snippet[1] } : article;
+    });
     const resourceLinks = [
         '/guides/tallyprime-setup',
         '/guides/tally-ledger-on-mobile',
@@ -199,7 +254,7 @@ export function renderResourcePages(articles) {
         category: article.category || 'TallyPrime Guides',
         body: '<article>' + article.sections.map(section =>
             '<section><h2>' + escapeHtml(section.heading) + '</h2><p>' + escapeHtml(section.body) + '</p></section>').join('') +
-            '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + '</ul>',
+            productLinks(article.slug) + '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + '</ul>',
     }));
     return [hub, ...pages].map(page => ({ path: page.path, html: articleShell(page) }));
 }

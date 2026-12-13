@@ -3,12 +3,12 @@ export const socialImage = siteOrigin + '/syncora-social.png';
 
 export const searchPages = {
   '/': [
-    'Tally on Mobile App for TallyPrime & ERP 9 | Syncora',
-    'Access TallyPrime & Tally ERP 9 on mobile and web with Syncora. Read-only sync, party ledgers, outstandings, voucher PDFs, and WhatsApp alerts.',
+    'Tally on Mobile for TallyPrime & ERP 9 | Syncora',
+    'Use the Syncora Tally mobile app to check sales, stock and party balances, share invoice PDFs on WhatsApp and access TallyPrime on mobile. Try free for 90 days.',
   ],
   '/product-overview': [
-    'What Is Syncora? | TallyPrime on Android & Web',
-    'See what Syncora connects, where the Windows connector runs, and how to review synced TallyPrime vouchers, ledgers and stock on Android or web.',
+    'Tally Mobile App Features for Android & Web | Syncora',
+    'Explore the Syncora Tally mobile app. See how to connect your Windows PC, check vouchers and stock, review ledgers and share invoices from Android or the web.',
   ],
   '/guides/tally-sync-troubleshooting': [
     'Fix TallyPrime Sync, Error 6000 & MAV | Syncora Guide',
@@ -19,12 +19,12 @@ export const searchPages = {
     'Transparent Syncora plans in INR: 90-day free trial, ₹159 monthly, ₹599 for 6 months, and ₹999 yearly per account. Multi-device access included.',
   ],
   '/guides/tallyprime-setup': [
-    'How to Connect TallyPrime to Syncora | Windows Setup',
-    'Install the Syncora Windows connector, enable Tally ODBC port 9000, select a TallyPrime company and view live data on Android or browser.',
+    'How to Set Up TallyPrime on Mobile | Syncora',
+    'Access TallyPrime on mobile with Syncora. Set up the Windows connector, enable ODBC on port 9000 and select your company to view synced data on your phone.',
   ],
   '/guides/tally-ledger-on-mobile': [
-    'View Tally Party Ledgers on Mobile | Syncora Guide',
-    'Find any customer or supplier ledger, filter by financial year, review debit/credit entries, and download GST-ready ledger PDFs on mobile.',
+    'Tally Ledger on Mobile: Party Balances & PDFs | Syncora',
+    'Check a customer or supplier balance in the Syncora Tally mobile app. Filter ledger entries by financial year, review debits and credits and download a PDF.',
   ],
   '/guides/tally-whatsapp-automation': [
     'Tally WhatsApp Automation & Auto Bill PDFs | Syncora',
@@ -98,20 +98,32 @@ export function getSearchPage(pathname) {
 
 export const homepageFaqs = [
   {
+    question: 'What is Syncora and how does it work with TallyPrime?',
+    answer: 'Syncora is an independent Tally mobile app and web dashboard. Its Windows connector copies data from your selected TallyPrime or Tally.ERP 9 company to Syncora. You can review sales, stock and party balances on Android or in a browser.',
+  },
+  {
+    question: 'Can I check Tally balances when the office PC is off?',
+    answer: 'With internet access you can view the last data synced to Syncora. For fresh figures, turn on the accounting PC, open the company in Tally and run the connector. Check the last successful sync before quoting a balance.',
+  },
+  {
+    question: 'Can I add a UPI QR code to a Tally sales invoice?',
+    answer: 'Yes. A billing manager can add the company UPI ID in Company Payment Settings. Open a sales invoice, choose PDF fields and turn on Show UPI QR to include the invoice amount in the code.',
+  },
+  {
     question: 'How do I access Tally on my mobile phone?',
-    answer: 'Sign in to Syncora, install the lightweight Windows connector on the computer running Tally, enable Tally ODBC port 9000, and run your first sync. Your sales, purchases, party ledgers, outstandings, and voucher PDFs immediately appear on Android and any mobile browser.',
+    answer: 'Install the Syncora Windows connector on your Tally computer, open the company and run the first sync. Sign in with the same account on Android or in a browser to view your dashboard.',
   },
   {
     question: 'Does Syncora work with both TallyPrime and Tally.ERP 9?',
-    answer: 'Yes. Syncora works alongside both TallyPrime and Tally.ERP 9, including single-user and multi-user setups, without altering your local Tally database.',
+    answer: 'Yes. Syncora works alongside both TallyPrime and Tally.ERP 9, including single-user and multi-user setups.',
   },
   {
-    question: 'Is Tally mobile sync read-only and safe for my books?',
-    answer: 'Yes. Syncora reads data over Tally XML/ODBC in read-only mode so your accounting books stay untouched, and all traffic is encrypted in transit over TLS.',
+    question: 'Does viewing a report change my Tally books?',
+    answer: 'No. Viewing synced reports and ledgers does not edit Tally. Separate actions, such as sending a voucher or updating a party phone number, can write back through the Windows connector.',
   },
   {
     question: 'Can Syncora send automatic WhatsApp bill PDFs and daily reports?',
-    answer: 'Yes. Whenever new Sales, Receipt, Payment, or Credit Note vouchers sync from Tally, Syncora can automatically send voucher PDFs on WhatsApp to parties and owners plus a daily 8 PM closing business summary.',
+    answer: 'Yes. Configure WhatsApp delivery in the Windows connector to send voucher PDFs to selected recipients and daily business summaries to the owner.',
   },
   {
     question: 'Does Syncora support Tally data stored on a USB pen drive?',
@@ -161,7 +173,7 @@ export const pageFaqs = {
   '/guides/tally-sync-troubleshooting': [
     {
       question: 'How do I fix Error Code 6000 or connection errors in TallyPrime?',
-      answer: 'Ensure TallyPrime is open with the company loaded, enable Tally ODBC Server on port 9000 in F1 Help -> Settings -> Connectivity, allow port 9000 on local Windows Firewall if needed, and click Sync Now in Syncora Connector v3.2.48.',
+      answer: 'Ensure TallyPrime is open with the company loaded, enable Tally ODBC Server on port 9000 in F1 Help -> Settings -> Connectivity, allow port 9000 on local Windows Firewall if needed, and click Sync Now in Syncora Connector.',
     },
     {
       question: 'What causes Memory Access Violation (MAV) during Tally sync?',
@@ -222,12 +234,14 @@ const softwareAppNode = {
   name: 'Syncora',
   url: siteOrigin + '/',
   applicationCategory: 'BusinessApplication',
+  alternateName: 'TallyOnMob',
+  image: socialImage,
+  installUrl: 'https://play.google.com/store/apps/details?id=com.syncoraa.app',
   operatingSystem: 'Web, Android, Windows',
-  softwareVersion: '3.2.48',
   downloadUrl: siteOrigin + '/api/connector-download',
   description: searchPages['/'][1],
   featureList: [
-    'Read-only TallyPrime and Tally.ERP 9 sync over XML/ODBC',
+    'TallyPrime and Tally.ERP 9 sync via the Windows connector',
     'Period-accurate Trial Balance, Profit & Loss, Balance Sheet, and full-range Day Book',
     'Automatic WhatsApp bill PDFs and daily 8 PM business summaries',
     'Party ledgers, receivables/payables aging, stock summary, and USB data path tracking',
@@ -269,6 +283,13 @@ export function buildPageSchema(pathname) {
         organizationNode,
         websiteNode,
         softwareAppNode,
+        {
+          '@type': 'WebPage', '@id': canonical + '#webpage', url: canonical,
+          name: title, description, inLanguage: 'en-IN',
+          isPartOf: { '@id': siteOrigin + '/#website' },
+          mainEntity: { '@id': siteOrigin + '/#app' },
+          publisher: { '@id': siteOrigin + '/#organization' },
+        },
         faqNode(siteOrigin + '/#faq', homepageFaqs),
       ],
     };
@@ -304,7 +325,7 @@ export function buildPageSchema(pathname) {
     },
   ];
 
-  if (canonicalPath === '/pricing') {
+  if (canonicalPath === '/pricing' || canonicalPath === '/product-overview') {
     graph.push(softwareAppNode);
   }
 
@@ -325,7 +346,7 @@ export function buildPageSchema(pathname) {
           '@type': 'HowToStep',
           position: 2,
           name: 'Install and sign in to Syncora Connector',
-          text: 'Download Syncora Connector v3.2.48 for Windows, sign in with your Syncora account, and click Sync Now.',
+          text: 'Download Syncora Connector for Windows, sign in with your Syncora account, and click Sync Now.',
         },
         {
           '@type': 'HowToStep',

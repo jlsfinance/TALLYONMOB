@@ -59,7 +59,7 @@ function PricingPreview() {
                 <h1>Syncora Pricing &amp; 90-Day Free Trial</h1>
                 <PublicPricingIntro />
                 <p>
-                    <Link to="/login">Start 90-day free trial</Link> · <a href={APP_INFO.pcDownloadUrl}>Download Windows Connector v3.2.48</a>
+                    <Link to="/login">Start 90-day free trial</Link> · <a href={APP_INFO.pcDownloadUrl}>Download Windows Connector</a>
                 </p>
 
                 <section>
@@ -96,7 +96,7 @@ function PricingPreview() {
                 </section>
                 <section>
                     <h2>Read-only safety for Tally books</h2>
-                    <p>One account connects the TallyPrime or Tally.ERP 9 companies you sync from the Windows connector over port 9000. Syncing is read-only so vouchers and ledgers stay safe, leaving your Tally PC as the accounting source of truth.</p>
+                    <p>One account connects the TallyPrime or Tally.ERP 9 companies you sync from the Windows connector over port 9000. Reading reports does not change Tally. Sending vouchers or updating a party phone number can write back through the connector.</p>
                 </section>
 
                 {pricingFaqs.length > 0 && (

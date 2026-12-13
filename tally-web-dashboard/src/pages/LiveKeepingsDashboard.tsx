@@ -24,6 +24,7 @@ import { useFY, formatFYRange } from '@/contexts/FYContext';
 import { supabase, pendingTransactionApi } from '@/lib/insforge';
 import { shareVoucherOnWhatsApp } from '@/lib/whatsappInvoice';
 import './LiveKeepingsDashboard.css';
+import './BusinessOverview.css';
 
 function formatCurrency(amount: number) {
     return '₹' + new Intl.NumberFormat('en-IN', {
@@ -335,7 +336,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                             const salesTotal = dashboard?.totalSales || 0;
                             const purchaseTotal = dashboard?.totalPurchases || 0;
                             const ratioTotal = salesTotal + purchaseTotal;
-                            const salesShare = ratioTotal > 0 ? Math.max(8, Math.min(92, Math.round((salesTotal / ratioTotal) * 100))) : 0;
+                            const salesShare = ratioTotal > 0 ? (salesTotal / ratioTotal) * 100 : 0;
                             const metricCells = [
                                 {
                                     label: 'Receivables',
@@ -685,7 +686,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                 <HeaderPortal type="filters"><div className="dashboard-desktop-controls"><div className="dashboard-desktop-fy" aria-label="Financial year"><button onClick={() => stepFY(-1)} aria-label="Previous financial year">‹</button><span>{formatFYRange(selectedFY)}</span><button onClick={() => stepFY(1)} aria-label="Next financial year">›</button></div>{pendingCount > 0 ? <button className="dashboard-desktop-refresh" onClick={() => navigate('/tally-sync')}><AlertTriangle size={14}/><span>{pendingCount} Pending Sync</span></button> : <button className="dashboard-desktop-refresh" onClick={() => refetch()} aria-label="Refresh dashboard"><RefreshCw size={14} className={isLoading ? 'animate-spin' : ''}/><span>Refresh</span></button>}</div></HeaderPortal>
 
                 {/* 2. UNIFIED SINGLE-TILE EXECUTIVE KPI METRICS */}
-                <div className="dashboard-metrics grid grid-cols-3 xl:grid-cols-6">
+                <div className="dashboard-metrics grid grid-cols-3 xl:grid-cols-6" aria-label="Business summary">
                     {[
                         {
                             label: 'Total Sales',
@@ -756,12 +757,13 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                     ].map((kpi) => (
                         <button
                             key={kpi.label}
+                            data-metric={kpi.label}
                             type="button"
                             onClick={kpi.onClick}
                             className="text-left transition-all cursor-pointer group"
                         >
                             <div className="flex items-center justify-between text-slate-400 gap-1.5">
-                                <span className="text-[10px] font-black uppercase tracking-wider truncate">{kpi.label}</span>
+                                <span className="metric-caption">{kpi.label}</span>
                                 <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${kpi.iconTone}`}>
                                     {kpi.icon}
                                 </div>
@@ -779,7 +781,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                     ))}
                 </div>
                 {/* 3. NAVIGATION PILL TABS BAR */}
-                <div className="flex items-center justify-between border-b border-[#1E2B38] pb-2 overflow-x-auto gap-2">
+                <div className="dashboard-views flex items-center justify-between pb-2 overflow-x-auto gap-2">
                     <div className="flex gap-1.5 shrink-0">
                         {[
                             { key: 'overview', label: 'Overview', icon: <Layers size={13} /> },
@@ -938,7 +940,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                                         <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
                                                             isSale ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                                                         }`}>
-                                                            {isSale ? 'INV' : 'REC'}
+                                                            {isSale ? 'INV' : String(v.voucher_type || 'VCH').slice(0,3).toUpperCase()}
                                                         </div>
                                                         <div className="min-w-0">
                                                             <p className={`text-xs font-black truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>{v.party_name || 'CASH'}</p>

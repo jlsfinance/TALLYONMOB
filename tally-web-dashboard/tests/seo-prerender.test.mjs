@@ -25,7 +25,7 @@ function htmlPathFor(url) {
 test('sitemap and every prerendered public page meet technical SEO invariants', () => {
     assert.ok(existsSync(sitemapPath), 'dist/sitemap.xml must exist — run npm run build:web first');
     const sitemap = readFileSync(sitemapPath, 'utf8');
-    const urlBlocks = [...sitemap.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod><\/url>/g)];
+    const urlBlocks = [...sitemap.matchAll(/<url><loc>([^<]+)<\/loc><\/url>/g)];
     assert.ok(urlBlocks.length >= Object.keys(searchPages).length + 34, `Expected >= 55 sitemap URLs, got ${urlBlocks.length}`);
 
     const locs = new Set(urlBlocks.map((m) => m[1]));
@@ -96,4 +96,78 @@ test('homepage, comparison pages, pricing, and about page include expected money
     const aboutHtml = readFileSync(resolve(distDir, 'search-pages/about.html'), 'utf8');
     const aboutLinks = [...aboutHtml.matchAll(/<a\b[^>]*\bhref="\/[^"]*"/gi)];
     assert.ok(aboutLinks.length >= 5, `About page should have >= 5 internal outgoing links, got ${aboutLinks.length}`);
+});
+
+test('landing page and alias expose the same product, FAQ and canonical before JavaScript', () => {
+    for (const file of ['index.html','search-pages/syncora.html']) {
+        const html = readFileSync(resolve(distDir,file),'utf8');
+        const root = html.split('<div id="root">')[1];
+        assert.equal((root.match(/<h1\b/g)||[]).length,1);
+        const heading = root.match(/<h1[^>]*>(.*?)<\/h1>/s)[1].replace(/<[^>]*>/g,'');
+        assert.equal(heading, 'Tally on mobile and web.');
+        assert.ok(html.includes('<link rel="canonical" href="'+siteOrigin+'/"'));
+        assert.equal((html.match(/type="application\/ld\+json"/g)||[]).length,1);
+        const graph = JSON.parse(html.match(/type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+        const faq = graph.find(node=>node['@type']==='FAQPage').mainEntity;
+        const visible = [...root.matchAll(/<details><summary>([^<]*)[\s\S]*?<\/summary><p>(.*?)<\/p><\/details>/g)];
+        assert.ok(visible.length>=6);
+        assert.deepEqual(visible.map(([,q,a])=>[decodeEntities(q),decodeEntities(a)]),
+            faq.map(item=>[item.name,item.acceptedAnswer.text]));
+        assert.ok(root.includes('href="/login"') && root.includes('href="#how-it-works"'));
+        assert.ok(root.includes('Sample data'));
+        assert.equal((root.match(/aria-pressed="true"/g)||[]).length,1);
+    }
+});
+
+test('resource articles link to product features and the homepage inside the article', () => {
+    const sitemap = readFileSync(sitemapPath, 'utf8');
+    const articles = [...sitemap.matchAll(/<loc>([^<]+\/resources\/[^<]+)<\/loc>/g)];
+    assert.ok(articles.length > 0);
+    const titles = new Set();
+    for (const [,url] of articles) {
+        const html = readFileSync(htmlPathFor(url), 'utf8');
+        const body = html.split('<article>')[1]?.split('</article>')[0] || '';
+        assert.ok(body.includes('href="/"') && body.includes('href="/product-overview"'), url);
+        assert.ok(body.includes('href="/guides/'), url);
+        const title = html.match(/<title>([^<]+)/)[1];
+        assert.ok(!titles.has(title), title);
+        titles.add(title);
+    }
+});
+
+test('all sitemap URLs are reachable from the homepage without executing JavaScript', () => {
+    const sitemap = readFileSync(sitemapPath, 'utf8');
+    const pages = new Set([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname));
+    const reached = new Set(['/']);
+    for (const path of reached) {
+        const html = readFileSync(htmlPathFor(siteOrigin + path), 'utf8');
+        assert.equal((html.match(/<h1\b/g) || []).length, 1, path);
+        for (const [,href] of html.matchAll(/<a\b[^>]*\bhref="(\/[^"]*)"/gi)) {
+            const next = new URL(href,siteOrigin).pathname;
+            if (/^\/(guides|vs|resources)\//.test(next)) assert.ok(pages.has(next), path + ' links to missing ' + next);
+            if (pages.has(next)) reached.add(next);
+        }
+        if (/^\/(guides\/|vs\/|product-overview$|for-accountants$)/.test(path)) {
+            assert.doesNotMatch(html, /<script\b[^>]*\bsrc=|rel="modulepreload"/, path);
+        }
+    }
+    assert.deepEqual([...pages].filter(path => !reached.has(path)), []);
+});
+
+test('public search bots have access and the AI reference matches product behavior', () => {
+    const robots = readFileSync(resolve(distDir,'robots.txt'),'utf8');
+    for (const bot of ['Googlebot','bingbot','OAI-SearchBot','PerplexityBot','Claude-SearchBot']) {
+        const group = robots.split(/\r?\n\r?\n/).find(text => text.includes('User-agent: ' + bot));
+        assert.match(group, /^Allow: \/\r?$/m);
+        assert.doesNotMatch(group, /^Disallow: \/\r?$/m);
+    }
+    const reference = readFileSync(resolve(distDir,'llms.txt'),'utf8');
+    assert.doesNotMatch(reference,/never writes/i);
+    assert.match(reference,/write back/i);
+    const home = readFileSync(resolve(distDir,'index.html'),'utf8');
+    const graph = JSON.parse(home.match(/type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+    const page = graph.find(n => n['@type'] === 'WebPage');
+    const app = graph.find(n => n['@type'] === 'SoftwareApplication');
+    assert.equal(page.mainEntity['@id'],app['@id']);
+    assert.ok(home.includes(app.installUrl));
 });

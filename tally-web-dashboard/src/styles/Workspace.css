@@ -35,22 +35,22 @@ html:not(.dark) .app-shell {
 .app-shell .app-bottom-nav .native-nav-icon { padding:5px 15px; border-radius:16px; }
 .app-shell .app-bottom-nav [aria-current=page] .native-nav-icon { background:var(--primary-container)!important; color:var(--primary); }
 .app-shell .native-nav-label { font-size:11px!important; letter-spacing:0; }
-.app-shell :is(.sales-summary,.stock-app-metrics,.dashboard-metrics,.parties-screen .parties-metrics) {
+.app-shell :is(.sales-summary,.stock-app-metrics,.parties-screen .parties-metrics) {
   gap:10px!important; border:none!important; border-radius:0!important; background:transparent!important; overflow:visible;
 }
-.app-shell :is(.sales-summary,.dashboard-metrics,.stock-app-metrics,.parties-screen .parties-metrics)>:is(div,button) {
+.app-shell :is(.sales-summary,.stock-app-metrics,.parties-screen .parties-metrics)>:is(div,button) {
   padding:13px 15px!important; box-shadow:var(--panel-shadow)!important; border:1px solid var(--border)!important;
   border-radius:15px!important; background:var(--surface)!important; min-width:0;
 }
-.app-shell :is(.sales-summary,.dashboard-metrics,.stock-app-metrics,.parties-screen .parties-metrics)>:first-child {
+.app-shell :is(.sales-summary,.stock-app-metrics,.parties-screen .parties-metrics)>:first-child {
   background:color-mix(in srgb,var(--primary) 7%,var(--surface))!important;
   border-color:color-mix(in srgb,var(--primary) 15%,var(--surface))!important;
 }
-.app-shell :is(.sales-summary,.dashboard-metrics,.stock-app-metrics,.parties-screen .parties-metrics) :is(.uppercase,p:first-child) {
+.app-shell :is(.sales-summary,.stock-app-metrics,.parties-screen .parties-metrics) :is(.uppercase,p:first-child) {
   font-size:11px!important; text-transform:none; letter-spacing:0; font-weight:600; color:var(--text-muted);
 }
-.app-shell :is(.sales-summary,.dashboard-metrics)>:is(button,div) p.text-lg { color:var(--on-surface)!important; font-size:clamp(16px,1.65vw,23px)!important; letter-spacing:-.04em; line-height:1.35; font-weight:720; }
-.app-shell :is(.sales-summary,.dashboard-metrics)>:first-child p.text-lg { color:var(--primary)!important; }
+.app-shell .sales-summary>:is(button,div) p.text-lg { color:var(--on-surface)!important; font-size:clamp(16px,1.65vw,23px)!important; letter-spacing:-.04em; line-height:1.35; font-weight:720; }
+.app-shell .sales-summary>:first-child p.text-lg { color:var(--primary)!important; }
 /* Shared outer frame and inset dividers, matching Dashboard / Recent activity. */
 .app-shell main :is(.sales-list,.voucher-page-list,.purchase-app-list,.party-list-group,.party-table,.stock-joined-list,.daybook-list,.g-activity-card) {
     border-radius:18px!important; border:1px solid var(--border)!important;

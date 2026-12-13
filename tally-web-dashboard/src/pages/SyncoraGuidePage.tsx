@@ -25,7 +25,7 @@ interface GuideEntry {
 
 const guides: Record<string, GuideEntry> = {
   '/product-overview': {
-    title: 'What is Syncora?',
+    title: 'How the Syncora Tally mobile app works',
     description: 'Syncora connects a TallyPrime or Tally.ERP 9 company to a dashboard for Android and the web. It is built for business owners and accountants who need to review Tally data away from the accounting PC.',
     sections: [
       { title: 'Where does my data come from?', text: 'Syncora Connector runs on the Windows PC that can reach TallyPrime or Tally.ERP 9. The connector syncs the selected company over read-only XML/ODBC to your Syncora account. Sign in on Android or in a web browser and open that company.' },
@@ -33,7 +33,12 @@ const guides: Record<string, GuideEntry> = {
       { title: 'Do I need TallyPrime on my phone?', text: 'The phone uses synced data through Syncora. TallyPrime and the Windows connector are needed on the accounting side to send new changes. Check the last successful sync to see how recent the dashboard data is.' },
       { title: 'Automatic WhatsApp bill PDFs and daily summary', text: 'When Sales, Receipt, Payment, or Credit Note vouchers sync, Syncora Connector can automatically send voucher PDFs on WhatsApp and deliver an 8 PM daily closing summary.' },
       { title: 'Which Tally versions are supported?', text: 'Syncora reads companies from TallyPrime and Tally.ERP 9 through the Windows connector, including local folders, LAN setups, and USB pen-drive data paths.' },
+      { title: 'Can I send an entry back to Tally?', text: 'Viewing a report leaves your books unchanged. Sending a voucher or changing a party phone number can update Tally through the connector. Check the company and party first. Verify the entry in Tally before submitting it again.' },
       { title: 'What Syncora does not do', text: 'Syncora does not replace Tally and stays read-only against your local books by default. Statutory filing, GST portal uploads, and primary accounting entry remain in Tally.' },
+    ],
+    extraLinks: [
+      { to: '/resources/first-tallyprime-sync-verification', label: 'Verify your first sync' },
+      { to: '/resources/multi-company-tally-review-checklist', label: 'Check the right company is selected' },
     ],
   },
   '/guides/tally-sync-troubleshooting': {
@@ -43,7 +48,7 @@ const guides: Record<string, GuideEntry> = {
       { title: '1. Check the open company and financial year', text: 'Compare the company loaded in TallyPrime with the active company in Syncora. Verify the financial year and Day Book date range first, because a date filter often hides valid entries.' },
       { title: '2. Fix Error Code 6000 & Tally ODBC Port 9000 connection issues', text: 'If Tally shows Error Code 6000 or Syncora Connector cannot reach Tally over localhost:9000, confirm TallyPrime is running on the same Windows PC with the company open. Open F1 Help -> Settings -> Connectivity and enable Tally ODBC Server on Port 9000 (make sure no conflicting process occupies port 9000).' },
       { title: '3. Resolve Memory Access Violation (MAV) crashes cleanly', text: 'If TallyPrime throws Memory Access Violation during heavy XML sync or startup, back up the numeric company folder first, press Ctrl+Alt+R (Repair Company Data) or Ctrl+Alt+V (Verify Data), exclude the Tally data directory in real-time antivirus, and re-run Sync Now in Syncora Connector.' },
-      { title: '4. USB pen drive and multi-path company switching', text: 'When accountants open companies from a removable USB pen drive or switched local path, verify you run Syncora Connector v3.2.48+ and keep only the intended company open during sync so vouchers map to the right cloud company ID.' },
+      { title: '4. USB pen drive and multi-path company switching', text: 'When accountants open companies from a removable USB pen drive or switched local path, verify you run Syncora Connector+ and keep only the intended company open during sync so vouchers map to the right cloud company ID.' },
       { title: '5. Check the last connector run and compare a voucher', text: 'Check the latest sync status and timestamp in Syncora Connector, then match a single known voucher number, date, and amount between TallyPrime and Syncora to verify incremental sync is current.' },
       { title: '6. Share details with support (without credentials)', text: 'Include the connector version, company name, last successful sync timestamp, and exact error text. Never include passwords, OTPs, or access tokens in screenshots.' },
     ],
@@ -54,7 +59,7 @@ const guides: Record<string, GuideEntry> = {
   },
   '/guides/tallyprime-setup': {
     title: 'Connect TallyPrime to Syncora',
-    description: 'Set up the Syncora Windows Connector v3.2.48 on the computer running TallyPrime, then open your synced company on Android or web.',
+    description: 'Set up the Syncora Windows Connector on the computer running TallyPrime, then open your synced company on Android or web.',
     sections: [
       { title: '1. Open the company in TallyPrime & enable Port 9000', text: 'On the Windows PC running TallyPrime or Tally.ERP 9, open the company you want to sync and ensure local Tally XML/ODBC access is enabled on Port 9000. Keep Tally open while a sync runs.' },
       { title: '2. Install & sign in to Syncora Windows Connector', text: 'Download and install Syncora Connector (v3.2.48), sign in with the same Syncora account you use on Android or web, and click Sync Now to sync masters, ledgers, stock items, and vouchers.' },
@@ -68,14 +73,27 @@ const guides: Record<string, GuideEntry> = {
   },
   '/guides/tally-ledger-on-mobile': {
     title: 'How to View Tally Party Ledgers on Mobile',
-    description: 'Find customer and supplier transactions, review receivables/payables aging, and export GST-ready ledger statement PDFs from mobile or web.',
+    description: 'Open Parties in Syncora, select the customer or supplier and choose the statement dates. Check the closing balance against Tally before sharing the ledger PDF.',
+    table: {
+      caption: 'Example of a customer ledger for April',
+      headers: ['Date', 'Entry', 'Amount', 'Customer owes'],
+      rows: [
+        ['1 Apr', 'Opening debit balance', 'INR 5,000', 'INR 5,000'],
+        ['8 Apr', 'Sales invoice', 'INR 12,000 debit', 'INR 17,000'],
+        ['20 Apr', 'Receipt', 'INR 7,000 credit', 'INR 10,000'],
+      ],
+    },
     sections: [
+      { title: 'Why does the PDF show a different opening balance?', text: 'In the example above, a statement starting on 10 April opens at INR 17,000 because it already includes the 8 April sale. The receipt reduces the balance to INR 10,000. Compare reports with the same start and end dates.' },
       { title: 'Find any customer or supplier party', text: 'Sign in, choose your company, and open Parties or Ledgers. Search by the exact Tally ledger name, mobile number, or GSTIN.' },
       { title: 'Choose an exact date range or financial year', text: 'Select the financial year or custom date range to inspect opening balance, debit/credit vouchers, and closing balance. Check the latest sync time before quoting figures for collection calls.' },
       { title: 'Download or WhatsApp a ledger statement PDF', text: 'Export a crisp PDF statement for any custom period, compare opening and closing totals with Tally, and send directly to the party.' },
       { title: 'Audit voucher-level details and aging', text: 'Tap any voucher inside a party ledger to inspect invoice line items, GST breakup, HSN codes, and FIFO bill aging.' },
     ],
     extraLinks: [
+      { to: '/resources/tally-customer-supplier-ledger-lookup', label: 'Tell similar party names apart' },
+      { to: '/resources/tally-ledger-pdf-date-range', label: 'Choose ledger PDF dates' },
+      { to: '/resources/compare-tally-ledger-opening-closing-balance', label: 'Reconcile ledger balances' },
       { to: '/guides/tally-reports-on-mobile', label: 'Period-accurate P&L, Balance Sheet & Trial Balance' },
     ],
   },
@@ -255,7 +273,7 @@ export default function SyncoraGuidePage() {
               Get started <ArrowRight size={15} />
             </Link>
             <a href={APP_INFO.pcDownloadUrl} className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold">
-              <Download size={15} /> Windows Connector v3.2.48
+              <Download size={15} /> Windows Connector
             </a>
           </div>
         </section>

@@ -74,8 +74,9 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
         if (!isOpen) setQuery(selectedName);
     }, [isOpen, selectedName]);
 
-    const filteredOptions = useMemo(() => {
-        if (!query || (options.find(o => o.label === query) && !isOpen)) return options.slice(0, 10);
+    const [limit,setLimit]=useState(50);
+    const matches = useMemo(() => {
+        if (!query || (options.find(o => o.label === query) && !isOpen)) return options;
 
         const lowerQuery = query.toLowerCase().trim();
         const minLen = lowerQuery.length;
@@ -94,7 +95,7 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
                 else if (lowerLabel.split(/[\s-]+/).some(word => word.startsWith(lowerQuery))) score = 70;
                 else if (lowerLabel.includes(lowerQuery)) score = 60;
                 else if (lowerSub.includes(lowerQuery)) score = 50;
-                else {
+                else if (Math.abs(lowerLabel.length-minLen)<=maxErrors) {
                     const dist = levenshtein(lowerQuery, lowerLabel);
                     if (dist <= maxErrors) score = 40 - dist;
                 }
@@ -102,9 +103,9 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
                 return { ...option, score };
             })
             .filter((opt) => opt.score > 0)
-            .sort((a, b) => (b.score || 0) - (a.score || 0))
-            .slice(0, 8);
+            .sort((a, b) => (b.score || 0) - (a.score || 0));
     }, [query, options, isOpen]);
+    const filteredOptions=matches.slice(0,limit);
 
     const handleSelect = (id: string) => {
         onChange(id);
@@ -142,9 +143,9 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
 
     return (
         <div className={className}>
-            <SearchPicker open={isOpen} onOpen={() => setIsOpen(true)} onClose={() => setIsOpen(false)}
+            <SearchPicker open={isOpen} onOpen={() => {setLimit(50);setActiveIndex(-1);setIsOpen(true);}} onClose={() => setIsOpen(false)}
                 placeholder={placeholder} autoFocus={autoFocus} inputRef={inputRef} selected={selectedName}
-                value={query} onValue={setQuery} onKeyDown={handleKeyDownLocal}>
+                value={query} onValue={v=>{setActiveIndex(-1);setLimit(50);setQuery(v);}} onKeyDown={handleKeyDownLocal}>
             {value && <button type="button" onClick={() => { onChange(''); setQuery(''); setIsOpen(false); }}
                 className="px-3 py-2 text-sm font-semibold text-[var(--primary)]">Clear selection</button>}
             <AnimatePresence>
@@ -192,6 +193,7 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
                                 </div>
                             )}
 
+                            {matches.length>limit && <button type="button" className="entry-more" onClick={()=>setLimit(n=>n+50)}>Show more ({matches.length-limit} remaining)</button>}
                             {query && onCreate && !options.some(o => o.label.toLowerCase() === query.trim().toLowerCase()) && (
                                 <div className="mt-1 pt-1 border-t border-[var(--border)]">
                                     <button
