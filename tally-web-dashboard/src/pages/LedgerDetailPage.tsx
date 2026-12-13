@@ -542,6 +542,12 @@ function LedgerDetail() {
         toast.success('Note added!');
     };
 
+    const openEntry = () => {
+        navigate('/create-voucher', {
+            state: { entryParty: { id: ledger.id, companyId: selectedCompany.id, userId: user?.id } }
+        });
+    };
+
     const openVoucher = (v: any) => {
         const tid = v.id || v.voucher_id;
         if (tid) {
@@ -716,7 +722,7 @@ function LedgerDetail() {
                     </button>
 
                     <button
-                        onClick={() => navigate('/create-invoice', { state: { party_name: ledger.name } })}
+                        onClick={openEntry}
                         className="p-3 rounded-2xl bg-[#00D284]/10 border border-[#00D284] flex flex-col items-center justify-center gap-1 active:scale-95 transition-all shadow-[0_0_15px_rgba(0,210,132,0.12)] cursor-pointer"
                     >
                         <div className="w-9 h-9 rounded-full bg-[#00D284] text-black flex items-center justify-center font-black">
@@ -1121,7 +1127,7 @@ function LedgerDetail() {
                         <span className="w-1 h-1 rounded-full bg-[#00E599]"></span>
                     </button>
                     <button
-                        onClick={() => navigate('/create-invoice', { state: { party_name: ledger.name } })}
+                        onClick={openEntry}
                         className="w-11 h-11 -mt-4 rounded-full bg-[#00E599] text-black flex items-center justify-center font-black shadow-lg shadow-emerald-500/30 active:scale-95 transition-transform cursor-pointer"
                     >
                         <Plus size={22} />
@@ -1198,7 +1204,7 @@ function LedgerDetail() {
                             <span className="hidden xl:inline">CALL</span>
                         </button>
                         <button
-                            onClick={() => navigate('/create-invoice', { state: { party_name: ledger.name } })}
+                            onClick={openEntry}
                             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#00D284] hover:bg-[#00BF76] text-black text-[11px] font-black shadow-sm transition-all cursor-pointer"
                         >
                             <Plus size={14} />

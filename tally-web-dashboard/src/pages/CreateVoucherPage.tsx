@@ -8,7 +8,7 @@ import {
     Plus, Save, X, Users, Package, Loader2, ChevronLeft,
     ChevronDown, ChevronRight, Calendar, FileText, IndianRupee
 } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { VOUCHER_TYPES, type VoucherType } from '../lib/voucherTypes';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
@@ -116,6 +116,7 @@ function EntryForm({userId}:{userId?:string}) {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [searchParams] = useSearchParams();
+    const entryParty = useLocation().state?.entryParty;
     const initialType = searchParams.get('type');
 
     const [step, setStep] = useState<'type' | 'form'>(
@@ -224,6 +225,18 @@ function EntryForm({userId}:{userId?:string}) {
         }));
     };
 
+    // Apply the originating ledger once, when the user chooses a party-based voucher.
+    const applyEntryParty = () => {
+        if (!entryParty?.id || !companyId || !userId ||
+            entryParty.companyId !== companyId || entryParty.userId !== userId) return;
+        const match = ledgers.data
+            ? allLedgers.find(ledger => ledger.id === entryParty.id)
+            : queryClient.getQueryData<any>(['ledger-master', userId, companyId, entryParty.id])
+                ?? queryClient.getQueryData<any[]>(['ledgers', companyId, 'directory', userId])
+                    ?.find(ledger => ledger.id === entryParty.id);
+        if (match?.name) applyPartyDefaults(match);
+    };
+
     const switchVoucherType = (type: VoucherType, resetAll = false) => {
         const nextIsItem = ['Sales', 'Purchase', 'Debit Note', 'Credit Note'].includes(type);
         const nextIsLedger = ['Contra', 'Journal'].includes(type);
@@ -244,6 +257,7 @@ function EntryForm({userId}:{userId?:string}) {
             setRoundOff(0);
             setAutoRound(false);
             setExtended(emptyExtendedFields());
+            if (!nextIsLedger) applyEntryParty();
         } else {
             if (nextIsLedger && ledgerEntries.length === 0) {
                 setLedgerEntries([{ ledger_name: '', amount: 0, type: 'Dr' }, { ledger_name: '', amount: 0, type: 'Cr' }]);
