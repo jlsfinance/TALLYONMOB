@@ -1,5 +1,6 @@
 import { PageSkeleton } from '../components/ui/Skeleton';
-import { useMemo } from 'react';
+import { loadInactiveItems } from '../lib/inactiveReports.mjs';
+import { useMemo, useState, useEffect } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, FileText, RefreshCw } from 'lucide-react';
@@ -15,7 +16,7 @@ import './ReportsPage.css';
 
 const PAGE = 1000;
 
-type Row = { label: string; sub?: string; count?: number; value: number };
+type Row = { label: string; sub?: string; unit?: string; conflict?: boolean; count?: number; value: number };
 
 type ReportDef = {
     title: string;
@@ -176,22 +177,8 @@ const REPORTS: Record<string, ReportDef> = {
         },
     },
     'inactive-items': {
-        title: 'Inactive Items', columns: ['Item', 'Group', 'Closing Stock'],
-        load: async (cid, from, to) => {
-            const [items, sold] = await Promise.all([
-                fetchAll((i, j) => supabase.from('stock_items')
-                    .select('name,stock_group,current_stock').eq('company_id', cid).order('id').range(i, j)),
-                soldItems(cid, from, to),
-            ]);
-            const soldNames = new Set(sold.map((s: any) => String(s.stock_item_name || '').toLowerCase()));
-            return items
-                .filter((s: any) => !soldNames.has(String(s.name || '').toLowerCase()))
-                .map((s: any) => ({
-                    label: s.name || '-',
-                    sub: s.stock_group || '',
-                    value: Number(s.current_stock) || 0,
-                }));
-        },
+        title: 'Inactive Items', columns: ['Item', 'Group', 'Current stock'],
+        load: (cid,from,to) => loadInactiveItems(supabase,cid,from,to),
     },
 };
 
@@ -215,6 +202,9 @@ export default function ReportViewPage() {
         { enabled: key !== 'trial-balance' && !!def && !!selectedCompany?.id && !!user?.id, staleTime: 5 * 60 * 1000, cacheTime: 30 * 60 * 1000, refetchOnWindowFocus: false, refetchOnMount: true }
     );
 
+    const items = key === 'inactive-items';
+    const [limit,setLimit] = useState(100);
+    useEffect(() => setLimit(100), [key, selectedCompany?.id, from, to]);
     const list = rows || [];
     const total = useMemo(() => list.reduce((s, r) => s + (Number(r.value) || 0), 0), [list]);
     const count = useMemo(() => list.reduce((s, r) => s + (Number(r.count) || 0), 0), [list]);
@@ -254,6 +244,7 @@ export default function ReportViewPage() {
                 <CompactYearFilter selectedFy={selectedFY} onFyChange={setSelectedFY} />
             </HeaderPortal>
 
+            {items && <p className="px-4 py-2 text-sm">No sales in {selectedFY}. Stock reflects the latest sync. {list.some(r => r.conflict) && 'Check stock means matching names have different quantities or units.'}</p>}
             {key === 'items-sold-qty' ? <div className="sold-qty-page">
                 <div className="sold-qty-intro"><div><span>SALES REPORT</span><h2>Items sold by quantity</h2><p>{selectedFY} · {selectedCompany?.name}</p></div><span className="sold-qty-count">{list.length} items</span></div>
                 {isLoading ? <div className="sold-qty-state"><PageSkeleton /><span>Loading items...</span></div> : isError ? <div className="sold-qty-state sold-qty-error">{(error as any)?.message || 'Failed to load report'}</div> : list.length === 0 ? <div className="sold-qty-state">No data for {selectedFY}.</div> : <>
@@ -289,28 +280,31 @@ export default function ReportViewPage() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-[var(--border)]">
-                                    {list.map((r, i) => (
+                                    {(items ? list.slice(0,limit) : list).map((r, i) => (
                                         <tr key={`${r.label}-${i}`} className="hover:bg-[var(--surface-hover)]">
                                             <td className="px-4 py-2">
                                                 <p className="font-medium text-[var(--on-surface)] truncate max-w-[420px]">{r.label}</p>
-                                                {r.sub && <p className="text-[10px] text-[var(--text-muted)] truncate max-w-[420px]">{r.sub}</p>}
+                                                {!items && r.sub && <p className="text-[10px] text-[var(--text-muted)] truncate max-w-[420px]">{r.sub}</p>}
                                             </td>
                                             <td className="px-4 py-2 text-right text-[var(--on-surface-variant)]">
-                                                {key === 'trial-balance' || key === 'inactive-items'
+                                                {items ? r.sub : key === 'trial-balance'
                                                     ? (Number(r.value) || 0).toLocaleString('en-IN')
                                                     : (r.count || 0).toLocaleString('en-IN')}
                                             </td>
-                                            <td className="px-4 py-2 text-right font-semibold text-[var(--on-surface)]">{money(r.value)}</td>
+                                            <td className="px-4 py-2 text-right font-semibold text-[var(--on-surface)]">{items ? (r.conflict ? 'Check stock' : r.value == null ? 'Not synced' : r.value.toLocaleString('en-IN',{maximumFractionDigits:6}) + ' ' + r.unit) : money(r.value)}</td>
                                         </tr>
                                     ))}
                                 </tbody>
-                                <tfoot className="bg-[var(--surface-container)] font-black text-[var(--on-surface)]">
+                                {items ? <tfoot><tr><td colSpan={3} className="text-center py-3">
+                                    {list.length > limit && <button onClick={() => setLimit(n=>n+100)}>Show more items</button>}
+                                    <span className="ml-3">{Math.min(limit,list.length)} of {list.length}</span>
+                                </td></tr></tfoot> : <tfoot className="bg-[var(--surface-container)] font-black text-[var(--on-surface)]">
                                     <tr>
                                         <td className="px-4 py-2">Total</td>
                                         <td className="px-4 py-2 text-right">{count.toLocaleString('en-IN')}</td>
                                         <td className="px-4 py-2 text-right">{money(total)}</td>
                                     </tr>
-                                </tfoot>
+                                </tfoot>}
                             </table>
                         </div>
                     )}

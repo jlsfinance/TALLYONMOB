@@ -1,7 +1,10 @@
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../lib/insforge';
+import { useQuery } from '@tanstack/react-query';
+import { format } from 'date-fns';
+import { loadCustomerActivity } from '../lib/inactiveReports.mjs';
+import { supabase, ledgerApi } from '../lib/insforge';
 import {
     UserX, Search, Filter, Calendar, TrendingDown, AlertTriangle,
     MessageCircle, Mail, Phone, Share2, Loader2, ChevronRight,
@@ -26,83 +29,22 @@ interface InactiveCustomer {
 }
 
 export default function InactiveCustomersPage() {
-    const { selectedCompany } = useAuth() as any;
+    const { selectedCompany, user } = useAuth() as any;
     const navigate = useNavigate();
-    const [customers, setCustomers] = useState<InactiveCustomer[]>([]);
-    const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [inactiveDays, setInactiveDays] = useState(30);
     const [sortBy, setSortBy] = useState<'days' | 'value' | 'name'>('days');
 
-    useEffect(() => {
-        if (selectedCompany?.id) loadInactiveCustomers();
-    }, [selectedCompany, inactiveDays]);
-
-    const loadInactiveCustomers = async () => {
-        setLoading(true);
-        try {
-            // Get all sundry debtors
-            const { data: ledgers } = await supabase
-                .from('ledgers')
-                .select('*')
-                .eq('company_id', selectedCompany.id)
-                .in('parent', ['Sundry Debtors', 'sundry debtors', 'SUNDRY DEBTORS']);
-
-            if (!ledgers) return;
-
-            // Get all sales vouchers for this company
-            const { data: vouchers } = await supabase
-                .from('vouchers')
-                .select('party_name, voucher_date, total_amount, grand_total')
-                .eq('company_id', selectedCompany.id)
-                .eq('is_deleted', false)
-                .in('voucher_type', ['Sales', 'Receipt']).limit(50000);
-
-            const now = new Date();
-            const cutoffDate = new Date();
-            cutoffDate.setDate(cutoffDate.getDate() - inactiveDays);
-
-            const inactiveList: InactiveCustomer[] = [];
-
-            for (const ledger of ledgers) {
-                const partyVouchers = (vouchers || []).filter(v => v.party_name === ledger.name);
-                const sortedByDate = partyVouchers.sort((a, b) =>
-                    new Date(b.voucher_date).getTime() - new Date(a.voucher_date).getTime()
-                );
-
-                const lastDate = sortedByDate[0]?.voucher_date || null;
-                const lastDateObj = lastDate ? new Date(lastDate) : new Date(0);
-                const daysSince = Math.floor((now.getTime() - lastDateObj.getTime()) / (1000 * 60 * 60 * 24));
-
-                if (!lastDate || lastDateObj < cutoffDate) {
-                    const totalValue = partyVouchers.reduce((sum, v) =>
-                        sum + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0
-                    );
-
-                    inactiveList.push({
-                        id: ledger.id,
-                        name: ledger.name,
-                        current_balance: ledger.current_balance || 0,
-                        lastTransactionDate: lastDate,
-                        daysSinceLastTransaction: lastDate ? daysSince : 999,
-                        totalTransactions: partyVouchers.length,
-                        totalValue,
-                        email: ledger.email,
-                        phone: ledger.phone
-                    });
-                }
-            }
-
-            setCustomers(inactiveList);
-        } catch (err) {
-            toast.error('Failed to load inactive customers');
-        } finally {
-            setLoading(false);
-        }
-    };
-
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const { data: customers = [], isLoading: loading, isError, isFetching, refetch } = useQuery<InactiveCustomer[]>({
+        queryKey: ['customer-activity', user?.id, selectedCompany?.id, today],
+        queryFn: () => loadCustomerActivity(supabase,ledgerApi,selectedCompany.id,today),
+        enabled: !!selectedCompany?.id && !!user?.id, staleTime: 300000, refetchOnWindowFocus: false,
+    });
+    const [limit,setLimit] = useState(75);
+    useEffect(() => setLimit(75), [selectedCompany?.id, inactiveDays, searchQuery, sortBy]);
     const filtered = useMemo(() => {
-        let result = customers;
+        let result = customers.filter(c => c.daysSinceLastTransaction >= inactiveDays);
         if (searchQuery) {
             result = result.filter(c => c.name.toLowerCase().includes(searchQuery.toLowerCase()));
         }
@@ -114,7 +56,7 @@ export default function InactiveCustomersPage() {
             result = [...result].sort((a, b) => a.name.localeCompare(b.name));
         }
         return result;
-    }, [customers, searchQuery, sortBy]);
+    }, [customers, searchQuery, sortBy, inactiveDays]);
 
     const formatCurrency = (amount: number) =>
         new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.abs(amount));
@@ -143,7 +85,7 @@ export default function InactiveCustomersPage() {
         toast.success('संदेश तैयार है। कृपया खोलकर भेजें।');
     };
 
-    const totalLostRevenue = useMemo(() =>
+    const historicalSales = useMemo(() =>
         filtered.reduce((sum, c) => sum + c.totalValue, 0),
         [filtered]
     );
@@ -151,8 +93,9 @@ export default function InactiveCustomersPage() {
     return (
         <div className="inactive-page">
             <HeaderPortal type="title"><div className="inactive-header-title"><button onClick={() => navigate('/reports')} aria-label="Back to reports"><ArrowLeft size={18}/></button><h1>Inactive Customers</h1></div></HeaderPortal>
-            <div className="inactive-intro"><span>CUSTOMER ACTIVITY</span><p>Find and re-engage customers who haven't transacted recently</p></div>
+            <div className="inactive-intro"><span>CUSTOMER ACTIVITY</span><p>No sale or receipt in the last {inactiveDays} days, including customers with no activity.</p></div>
 
+            <HeaderPortal type="actions"><button type="button" disabled={isFetching} onClick={() => refetch()}>Refresh</button></HeaderPortal>
             {/* Stats */}
             <div className="inactive-stats">
                 <div className="inactive-stat">
@@ -165,9 +108,9 @@ export default function InactiveCustomersPage() {
                 <div className="inactive-stat">
                     <div className="flex items-center gap-2 mb-2">
                         <TrendingDown className="w-4 h-4 text-amber-400" />
-                        <span className="text-xs text-[var(--text-muted)]">Lost Revenue</span>
+                        <span className="text-xs text-[var(--text-muted)]">Past sales</span>
                     </div>
-                    <p className="text-lg font-bold text-amber-400">{formatCurrency(totalLostRevenue)}</p>
+                    <p className="text-lg font-bold text-amber-400">{formatCurrency(historicalSales)}</p>
                 </div>
                 <div className="inactive-stat">
                     <div className="flex items-center gap-2 mb-2">
@@ -204,19 +147,19 @@ export default function InactiveCustomersPage() {
             </div>
 
             {/* Customer List */}
-            {loading ? (
+            {isError ? <p role="alert">Could not load customer activity. <button onClick={() => refetch()}>Retry</button></p> : loading ? (
                 <div className="flex items-center justify-center py-20">
                     <Loader2 className="w-8 h-8 text-red-400 animate-spin" />
                 </div>
             ) : filtered.length === 0 ? (
                 <div className="text-center py-20">
                     <Users className="w-16 h-16 text-green-400 mx-auto mb-4" />
-                    <h3 className="text-lg font-semibold text-[var(--on-surface)]">All Active!</h3>
-                    <p className="text-sm text-[var(--text-muted)]">All customers are actively transacting</p>
+                    <h3 className="text-lg font-semibold text-[var(--on-surface)]">No matching inactive customers</h3>
+                    <p className="text-sm text-[var(--text-muted)]">Try another period or search term.</p>
                 </div>
             ) : (
                 <div className="inactive-list">
-                    {filtered.map((customer) => (
+                    {filtered.slice(0,limit).map((customer) => (
                         <div
                             key={customer.id}
                             className="inactive-customer"
@@ -227,7 +170,7 @@ export default function InactiveCustomersPage() {
                                         <h3 className="font-medium text-[var(--on-surface)] truncate">{customer.name}</h3>
                                         <div className="flex items-center gap-3 mt-1 flex-wrap">
                                             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getDaysColor(customer.daysSinceLastTransaction)}`}>
-                                                {customer.daysSinceLastTransaction > 900 ? 'Never transacted' : `${customer.daysSinceLastTransaction} days inactive`}
+                                                {!customer.lastTransactionDate ? 'No sale or receipt' : `${customer.daysSinceLastTransaction} days inactive`}
                                             </span>
                                             <span className="text-xs text-[var(--text-muted)]">
                                                 {customer.totalTransactions} transactions
@@ -236,7 +179,7 @@ export default function InactiveCustomersPage() {
                                     </div>
                                     <div className="inactive-customer-amount">
                                         <p className="text-sm font-bold text-[var(--on-surface)]">{formatCurrency(customer.totalValue)}</p>
-                                        <p className="text-xs text-[var(--text-muted)]">total business</p>
+                                        <p className="text-xs text-[var(--text-muted)]">past sales</p>
                                         {customer.current_balance > 0 && (
                                             <p className="text-xs text-red-400 mt-1">
                                                 Outstanding: {formatCurrency(customer.current_balance)}
@@ -277,6 +220,7 @@ export default function InactiveCustomersPage() {
                             </div>
                         </div>
                     ))}
+                    {filtered.length > limit && <button className="py-3" onClick={() => setLimit(n => n+75)}>Show more customers</button>}
                 </div>
             )}
         </div>

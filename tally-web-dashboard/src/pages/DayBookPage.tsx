@@ -7,7 +7,7 @@ import { useFY } from '../contexts/FYContext';
 import { useNavigate } from 'react-router-dom';
 import { supabase, voucherApi } from '@/lib/supabase';
 import { readAllPages } from '@/lib/readAllPages.mjs';
-import { exportToCSV } from '@/lib/exportToCSV';
+import { savePdf } from '@/lib/savePdf';
 import { TallyPushBadge } from '@/components/vouchers/TallyPushBadge';
 import { HeaderPortal } from '../components/layout/HeaderPortal';
 import {
@@ -102,7 +102,7 @@ const VOUCHER_ICONS: Record<string, React.ReactNode> = {
 };
 
 export default function DayBookPage() {
-  const { selectedCompany, can } = useAuth() as any;
+  const { selectedCompany, can, user } = useAuth() as any;
   const canExportReport = typeof can === 'function' ? can('Reports:Export') : true;
   const { fyDates } = useFY();
   const navigate = useNavigate();
@@ -142,13 +142,13 @@ export default function DayBookPage() {
   }, [fyDates.from, fyDates.to]);
 
   const { data: vouchers = [], isLoading: loading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ['daybook', selectedCompany?.id, dateRange.from, dateRange.to],
+    queryKey: ['daybook', user?.id, selectedCompany?.id, dateRange.from, dateRange.to],
     queryFn: async () => {
       if (!selectedCompany?.id) return [];
       const { data, error: fetchError } = await readAllPages(() =>
         supabase
           .from('vouchers')
-          .select('*')
+          .select('id,voucher_type,voucher_number,voucher_date,party_name,party_ledger_name,total_amount,grand_total,amount,narration,is_cancelled,created_at')
           .eq('company_id', selectedCompany.id)
           .eq('is_deleted', false)
           .gte('voucher_date', dateRange.from)
@@ -159,10 +159,11 @@ export default function DayBookPage() {
       if (fetchError) throw fetchError;
       return (data || []).map((r: any) => ({
         ...r,
+        party_name: r.party_name || r.party_ledger_name,
         vch_type: r.vch_type || r.voucher_type || 'Voucher',
         vch_number: r.vch_number || r.voucher_number || '-',
         vch_date: r.vch_date || r.voucher_date || '',
-        total_amount: Math.abs(Number(r.total_amount ?? r.grand_total) || 0),
+        total_amount: Math.abs(Number(r.total_amount ?? r.grand_total ?? r.amount) || 0),
       })) as Voucher[];
     },
     enabled: !!selectedCompany?.id && !!dateRange.from && !!dateRange.to,
@@ -293,7 +294,7 @@ export default function DayBookPage() {
   };
 
   const handleRowClick = (voucher: Voucher) => {
-    if (voucher.vch_type === 'Sales') {
+    if (/^(sales|receipt)$/i.test(voucher.vch_type?.trim() || '')) {
       navigate(`/invoice/${voucher.id}`);
     } else {
       setSelectedVoucher(voucher);
@@ -301,7 +302,8 @@ export default function DayBookPage() {
     }
   };
 
-  const handleExportCSV = () => {
+  const [exporting, setExporting] = useState(false);
+  const handleExportPDF = async () => {
     if (!canExportReport) {
       toast.error('You do not have permission to export reports');
       return;
@@ -311,29 +313,21 @@ export default function DayBookPage() {
       return;
     }
 
-    const rows = filteredVouchers.map((v) => ({
-      date: v.vch_date || '',
-      type: v.vch_type || '',
-      number: v.vch_number || '',
-      party: v.party_name || '',
-      amount: (v.total_amount || 0).toFixed(2),
-      narration: v.narration || '',
-    }));
-
-    const rangeLabel = isSingleDay ? dateRange.from : `${dateRange.from}_to_${dateRange.to}`;
-    exportToCSV(
-      rows,
-      [
-        { key: 'date', label: 'Date' },
-        { key: 'type', label: 'Voucher Type' },
-        { key: 'number', label: 'Voucher #' },
-        { key: 'party', label: 'Party Name' },
-        { key: 'amount', label: 'Amount (INR)' },
-        { key: 'narration', label: 'Narration' },
-      ],
-      `day-book-${rangeLabel}.csv`
-    );
-    toast.success('CSV exported');
+    setExporting(true);
+    try {
+      const { createDayBookPdf } = await import('../lib/dayBookPdf.mjs');
+      const doc = createDayBookPdf({
+        company: selectedCompany?.name || 'Syncora', ...dateRange,
+        tab: activeTab, search: searchQuery.trim(), rows: filteredVouchers,
+      });
+      const period = isSingleDay ? dateRange.from : dateRange.from + '_to_' + dateRange.to;
+      await savePdf(doc, 'day-book-' + period + '.pdf');
+      toast.success('Day Book PDF exported');
+    } catch {
+      toast.error('Could not download the Day Book PDF. Please retry.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const formatCurrency = (amount: number) =>
@@ -419,11 +413,11 @@ export default function DayBookPage() {
         {canExportReport && (
           <button
             type="button"
-            onClick={handleExportCSV}
+            onClick={handleExportPDF} disabled={exporting || loading || isError} aria-label="Download Day Book PDF"
             className="flex items-center gap-2 px-3 py-1.5 bg-zinc-900/50 border border-zinc-800 rounded-lg text-zinc-400 hover:text-cyan-400 hover:border-cyan-500/30 transition-colors text-xs"
           >
             <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Export</span>
+            <span>{exporting ? 'Saving...' : 'PDF'}</span>
           </button>
         )}
       </HeaderPortal>
