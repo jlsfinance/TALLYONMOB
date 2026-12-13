@@ -1,3 +1,4 @@
+import '../styles/MobileEntry.css';
 import {loadEntryMasters} from '../lib/voucherMasters.mjs';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
@@ -441,7 +442,7 @@ function InvoiceEntry() {
     );
 
     return (
-        <div className="min-h-screen bg-[#0B1118] text-slate-100 pb-44 font-sans">
+        <div className="mobile-entry-form min-h-screen bg-[#0B1118] text-slate-100 pb-44 font-sans">
             {/* ========================================================================= */}
             {/* 1. STICKY TOP HEADER — Clean, Un-truncated Modern Mobile Spec             */}
             {/* ========================================================================= */}
@@ -718,7 +719,7 @@ function InvoiceEntry() {
             {/* ========================================================================= */}
             {/* 6. BOTTOM STICKY SUMMARY BAR (Stitch Docked Bottom Sheet)                 */}
             {/* ========================================================================= */}
-            <div className="fixed bottom-0 left-0 right-0 bg-[#0B1118]/95 backdrop-blur-xl border-t border-[#1E2B38] p-3.5 sm:p-4 z-30 shadow-2xl">
+            <div className="entry-save fixed bottom-0 left-0 right-0 bg-[#0B1118]/95 backdrop-blur-xl border-t border-[#1E2B38] p-3.5 sm:p-4 z-30 shadow-2xl">
                 <div className="max-w-5xl mx-auto flex items-center justify-between gap-3 px-1">
                     {/* Left: Net Payable Total & Discount */}
                     <div className="flex items-center gap-3">

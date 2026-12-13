@@ -397,9 +397,9 @@ export function computeProfitAndLoss(summaryRows = [], ledgerGroups = [], stockS
     } else {
       const snapOp = round2(stockSummary.snapshot_opening_value);
       const snapCl = round2(stockSummary.snapshot_closing_value);
-      openingStock = snapOp !== 0 ? snapOp : round2(stockSummary.reconstructed_opening_value);
+      openingStock = !stockSummary.midPeriod && snapOp !== 0 ? snapOp : round2(stockSummary.reconstructed_opening_value);
       closingStock = snapCl !== 0 ? snapCl : round2(stockSummary.reconstructed_closing_value);
-      stockSource = 'snapshot';
+      stockSource = stockSummary.midPeriod ? 'reconstructed' : 'snapshot';
     }
   }
 
@@ -658,11 +658,11 @@ export async function fetchFinancialStatementInputs(db, companyId, fromDate, toD
   }
 
   const [summaryRes, stockRes, groupsRes] = await Promise.all([
-    db.rpc('report_ledger_period_summary', {
+    readAllPages(() => db.rpc('report_ledger_period_summary', {
       p_company_id: companyId,
       p_from_date: fromDate,
       p_to_date: toDate,
-    }),
+    }).order('ledger_name').order('ledger_id')),
     db.rpc('report_stock_valuation_as_of', {
       p_company_id: companyId,
       p_from_date: fromDate,
@@ -681,6 +681,9 @@ export async function fetchFinancialStatementInputs(db, companyId, fromDate, toD
     throw summaryRes.error;
   }
 
+  if (groupsRes.error) throw groupsRes.error;
+  if (stockRes.error) throw stockRes.error;
+  if (!stockRes.data?.length) throw new Error('Stock valuation unavailable. Refresh the report.');
   const stockSummary = !stockRes.error && Array.isArray(stockRes.data) && stockRes.data.length > 0
     ? stockRes.data[0]
     : null;
@@ -691,7 +694,7 @@ export async function fetchFinancialStatementInputs(db, companyId, fromDate, toD
 
   return {
     summaryRows: Array.isArray(summaryRes.data) ? summaryRes.data : [],
-    stockSummary,
+    stockSummary: stockSummary && { ...stockSummary, midPeriod: !fromDate.endsWith('-04-01') },
     ledgerGroups,
   };
 }

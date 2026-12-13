@@ -1,3 +1,4 @@
+import '../styles/MobileEntry.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -207,7 +208,7 @@ export default function CreatePartyPage() {
     };
 
     return (
-        <div className="min-h-screen bg-[var(--background)] pb-12">
+        <div className="mobile-entry-form min-h-screen bg-[var(--background)] pb-12">
             {/* Header */}
             <div className="sticky top-0 z-30 bg-[var(--surface)]/95 backdrop-blur-md border-b border-[var(--border)] px-4 py-3.5">
                 <div className="max-w-4xl mx-auto flex items-center justify-between">
@@ -603,7 +604,7 @@ export default function CreatePartyPage() {
             </div>
 
             {/* Sticky Bottom Bar */}
-            <div className="sticky bottom-0 z-40 mt-6 p-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
+            <div className="entry-save sticky bottom-0 z-40 mt-6 p-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
                 <div className="max-w-4xl mx-auto flex items-center gap-3">
                     <button
                         type="button"

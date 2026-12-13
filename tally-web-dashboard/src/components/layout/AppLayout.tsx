@@ -700,13 +700,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 </header>
 
                 {/* Page Content — NO AnimatePresence to prevent remount */}
-                <div className={`app-content ${location.pathname === '/dashboard' || location.pathname === '/' || location.pathname.startsWith('/invoice/') || location.pathname === '/create-invoice' ? 'app-content-special' : 'app-content-standard'} px-[2px] py-1 pb-24 md:pb-6`}>
+                <div className={`app-content ${location.pathname === '/dashboard' || location.pathname === '/' || location.pathname.startsWith('/invoice/') || location.pathname.startsWith('/create-') ? 'app-content-special' : 'app-content-standard'} px-[2px] py-1 pb-24 md:pb-6`}>
                     {children}
                 </div>
             </main>
 
             {/* ===== MOBILE BOTTOM NAV — LiveKeepings Style (Hidden on full-screen create-invoice flow) ===== */}
-            {location.pathname !== '/create-invoice' && location.pathname !== '/create-party' && location.pathname !== '/create-item' && !location.pathname.startsWith('/invoice/') && (
+            {location.pathname !== '/create-invoice' && location.pathname !== '/create-voucher' && location.pathname !== '/create-party' && location.pathname !== '/create-item' && !location.pathname.startsWith('/invoice/') && (
                 <nav className="app-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#1E1E2E] border-t border-[var(--border)] safe-area-pb pb-1">
                     <div className="flex items-center justify-around h-[60px] px-2">
                         {bottomNavItems.map((item) => {

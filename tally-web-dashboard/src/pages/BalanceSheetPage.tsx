@@ -1,3 +1,4 @@
+import { StatementPeriod } from '../components/shared/StatementPeriod';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -67,10 +68,11 @@ export default function BalanceSheetPage() {
     const { selectedFY: selectedFy, setSelectedFY: setSelectedFy, fyDates } = useFY();
 
     const [asOnDate, setAsOnDate] = useState(fyDates.to);
+    const [postingGap, setPostingGap] = useState(0);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [bsData, setBsData] = useState<BalanceSheetViewData | null>(null);
-    const [expandedGroups, setExpandedGroups] = useState<string[]>(['Fixed Assets', 'Capital Account']);
+    const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
     const requestIdRef = useRef(0);
 
     useEffect(() => {
@@ -101,6 +103,8 @@ export default function BalanceSheetPage() {
                 asOnDate
             );
             if (currentReq !== requestIdRef.current) return;
+            setPostingGap(summaryRows.reduce((sum:number,row:any) =>
+                sum + Math.round(Number(row.period_debit)*100) - Math.round(Number(row.period_credit)*100),0)/100);
 
             const plResult = computeProfitAndLoss(summaryRows, ledgerGroups, stockSummary);
             const computed = computeBalanceSheet(summaryRows, ledgerGroups, stockSummary, plResult);
@@ -371,7 +375,7 @@ export default function BalanceSheetPage() {
     if (!selectedCompany) return null;
 
     const absDiff = bsData ? Math.abs(bsData.difference) : 0;
-    const isBalanced = absDiff < 1;
+    const isBalanced = absDiff < 0.005 && postingGap === 0;
 
     return (
         <div className="space-y-6 max-w-7xl mx-auto pb-24 px-3 md:px-0">
@@ -384,30 +388,7 @@ export default function BalanceSheetPage() {
                 </div>
             </HeaderPortal>
 
-            <HeaderPortal type="filters">
-                <div className="flex items-center gap-1.5">
-                    <CompactYearFilter selectedFy={selectedFy} onFyChange={setSelectedFy} />
-                    <div className="hidden sm:flex items-center gap-1.5 bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl px-2.5 py-1">
-                        <Calendar size={12} className="text-[var(--text-muted)]" />
-                        <span className="text-[9px] font-bold uppercase text-[var(--text-muted)]">As On</span>
-                        <input
-                            type="date"
-                            aria-label="Balance Sheet As On Date"
-                            value={asOnDate}
-                            onChange={(e) => e.target.value && setAsOnDate(e.target.value)}
-                            className="bg-transparent text-[10px] font-bold uppercase outline-none w-24 text-[var(--on-surface)]"
-                        />
-                        <button
-                            type="button"
-                            onClick={() => void loadBalanceSheet()}
-                            className="p-1 rounded-lg hover:bg-[var(--surface-active)] text-[var(--on-surface-variant)] transition-colors"
-                            title="Refresh"
-                        >
-                            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-                        </button>
-                    </div>
-                </div>
-            </HeaderPortal>
+            <HeaderPortal type="filters"><CompactYearFilter selectedFy={selectedFy} onFyChange={setSelectedFy} /></HeaderPortal>
 
             <HeaderPortal type="actions">
                 {canExportReport && (
@@ -423,31 +404,9 @@ export default function BalanceSheetPage() {
                 )}
             </HeaderPortal>
 
-            {/* Mobile As-On date bar */}
-            <div className="flex sm:hidden items-center justify-between gap-2 bg-[var(--surface)] border border-[var(--border)] rounded-xl px-3 py-2 mt-2">
-                <div className="flex items-center gap-2">
-                    <Calendar size={14} className="text-[var(--primary)]" />
-                    <span className="text-[11px] font-bold uppercase text-[var(--text-muted)]">As On</span>
-                </div>
-                <div className="flex items-center gap-2">
-                    <input
-                        type="date"
-                        aria-label="Balance Sheet As On Date"
-                        value={asOnDate}
-                        onChange={(e) => e.target.value && setAsOnDate(e.target.value)}
-                        className="bg-transparent text-xs font-semibold outline-none text-[var(--on-surface)]"
-                    />
-                    <button
-                        type="button"
-                        onClick={() => void loadBalanceSheet()}
-                        className="p-1.5 rounded-lg bg-[var(--surface-variant)] text-[var(--on-surface)]"
-                        title="Refresh"
-                    >
-                        <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-                    </button>
-                </div>
-            </div>
-
+            <StatementPeriod asOf range={{from:fyStartForAsOn,to:asOnDate}} year={fyDates} onChange={r=>setAsOnDate(r.to)} refresh={loadBalanceSheet}/>
+            {postingGap !== 0 && <p role="alert" className="statement-warning">Provisional figures · Synced debits and credits differ by {formatCurrency(Math.abs(postingGap))}. Reconcile voucher entries with Tally before relying on this report.</p>}
+            <p className="text-xs text-[var(--text-muted)] sm:hidden">Swipe across the statement to view both sides.</p>
             <AnimatePresence mode="wait">
                 {loading ? (
                     <div className="flex flex-col items-center justify-center py-24 gap-3">
@@ -480,62 +439,26 @@ export default function BalanceSheetPage() {
                             </div>
                         )}
 
-                        {/* Summary Cards */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div className="bg-gradient-to-br from-emerald-500/20 to-teal-600/10 p-6 rounded-3xl border border-emerald-500/30">
-                                <p className="text-[8px] font-black text-emerald-400 uppercase tracking-widest mb-2">Total Assets</p>
-                                <p className="text-3xl font-black text-emerald-400">{formatCurrency(bsData.assets.totalAssets)}</p>
-                            </div>
-
-                            <div className="bg-gradient-to-br from-rose-500/20 to-orange-600/10 p-6 rounded-3xl border border-rose-500/30">
-                                <p className="text-[8px] font-black text-rose-400 uppercase tracking-widest mb-2">Total Liabilities & Capital</p>
-                                <p className="text-3xl font-black text-rose-400">{formatCurrency(bsData.liabilities.totalLiabilities)}</p>
-                            </div>
-
-                            <div className="bg-gradient-to-br from-blue-500/20 to-violet-600/10 p-6 rounded-3xl border border-blue-500/30">
-                                <p className="text-[8px] font-black text-blue-400 uppercase tracking-widest mb-2">Net Worth</p>
-                                <p className="text-3xl font-black text-blue-400">{formatCurrency(bsData.netWorth)}</p>
-                            </div>
-                        </div>
-
-                        {/* Balance Sheet Table */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            {/* Assets Side */}
-                            <GlassCard className="p-6">
-                                <div className="flex items-center justify-between mb-6 pb-4 border-b border-[var(--border)]">
-                                    <h2 className="text-lg font-black text-emerald-500 uppercase tracking-tight">Assets</h2>
-                                    <span className="text-xl font-black text-emerald-400">{formatCurrency(bsData.assets.totalAssets)}</span>
-                                </div>
-                                <div className="space-y-3">
-                                    {renderGroup(bsData.assets.fixedAssets, 'asset')}
-                                    {(bsData.assets.investments.ledgers.length > 0 || bsData.assets.investments.total !== 0) &&
-                                        renderGroup(bsData.assets.investments, 'asset')}
-                                    {renderGroup(bsData.assets.currentAssets, 'asset')}
-                                    {renderGroup(bsData.assets.bankAccounts, 'asset')}
-                                    {renderGroup(bsData.assets.cashInHand, 'asset')}
-                                    {(bsData.assets.otherAssets.ledgers.length > 0 || bsData.assets.otherAssets.total !== 0) &&
-                                        renderGroup(bsData.assets.otherAssets, 'asset')}
-                                </div>
-                            </GlassCard>
-
-                            {/* Liabilities Side */}
-                            <GlassCard className="p-6">
-                                <div className="flex items-center justify-between mb-6 pb-4 border-b border-[var(--border)]">
-                                    <h2 className="text-lg font-black text-rose-500 uppercase tracking-tight">Liabilities & Capital</h2>
-                                    <span className="text-xl font-black text-rose-400">{formatCurrency(bsData.liabilities.totalLiabilities)}</span>
-                                </div>
-                                <div className="space-y-3">
-                                    {renderGroup(bsData.liabilities.capital, 'liability')}
-                                    {renderGroup(bsData.liabilities.loans, 'liability')}
-                                    {renderGroup(bsData.liabilities.currentLiabilities, 'liability')}
-                                    {renderGroup(bsData.liabilities.sundryCr, 'liability')}
-                                    {(bsData.liabilities.otherLiabilities.ledgers.length > 0 || bsData.liabilities.otherLiabilities.total !== 0) &&
-                                        renderGroup(bsData.liabilities.otherLiabilities, 'liability')}
-                                </div>
-                            </GlassCard>
-                        </div>
-
-                        {/* Balance Check Footer */}
+                        <div className="statement-scroll" tabIndex={0} aria-label="Balance Sheet">
+ <div className="statement-t">
+ <section><h2>Liabilities & Capital<span>Amount (₹)</span></h2>
+ {renderGroup(bsData.liabilities.capital, 'liability')}
+ {renderGroup(bsData.liabilities.loans, 'liability')}
+ {renderGroup(bsData.liabilities.currentLiabilities, 'liability')}
+ {renderGroup(bsData.liabilities.sundryCr, 'liability')}
+ {renderGroup(bsData.liabilities.otherLiabilities, 'liability')}
+ <footer>Total Liabilities & Capital<span>{formatCurrency(bsData.liabilities.totalLiabilities)}</span></footer></section>
+ <section><h2>Assets<span>Amount (₹)</span></h2>
+ {renderGroup(bsData.assets.fixedAssets, 'asset')}
+ {renderGroup(bsData.assets.investments, 'asset')}
+ {renderGroup(bsData.assets.currentAssets, 'asset')}
+ {renderGroup(bsData.assets.bankAccounts, 'asset')}
+ {renderGroup(bsData.assets.cashInHand, 'asset')}
+ {renderGroup(bsData.assets.otherAssets, 'asset')}
+ <footer>Total Assets<span>{formatCurrency(bsData.assets.totalAssets)}</span></footer></section>
+ </div></div>
+ <p className="text-sm font-semibold">Net worth · {formatCurrency(bsData.netWorth)}</p>
+ {/* Balance Check Footer */}
                         <div className={`p-6 rounded-3xl border-2 ${isBalanced ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-amber-500/50 bg-amber-500/10'}`}>
                             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                                 <div className="flex items-center gap-3">
@@ -545,7 +468,7 @@ export default function BalanceSheetPage() {
                                         <p className="text-[10px] text-[var(--text-muted)]">
                                             {isBalanced
                                                 ? 'Assets and Liabilities are balanced'
-                                                : `Difference: ${formatCurrency(absDiff)} (${bsData.difference > 0 ? 'Assets > Liabilities' : 'Liabilities > Assets'})`}
+                                                : absDiff < 0.005 ? 'Balance Sheet totals match but journal entries need reconciliation.' : `Difference: ${formatCurrency(absDiff)} (${bsData.difference > 0 ? 'Assets > Liabilities' : 'Liabilities > Assets'})`}
                                         </p>
                                     </div>
                                 </div>

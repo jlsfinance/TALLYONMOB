@@ -1,3 +1,5 @@
+import { StatementPeriod } from '../components/shared/StatementPeriod';
+import { loadTrade, tradeReport } from '../lib/tradeReports.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { loadInactiveItems } from '../lib/inactiveReports.mjs';
 import { useMemo, useState, useEffect } from 'react';
@@ -16,12 +18,12 @@ import './ReportsPage.css';
 
 const PAGE = 1000;
 
-type Row = { label: string; sub?: string; unit?: string; conflict?: boolean; count?: number; value: number };
+type Row = { label: string; sub?: string; invoiceTotal?: number; unit?: string; date?: string; conflict?: boolean; count?: number; value: number };
 
 type ReportDef = {
     title: string;
     columns: [string, string, string];
-    load: (cid: string, from: string, to: string) => Promise<Row[]>;
+    load: (cid: string, from: string, to: string, uid:string) => Promise<Row[]>;
 };
 
 async function fetchAll(build: (from: number, to: number) => any) {
@@ -52,12 +54,6 @@ function group(rows: any[], keyOf: (r: any) => string, valueOf: (r: any) => numb
 const byValue = (rows: Row[]) => rows.sort((a, b) => b.value - a.value);
 const byLabel = (rows: Row[]) => rows.sort((a, b) => a.label.localeCompare(b.label));
 
-const salesRows = (cid: string, from: string, to: string) => fetchAll((i, j) =>
-    supabase.from('sales')
-        .select('invoice_number,invoice_date,party_ledger_name,net_amount,gross_amount')
-        .eq('company_id', cid).gte('invoice_date', from).lte('invoice_date', to)
-        .order('id').range(i, j));
-
 const voucherRows = (cid: string, from: string, to: string) => fetchAll((i, j) =>
     supabase.from('vouchers')
         .select('voucher_type,voucher_date,party_name,grand_total,total_amount')
@@ -65,97 +61,35 @@ const voucherRows = (cid: string, from: string, to: string) => fetchAll((i, j) =
         .gte('voucher_date', from).lte('voucher_date', to)
         .order('id').range(i, j));
 
-const soldItems = (cid: string, from: string, to: string) => fetchAll((i, j) =>
-    supabase.from('sales_items')
-        .select('stock_item_name,unit,quantity,amount,sales!inner(invoice_date)')
-        .eq('company_id', cid)
-        .gte('sales.invoice_date', from).lte('sales.invoice_date', to)
-        .order('id').range(i, j));
-
-const purchasedItems = (cid: string, from: string, to: string) => fetchAll((i, j) =>
-    supabase.from('purchase_items')
-        .select('stock_item_name,unit,quantity,amount,purchases!inner(invoice_date)')
-        .eq('company_id', cid)
-        .gte('purchases.invoice_date', from).lte('purchases.invoice_date', to)
-        .order('id').range(i, j));
-
-const monthLabel = (d: string) => {
-    const dt = new Date(d);
-    return isNaN(dt.getTime()) ? 'Unknown' : dt.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
-};
-
-const itemRows = (rows: any[], byQty: boolean): Row[] => {
-    const map = new Map<string, Row>();
-    for (const r of rows) {
-        const key = `${r.stock_item_name || 'Unnamed'}${r.unit ? ` (${r.unit})` : ''}`;
-        const row = map.get(key) || { label: key, value: 0, count: 0 };
-        row.value += Math.abs(Number(r.amount) || 0);
-        row.count = (row.count || 0) + Math.abs(Number(r.quantity) || 0);
-        map.set(key, row);
-    }
-    return [...map.values()].sort((a, b) => (byQty ? (b.count || 0) - (a.count || 0) : b.value - a.value));
-};
+function trade(report:string):ReportDef['load'] {
+    const family = report.includes('purchased') || report === 'top-supplier' ? 'Purchase' : 'Sales';
+    const lines = report.startsWith('items-') || report==='sales-item';
+    return async (cid,from,to,uid) => {
+        const [vouchers,ledgers] = await Promise.all([
+            queryClient.fetchQuery(['trade-source',uid,cid,from,to,family,lines],()=>loadTrade(supabase,cid,from,to,family,lines),{staleTime:300000}),
+            report==='sales-lg' ? fetchAll((i,j)=>supabase.from('ledgers').select('name,parent,parent_group')
+                .eq('company_id',cid).eq('is_deleted',false).order('id').range(i,j)) : Promise.resolve([]),
+        ]);
+        const ranked:Row[] = tradeReport(vouchers,report,ledgers);
+        if (lines && ranked.length) ranked[0].invoiceTotal = vouchers.reduce((sum:number,row:any) =>
+            sum + Math.round(Math.abs(Number(row.total_amount ?? row.grand_total ?? row.amount) || 0)*100),0)/100;
+        return ranked;
+    };
+}
 
 const REPORTS: Record<string, ReportDef> = {
-    'sales-month': {
-        title: 'Sales By Month', columns: ['Month', 'Bills', 'Amount'],
-        load: async (cid, from, to) => byLabel(group(await salesRows(cid, from, to), r => monthLabel(r.invoice_date), amount)),
-    },
-    'sales-bills': {
-        title: 'Sales By Bills', columns: ['Invoice', 'Date', 'Amount'],
-        load: async (cid, from, to) => (await salesRows(cid, from, to))
-            .sort((a, b) => (b.invoice_date || '').localeCompare(a.invoice_date || ''))
-            .map(r => ({ label: r.invoice_number || '-', sub: `${r.party_ledger_name || ''} · ${r.invoice_date || ''}`, value: amount(r) })),
-    },
-    'sales-ledger': {
-        title: 'Sales By Ledger', columns: ['Party', 'Bills', 'Amount'],
-        load: async (cid, from, to) => byValue(group(await salesRows(cid, from, to), r => r.party_ledger_name, amount)),
-    },
-    'sales-item': {
-        title: 'Sales By Stock Item', columns: ['Item', 'Qty', 'Amount'],
-        load: async (cid, from, to) => itemRows(await soldItems(cid, from, to), false),
-    },
-    'sales-vtype': {
-        title: 'Sales By Voucher Type', columns: ['Voucher Type', 'Count', 'Amount'],
-        load: async (cid, from, to) => byValue(group(await voucherRows(cid, from, to), r => r.voucher_type, amount)),
-    },
-    'sales-lg': {
-        title: 'Sales By Ledger Group', columns: ['Group', 'Bills', 'Amount'],
-        load: async (cid, from, to) => {
-            const [sales, ledgers] = await Promise.all([
-                salesRows(cid, from, to),
-                fetchAll((i, j) => supabase.from('ledgers').select('name,parent').eq('company_id', cid).order('id').range(i, j)),
-            ]);
-            const parentOf = new Map(ledgers.map((l: any) => [String(l.name || '').toLowerCase(), l.parent || 'Unmapped']));
-            return byValue(group(sales, r => parentOf.get(String(r.party_ledger_name || '').toLowerCase()) || 'Unmapped', amount));
-        },
-    },
-    'top-customer': {
-        title: 'Top Customers', columns: ['Party', 'Bills', 'Amount'],
-        load: async (cid, from, to) => byValue(group(await salesRows(cid, from, to), r => r.party_ledger_name, amount)).slice(0, 50),
-    },
-    'top-supplier': {
-        title: 'Top Suppliers', columns: ['Party', 'Bills', 'Amount'],
-        load: async (cid, from, to) => byValue(group(
-            (await voucherRows(cid, from, to)).filter(r => String(r.voucher_type || '').toLowerCase() === 'purchase'),
-            r => r.party_name, amount)).slice(0, 50),
-    },
-    'items-sold-value': {
-        title: 'Items Sold By Value', columns: ['Item', 'Qty', 'Amount'],
-        load: async (cid, from, to) => itemRows(await soldItems(cid, from, to), false),
-    },
-    'items-sold-qty': {
-        title: 'Items Sold By Qty', columns: ['Item', 'Qty', 'Amount'],
-        load: async (cid, from, to) => itemRows(await soldItems(cid, from, to), true),
-    },
-    'items-purchased-value': {
-        title: 'Items Purchased By Value', columns: ['Item', 'Qty', 'Amount'],
-        load: async (cid, from, to) => itemRows(await purchasedItems(cid, from, to), false),
-    },
-    'items-purchased-qty': {
-        title: 'Items Purchased By Qty', columns: ['Item', 'Qty', 'Amount'],
-        load: async (cid, from, to) => itemRows(await purchasedItems(cid, from, to), true),
-    },
+    'sales-month': { title: 'Sales By Month', columns: ['Month', 'Bills', 'Amount'], load: trade('sales-month') },
+    'sales-bills': { title: 'Sales By Bills', columns: ['Invoice', 'Date', 'Amount'], load: trade('sales-bills') },
+    'sales-ledger': { title: 'Sales By Ledger', columns: ['Party', 'Bills', 'Amount'], load: trade('sales-ledger') },
+    'sales-item': { title: 'Sales By Stock Item', columns: ['Item', 'Qty', 'Amount'], load: trade('sales-item') },
+    'sales-vtype': { title: 'Sales By Voucher Type', columns: ['Voucher Type', 'Count', 'Amount'], load: trade('sales-vtype') },
+    'sales-lg': { title: 'Sales By Ledger Group', columns: ['Group', 'Bills', 'Amount'], load: trade('sales-lg') },
+    'top-customer': { title: 'Top Customers', columns: ['Party', 'Bills', 'Amount'], load: trade('top-customer') },
+    'top-supplier': { title: 'Top Suppliers', columns: ['Party', 'Bills', 'Amount'], load: trade('top-supplier') },
+    'items-sold-value': { title: 'Items Sold By Value', columns: ['Item', 'Qty', 'Amount'], load: trade('items-sold-value') },
+    'items-sold-qty': { title: 'Items Sold By Qty', columns: ['Item', 'Qty', 'Amount'], load: trade('items-sold-qty') },
+    'items-purchased-value': { title: 'Items Purchased By Value', columns: ['Item', 'Qty', 'Amount'], load: trade('items-purchased-value') },
+    'items-purchased-qty': { title: 'Items Purchased By Qty', columns: ['Item', 'Qty', 'Amount'], load: trade('items-purchased-qty') },
     expenses: {
         title: 'Expenses', columns: ['Ledger', 'Payments', 'Amount'],
         load: async (cid, from, to) => byValue(group(
@@ -185,7 +119,7 @@ const REPORTS: Record<string, ReportDef> = {
 export function prefetchReport(key: string, companyId: string, userId: string, from: string, to: string) {
     const def = REPORTS[key];
     if (!def || !companyId || !userId) return;
-    void queryClient.prefetchQuery(['report-view', userId, key, companyId, from, to], () => def.load(companyId, from, to), { staleTime: 5 * 60 * 1000 });
+    void queryClient.prefetchQuery(['report-view', userId, key, companyId, from, to], () => def.load(companyId, from, to,userId), { staleTime: 5 * 60 * 1000 });
 }
 
 export default function ReportViewPage() {
@@ -193,12 +127,19 @@ export default function ReportViewPage() {
     const navigate = useNavigate();
     const { selectedCompany, user } = useAuth() as any;
     const { selectedFY, setSelectedFY } = useFY();
-    const { from, to } = getFYDates(selectedFY);
+    const year = getFYDates(selectedFY);
+    const [custom,setCustom] = useState<{from:string;to:string;fy:string} | null>(null);
+    const {from,to} = custom?.fy===selectedFY ? custom : year;
+    const refresh = async () => {
+        await queryClient.invalidateQueries({queryKey:['trade-source',user?.id,selectedCompany?.id,from,to],refetchType:'none'});
+        await queryClient.invalidateQueries({queryKey:['report-view',user?.id],refetchType:'none'});
+        await refetch();
+    };
     const def = REPORTS[key];
 
     const { data: rows, isLoading, isError, error, refetch, isFetching } = useQuery(
         ['report-view', user?.id, key, selectedCompany?.id, from, to],
-        () => def!.load(selectedCompany.id, from, to),
+        () => def!.load(selectedCompany.id, from, to,user.id),
         { enabled: key !== 'trial-balance' && !!def && !!selectedCompany?.id && !!user?.id, staleTime: 5 * 60 * 1000, cacheTime: 30 * 60 * 1000, refetchOnWindowFocus: false, refetchOnMount: true }
     );
 
@@ -238,18 +179,22 @@ export default function ReportViewPage() {
                 </div>
             </HeaderPortal>
 
-            <HeaderPortal type="actions"><button type="button" className="reports-header-search" aria-label="Refresh report" title="Refresh report" onClick={() => refetch()} disabled={isFetching}><RefreshCw size={17}/></button></HeaderPortal>
+            <HeaderPortal type="actions"><button type="button" className="reports-header-search" aria-label="Refresh report" title="Refresh report" onClick={refresh} disabled={isFetching}><RefreshCw size={17}/></button></HeaderPortal>
 
             <HeaderPortal type="filters">
                 <CompactYearFilter selectedFy={selectedFY} onFyChange={setSelectedFY} />
             </HeaderPortal>
 
+            {!items && key!=='expenses' && <StatementPeriod range={{from,to}} year={year} onChange={range=>setCustom({...range,fy:selectedFY})} refresh={refresh}/>}
+            {key.startsWith('top-') && <p className="text-xs px-3">Top 50 by invoice amount · totals cover the displayed parties.</p>}
+            {(key.startsWith('items-') || key==='sales-item') && <p className="text-xs px-3">Line totals can differ from invoices. Check adjustments and synced entries.
+                {list[0]?.invoiceTotal != null && <span className="block font-semibold">Invoices {money(list[0].invoiceTotal)} · Item lines {money(total)} · Difference {money(total - list[0].invoiceTotal)}</span>}</p>}
             {items && <p className="px-4 py-2 text-sm">No sales in {selectedFY}. Stock reflects the latest sync. {list.some(r => r.conflict) && 'Check stock means matching names have different quantities or units.'}</p>}
             {key === 'items-sold-qty' ? <div className="sold-qty-page">
-                <div className="sold-qty-intro"><div><span>SALES REPORT</span><h2>Items sold by quantity</h2><p>{selectedFY} · {selectedCompany?.name}</p></div><span className="sold-qty-count">{list.length} items</span></div>
-                {isLoading ? <div className="sold-qty-state"><PageSkeleton /><span>Loading items...</span></div> : isError ? <div className="sold-qty-state sold-qty-error">{(error as any)?.message || 'Failed to load report'}</div> : list.length === 0 ? <div className="sold-qty-state">No data for {selectedFY}.</div> : <>
+                <div className="sold-qty-intro"><div><span>SALES REPORT</span><h2>Items sold by quantity</h2><p>{from} – {to} · {selectedCompany?.name}</p></div><span className="sold-qty-count">{list.length} items</span></div>
+                {isLoading ? <div className="sold-qty-state"><PageSkeleton /><span>Loading items...</span></div> : isError ? <div className="sold-qty-state sold-qty-error">{(error as any)?.message || 'Failed to load report'}</div> : list.length === 0 ? <div className="sold-qty-state">No data for {from} – {to}.</div> : <>
                     <div className="sold-qty-summary"><span>Total amount</span><strong>{money(total)}</strong></div>
-                    <div className="sold-qty-list"><div className="sold-qty-labels"><span>ITEM</span><span>QTY / AMOUNT</span></div>{list.map((r, i) => <div className="sold-qty-row" key={`${r.label}-${i}`}><span className="sold-qty-index">{String(i + 1).padStart(2,'0')}</span><div className="sold-qty-name"><strong>{r.label}</strong>{r.sub && <small>{r.sub}</small>}</div><div className="sold-qty-values"><strong>{(r.count || 0).toLocaleString('en-IN')}</strong><small>{money(r.value)}</small></div></div>)}</div>
+                    <div className="sold-qty-list"><div className="sold-qty-labels"><span>ITEM</span><span>QTY / AMOUNT</span></div>{list.map((r, i) => <div className="sold-qty-row" key={`${r.label}-${i}`}><span className="sold-qty-index">{String(i + 1).padStart(2,'0')}</span><div className="sold-qty-name"><strong>{r.label}</strong>{r.sub && <small>{r.sub}</small>}</div><div className="sold-qty-values"><strong>{(r.count || 0).toLocaleString('en-IN',{maximumFractionDigits:6})}</strong><small>{money(r.value)}</small></div></div>)}</div>
                 </>}
             </div> : <div className="px-4 md:px-0">
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-lg)] overflow-hidden">
@@ -268,7 +213,7 @@ export default function ReportViewPage() {
                             {(error as any)?.message || 'Failed to load report'}
                         </div>
                     ) : list.length === 0 ? (
-                        <div className="p-8 text-center text-sm text-[var(--text-muted)]">No data for {selectedFY}.</div>
+                        <div className="p-8 text-center text-sm text-[var(--text-muted)]">No data for {from} – {to}.</div>
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm">
@@ -287,9 +232,9 @@ export default function ReportViewPage() {
                                                 {!items && r.sub && <p className="text-[10px] text-[var(--text-muted)] truncate max-w-[420px]">{r.sub}</p>}
                                             </td>
                                             <td className="px-4 py-2 text-right text-[var(--on-surface-variant)]">
-                                                {items ? r.sub : key === 'trial-balance'
+                                                {items ? r.sub : key === 'sales-bills' ? r.date : key === 'trial-balance'
                                                     ? (Number(r.value) || 0).toLocaleString('en-IN')
-                                                    : (r.count || 0).toLocaleString('en-IN')}
+                                                    : (r.count || 0).toLocaleString('en-IN',{maximumFractionDigits:6})}
                                             </td>
                                             <td className="px-4 py-2 text-right font-semibold text-[var(--on-surface)]">{items ? (r.conflict ? 'Check stock' : r.value == null ? 'Not synced' : r.value.toLocaleString('en-IN',{maximumFractionDigits:6}) + ' ' + r.unit) : money(r.value)}</td>
                                         </tr>
@@ -301,7 +246,7 @@ export default function ReportViewPage() {
                                 </td></tr></tfoot> : <tfoot className="bg-[var(--surface-container)] font-black text-[var(--on-surface)]">
                                     <tr>
                                         <td className="px-4 py-2">Total</td>
-                                        <td className="px-4 py-2 text-right">{count.toLocaleString('en-IN')}</td>
+                                        <td className="px-4 py-2 text-right">{key === 'sales-bills' ? list.length + ' bills' : new Set(list.map(r=>r.unit)).size > 1 ? 'Mixed units' : count.toLocaleString('en-IN',{maximumFractionDigits:6})}</td>
                                         <td className="px-4 py-2 text-right">{money(total)}</td>
                                     </tr>
                                 </tfoot>}

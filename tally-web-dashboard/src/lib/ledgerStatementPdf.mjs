@@ -25,20 +25,20 @@ export function createLedgerStatementPdf({ company, partyName, from, to, opening
   const row = (left, right) => [...left, ...right];
   const balanceVerified = openingVerified && unknown.length === 0;
   const drOpening = openingBalance >= 0;
-  const rows = [!openingVerified ? row([date(from), 'Opening Balance', 'Unverified'], empty) : row(drOpening ? [date(from), 'Opening Balance (Dr.)', amount(openingBalance)] : empty,
+  const rows = [row(drOpening ? [date(from), 'Opening Balance (Dr.)', amount(openingBalance)] : empty,
     drOpening ? empty : [date(from), 'Opening Balance (Cr.)', amount(openingBalance)])];
   rows.push(...Array.from({ length: Math.max(debit.length, credit.length) }, (_, i) => row(side(debit[i]), side(credit[i]))));
   if (!debit.length && !credit.length) rows.push(row(['', 'No transactions in this period', ''], empty));
   const subtotalIndex = rows.length;
-  const drSubtotal = Number(debitTotal) + (openingVerified && openingBalance > 0 ? Number(openingBalance) : 0);
-  const crSubtotal = Number(creditTotal) + (openingVerified && openingBalance < 0 ? Math.abs(Number(openingBalance)) : 0);
+  const drSubtotal = Number(debitTotal) + (openingBalance > 0 ? Number(openingBalance) : 0);
+  const crSubtotal = Number(creditTotal) + (openingBalance < 0 ? Math.abs(Number(openingBalance)) : 0);
   rows.push(row(['', 'Total Dr.', amount(drSubtotal)], ['', 'Total Cr.', amount(crSubtotal)]));
   const closingIndex = rows.length;
   // Closing balance goes on the opposite side of the T-account, as balance c/d.
-  rows.push(!balanceVerified ? row(empty, [date(to), 'Closing Balance', 'Unverified']) : row(closingBalance < 0 ? [date(to), 'Closing Balance (Cr.)', amount(closingBalance)] : empty,
+  rows.push(row(closingBalance < 0 ? [date(to), 'Closing Balance (Cr.)', amount(closingBalance)] : empty,
     closingBalance >= 0 ? [date(to), 'Closing Balance (Dr.)', amount(closingBalance)] : empty));
   const totalIndex = rows.length;
-  if (balanceVerified) rows.push(row(['', 'Total', amount(drSubtotal + (closingBalance < 0 ? Math.abs(closingBalance) : 0))],
+  rows.push(row(['', 'Total', amount(drSubtotal + (closingBalance < 0 ? Math.abs(closingBalance) : 0))],
     ['', 'Total', amount(crSubtotal + (closingBalance >= 0 ? closingBalance : 0))]));
   autoTable(doc, {
     startY: 55, margin: { top: 55, bottom: 20, left: margin, right: margin }, tableWidth,
@@ -66,7 +66,7 @@ export function createLedgerStatementPdf({ company, partyName, from, to, opening
   let y = doc.lastAutoTable.finalY + 10;
   if (y > height - 32) { doc.addPage(); header(); y = 60; }
   font(10, 'bold');
-  const message = !balanceVerified ? 'Balance unverified. Reconcile this ledger with Tally.' : closingBalance === 0 ? 'Aapka Balance clear hai Rs 0.00.'
+  const message = !balanceVerified ? 'Provisional balances based on available entries. Reconcile with Tally.' : closingBalance === 0 ? 'Aapka Balance clear hai Rs 0.00.'
     : `Aapka Balance baaki hai Rs ${amount(closingBalance)} (${closingBalance >= 0 ? 'Dr.' : 'Cr.'})`;
   const messageLines = doc.splitTextToSize(message, tableWidth);
   doc.text(messageLines, width / 2, y, { align: 'center' });

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
@@ -26,7 +27,7 @@ import {
 
 function formatCurrency(amount: number) {
     return '₹ ' + new Intl.NumberFormat('en-IN', {
-        maximumFractionDigits: 0
+        maximumFractionDigits: 2
     }).format(Math.abs(amount || 0));
 }
 
@@ -103,8 +104,11 @@ function LedgerDetail() {
     const partyDetails = useMemo(() => extractPartyDetails(ledger), [ledger]);
 
     // 1. Fetch Ledger & Transactions
+    const ledgerRequest = useRef(0);
+    const [calculationNote,setCalculationNote] = useState('');
     const loadLedgerDetails = useCallback(async () => {
         if (!id || !selectedCompany?.id) return;
+        const request = ++ledgerRequest.current;
         setLoading(true);
 
         try {
@@ -145,6 +149,7 @@ function LedgerDetail() {
                     closing_balance: null
                 };
             }
+            if (request !== ledgerRequest.current) return;
             setLedger(ledgerData);
             const parsedDetails = extractPartyDetails(ledgerData);
             try {
@@ -161,20 +166,28 @@ function LedgerDetail() {
             }
 
             const statement = await loadLedgerPeriod(supabase, selectedCompany.id, targetPartyName,
-                ledgerData.opening_balance, periodFrom, periodTo, ledgerData.current_balance ?? ledgerData.closing_balance);
+                ledgerData.opening_balance, periodFrom, periodTo, ledgerData.current_balance ?? ledgerData.closing_balance, ledgerData.synced_at);
+            if (request !== ledgerRequest.current) return;
+            const gap = statement.reconciliationGap;
+            setCalculationNote([
+                ledgerData.opening_balance == null ? 'Opening missing. Calculation starts at zero.' : '',
+                'fiscalAnchor' in statement ? 'Opening based on FY starting ' + statement.fiscalAnchor + '.' : '',
+                statement.historyComplete && gap != null && gap !== 0 && ledgerData.opening_balance != null
+                    ? 'Difference at end of synced history: ' + formatCurrency(Math.abs(gap)) : '',
+            ].filter(Boolean).join(' '));
             const allVouchers = [...statement.transactions].reverse();
             setTransactions(allVouchers);
             setOpeningBalance(statement.opening);
             setOpeningVerified(statement.openingVerified);
             if (statement.masterMismatch) {
-                setBalanceIssue('Voucher totals differ from the synced Tally balance.');
+                setBalanceIssue('The ledger history does not reconcile with Tally. Refresh the master and vouchers together.');
             } else if (statement.unknown.length > 0) {
                 const count = statement.unknown.length;
                 setBalanceIssue(count === 1
                     ? 'One voucher is missing verified debit or credit entries.'
                     : `${count} vouchers are missing verified debit or credit entries.`);
             } else {
-                setBalanceIssue(statement.openingVerified ? null : 'The opening balance could not be verified.');
+                setBalanceIssue(statement.openingVerified ? null : 'Provisional balance from available entries.');
             }
 
             // Voucher type summary counts
@@ -188,10 +201,12 @@ function LedgerDetail() {
             // Load Items sold/purchased in background
             loadItemsSummary(allVouchers);
         } catch (err: any) {
+            if (request !== ledgerRequest.current) return;
+            setLedger(null);
             console.error('Failed to load ledger details:', err);
             toast.error(err.message || 'Failed to load ledger');
         } finally {
-            setLoading(false);
+            if (request === ledgerRequest.current) setLoading(false);
         }
     }, [id, selectedCompany?.id, periodFrom, periodTo]);
 
@@ -388,7 +403,7 @@ function LedgerDetail() {
             if (v.voucher_type === 'Payment') payCount++;
         });
 
-        const closing = openingBalance + debits - credits;
+        const closing = (Math.round(openingBalance*100) + Math.round(debits*100) - Math.round(credits*100))/100;
 
         return {
             closingBalance: closing,
@@ -400,6 +415,19 @@ function LedgerDetail() {
             paymentsCount: payCount,
         };
     }, [transactions, openingBalance]);
+
+    const balanceBreakdown = (
+        <details className="ledger-math">
+            <summary>Balance calculation · {periodFrom} – {periodTo}</summary>
+            <dl>
+                <dt>Opening</dt><dd>{formatCurrency(openingBalance)} {openingBalance < 0 ? 'Cr' : 'Dr'}</dd>
+                <dt>+ Debit</dt><dd>{formatCurrency(totalDebits)}</dd>
+                <dt>− Credit</dt><dd>{formatCurrency(totalCredits)}</dd>
+                <dt>Closing</dt><dd>{formatCurrency(closingBalance)} {closingBalance < 0 ? 'Cr' : 'Dr'}</dd>
+            </dl>
+            <p>Credit balances are negative in this calculation. {balanceIssue && 'Provisional figures include only available ledger entries.'}</p>
+        </details>
+    );
 
     // Filter Transactions
     const filteredTransactions = useMemo(() => {
@@ -466,7 +494,7 @@ function LedgerDetail() {
             const amount = (value: number) => Math.abs(Number(value) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const partyName = ledger?.name || 'Party';
             const statement = await loadLedgerPeriod(supabase, selectedCompany.id, partyName,
-                ledger.opening_balance, exportFrom, exportTo, tallyClosing);
+                ledger.opening_balance, exportFrom, exportTo, tallyClosing, ledger.synced_at);
             const debit: string[][] = [], credit: string[][] = [];
             for (const voucher of statement.transactions) {
                 for (const entry of voucher.ledgerEntries) {
@@ -599,7 +627,7 @@ function LedgerDetail() {
             onRetry={update => phoneUpdates.retryPhone(ledger.id, update)} />
     );
 
-    if (loading && !ledger) {
+    if (loading) {
         return (
             <PageSkeleton />
         );
@@ -706,7 +734,7 @@ function LedgerDetail() {
                     {/* Closing Balance */}
                     <div className="border-r border-[#1E2B38]/60 pr-2">
                         <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">CLOSING BALANCE</p>
-                        <p className="text-2xl font-black text-[#00E599] mt-0.5 tracking-tight">{balanceVerified ? formatCurrency(closingBalance) : 'Unverified'}</p>
+                        <p className="text-2xl font-black text-[#00E599] mt-0.5 tracking-tight">{formatCurrency(Math.abs(closingBalance))}{!balanceVerified && <small className="block text-xs">{closingBalance < 0 ? 'Cr' : 'Dr'} · Calculated</small>}</p>
                         {balanceVerified && (
                             <p className="text-xs font-bold text-[#00E599] flex items-center gap-0.5 mt-0.5">
                                 <ArrowUpRight size={14} /> {closingBalance >= 0 ? 'To Collect (Dr)' : 'To Pay (Cr)'}
@@ -714,15 +742,15 @@ function LedgerDetail() {
                         )}
                         {balanceIssue && (
                             <p className="mt-1 text-xs text-slate-400">
-                                {balanceIssue}
-                                {tallyClosing !== null && <span className="block mt-1">Synced Tally closing {formatCurrency(tallyClosing)} {tallyClosing < 0 ? 'Cr' : 'Dr'}</span>}
+                                {balanceIssue} {calculationNote}
+                                {tallyClosing != null && <span className="block font-semibold">Last synced Tally balance · {formatCurrency(Math.abs(tallyClosing))} {tallyClosing < 0 ? 'Cr' : 'Dr'} {ledger?.synced_at && new Date(ledger.synced_at).toLocaleDateString('en-IN')}</span>}
                             </p>
                         )}
                     </div>
                     {/* Opening Balance */}
                     <div className="pl-1">
                         <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">OPENING BALANCE</p>
-                        <p className="text-2xl font-black text-white mt-0.5 tracking-tight">{openingVerified ? formatCurrency(openingBalance) : 'Unverified'}</p>
+                        <p className="text-2xl font-black text-white mt-0.5 tracking-tight">{formatCurrency(Math.abs(openingBalance))}<small className="block text-xs">{openingBalance < 0 ? 'Cr' : 'Dr'}{!openingVerified && ' · Calculated'}</small></p>
                         <div className="mt-1">
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#1A2634] text-slate-300">
                                 Credit Limit: {creditLimit > 0 ? formatCurrency(creditLimit) : 'Not Set'}
@@ -732,6 +760,7 @@ function LedgerDetail() {
                     </div>
                 </div>
 
+                {balanceBreakdown}
                 {/* Mobile 4 Action Cards Grid */}
                 <div className="ledger-detail-actions grid grid-cols-4 mx-3 mt-3">
                     <button
@@ -949,7 +978,7 @@ function LedgerDetail() {
                                                 {formatCurrency(amt)}
                                             </p>
                                             <p className="text-[9px] text-slate-400 mt-0.5">
-                                                {v.ledgerEntries.length === 0 ? 'Unverified' : v.ledgerDebit && v.ledgerCredit ? 'Debit / Credit' : v.ledgerDebit ? 'Debit' : 'Credit'}
+                                                {v.ledgerEntries.length === 0 ? 'Entry missing' : v.ledgerDebit && v.ledgerCredit ? 'Debit / Credit' : v.ledgerDebit ? 'Debit' : 'Credit'}
                                             </p>
                                         </div>
                                     </div>
@@ -1190,7 +1219,7 @@ function LedgerDetail() {
                                 <h1 className="text-sm font-black text-[var(--on-surface)] tracking-tight truncate max-w-[150px] lg:max-w-[220px] xl:max-w-[300px]">{ledger.name}</h1>
                             </div>
                             <p className="text-[10px] text-[var(--text-muted)] truncate flex items-center gap-1">
-                                <span>Closing: <span className="font-bold text-[#00A36C] dark:text-[#00E599]">{balanceVerified ? formatCurrency(closingBalance) : 'Unverified'}</span></span>
+                                <span>Closing: <span className="font-bold text-[#00A36C] dark:text-[#00E599]">{formatCurrency(Math.abs(closingBalance))}{!balanceVerified && <small className="block text-xs">{closingBalance < 0 ? 'Cr' : 'Dr'} · Calculated</small>}</span></span>
                                 <span className="hidden lg:inline-flex items-center gap-1">
                                     <span>•</span>
                                     {partyPhone ? (
@@ -1301,11 +1330,12 @@ function LedgerDetail() {
                     <div className="space-y-5">
                         {/* 3. Three Balance / Info Cards in Grid (Desktop) */}
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="col-span-full">{balanceBreakdown}</div>
                             {/* Card 1: OPENING BALANCE */}
                             <div className="p-5 rounded-2xl bg-[#121B24] border border-[#1E2B38] shadow-xs">
                                 <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">OPENING BALANCE</p>
-                                <p className="text-3xl font-black text-white mt-2 tracking-tight">{openingVerified ? formatCurrency(openingBalance) : 'Unverified'}</p>
-                                <p className="text-xs text-slate-500 mt-2">Financial Year {selectedFY || '2025-2026'}</p>
+                                <p className="text-3xl font-black text-white mt-2 tracking-tight">{formatCurrency(Math.abs(openingBalance))}<small className="block text-xs">{openingBalance < 0 ? 'Cr' : 'Dr'}{!openingVerified && ' · Calculated'}</small></p>
+                                <p className="text-xs text-slate-500 mt-2">{periodFrom} to {periodTo}</p>
                             </div>
 
                             {/* Card 2: CLOSING BALANCE (Emerald Border & Highlight) */}
@@ -1318,11 +1348,11 @@ function LedgerDetail() {
                                         </span>
                                     )}
                                 </div>
-                                <p className="text-3xl font-black text-[#00E599] mt-2 tracking-tight">{balanceVerified ? formatCurrency(closingBalance) : 'Unverified'}</p>
+                                <p className="text-3xl font-black text-[#00E599] mt-2 tracking-tight">{formatCurrency(Math.abs(closingBalance))}{!balanceVerified && <small className="block text-xs">{closingBalance < 0 ? 'Cr' : 'Dr'} · Calculated</small>}</p>
                                 {balanceIssue ? (
                                     <p className="mt-2 text-xs text-slate-400">
-                                        {balanceIssue}
-                                        {tallyClosing !== null && <span className="block mt-1">Synced Tally closing {formatCurrency(tallyClosing)} {tallyClosing < 0 ? 'Cr' : 'Dr'}</span>}
+                                        {balanceIssue} {calculationNote}
+                                {tallyClosing != null && <span className="block font-semibold">Last synced Tally balance · {formatCurrency(Math.abs(tallyClosing))} {tallyClosing < 0 ? 'Cr' : 'Dr'} {ledger?.synced_at && new Date(ledger.synced_at).toLocaleDateString('en-IN')}</span>}
                                     </p>
                                 ) : (
                                     <p className="text-xs text-slate-400 mt-2 flex items-center gap-1.5">
@@ -1487,7 +1517,7 @@ function LedgerDetail() {
                                                     {formatCurrency(amt)}
                                                 </p>
                                                 <p className="text-[10px] font-black uppercase text-slate-500 tracking-wider">
-                                                    {v.ledgerEntries.length === 0 ? 'Unverified' : v.ledgerDebit && v.ledgerCredit ? 'Debit / Credit' : v.ledgerDebit ? 'Debit' : 'Credit'}
+                                                    {v.ledgerEntries.length === 0 ? 'Entry missing' : v.ledgerDebit && v.ledgerCredit ? 'Debit / Credit' : v.ledgerDebit ? 'Debit' : 'Credit'}
                                                 </p>
                                             </div>
                                             <ChevronRight size={18} className="text-slate-500 group-hover:text-white transition-colors" />

@@ -46,3 +46,9 @@
   .dark .ledger-detail-actions > button span { color: #c1d4db; }
   .dark .ledger-detail-transaction { border-color: #29434e; }
 }
+
+.ledger-math{margin:10px 12px;border-radius:12px;padding:12px;font-size:13px;background:var(--surface);border:1px solid var(--border);color:var(--on-surface)}
+.ledger-math summary{cursor:pointer;font-weight:600}
+.ledger-math dl{display:grid;grid-template-columns:1fr auto;gap:6px;padding:12px 0;font-variant-numeric:tabular-nums}
+.ledger-math dd{text-align:right}.ledger-math dl>:nth-last-child(-n+2){font-weight:700;border-top:1px solid var(--border);padding-top:7px}
+.ledger-math p{color:var(--on-surface-variant);font-size:12px}

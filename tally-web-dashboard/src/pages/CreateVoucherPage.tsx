@@ -1,3 +1,4 @@
+import '../styles/MobileEntry.css';
 import { SearchPicker } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -479,7 +480,7 @@ function EntryForm({userId}:{userId?:string}) {
     // Step 1: Voucher Type Selection
     if (step === 'type') {
         return (
-            <div className="min-h-screen bg-[var(--background)] p-4 md:p-6 pb-24">
+            <div className="mobile-entry-form min-h-screen bg-[var(--background)] p-4 md:p-6 pb-24">
                 <div className="max-w-4xl mx-auto">
                     <div className="mb-6 flex items-center gap-3">
                         <button
@@ -520,7 +521,7 @@ function EntryForm({userId}:{userId?:string}) {
 
     // Step 2: Voucher Form
     return (
-        <div className="min-h-screen bg-[var(--background)] pb-32 font-sans">
+        <div className="mobile-entry-form min-h-screen bg-[var(--background)] pb-32 font-sans">
             <header className="sticky top-0 z-40 bg-[var(--background)]/90 backdrop-blur-xl border-b border-[var(--border)] px-3 sm:px-6 py-3">
                 <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -555,7 +556,7 @@ function EntryForm({userId}:{userId?:string}) {
 
             <div className="max-w-4xl mx-auto p-4 md:p-6 space-y-5">
                 {/* Inline Voucher Type Switcher */}
-                <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4">
+                <div className="entry-types bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4">
                     <span className={LABEL_CLS}>Voucher Type</span>
                     <div className="flex gap-2 flex-wrap">
                         {VOUCHER_TYPES.map(({ type }) => (
@@ -575,6 +576,48 @@ function EntryForm({userId}:{userId?:string}) {
                         ))}
                     </div>
                 </div>
+
+                {/* Money Voucher (Receipt / Payment) */}
+                {isMoneyVoucher && (
+                    <div className={`entry-money ${voucherType === 'Receipt' ? 'entry-receipt' : 'entry-payment'} bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-3`}>
+                        <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
+                            <IndianRupee size={12} /> {voucherType === 'Receipt' ? 'Money received' : 'Money paid'}
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className={LABEL_CLS}>Cash / Bank Ledger</label>
+                                <select
+                                    aria-label="Cash / Bank Ledger"
+                                    value={cashBankLedger}
+                                    onChange={e => setCashBankLedger(e.target.value)}
+                                    className={INPUT_CLS}
+                                >
+                                    <option value="">Select cash or bank ledger</option>
+                                    {cashBankLedgers.map(l => (
+                                        <option key={l.id} value={l.name}>{l.name} ({l.parent})</option>
+                                    ))}
+                                </select>
+                                <span className="mt-1 block text-xs text-[var(--text-muted)]">
+                                    {ledgerError || (!cashBankLedgers.length ? 'No cash/bank ledger synced yet.' : 'Synced Tally cash & bank accounts')}
+                                </span>
+                            </div>
+                            <div>
+                                <label className={LABEL_CLS}>Amount (₹)</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    aria-label="Amount" enterKeyHint="next"
+                                    value={amount}
+                                    onChange={e => setAmount(e.target.value)}
+                                    placeholder="0.00"
+                                    className={`${INPUT_CLS} font-mono font-bold text-base`}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* Basic Details */}
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
@@ -744,54 +787,12 @@ function EntryForm({userId}:{userId?:string}) {
                                 value={narration}
                                 onChange={(e) => setNarration(e.target.value)}
                                 placeholder="Optional multi-line notes..."
-                                rows={3}
+                                rows={2}
                                 className={`${INPUT_CLS} resize-y`}
                             />
                         </div>
                     </div>
                 </div>
-
-                {/* Money Voucher (Receipt / Payment) */}
-                {isMoneyVoucher && (
-                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
-                            <IndianRupee size={12} /> Amount &amp; Cash / Bank
-                        </div>
-                        <div className="grid sm:grid-cols-2 gap-4">
-                            <div>
-                                <label className={LABEL_CLS}>Cash / Bank Ledger</label>
-                                <select
-                                    aria-label="Cash / Bank Ledger"
-                                    value={cashBankLedger}
-                                    onChange={e => setCashBankLedger(e.target.value)}
-                                    className={INPUT_CLS}
-                                >
-                                    <option value="">Select cash or bank ledger</option>
-                                    {cashBankLedgers.map(l => (
-                                        <option key={l.id} value={l.name}>{l.name} ({l.parent})</option>
-                                    ))}
-                                </select>
-                                <span className="mt-1 block text-xs text-[var(--text-muted)]">
-                                    {ledgerError || (!cashBankLedgers.length ? 'No cash/bank ledger synced yet.' : 'Synced Tally cash & bank accounts')}
-                                </span>
-                            </div>
-                            <div>
-                                <label className={LABEL_CLS}>Amount (₹)</label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="0.01"
-                                    inputMode="decimal"
-                                    aria-label="Amount"
-                                    value={amount}
-                                    onChange={e => setAmount(e.target.value)}
-                                    placeholder="0.00"
-                                    className={`${INPUT_CLS} font-mono font-bold text-base`}
-                                />
-                            </div>
-                        </div>
-                    </div>
-                )}
 
                 {/* Ledger Entries (Contra / Journal) */}
                 {isLedgerVoucher && (
@@ -1180,7 +1181,7 @@ function EntryForm({userId}:{userId?:string}) {
             </div>
 
             {/* Sticky Bottom Bar */}
-            <div className="sticky bottom-0 z-40 mt-6 p-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
+            <div className="entry-save sticky bottom-0 z-40 mt-6 p-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
                 <div className="max-w-4xl mx-auto flex items-center gap-3">
                     <button
                         type="button"

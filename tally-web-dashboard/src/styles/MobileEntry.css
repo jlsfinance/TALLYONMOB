@@ -1,0 +1,33 @@
+@media(max-width:767px) {
+  .app-content:has(.mobile-entry-form){padding:0!important;min-width:0}
+  .mobile-entry-form{--entry-tint:#1263bc;min-height:100dvh;padding-bottom:calc(90px + env(safe-area-inset-bottom));font-variant-numeric:tabular-nums}
+  .mobile-entry-form:has(.entry-receipt){--entry-tint:#047857}
+  .mobile-entry-form:has(.entry-payment){--entry-tint:#b54718}
+  .mobile-entry-form>.sticky.top-0{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;box-shadow:0 2px 10px #102b4810}
+  .mobile-entry-form>.sticky.top-0 button{min-height:42px;min-width:42px}
+  .mobile-entry-form>header h1,.mobile-entry-form>.sticky h1{font-size:18px;font-weight:700;letter-spacing:-.025em}
+  .mobile-entry-form>.max-w-4xl,.mobile-entry-form>.max-w-5xl{padding:12px}
+  .mobile-entry-form>:is(.max-w-4xl,.max-w-5xl)>div.rounded-2xl{
+    padding:15px;border-radius:18px;box-shadow:0 2px 5px #102b4806;margin-top:12px;min-width:0}
+  .mobile-entry-form>.max-w-4xl>div.entry-types{margin:0;padding:0;box-shadow:none;background:transparent;border:0}
+  .entry-types>span{display:none}
+  .entry-types>div{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:7px;padding:2px 0;scroll-snap-type:x proximity}
+  .entry-types button{scroll-snap-align:start;flex:none;min-height:42px;border-radius:22px;text-transform:none;font-size:14px;font-weight:600;letter-spacing:0}
+  .entry-types button[aria-pressed=true]{background:var(--entry-tint);color:#fff;order:-1}
+  .mobile-entry-form :is(input,select,textarea):not([type=checkbox],[type=radio],[type=file],[type=hidden]){
+    min-height:46px;min-width:0;max-width:100%;font-size:16px;line-height:1.35;scroll-margin-block:105px 130px;border-radius:12px}
+  .mobile-entry-form :is(input,textarea,select):focus-visible{outline:2px solid var(--entry-tint);outline-offset:2px}
+  .mobile-entry-form .grid>*{min-width:0}
+  .mobile-entry-form .entry-money{background:linear-gradient(155deg,color-mix(in srgb,var(--entry-tint) 9%,var(--surface)),var(--surface) 74%)}
+  .entry-money>.grid{display:flex;flex-direction:column-reverse;gap:12px}
+  .entry-money>.grid>div:last-child label{display:none}
+  .entry-money>.grid>div:last-child{display:flex;align-items:center;gap:7px;border-bottom:1px solid var(--border);padding-bottom:6px}
+  .entry-money>.grid>div:last-child:before{content:'₹';font-size:26px;font-weight:600;color:var(--entry-tint)}
+  .mobile-entry-form .entry-money input[aria-label=Amount]{font-family:inherit;font-size:30px;font-weight:700;letter-spacing:-.03em;background:none;border:none;box-shadow:none;padding:4px}
+  .mobile-entry-form>.entry-save{position:fixed;inset:auto 0 0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));margin:0;border-top:1px solid var(--border);box-shadow:0 -5px 22px #102b480b}
+  .mobile-entry-form>.entry-save.sticky{background:var(--surface)}
+  .entry-save.sticky button{min-height:48px;text-transform:none;letter-spacing:0;font-size:14px;font-weight:650;border-radius:14px}
+  .entry-save.sticky button:last-child{background:var(--entry-tint);color:white}
+  .mobile-entry-form button{touch-action:manipulation}
+  .mobile-entry-form button:active{opacity:.82}
+}
