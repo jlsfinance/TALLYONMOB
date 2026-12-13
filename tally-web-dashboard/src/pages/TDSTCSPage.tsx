@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useMemo, useCallback, useEffect } from "react";
 import {
   LayoutDashboard,
@@ -1394,16 +1395,7 @@ export default function TDSTCSPage() {
 
               {/* Toolbar */}
               <div className="flex flex-wrap items-center gap-2 md:gap-3 mb-3 md:mb-4">
-                <div className="relative flex-1 min-w-[140px] md:min-w-[200px]">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 md:left-3" />
-                  <input
-                    type="text"
-                    placeholder="Search by name or PAN..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-zinc-800/50 border border-zinc-700 rounded-lg pl-8 pr-2.5 py-1.5 md:pl-9 md:pr-3 md:py-2 text-[11px] md:text-sm text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"
-                  />
-                </div>
+                <div className="relative flex-1 min-w-[140px] md:min-w-[200px]"><PageSearch placeholder="Search by name or PAN..." value={searchQuery} onValue={setSearchQuery} /></div>
                 <div className="relative">
                   <Filter size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 md:left-3" />
                   <select
@@ -1627,16 +1619,7 @@ export default function TDSTCSPage() {
 
               {/* Toolbar */}
               <div className="flex flex-wrap items-center gap-2 md:gap-3 mb-3 md:mb-4">
-                <div className="relative flex-1 min-w-[140px] md:min-w-[200px]">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 md:left-3" />
-                  <input
-                    type="text"
-                    placeholder="Search by name or PAN..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-zinc-800/50 border border-zinc-700 rounded-lg pl-8 pr-2.5 py-1.5 md:pl-9 md:pr-3 md:py-2 text-[11px] md:text-sm text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"
-                  />
-                </div>
+                <div className="relative flex-1 min-w-[140px] md:min-w-[200px]"><PageSearch placeholder="Search by name or PAN..." value={searchQuery} onValue={setSearchQuery} /></div>
                 <div className="relative">
                   <Filter size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 md:left-3" />
                   <select
@@ -1862,16 +1845,7 @@ export default function TDSTCSPage() {
 
               {/* Toolbar */}
               <div className="flex flex-wrap items-center gap-2 md:gap-3 mb-3 md:mb-4">
-                <div className="relative flex-1 min-w-[140px] md:min-w-[200px]">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 md:left-3" />
-                  <input
-                    type="text"
-                    placeholder="Search by name or PAN..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-zinc-800/50 border border-zinc-700 rounded-lg pl-8 pr-2.5 py-1.5 md:pl-9 md:pr-3 md:py-2 text-[11px] md:text-sm text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none"
-                  />
-                </div>
+                <div className="relative flex-1 min-w-[140px] md:min-w-[200px]"><PageSearch placeholder="Search by name or PAN..." value={searchQuery} onValue={setSearchQuery} /></div>
                 <div className="relative">
                   <Filter size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 md:left-3" />
                   <select

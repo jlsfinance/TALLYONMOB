@@ -347,8 +347,10 @@ export function extractItemMeta(item) {
     };
 }
 
-export function formatItemSubLine(item) {
+export function formatItemSubLine(item, hidden = []) {
     const m = extractItemMeta(item);
+    const fields = {description:'description',batch:'batchName',godown:'godownName',mfg:'mfgDate',expiry:'expiryDate',track:'trackingNumber',order:'orderNumber',cost:'costCentre'};
+    if (Array.isArray(hidden)) for (const key of hidden) if (fields[key]) m[fields[key]] = '';
     const meta = [
         m.batchName ? `Batch: ${m.batchName}` : '',
         m.godownName ? `Godown: ${m.godownName}` : '',

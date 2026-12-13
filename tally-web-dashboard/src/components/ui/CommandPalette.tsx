@@ -5,7 +5,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useHotkeys, useSequenceHotkeys } from '@/hooks/useHotkeys';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-    Search, LayoutDashboard, FileText, Users, TrendingUp, Package,
+    Search, X, LayoutDashboard, FileText, Users, TrendingUp, Package,
     BarChart3, Scale, Box, Bot, Settings, Sun, Moon, RefreshCw, Plus
 } from 'lucide-react';
 
@@ -16,8 +16,8 @@ export const CommandPalette: React.FC = () => {
     const { appMode } = useAuth() as any;
 
     // Toggle palette
-    useHotkeys('ctrl+k', () => setOpen(prev => !prev), { enableOnInputs: true });
-    useHotkeys('meta+k', () => setOpen(prev => !prev), { enableOnInputs: true });
+    useHotkeys('ctrl+shift+k', () => { if (!open) document.dispatchEvent(new Event('syncora:close-search')); setOpen(!open); }, { enableOnInputs: true });
+    useHotkeys('meta+shift+k', () => { if (!open) document.dispatchEvent(new Event('syncora:close-search')); setOpen(!open); }, { enableOnInputs: true });
 
     // Global navigation shortcuts
     const homePath = appMode === 'billing' ? '/billing' : '/dashboard';
@@ -43,6 +43,13 @@ export const CommandPalette: React.FC = () => {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
+    useEffect(() => {
+        if (!open) return;
+        const dismiss = (e: Event) => { e.preventDefault(); setOpen(false); };
+        document.addEventListener('syncora:close-search', dismiss);
+        return () => document.removeEventListener('syncora:close-search', dismiss);
+    }, [open]);
+
     if (!open) return null;
 
     const runCommand = (action: () => void) => {
@@ -51,28 +58,22 @@ export const CommandPalette: React.FC = () => {
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh] px-4">
+        <div className="sync-search-layer fixed inset-0 z-[10030] flex items-start justify-center">
             {/* Backdrop */}
             <div 
                 className="fixed inset-0 bg-black/70 backdrop-blur-sm transition-opacity"
                 onClick={() => setOpen(false)}
             />
 
-            {/* Swiss Typographic Brutalism Command Dialog */}
-            <div className="relative w-full max-w-[640px] bg-[var(--surface)] border-2 border-[var(--on-background)] shadow-[8px_8px_0px_0px_var(--on-background)] text-[var(--on-background)] overflow-hidden rounded-[2px] transition-all">
+            <div className="sync-search-results relative w-full max-w-lg rounded-2xl bg-[var(--surface)] text-[var(--on-surface)] shadow-xl overflow-hidden">
                 <Command label="Global Command Menu" className="flex flex-col">
-                    <div className="flex items-center border-b-2 border-[var(--on-background)] px-4 py-3 bg-[var(--surface-container)]">
-                        <Search className="mr-3 h-5 w-5 shrink-0 opacity-70 text-[var(--on-background)]" />
-                        <Command.Input 
-                            autoFocus
-                            placeholder="Type a command or search page..." 
-                            className="flex h-10 w-full bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)] font-mono text-[var(--on-background)]"
-                        />
-                        <div className="flex items-center gap-1 ml-2 border border-[var(--on-background)] px-2 py-0.5 bg-[var(--surface)] text-[10px] font-mono font-bold uppercase tracking-wider shadow-[2px_2px_0px_var(--on-background)]">
-                            ESC
+                    <div className="sync-search-global">
+                        <div className="sync-search-field">
+                            <Search size={18} aria-hidden />
+                            <Command.Input autoFocus placeholder="Type a command or search page..." />
+                            <button type="button" aria-label="Close search" onClick={() => setOpen(false)}><X size={19} /></button>
                         </div>
                     </div>
-
                     <Command.List className="max-h-[360px] overflow-y-auto p-2 font-mono scrollbar-thin">
                         <Command.Empty className="py-6 text-center text-sm text-[var(--text-muted)]">
                             No matching commands found.
@@ -196,7 +197,7 @@ export const CommandPalette: React.FC = () => {
                         <span>↑↓ to navigate</span>
                         <span>[Enter] to select</span>
                         <span>[Esc] to exit</span>
-                        <span className="ml-auto text-[10px] opacity-75 border border-[var(--on-background)] px-1.5 py-0.5 bg-[var(--surface)] shadow-[1px_1px_0px_var(--on-background)] font-mono">Ctrl + K</span>
+                        <span className="ml-auto text-[10px] opacity-75 border border-[var(--on-background)] px-1.5 py-0.5 bg-[var(--surface)] shadow-[1px_1px_0px_var(--on-background)] font-mono">Ctrl + Shift + K</span>
                     </div>
                 </Command>
             </div>

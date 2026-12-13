@@ -5,6 +5,7 @@ import App from './App'
 import AppErrorBoundary from './components/common/AppErrorBoundary'
 import './index.css'
 import './styles/AndroidExpressive.css'
+import './styles/Workspace.css'
 import { initializeAndroidExperience } from './lib/androidExperience'
 
 initializeAndroidExperience()
@@ -118,6 +119,7 @@ if (Capacitor.isNativePlatform()) {
             }
 
             CapApp.addListener('backButton', ({ canGoBack }) => {
+                if (!document.dispatchEvent(new Event('syncora:close-search', {cancelable:true}))) return;
                 if (canGoBack) {
                     window.history.back()
                 } else {

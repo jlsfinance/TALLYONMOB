@@ -1,3 +1,4 @@
+import { SearchPicker } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
@@ -587,28 +588,12 @@ export default function CreateVoucherPage() {
                         {!isLedgerVoucher && (
                             <div
                                 className="relative sm:col-span-2"
-                                onBlur={event => {
-                                    if (!event.currentTarget.contains(event.relatedTarget)) setShowPartyDropdown(false);
-                                }}
+
                             >
                                 <label className={LABEL_CLS}>Party / Ledger</label>
-                                <div className="relative">
-                                    <Users className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-                                    <input
-                                        type="text"
-                                        aria-label="Party Name"
-                                        value={partyName}
-                                        onChange={(e) => {
-                                            setPartyName(e.target.value);
-                                            setPartySearch(e.target.value);
-                                            setShowPartyDropdown(true);
-                                        }}
-                                        onFocus={() => setShowPartyDropdown(true)}
-                                        onKeyDown={event => { if (event.key === 'Escape') setShowPartyDropdown(false); }}
-                                        placeholder="Select or type party name"
-                                        className={`${INPUT_CLS} pl-10`}
-                                    />
-                                </div>
+                                <SearchPicker open={showPartyDropdown} onOpen={() => setShowPartyDropdown(true)}
+                                    onClose={() => setShowPartyDropdown(false)} label="Party Name" placeholder="Select or type party name"
+                                    value={partyName} onValue={text => { setPartyName(text); setPartySearch(text); }}>
                                 {showPartyDropdown && filteredParties.length > 0 && (
                                     <div className="absolute z-30 w-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-xl max-h-52 overflow-y-auto">
                                         {filteredParties.map(p => {
@@ -617,7 +602,7 @@ export default function CreateVoucherPage() {
                                                 <button
                                                     key={p.id}
                                                     type="button"
-                                                    onMouseDown={(e) => {
+                                                    onClick={(e) => {
                                                         e.preventDefault();
                                                         applyPartyDefaults(p.name);
                                                         setShowPartyDropdown(false);
@@ -633,6 +618,7 @@ export default function CreateVoucherPage() {
                                         })}
                                     </div>
                                 )}
+                                </SearchPicker>
                             </div>
                         )}
 
@@ -907,28 +893,21 @@ export default function CreateVoucherPage() {
                                     <div key={i} className="bg-[var(--surface-variant)]/50 border border-[var(--border)] rounded-2xl p-4 space-y-3">
                                         <div className="flex items-center gap-2">
                                             <div className="relative flex-1 min-w-0">
-                                                <input
-                                                    type="text"
-                                                    aria-label={`Item ${i + 1}`}
-                                                    value={entry.item_name}
-                                                    onChange={(e) => {
-                                                        updateStockEntry(i, 'item_name', e.target.value);
-                                                        setShowItemDropdown(i);
-                                                        const match = allStockItems.find(s => s.name.toLowerCase() === e.target.value.toLowerCase());
+                                                <SearchPicker open={showItemDropdown === i} onOpen={() => setShowItemDropdown(i)}
+                                                    onClose={() => setShowItemDropdown(null)} label={`Item ${i + 1}`}
+                                                    placeholder="Search stock item..." value={entry.item_name}
+                                                    onValue={text => {
+                                                        updateStockEntry(i, 'item_name', text);
+                                                        const match = allStockItems.find(s => s.name.toLowerCase() === text.toLowerCase());
                                                         if (match) selectStockItem(i, match);
-                                                    }}
-                                                    onFocus={() => setShowItemDropdown(i)}
-                                                    onBlur={() => setTimeout(() => setShowItemDropdown(null), 150)}
-                                                    placeholder="Search stock item..."
-                                                    className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl py-2 px-3 text-sm font-bold text-[var(--on-surface)] focus:border-[var(--primary)] focus:outline-none"
-                                                />
+                                                    }}>
                                                 {showItemDropdown === i && itemSuggestions(i).length > 0 && (
                                                     <div className="absolute z-30 w-full mt-1 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-2xl max-h-48 overflow-y-auto">
                                                         {itemSuggestions(i).map(s => (
                                                             <button
                                                                 key={s.id}
                                                                 type="button"
-                                                                onMouseDown={(e) => {
+                                                                onClick={(e) => {
                                                                     e.preventDefault();
                                                                     selectStockItem(i, s);
                                                                     setShowItemDropdown(null);
@@ -943,6 +922,7 @@ export default function CreateVoucherPage() {
                                                         ))}
                                                     </div>
                                                 )}
+                                                </SearchPicker>
                                             </div>
                                             <button
                                                 type="button"

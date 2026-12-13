@@ -1,3 +1,5 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -113,8 +115,8 @@ export default function PurchasesPage() {
             refetchInterval: 60 * 1000,
             cacheTime: 60 * 60 * 1000,
             keepPreviousData: true,
-            refetchOnWindowFocus: false,
-            refetchOnMount: false,
+            refetchOnWindowFocus: true,
+            refetchOnMount: true,
         }
     );
 
@@ -141,7 +143,6 @@ export default function PurchasesPage() {
         p.voucher_number?.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
-    const [showSearch, setShowSearch] = useState(false);
 
     const monthAggs = useMemo(() => {
         return monthsInFy.map((m) => {
@@ -163,41 +164,13 @@ export default function PurchasesPage() {
         <div className="space-y-4 max-w-7xl mx-auto pb-24">
             <HeaderPortal type="title">
                 <div>
-                    <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none">Expense Stream</h1>
+                    <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none">Purchases</h1>
                     <p className="hidden md:block text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest mt-0.5">{selectedCompany.name}</p>
                 </div>
             </HeaderPortal>
 
             <HeaderPortal type="search">
-                <div className="flex items-center gap-2">
-                    <AnimatePresence>
-                        {showSearch ? (
-                            <motion.div
-                                initial={{ width: 0, opacity: 0 }}
-                                animate={{ width: '200px', opacity: 1 }}
-                                exit={{ width: 0, opacity: 0 }}
-                                className="relative overflow-hidden"
-                            >
-                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--primary)]" />
-                                <input
-                                    autoFocus
-                                    placeholder="Search..."
-                                    value={searchTerm}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    onBlur={() => !searchTerm && setShowSearch(false)}
-                                    className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-1.5 pl-9 pr-3 text-[11px] font-bold text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
-                                />
-                            </motion.div>
-                        ) : (
-                            <button
-                                onClick={() => setShowSearch(true)}
-                                className="p-2 rounded-xl hover:bg-[var(--surface-variant)] text-[var(--text-muted)] hover:text-[var(--primary)] transition-all"
-                            >
-                                <Search size={18} />
-                            </button>
-                        )}
-                    </AnimatePresence>
-                </div>
+                <PageSearch iconOnly label="Search purchases" placeholder="Search supplier or bill number" value={searchTerm} onValue={setSearchTerm} />
             </HeaderPortal>
 
             <HeaderPortal type="actions">
@@ -303,7 +276,7 @@ export default function PurchasesPage() {
             <AnimatePresence mode="wait">
                 {loading ? (
                     <div className="flex flex-col items-center justify-center py-24">
-                        <Spinner size="md" />
+                        <PageSkeleton />
                     </div>
                 ) : filteredPurchases.length === 0 ? (
                     <EmptyState

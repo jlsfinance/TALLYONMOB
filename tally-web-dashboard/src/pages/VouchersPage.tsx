@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -93,8 +94,6 @@ export default function VouchersPage() {
     const [selectedType, setSelectedType] = useState(stateType || searchParams.get('type') || 'all');
     const { selectedFY: selectedFy, setSelectedFY: setSelectedFy } = useFY();
     const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
-    const [showSearch, setShowSearch] = useState(false);
-    const searchRef = useRef<HTMLInputElement>(null);
 
     // ── Additional Filters ──
     const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -250,7 +249,7 @@ export default function VouchersPage() {
             });
             return combined;
         },
-        { enabled: !!selectedCompany?.id && !!selectedFy, staleTime: 60 * 1000, refetchInterval: 60 * 1000, refetchOnWindowFocus: false }
+        { enabled: !!selectedCompany?.id && !!selectedFy, staleTime: 60 * 1000, refetchInterval: 60 * 1000, refetchOnWindowFocus: true }
     );
 
     // ── Compute month aggregates ──
@@ -391,7 +390,7 @@ export default function VouchersPage() {
         switch (key) {
             case 'type': setSelectedType('all'); break;
             case 'month': setSelectedMonth(null); break;
-            case 'search': setSearchTerm(''); setShowSearch(false); break;
+            case 'search': setSearchTerm(''); break;
             case 'dateRange': setDateRange('all'); setCustomStart(''); setCustomEnd(''); break;
             case 'amount': setMinAmount(''); setMaxAmount(''); break;
             case 'sync': setSyncStatus('all'); break;
@@ -468,23 +467,7 @@ export default function VouchersPage() {
 
             <HeaderPortal type="search">
                 <div className="flex items-center gap-1.5">
-                    <div className="voucher-desktop-search relative">
-                        <input
-                            ref={searchRef}
-                            placeholder="Search party, voucher..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-[140px] md:w-[200px] bg-[var(--surface-variant)] border border-[var(--border)] rounded-lg py-1.5 pl-7 pr-2 text-[11px] font-medium text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] placeholder:text-[var(--text-muted)]"
-                        />
-                        <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                        {searchTerm && (
-                            <button onClick={() => { setSearchTerm(''); searchRef.current?.focus(); }}
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--on-surface)]">
-                                <X size={12} />
-                            </button>
-                        )}
-                    </div>
-                    <button type="button" onClick={() => setShowSearch(value => !value)} className="md:hidden voucher-header-icon" aria-label="Search vouchers" aria-expanded={showSearch}><Search size={17} /></button>
+                    <PageSearch iconOnly label="Search vouchers" placeholder="Search party or voucher" value={searchTerm} onValue={setSearchTerm} />
                     <button onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
                         className={`p-1.5 rounded-lg transition-all ${showAdvancedFilters ? 'bg-[var(--primary)] text-white' : 'hover:bg-[var(--surface-variant)] text-[var(--text-muted)]'}`}>
                         <SlidersHorizontal size={15} />
@@ -514,13 +497,7 @@ export default function VouchersPage() {
                 </div>
             </HeaderPortal>
 
-            {showSearch && (
-                <div className="md:hidden voucher-mobile-search">
-                    <Search size={16} aria-hidden="true" />
-                    <input autoFocus aria-label="Search vouchers" placeholder="Search party or voucher" value={searchTerm} onChange={e => setSearchTerm(e.target.value)} />
-                    <button type="button" aria-label="Close search" onClick={() => { setSearchTerm(''); setShowSearch(false); }}><X size={16} /></button>
-                </div>
-            )}
+
 
             {/* ── VOUCHER TYPE ROW ── */}
             <div className="px-1 mb-2 bg-[var(--surface)]/90 pt-0.5">

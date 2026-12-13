@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/insforge';
@@ -66,10 +67,7 @@ export default function WhatsAppInvoicePage() {
                 <p className="text-xs text-[var(--text-muted)]">Send sales invoices via WhatsApp with PDF</p>
             </div>
 
-            <div className="relative">
-                <Send size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search invoices..." className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)] text-xs" />
-            </div>
+            <div className="relative"><PageSearch placeholder="Search invoices..." value={search} onValue={setSearch} /></div>
 
             <div className="space-y-2">
                 {filtered.map(v => {

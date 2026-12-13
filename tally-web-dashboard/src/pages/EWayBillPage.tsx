@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/insforge';
@@ -236,13 +237,7 @@ export default function EWayBillPage() {
 
             {activeTab === 'generate' && !showForm && (
                 <>
-                    <div className="relative mb-4">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-                        <input type="text" placeholder="Search invoices..." value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full pl-10 pr-4 py-2.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg text-sm text-[var(--on-surface)]"
-                        />
-                    </div>
+                    <div className="relative mb-4"><PageSearch placeholder="Search invoices..." value={searchQuery} onValue={setSearchQuery} /></div>
 
                     {loading ? (
                         <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-blue-400 animate-spin" /></div>

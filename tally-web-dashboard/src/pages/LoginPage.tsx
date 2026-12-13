@@ -108,7 +108,9 @@ export default function LoginPage() {
             }
         } catch (error: any) {
             console.error('Login Error:', error);
-            const errorMsg = error.message || 'Unknown error';
+            const errorMsg = /unexpected end of json|failed to execute 'json'|failed to fetch|networkerror|unexpected token.*</i.test(error?.message || '')
+                ? 'Sign-in service is unavailable. Please check the connection and try again.'
+                : error.message || 'Unknown error';
             toast.error(`Request Failed: ${errorMsg}`);
         } finally {
             setLoading(false);

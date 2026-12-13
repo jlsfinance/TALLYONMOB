@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -7,7 +8,7 @@ import { Package, Search, AlertTriangle, Grid, List as ListIcon, TrendingUp, Fil
 import toast from 'react-hot-toast';
 
 import { Card, Badge, Spinner, EmptyState, MetricCard, ListItem } from '../components/ui/GlassUI';
-import { SkeletonTable } from '../components/ui/Skeleton';
+import { PageSkeleton, SkeletonTable } from '../components/ui/Skeleton';
 import { motion, AnimatePresence } from 'framer-motion';
 import { subDays, format } from 'date-fns';
 import { HeaderPortal } from '../components/layout/HeaderPortal';
@@ -66,7 +67,7 @@ export default function StockPage() {
         {
             enabled: !!selectedCompany?.id,
             staleTime: 3 * 60 * 1000,
-            refetchOnWindowFocus: false,
+            refetchOnWindowFocus: true,
         }
     );
 
@@ -218,7 +219,6 @@ export default function StockPage() {
         }
     };
 
-    const [showSearch, setShowSearch] = useState(false);
 
     if (!selectedCompany) return null;
 
@@ -232,35 +232,7 @@ export default function StockPage() {
             </HeaderPortal>
 
             <HeaderPortal type="search">
-                <div className="flex items-center gap-2">
-                    <AnimatePresence>
-                        {showSearch ? (
-                            <motion.div
-                                initial={{ width: 0, opacity: 0 }}
-                                animate={{ width: '200px', opacity: 1 }}
-                                exit={{ width: 0, opacity: 0 }}
-                                className="relative overflow-hidden"
-                            >
-                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--primary)]" />
-                                <input
-                                    autoFocus
-                                    placeholder="Search..."
-                                    value={searchTerm}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    onBlur={() => !searchTerm && setShowSearch(false)}
-                                    className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-1.5 pl-9 pr-3 text-[11px] font-bold text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
-                                />
-                            </motion.div>
-                        ) : (
-                            <button
-                                onClick={() => setShowSearch(true)}
-                                className="p-2 rounded-xl hover:bg-[var(--surface-variant)] text-[var(--text-muted)] hover:text-[var(--primary)] transition-all"
-                            >
-                                <Search size={18} />
-                            </button>
-                        )}
-                    </AnimatePresence>
-                </div>
+                <PageSearch iconOnly label="Search stock" placeholder="Search stock items" value={searchTerm} onValue={setSearchTerm} />
             </HeaderPortal>
 
             <HeaderPortal type="actions">
@@ -459,7 +431,7 @@ export default function StockPage() {
                         </div>
                         <div className="divide-y divide-[var(--border)] max-h-[500px] overflow-y-auto">
                             {analysisLoading ? (
-                                <div className="p-12 flex justify-center"><Spinner /></div>
+                                <div className="p-12 flex justify-center"><PageSkeleton /></div>
                             ) : deadStock.length === 0 ? (
                                 <div className="p-12 text-center text-xs text-[var(--text-muted)]">No dead stock found. Great job!</div>
                             ) : deadStock.map((item) => (
@@ -491,7 +463,7 @@ export default function StockPage() {
                         </div>
                         <div className="divide-y divide-[var(--border)] max-h-[500px] overflow-y-auto">
                             {analysisLoading ? (
-                                <div className="p-12 flex justify-center"><Spinner /></div>
+                                <div className="p-12 flex justify-center"><PageSkeleton /></div>
                             ) : profitability.length === 0 ? (
                                 <div className="p-12 text-center text-xs text-[var(--text-muted)] font-bold">No sales data available for analysis.</div>
                             ) : profitability.map((item) => (

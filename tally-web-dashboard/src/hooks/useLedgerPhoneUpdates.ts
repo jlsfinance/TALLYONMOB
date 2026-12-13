@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ledgerApi, pendingTransactionApi } from '@/lib/insforge';
+import { addMissingLedgerPhone } from '@/lib/invoicePartyPhone.mjs';
+import { ledgerApi, pendingTransactionApi, supabase } from '@/lib/insforge';
 import {
     LEDGER_PHONE_UPDATE_TYPE, buildLedgerPhoneUpdatePayload, isPersistedLedgerId, matchesLedgerPhoneTx, normalizeLedgerPhone,
 } from '@/lib/ledgerPhone.mjs';
@@ -32,16 +33,25 @@ const errorMessage = (error: unknown, fallback: string) =>
 type SaveResult = { error: string; phone?: never; queueError?: never }
     | { phone: string; queueError?: string; error?: never };
 
-export function useLedgerPhoneUpdates(companyId?: string) {
+export function useLedgerPhoneUpdates(companyId?: string, invoiceLedgerId?: string) {
     const queryClient = useQueryClient();
     const queryKey = ['ledger-phone-updates', companyId];
+    const invoiceMode = invoiceLedgerId !== undefined;
+    if (invoiceMode) queryKey.push(invoiceLedgerId);
+    const [tracking, setTracking] = useState(false);
     const [queueFailures, setQueueFailures] = useState<Record<string, LedgerPhoneUpdate>>({});
     const updates = useQuery<LedgerPhoneUpdate[]>(queryKey, async () => {
-        const { data, error } = await pendingTransactionApi.listByType(companyId, LEDGER_PHONE_UPDATE_TYPE);
+        const { data, error } = invoiceMode
+            ? await supabase.from('pending_transactions')
+                .select('id,transaction_type,status,created_at,voucher_data,error_message')
+                .eq('company_id', companyId).eq('transaction_type', LEDGER_PHONE_UPDATE_TYPE)
+                .eq('voucher_data->>ledger_id', invoiceLedgerId)
+                .order('created_at', { ascending: false }).limit(1)
+            : await pendingTransactionApi.listByType(companyId, LEDGER_PHONE_UPDATE_TYPE);
         if (error) throw error;
         return data || [];
     }, {
-        enabled: !!companyId,
+        enabled: !!companyId && (!invoiceMode || (!!invoiceLedgerId && (tracking || !!queryClient.getQueryData(queryKey)))),
         staleTime: 0,
         refetchOnWindowFocus: true,
         refetchInterval: rows => rows?.some(row => row.status === 'pending' || row.status === 'processing') ? 5000 : false,
@@ -87,6 +97,10 @@ export function useLedgerPhoneUpdates(companyId?: string) {
         queryClient.setQueryData<LedgerPhoneUpdate[]>(queryKey, previous => [
             row, ...(previous || []).filter(item => item.id !== row.id),
         ]);
+        if (invoiceMode) {
+            setTracking(true);
+            void queryClient.invalidateQueries({ queryKey: ['ledger-phone-updates', companyId], exact: true });
+        }
         void queryClient.invalidateQueries({ queryKey, exact: true });
     };
 
@@ -112,10 +126,15 @@ export function useLedgerPhoneUpdates(companyId?: string) {
 
         const phone = normalized.phone;
         const hasAppLedger = isPersistedLedgerId(ledger.id);
+        if (invoiceMode && (!hasAppLedger || ledger.id !== invoiceLedgerId)) return { error: 'Reload the invoice to confirm the party.' };
         if (hasAppLedger) {
             try {
-                const { error } = await ledgerApi.updatePhone(companyId, ledger.id, phone);
-                if (error) throw error;
+                if (invoiceMode) {
+                    await addMissingLedgerPhone(supabase, companyId, ledger, phone);
+                } else {
+                    const { error } = await ledgerApi.updatePhone(companyId, ledger.id, phone);
+                    if (error) throw error;
+                }
             } catch (error) {
                 return { error: errorMessage(error, 'Could not update phone number') };
             }

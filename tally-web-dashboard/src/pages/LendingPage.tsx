@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
@@ -322,15 +323,7 @@ export default function LendingPage() {
           {/* Table head */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 border-b border-[var(--border-light)]">
             <div className="flex items-center gap-3 flex-1">
-              <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-                <input
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search borrower, ledger, group…"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--surface-container)] border border-[var(--border-light)] text-sm text-[var(--on-surface)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500/40"
-                />
-              </div>
+              <div className="relative flex-1 max-w-md"><PageSearch placeholder="Search borrower, ledger, group…" value={searchTerm} onValue={setSearchTerm} /></div>
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs text-[var(--on-surface-variant)]">Status</span>

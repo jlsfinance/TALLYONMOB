@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import './PartyItemsBreakdownView.css';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -61,7 +62,6 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
 
     const [viewType, setViewType] = useState<'sold' | 'purchased'>(smartInitial);
     const [searchQuery, setSearchQuery] = useState('');
-    const [showSearch, setShowSearch] = useState(false);
     const [sortField, setSortField] = useState<SortField>('date');
     const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
     const [expandedItem, setExpandedItem] = useState<string | null>(null);
@@ -226,17 +226,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => setShowSearch(prev => !prev)}
-                            className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-all ${
-                                showSearch
-                                    ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-400'
-                                    : 'bg-[#142032] border-[#22334c] text-slate-300 hover:text-white'
-                            }`}
-                            title="Search Items"
-                        >
-                            <Search size={17} />
-                        </button>
+                        <PageSearch iconOnly label="Search items" placeholder={`Search ${viewType} items by name...`} value={searchQuery} onValue={setSearchQuery} />
 
                         <button
                             onClick={handleExportPDF}
@@ -289,17 +279,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
 
                     {/* Search & PDF Buttons */}
                     <div className="flex items-center gap-1.5">
-                        <button
-                            onClick={() => setShowSearch(prev => !prev)}
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center border transition-all ${
-                                showSearch
-                                    ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-400'
-                                    : 'bg-[#142032] border-[#1f2f48] text-slate-300 hover:text-white'
-                            }`}
-                            title="Search Items"
-                        >
-                            <Search size={15} />
-                        </button>
+                        <PageSearch iconOnly label="Search items" placeholder={`Search ${viewType} items by name...`} value={searchQuery} onValue={setSearchQuery} />
 
                         <button
                             onClick={handleExportPDF}
@@ -316,29 +296,7 @@ export const PartyItemsBreakdownView: React.FC<PartyItemsBreakdownViewProps> = (
             )}
 
             {/* 2. SEARCH INPUT (When Opened) */}
-            {showSearch && (
-                <div className="px-4 py-2 bg-[#0c1422] border-b border-[#18253a] flex items-center gap-2">
-                    <div className="relative flex-1">
-                        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-cyan-400" />
-                        <input
-                            autoFocus
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder={`Search ${viewType} items by name...`}
-                            className="w-full bg-[#111c2e] border border-cyan-500/40 rounded-xl py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-400 focus:outline-none shadow-inner"
-                        />
-                        {searchQuery && (
-                            <button
-                                onClick={() => setSearchQuery('')}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                            >
-                                <X size={13} />
-                            </button>
-                        )}
-                    </div>
-                </div>
-            )}
+
 
             {/* 3. DATE RANGE SELECTOR STRIP (< 📅 01 Apr 25 - 31 Mar 26 >) */}
             <div className="party-items-period bg-[#09111c] border-b border-[#162235] px-4 py-2 flex items-center justify-between text-xs">

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { Package, Plus, UserPlus, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -27,7 +28,7 @@ export default function VoucherFab() {
 
     if (!canCreateVoucher) return null;
 
-    return (
+    const controls = (
         <>
             {open && <div className="voucher-fab-backdrop fixed inset-0 bg-black/50 z-40" onClick={() => setOpen(false)} />}
             <div className="voucher-fab fixed bottom-20 right-4 md:bottom-8 md:right-8 z-50 flex flex-col items-end gap-2">
@@ -80,4 +81,5 @@ export default function VoucherFab() {
             </div>
         </>
     );
+    return open ? createPortal(controls, document.body) : controls;
 }

@@ -93,3 +93,9 @@ export const SkeletonChart: React.FC<{ className?: string }> = ({ className = ''
         </div>
     );
 };
+
+export function PageSkeleton() {
+    return <div role="status" aria-label="Loading" className="w-full px-3 py-4">
+        <SkeletonTable rows={6} cols={3} className="rounded-2xl" />
+    </div>;
+}

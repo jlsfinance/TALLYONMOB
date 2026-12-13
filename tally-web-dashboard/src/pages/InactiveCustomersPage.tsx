@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/insforge';
@@ -179,16 +180,7 @@ export default function InactiveCustomersPage() {
 
             {/* Filters */}
             <div className="inactive-filters">
-                <div className="relative inactive-search">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--text-muted)]" />
-                    <input
-                        type="text"
-                        placeholder="Search customers..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 bg-[var(--surface)] border border-[var(--border)] rounded-lg text-sm text-[var(--on-surface)] placeholder-[var(--text-muted)] focus:border-red-500/50 focus:outline-none"
-                    />
-                </div>
+                <div className="relative inactive-search"><PageSearch placeholder="Search customers..." value={searchQuery} onValue={setSearchQuery} /></div>
                 <select
                     value={inactiveDays}
                     onChange={(e) => setInactiveDays(Number(e.target.value))}

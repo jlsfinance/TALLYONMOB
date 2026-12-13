@@ -3,22 +3,27 @@ import toast from 'react-hot-toast';
 import type { LedgerPhoneUpdate } from '@/hooks/useLedgerPhoneUpdates';
 
 interface Props {
+    inline?: boolean;
     update: LedgerPhoneUpdate | null;
     onRetry?: (update: LedgerPhoneUpdate) => Promise<void>;
 }
 
-export function LedgerPhoneSyncStatus({ update, onRetry }: Props) {
+export function LedgerPhoneSyncStatus({ update, onRetry, inline = false }: Props) {
     const [retrying, setRetrying] = useState(false);
+    const [retryError, setRetryError] = useState('');
     if (!update) return null;
 
     const retry = async () => {
         if (retrying || !onRetry) return;
+        setRetryError('');
         setRetrying(true);
         try {
             await onRetry(update);
-            toast.success('Queued for Tally sync retry');
+            if (!inline) toast.success('Queued for Tally sync retry');
         } catch (error) {
-            toast.error((error as Error)?.message || 'Could not queue retry');
+            const message = (error as Error)?.message || 'Could not queue retry';
+            if (inline) setRetryError(message);
+            else toast.error(message);
         } finally {
             setRetrying(false);
         }
@@ -27,7 +32,7 @@ export function LedgerPhoneSyncStatus({ update, onRetry }: Props) {
     const queueFailed = update.status === 'queue_failed';
     const failed = update.status === 'failed' || queueFailed;
     const synced = update.status === 'synced';
-    const rawError = update.error_message || '';
+    const rawError = retryError || update.error_message || '';
     const error = rawError.includes('LEDGER_PHONE_UPDATE') && rawError.toLowerCase().includes('supported')
         ? 'Update PC Connector to v3.2.43+ and tap Retry.' : rawError;
     const label = queueFailed ? 'Saved in app · Tally sync not queued'

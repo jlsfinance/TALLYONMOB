@@ -1,11 +1,22 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
+import {useCompanyPayments} from '../hooks/useCompanyPayments';
+import {PaymentQr} from '../components/shared/PaymentQr';
+import {paymentCompany} from '../lib/companyPayments.mjs';
+import {canCollect,invoiceUpiUri} from '../lib/invoiceUpi.mjs';
+import {PdfSettings, PdfPages} from './PdfSettings';
+import {preferenceKey,readPreferences} from '../lib/invoicePreferences.mjs';
+import { InvoicePartyPhone } from '@/components/ledger/InvoicePartyPhone';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { VoucherEditHistory } from '@/components/vouchers/VoucherEditHistory';
 import { TallyPushBadge } from '@/components/vouchers/TallyPushBadge';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { queryClient } from '../lib/queryClient';
+import { invoiceScope, readInvoiceLines, invoiceStockLookup, invoiceItemName } from '../lib/invoiceLoading.mjs';
 import { supabase } from '../lib/insforge';
 import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import {renderPersonalInvoice} from '../lib/personalInvoice.mjs';
+import {savePdf} from '../lib/savePdf';
 import { HeaderPortal } from '../components/layout/HeaderPortal';
 import { shareVoucherOnWhatsApp, formatFullWhatsAppMessage } from '../lib/whatsappInvoice';
 import { Capacitor } from '@capacitor/core';
@@ -18,10 +29,12 @@ import {
 } from 'lucide-react';
 import '../styles/Material3.css';
 import './InvoicePreview.css';
-import { InvoiceStyledDocument, renderStyledInvoicePDF, addSyncoraPDFFooter } from './InvoiceStyledDocument';
+import { VoucherNotes, InvoiceStyledDocument, renderStyledInvoicePDF, addSyncoraPDFFooter } from './InvoiceStyledDocument';
 import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemMeta, formatItemSubLine, formatShortDate } from '../lib/tallyDetails.mjs';
 import { generateQrDataUrl, useQrDataUrl } from '../lib/qrCodeDataUrl';
-import { INVOICE_STYLES, resolveInvoiceStyleId, getInvoiceTheme } from '../lib/invoiceThemes.mjs';
+import { numberToWords } from '../lib/amountInWords.mjs';
+import { renderAccountingVoucher, voucherSummary } from '../lib/accountingVoucher.mjs';
+import { classifyVoucherDocument, getInvoiceTheme } from '../lib/invoiceThemes.mjs';
 
 const toNumber = (value) => {
     const parsed = Number(value);
@@ -129,23 +142,51 @@ const isSalesVoucherType = (value) => {
 
 export default function InvoicePDFPage() {
     const { id } = useParams();
+    const { selectedCompany, user, can } = useAuth();
+    return <InvoicePreview key={JSON.stringify(invoiceScope(user?.id, selectedCompany?.id, id))}
+        id={id} selectedCompany={selectedCompany} userId={user?.id} canEditPhone={can('Ledgers:Edit')} />;
+}
+
+function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     const navigate = useNavigate();
     const location = useLocation();
-    const { selectedCompany } = useAuth();
     const printRef = useRef();
-    const navigationVoucher = location.state?.voucher || null;
+    const scope = invoiceScope(userId, selectedCompany?.id, id);
+    const seed = location.state?.voucher;
+    const navigationVoucher = seed && (!seed.company_id || seed.company_id === selectedCompany?.id)
+        && [seed.id, seed.voucher_id].includes(id) ? seed : null;
+    // A repeat visit may paint the last complete preview, but exports wait for fresh rows.
+    const [cached] = useState(() => {
+        const state = userId && queryClient.getQueryState(scope);
+        return state && !state.isInvalidated && Date.now() - state.dataUpdatedAt < 30000 ? state.data : null;
+    });
     const backTarget = location.state?.from || (isSalesVoucherType(navigationVoucher?.voucher_type || navigationVoucher?.transaction_type) ? '/sales' : '/vouchers');
 
-    const [invoice, setInvoice] = useState(() => buildInvoiceSeed(navigationVoucher));
-    const [companyInfo, setCompanyInfo] = useState(() => selectedCompany || null);
-    const [items, setItems] = useState([]);
-    const [ledgerLineEntries, setLedgerLineEntries] = useState([]);
-    const [loading, setLoading] = useState(!navigationVoucher);
-    const [template, setTemplate] = useState('classic');
+    const [invoice, setInvoice] = useState(() => cached?.invoice || buildInvoiceSeed(navigationVoucher));
+    const pay = useCompanyPayments();
+    const [baseCompany, setCompanyInfo] = useState(() => cached?.companyInfo || selectedCompany || null);
+    const companyInfo=useMemo(()=>paymentCompany(baseCompany,pay.profile),[baseCompany,pay.profile]);
+    const [items, setItems] = useState(cached?.items || []);
+    const [ledgerLineEntries, setLedgerLineEntries] = useState(cached?.ledgerEntries || []);
+    const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+    const settingsKey = preferenceKey(userId,selectedCompany?.id,classifyVoucherDocument(invoice || {},items).isAccountingVoucher);
+    const [savedPreferences,setSavedPreferences] = useState(null);
+    const preferences = useMemo(()=>savedPreferences?.key===settingsKey ? savedPreferences.value :
+        readPreferences(localStorage,settingsKey,localStorage.getItem('syncora_invoice_style_'+selectedCompany?.id)),[settingsKey,savedPreferences,selectedCompany?.id]);
+    const {style:template, hidden} = preferences;
     const [templateSettingsOpen, setTemplateSettingsOpen] = useState(false);
     const [actionsOpen, setActionsOpen] = useState(false);
     const activeTemplate = getInvoiceTheme(template);
-    const [upiId, setUpiId] = useState('');
+    const upiId = companyInfo.qr_enabled ? companyInfo.upi_id : '';
+    const sharePayment = canCollect(invoice) ? {
+        business_name:companyInfo.business_name,qr_enabled:companyInfo.qr_enabled,
+        bank_name:hidden.includes('bank')?'':companyInfo.bank_name,
+        account_number:hidden.includes('account')?'':companyInfo.account_number,
+        ifsc_code:hidden.includes('ifsc')?'':companyInfo.ifsc_code,
+        upi_id:hidden.includes('upi')?'':companyInfo.upi_id
+    } : {};
     const [scale, setScale] = useState(1);
     const [isMobile, setIsMobile] = useState(false);
 
@@ -171,51 +212,40 @@ export default function InvoicePDFPage() {
     }, []);
 
     useEffect(() => {
-        if (id && selectedCompany?.id) {
-            loadInvoice();
-            const savedTemplate = localStorage.getItem(`syncora_invoice_style_${selectedCompany.id}`);
-            setTemplate(resolveInvoiceStyleId(savedTemplate));
-            const savedUpi = localStorage.getItem(`upi_${selectedCompany.id}`);
-            if (savedUpi) setUpiId(savedUpi);
-        }
-    }, [id, selectedCompany?.id]);
+        if (!id || !selectedCompany?.id) return;
+        let active = true;
+        loadInvoice(() => active);
+        return () => { active = false; };
+    }, [id, selectedCompany?.id, userId, attempt]);
 
-    useEffect(() => {
-        const seededInvoice = buildInvoiceSeed(navigationVoucher);
-        if (seededInvoice) {
-            setInvoice((current) => current || seededInvoice);
-        }
-    }, [id, navigationVoucher]);
-
-    const loadInvoice = async () => {
-        setLoading((current) => current || !invoice);
+    const loadInvoice = async (isActive) => {
+        setLoading(true);
+        setLoadFailed(false);
         try {
             const decodedId = decodeURIComponent(id || '');
-            const navigationIds = [navigationVoucher?.id, navigationVoucher?.voucher_id].filter(Boolean).map(String);
-            let voucherData = navigationIds.includes(decodedId) ? navigationVoucher : null;
-
-            const { data: primaryVoucher } = await supabase
-                .from('vouchers')
-                .select('*')
-                .eq('id', decodedId)
-                .maybeSingle();
-
-            if (primaryVoucher) {
-                voucherData = { ...(voucherData || {}), ...primaryVoucher };
-            }
-
+            const fetchVoucher = async () => {
+                const by = column => supabase.from('vouchers').select('*')
+                    .eq('company_id', selectedCompany.id).eq(column, decodedId).maybeSingle();
+                const primary = await by('id');
+                if (primary.error && primary.error.code !== '22P02') throw primary.error;
+                if (primary.data) return primary.data;
+                const alternate = await by('voucher_id');
+                if (alternate.error) throw alternate.error;
+                return alternate.data;
+            };
+            const fetchOnce = (name, queryFn) => queryClient.fetchQuery({
+                queryKey: [...scope, name], queryFn, staleTime: 0, retry: false
+            });
+            const voucherData = await fetchOnce('voucher', fetchVoucher);
+            if (!isActive()) return;
             if (!voucherData) {
-                const { data: fallback } = await supabase
-                    .from('vouchers')
-                    .select('*')
-                    .eq('voucher_id', decodedId)
-                    .maybeSingle();
-                voucherData = fallback;
+                setInvoice(null);
+                queryClient.removeQueries({queryKey: scope, exact: true});
+                return;
             }
-
-            if (voucherData) {
-                setInvoice((current) => current || buildInvoiceSeed(voucherData));
-
+            if (!cached) setInvoice(buildInvoiceSeed(voucherData));
+            const partyName = voucherData.party_name || voucherData.party_ledger_name || '';
+            const metadata = async () => {
                 const baseCompanyInfo = { ...(selectedCompany || {}) };
                 const companyName = baseCompanyInfo?.name || voucherData.company_name || '';
                 const partyQuery = voucherData.party_ledger_id
@@ -242,51 +272,52 @@ export default function InvoicePDFPage() {
                         )
                         : Promise.resolve({ data: null });
 
-                const [
-                    companyResult,
-                    partyResult,
-                    companyLedgerResult,
-                    bankResult
-                ] = await Promise.all([
-                    supabase
-                        .from('companies')
-                        .select('*')
-                        .eq('id', voucherData.company_id)
-                        .maybeSingle(),
-                    partyQuery,
-                    withOptionalLedgerState(
-                        (fields) => supabase
-                            .from('ledgers')
-                            .select(fields)
-                            .eq('company_id', voucherData.company_id)
-                            .ilike('name', companyName)
+                const companyQuery = async () => {
+                    const results = await Promise.all([
+                        supabase
+                            .from('companies')
+                            .select('*')
+                            .eq('id', voucherData.company_id)
                             .maybeSingle(),
-                        'gstin, address, email, phone, state',
-                        'gstin, address, email, phone'
-                    ),
-                    supabase
-                        .from('ledgers')
-                        .select('name, address')
-                        .eq('company_id', voucherData.company_id)
-                        .or('parent.eq.Bank Accounts,parent_group.eq.Bank Accounts')
-                        .limit(1)
-                        .maybeSingle()
+                        withOptionalLedgerState(
+                            (fields) => supabase
+                                .from('ledgers')
+                                .select(fields)
+                                .eq('company_id', voucherData.company_id)
+                                .ilike('name', companyName)
+                                .maybeSingle(),
+                            'gstin, address, email, phone, state',
+                            'gstin, address, email, phone'
+                        )
+                    ]);
+                    if (results[0].error) throw results[0].error;
+                    return results;
+                };
+                const [partyResult, [companyResult, companyLedgerResult]] = await Promise.all([
+                    partyQuery,
+                    userId ? queryClient.fetchQuery({
+                        queryKey: ['invoice-company', userId, voucherData.company_id, companyName],
+                        queryFn: companyQuery, staleTime: 30000, retry: false
+                    }) : companyQuery()
                 ]);
 
                 const companyData = companyResult.data;
                 let partyDetails = partyResult.data || {};
-                const partyName = voucherData.party_name || voucherData.party_ledger_name || '';
+                let ambiguousParty = false;
                 if (!partyDetails.gstin && partyName) {
                     const { data: candidates, error } = await supabase.from('ledgers').select('*')
                         .eq('company_id', voucherData.company_id).eq('is_deleted', false)
                         .ilike('name', partyName.trim().replace(/[\\%_]/g, '\\$&')).limit(20);
                     if (error) throw error;
                     const exact = (candidates || []).filter(l => masterNameKey(l.name) === masterNameKey(partyName));
-                    const matched = exact.find(l => String(l.gstin || '').trim()) || exact[0];
+                    ambiguousParty = !voucherData.party_ledger_id && exact.length > 1;
+                    const matched = voucherData.party_ledger_id
+                        ? exact.find(l => l.id === voucherData.party_ledger_id)
+                        : exact.find(l => String(l.gstin || '').trim()) || exact[0];
                     if (matched) partyDetails = { ...partyDetails, ...matched };
                 }
                 const cLedger = companyLedgerResult.data;
-                const bLedger = bankResult.data;
+
                 let resolvedCompanyInfo = companyData
                     ? {
                         ...baseCompanyInfo,
@@ -307,52 +338,36 @@ export default function InvoicePDFPage() {
                     };
                 }
 
-                if (bLedger) {
-                    resolvedCompanyInfo = {
-                        ...resolvedCompanyInfo,
-                        bank_name: resolvedCompanyInfo?.bank_name || bLedger.name,
-                        bank_account: resolvedCompanyInfo?.bank_account || (bLedger.address?.match(/\d{10,}/)?.[0] || '')
-                    };
+
+
+                return {resolvedCompanyInfo, partyDetails, ambiguousParty};
+            };
+
+            const lines = async () => {
+                const {ledgerEntries, stockEntries, settlement, ids: voucherLookupIds} =
+                    await fetchOnce('lines', () => readInvoiceLines(supabase, voucherData, decodedId));
+                if (isActive() && !cached) setLedgerLineEntries(ledgerEntries);
+                // Detect if this voucher has CGST/SGST (intra-state) or IGST (inter-state)
+                // This is critical: Tally's RATEOFTAXCALCULATION stores the per-component rate
+                // (e.g., 2.5% for CGST when total GST is 5%). We need to double it for intra-state.
+                let hasIntraStateLedgers = false;  // CGST+SGST = intra-state
+                let hasInterStateLedgers = false;  // IGST = inter-state
+                if (ledgerEntries && ledgerEntries.length > 0) {
+                    ledgerEntries.forEach(entry => {
+                        const name = (entry.ledger_name || '').toUpperCase();
+                        if (name.includes('CGST') || name.includes('SGST') || name.includes('UTGST')) {
+                            hasIntraStateLedgers = true;
+                        }
+                        if (name.includes('IGST')) {
+                            hasInterStateLedgers = true;
+                        }
+                    });
                 }
 
-                setCompanyInfo(resolvedCompanyInfo);
-
-                // Fetch ledger entries to get GST amounts (CGST, SGST, IGST are posted as ledgers in Tally)
-                const voucherLookupIds = Array.from(new Set([voucherData.id, voucherData.voucher_id, decodedId].filter(Boolean)));
-
-                // Fetch stock entries, ledger entries, and stock items in PARALLEL
-                const loadStockMasters = async () => {
-                    const rows = [];
-                    for (let start = 0; ; start += 1000) {
-                        const { data, error } = await supabase.from('stock_items')
-                            .select('id, name, hsn_code, unit, gst_rate').eq('company_id', voucherData.company_id)
-                            .order('id').range(start, start + 999);
-                        if (error) throw error;
-                        rows.push(...(data || []));
-                        if (!data || data.length < 1000) return { data: rows };
-                    }
-                };
-                const [stockResult, ledgerResult, stockItemsResult] = await Promise.all([
-                    supabase.from('voucher_stock_entries').select('*').eq('is_deleted', false).in('voucher_id', voucherLookupIds),
-                    supabase.from('voucher_ledger_entries').select('*').eq('is_deleted', false).in('voucher_id', voucherLookupIds),
-                    loadStockMasters()
-                ]);
-
-                const stockEntries = stockResult.data;
-                const ledgerEntries = ledgerResult.data;
-                const stockItems = stockItemsResult.data;
-                setLedgerLineEntries(ledgerEntries || []);
-
-                const stockLookup = {};
-                stockItems?.forEach(item => {
-                    const name = String(item.name || '').trim();
-                    if (name) {
-                        stockLookup[name] = item;
-                        stockLookup[name.toLowerCase()] = item;
-                        stockLookup[name.toLowerCase().replace(/\s+/g, ' ')] = item;
-                    }
-                });
-
+                if (settlement) {
+                    if (isActive() && !cached) setItems([]);
+                    return {ledgerEntries, enrichedItems: [], hasIntraStateLedgers, hasInterStateLedgers};
+                }
                 // Robust item detection: voucher_stock_entries -> raw_data -> inventory_entries
                 let inventoryItems = stockEntries || [];
 
@@ -382,27 +397,25 @@ export default function InvoicePDFPage() {
                     const isPurchase = voucherData.voucher_type === 'Purchase' || voucherData.voucher_type === 'Purchase Voucher';
 
                     if (isSales || isPurchase) {
-                        try {
-                            const parentTable = isSales ? 'sales' : 'purchases';
-                            const childTable = isSales ? 'sales_items' : 'purchase_items';
-                            const childFK = isSales ? 'sale_id' : 'purchase_id';
+                        const parentTable = isSales ? 'sales' : 'purchases';
+                        const childTable = isSales ? 'sales_items' : 'purchase_items';
+                        const childFK = isSales ? 'sale_id' : 'purchase_id';
 
-                            // Try lookup by voucher lookup IDs in parent table first
-                            const { data: parents } = await supabase
-                                .from(parentTable)
-                                .select('id')
-                                .in('voucher_id', voucherLookupIds);
+                        // Try lookup by voucher lookup IDs in parent table first
+                        const { data: parents, error: parentError } = await supabase
+                            .from(parentTable)
+                            .select('id').eq('company_id', voucherData.company_id)
+                            .in('voucher_id', voucherLookupIds);
 
-                            const parentIdList = (parents || []).map(p => p.id);
-                            if (parentIdList.length > 0) {
-                                const { data: relatedItems } = await supabase
-                                    .from(childTable)
-                                    .select('*')
-                                    .in(childFK, parentIdList);
-                                if (relatedItems?.length > 0) inventoryItems = relatedItems;
-                            }
-                        } catch (e) {
-                            console.error('Error fetching related items:', e);
+                        if (parentError) throw parentError;
+                        const parentIdList = (parents || []).map(p => p.id);
+                        if (parentIdList.length > 0) {
+                            const { data: relatedItems, error: itemError } = await supabase
+                                .from(childTable)
+                                .select('*')
+                                .in(childFK, parentIdList);
+                            if (itemError) throw itemError;
+                            if (relatedItems?.length > 0) inventoryItems = relatedItems;
                         }
                     }
                 }
@@ -421,26 +434,10 @@ export default function InvoicePDFPage() {
                     ledgerGstForDedup || voucherGstForDedup
                 );
 
-                // Detect if this voucher has CGST/SGST (intra-state) or IGST (inter-state)
-                // This is critical: Tally's RATEOFTAXCALCULATION stores the per-component rate
-                // (e.g., 2.5% for CGST when total GST is 5%). We need to double it for intra-state.
-                let hasIntraStateLedgers = false;  // CGST+SGST = intra-state
-                let hasInterStateLedgers = false;  // IGST = inter-state
-                if (ledgerEntries && ledgerEntries.length > 0) {
-                    ledgerEntries.forEach(entry => {
-                        const name = (entry.ledger_name || '').toUpperCase();
-                        if (name.includes('CGST') || name.includes('SGST') || name.includes('UTGST')) {
-                            hasIntraStateLedgers = true;
-                        }
-                        if (name.includes('IGST')) {
-                            hasInterStateLedgers = true;
-                        }
-                    });
-                }
-
+                const stockLookup = await invoiceStockLookup(supabase, voucherData.company_id, inventoryItems);
                 // Enrich items with GST info and handle various field name conventions
                 const enrichedItems = inventoryItems.map((item) => {
-                    const itemName = item.item_name || item.stock_item_name || item.item_label || item.StockItemName || 'Item';
+                    const itemName = invoiceItemName(item) || 'Item';
                     const master = stockLookup[itemName] || stockLookup[masterNameKey(itemName)] || {};
 
                     // --- GST RATE DETECTION ---
@@ -600,177 +597,189 @@ export default function InvoicePDFPage() {
                     }
                 }
 
-                setItems(enrichedItems);
+                if (isActive() && !cached) setItems(enrichedItems);
+                return {ledgerEntries, enrichedItems, hasIntraStateLedgers, hasInterStateLedgers};
+            };
 
+            const [{ledgerEntries, enrichedItems, hasIntraStateLedgers, hasInterStateLedgers}, {resolvedCompanyInfo, partyDetails, ambiguousParty}] =
+                await Promise.all([lines(), metadata()]);
+            if (!isActive()) return;
+            setCompanyInfo(resolvedCompanyInfo);
+            const voucherTax = {
+                cgst: absNumber(voucherData.cgst_amount),
+                sgst: absNumber(voucherData.sgst_amount),
+                igst: absNumber(voucherData.igst_amount)
+            };
+            const ledgerTax = { cgst: 0, sgst: 0, igst: 0 };
+            // Extract posted GST. Freight, packing and discounts are separate adjustments.
+            if (ledgerEntries) {
+                ledgerEntries.forEach(entry => {
+                    const ledgerName = (entry.ledger_name || '').toUpperCase();
+                    const amount = absNumber(entry.amount);
 
+                    if (ledgerName.includes('CGST') || ledgerName.includes('CENTRAL GST')) {
+                        ledgerTax.cgst += amount;
+                    } else if (ledgerName.includes('SGST') || ledgerName.includes('STATE GST') || ledgerName.includes('UTGST')) {
+                        ledgerTax.sgst += amount;
+                    } else if (ledgerName.includes('IGST') || ledgerName.includes('INTEGRATED GST')) {
+                        ledgerTax.igst += amount;
+                    }
+                });
+            }
 
-                const voucherTax = {
-                    cgst: absNumber(voucherData.cgst_amount),
-                    sgst: absNumber(voucherData.sgst_amount),
-                    igst: absNumber(voucherData.igst_amount)
-                };
-                const ledgerTax = { cgst: 0, sgst: 0, igst: 0 };
-                // Extract posted GST. Freight, packing and discounts are separate adjustments.
-                if (ledgerEntries) {
-                    ledgerEntries.forEach(entry => {
-                        const ledgerName = (entry.ledger_name || '').toUpperCase();
-                        const amount = absNumber(entry.amount);
+            const voucherTaxTotal = voucherTax.cgst + voucherTax.sgst + voucherTax.igst;
+            const ledgerTaxTotal = ledgerTax.cgst + ledgerTax.sgst + ledgerTax.igst;
+            const companyState = resolvedCompanyInfo?.state || '';
+            const tallyDetails = voucherData.tally_invoice_details || {};
+            const placeOfSupply = tallyDetails.place_of_supply || voucherData.place_of_supply || '';
+            const partyState = tallyDetails.party_state || voucherData.party_state || partyDetails.state || '';
+            const companyGstin = resolvedCompanyInfo?.gstin || '';
+            const partyGstin = tallyDetails.party_gstin || voucherData.party_gstin || partyDetails.gstin || '';
+            const explicitVoucherInterState =
+                isTrueish(voucherData.is_inter_state)
+                || isTrueish(voucherData.is_interstate)
+                || (voucherTax.igst > 0 && (voucherTax.cgst + voucherTax.sgst) === 0);
 
-                        if (ledgerName.includes('CGST') || ledgerName.includes('CENTRAL GST')) {
-                            ledgerTax.cgst += amount;
-                        } else if (ledgerName.includes('SGST') || ledgerName.includes('STATE GST') || ledgerName.includes('UTGST')) {
-                            ledgerTax.sgst += amount;
-                        } else if (ledgerName.includes('IGST') || ledgerName.includes('INTEGRATED GST')) {
-                            ledgerTax.igst += amount;
-                        }
-                    });
+            const resolvedIsInterState =
+                hasInterStateLedgers
+                || (!hasIntraStateLedgers && (
+                    ledgerTax.igst > 0
+                    || explicitVoucherInterState
+                    || areDifferentStates(companyState, placeOfSupply || partyState, companyGstin, partyGstin)
+                ));
+
+            const preferredTax = ledgerTaxTotal > 0 ? ledgerTax : voucherTax;
+            let cgstAmount = 0;
+            let sgstAmount = 0;
+            let igstAmount = 0;
+            let totalGST = preferredTax.cgst + preferredTax.sgst + preferredTax.igst;
+
+            if (totalGST <= 0) {
+                totalGST = voucherTaxTotal > 0 ? voucherTaxTotal : ledgerTaxTotal;
+            }
+
+            if (totalGST > 0) {
+                if (resolvedIsInterState) {
+                    igstAmount = round2(preferredTax.igst > 0 ? preferredTax.igst : totalGST);
+                } else {
+                    const explicitIntraTotal = preferredTax.cgst + preferredTax.sgst;
+                    if (explicitIntraTotal > 0) {
+                        cgstAmount = round2(preferredTax.cgst);
+                        sgstAmount = round2(preferredTax.sgst);
+                    } else {
+                        cgstAmount = round2(totalGST / 2);
+                        sgstAmount = round2(totalGST - cgstAmount);
+                    }
+                }
+            }
+
+            // If GST totals are absent, calculate them from item values or voucher totals.
+            if (cgstAmount === 0 && sgstAmount === 0 && igstAmount === 0) {
+                totalGST = 0;
+                let hasGSTRates = false;
+
+                enrichedItems.forEach(item => {
+                    const itemAmount = absNumber(item.amount);
+                    const gstRate = toNumber(item.gst_rate);
+                    if (gstRate > 0 && itemAmount > 0) {
+                        hasGSTRates = true;
+                        totalGST += (itemAmount * gstRate) / 100;
+                    }
+                });
+
+                if (!hasGSTRates || totalGST === 0) {
+                    const grandTotal = absNumber(voucherData.grand_total);
+                    const taxableValue = absNumber(voucherData.taxable_value || voucherData.taxable_amount);
+                    const totalAmount = absNumber(voucherData.total_amount);
+
+                    if (grandTotal > taxableValue && taxableValue > 0) {
+                        totalGST = grandTotal - taxableValue;
+                    } else if (grandTotal > totalAmount && totalAmount > 0) {
+                        totalGST = grandTotal - totalAmount;
+                    }
                 }
 
-                const voucherTaxTotal = voucherTax.cgst + voucherTax.sgst + voucherTax.igst;
-                const ledgerTaxTotal = ledgerTax.cgst + ledgerTax.sgst + ledgerTax.igst;
-                const companyState = resolvedCompanyInfo?.state || '';
-                const tallyDetails = voucherData.tally_invoice_details || {};
-                const placeOfSupply = tallyDetails.place_of_supply || voucherData.place_of_supply || '';
-                const partyState = tallyDetails.party_state || voucherData.party_state || partyDetails.state || '';
-                const companyGstin = resolvedCompanyInfo?.gstin || '';
-                const partyGstin = tallyDetails.party_gstin || voucherData.party_gstin || partyDetails.gstin || '';
-                const explicitVoucherInterState =
-                    isTrueish(voucherData.is_inter_state)
-                    || isTrueish(voucherData.is_interstate)
-                    || (voucherTax.igst > 0 && (voucherTax.cgst + voucherTax.sgst) === 0);
-
-                const resolvedIsInterState =
-                    hasInterStateLedgers
-                    || (!hasIntraStateLedgers && (
-                        ledgerTax.igst > 0
-                        || explicitVoucherInterState
-                        || areDifferentStates(companyState, placeOfSupply || partyState, companyGstin, partyGstin)
-                    ));
-
-                const preferredTax = ledgerTaxTotal > 0 ? ledgerTax : voucherTax;
-                let cgstAmount = 0;
-                let sgstAmount = 0;
-                let igstAmount = 0;
-                let totalGST = preferredTax.cgst + preferredTax.sgst + preferredTax.igst;
-
-                if (totalGST <= 0) {
-                    totalGST = voucherTaxTotal > 0 ? voucherTaxTotal : ledgerTaxTotal;
-                }
+                totalGST = round2(totalGST);
 
                 if (totalGST > 0) {
                     if (resolvedIsInterState) {
-                        igstAmount = round2(preferredTax.igst > 0 ? preferredTax.igst : totalGST);
+                        igstAmount = totalGST;
                     } else {
-                        const explicitIntraTotal = preferredTax.cgst + preferredTax.sgst;
-                        if (explicitIntraTotal > 0) {
-                            cgstAmount = round2(preferredTax.cgst);
-                            sgstAmount = round2(preferredTax.sgst);
-                        } else {
-                            cgstAmount = round2(totalGST / 2);
-                            sgstAmount = round2(totalGST - cgstAmount);
-                        }
+                        cgstAmount = round2(totalGST / 2);
+                        sgstAmount = round2(totalGST - cgstAmount);
                     }
                 }
-
-                // If GST totals are absent, calculate them from item values or voucher totals.
-                if (cgstAmount === 0 && sgstAmount === 0 && igstAmount === 0) {
-                    totalGST = 0;
-                    let hasGSTRates = false;
-
-                    enrichedItems.forEach(item => {
-                        const itemAmount = absNumber(item.amount);
-                        const gstRate = toNumber(item.gst_rate);
-                        if (gstRate > 0 && itemAmount > 0) {
-                            hasGSTRates = true;
-                            totalGST += (itemAmount * gstRate) / 100;
-                        }
-                    });
-
-                    if (!hasGSTRates || totalGST === 0) {
-                        const grandTotal = absNumber(voucherData.grand_total);
-                        const taxableValue = absNumber(voucherData.taxable_value || voucherData.taxable_amount);
-                        const totalAmount = absNumber(voucherData.total_amount);
-
-                        if (grandTotal > taxableValue && taxableValue > 0) {
-                            totalGST = grandTotal - taxableValue;
-                        } else if (grandTotal > totalAmount && totalAmount > 0) {
-                            totalGST = grandTotal - totalAmount;
-                        }
-                    }
-
-                    totalGST = round2(totalGST);
-
-                    if (totalGST > 0) {
-                        if (resolvedIsInterState) {
-                            igstAmount = totalGST;
-                        } else {
-                            cgstAmount = round2(totalGST / 2);
-                            sgstAmount = round2(totalGST - cgstAmount);
-                        }
-                    }
-                }
-
-                // Calculate taxable amount (excluding GST).
-                // Prefer the voucher's own taxable value; fall back to the REAL sum of
-                // line-item amounts. (The live vouchers table has no `taxable_amount`
-                // or `grand_total` column - grand_total is NULL here - so back-computing
-                // taxable as `net - tax` absorbs the round-off and the item-table
-                // Total row no longer matches the sum of the line amounts.)
-                const ledgerCessAmount = (ledgerEntries || []).reduce((sum, entry) => {
-                    const name = String(entry.ledger_name || '').toUpperCase();
-                    return name.includes('CESS') ? sum + absNumber(entry.amount) : sum;
-                }, 0);
-                const itemCessAmount = enrichedItems.reduce((sum, it) => sum + absNumber(it.cess_amount), 0);
-                const cessAmount = round2(ledgerCessAmount > 0 ? ledgerCessAmount : (Number(voucherData.cess_amount) || itemCessAmount));
-                const totalGSTAmount = cgstAmount + sgstAmount + igstAmount + cessAmount;
-                const netAmount = Math.abs(Number(voucherData.grand_total) || Number(voucherData.total_amount) || 0);
-                const lineItemTotal = enrichedItems.reduce((s, it) => s + absNumber(it.amount), 0);
-                const adjustments = invoiceAdjustments(ledgerEntries, voucherData.voucher_type, partyName);
-                const adjustmentTotal = adjustments.rows.reduce((sum, row) => sum + row.amount, 0);
-                let taxableAmount;
-                if (adjustments.rows.length && lineItemTotal > 0) taxableAmount = round2(lineItemTotal);
-                else if (Number(voucherData.taxable_amount) > 0) taxableAmount = absNumber(voucherData.taxable_amount);
-                else if (Number(voucherData.taxable_value) > 0) taxableAmount = absNumber(voucherData.taxable_value);
-                else taxableAmount = round2(lineItemTotal);
-                const residual = round2(netAmount - (taxableAmount + totalGSTAmount + adjustmentTotal));
-                const roundOff = adjustments.roundOff ?? (
-                    voucherData.round_off != null ? round2(toNumber(voucherData.round_off))
-                        : Math.abs(residual) <= 10 ? residual : 0
-                );
-
-                const extLoaded = extractVoucherExtendedDetails(voucherData, partyDetails);
-                const sale = {
-                    ...voucherData,
-                    invoice_number: voucherData.voucher_number,
-                    invoice_date: voucherData.voucher_date,
-                    party_ledger_name: voucherData.party_name,
-                    party_ledger_id: partyDetails.id || voucherData.party_ledger_id,
-                    party_ledger: partyDetails,
-                    party_gstin: extLoaded.partyGstin || partyGstin,
-                    party_address: extLoaded.partyAddress || '',
-                    party_state: extLoaded.partyState || partyState,
-                    party_pincode: extLoaded.partyPincode || '',
-                    party_email: partyDetails.email || '',
-                    party_phone: partyDetails.phone || '',
-                    place_of_supply: extLoaded.placeOfSupply || placeOfSupply,
-                    net_amount: netAmount,
-                    taxable_amount: taxableAmount,
-                    cgst_amount: cgstAmount,
-                    sgst_amount: sgstAmount,
-                    igst_amount: igstAmount,
-                    cess_amount: cessAmount,
-                    adjustments: adjustments.rows,
-                    round_off: roundOff,
-                    voucher_type: voucherData.voucher_type || 'Sales'
-                };
-                setInvoice(sale);
-
-
             }
+
+            // Calculate taxable amount (excluding GST).
+            // Prefer the voucher's own taxable value; fall back to the REAL sum of
+            // line-item amounts. (The live vouchers table has no `taxable_amount`
+            // or `grand_total` column - grand_total is NULL here - so back-computing
+            // taxable as `net - tax` absorbs the round-off and the item-table
+            // Total row no longer matches the sum of the line amounts.)
+            const ledgerCessAmount = (ledgerEntries || []).reduce((sum, entry) => {
+                const name = String(entry.ledger_name || '').toUpperCase();
+                return name.includes('CESS') ? sum + absNumber(entry.amount) : sum;
+            }, 0);
+            const itemCessAmount = enrichedItems.reduce((sum, it) => sum + absNumber(it.cess_amount), 0);
+            const cessAmount = round2(ledgerCessAmount > 0 ? ledgerCessAmount : (Number(voucherData.cess_amount) || itemCessAmount));
+            const totalGSTAmount = cgstAmount + sgstAmount + igstAmount + cessAmount;
+            const netAmount = Math.abs(Number(voucherData.grand_total) || Number(voucherData.total_amount) || 0);
+            const lineItemTotal = enrichedItems.reduce((s, it) => s + absNumber(it.amount), 0);
+            const adjustments = invoiceAdjustments(ledgerEntries, voucherData.voucher_type, partyName);
+            const adjustmentTotal = adjustments.rows.reduce((sum, row) => sum + row.amount, 0);
+            let taxableAmount;
+            if (adjustments.rows.length && lineItemTotal > 0) taxableAmount = round2(lineItemTotal);
+            else if (Number(voucherData.taxable_amount) > 0) taxableAmount = absNumber(voucherData.taxable_amount);
+            else if (Number(voucherData.taxable_value) > 0) taxableAmount = absNumber(voucherData.taxable_value);
+            else taxableAmount = round2(lineItemTotal);
+            const residual = round2(netAmount - (taxableAmount + totalGSTAmount + adjustmentTotal));
+            const roundOff = adjustments.roundOff ?? (
+                voucherData.round_off != null ? round2(toNumber(voucherData.round_off))
+                    : Math.abs(residual) <= 10 ? residual : 0
+            );
+
+            const extLoaded = extractVoucherExtendedDetails(voucherData, partyDetails);
+            const sale = {
+                ...voucherData,
+                invoice_number: voucherData.invoice_number || voucherData.voucher_number,
+                invoice_date: voucherData.voucher_date,
+                party_ledger_name: voucherData.party_name || voucherData.party_ledger_name,
+                party_ledger_id: partyDetails.id || voucherData.party_ledger_id,
+                party_ledger: partyDetails,
+                party_gstin: extLoaded.partyGstin || partyGstin,
+                party_address: extLoaded.partyAddress || '',
+                party_state: extLoaded.partyState || partyState,
+                party_pincode: extLoaded.partyPincode || '',
+                party_email: partyDetails.email || '',
+                ambiguousParty,
+                party_phone: partyDetails.phone?.trim() || partyDetails.mobile || voucherData.party_phone || voucherData.party_mobile || '',
+                place_of_supply: extLoaded.placeOfSupply || placeOfSupply,
+                net_amount: netAmount,
+                taxable_amount: taxableAmount,
+                cgst_amount: cgstAmount,
+                sgst_amount: sgstAmount,
+                igst_amount: igstAmount,
+                cess_amount: cessAmount,
+                adjustments: adjustments.rows,
+                round_off: roundOff,
+                voucher_type: voucherData.voucher_type || 'Sales'
+            };
+            setLedgerLineEntries(ledgerEntries);
+            setItems(enrichedItems);
+            setInvoice(sale);
+            if (userId) queryClient.setQueryData(scope, {
+                invoice: sale, companyInfo: resolvedCompanyInfo, items: enrichedItems, ledgerEntries
+            });
         } catch (error) {
-            console.error('Error loading invoice:', error);
+            if (isActive()) {
+                console.error('Error loading invoice:', error);
+                queryClient.removeQueries({queryKey: scope, exact: true});
+                setLoadFailed(true);
+            }
+        } finally {
+            if (isActive()) setLoading(false);
         }
-        setLoading(false);
     };
 
     // Smart column detection - Tally-style: hide every column with no data
@@ -911,42 +920,10 @@ export default function InvoicePDFPage() {
         });
     };
 
-    const numberToWords = (num) => {
-        const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
-            'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-        const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-
-        const minorUnits = Math.round(absNumber(num) * 100);
-        const rupees = Math.floor(minorUnits / 100);
-        const paise = minorUnits % 100;
-        const paiseWords = paise ? ` and ${convertLessThanHundred(paise)} Paise` : '';
-        return `${wholeRupees(rupees)} Rupees${paiseWords} Only`;
-
-        function wholeRupees(n) {
-            if (n === 0) return 'Zero';
-            const crore = Math.floor(n / 10000000);
-            const lakh = Math.floor((n % 10000000) / 100000);
-            const thousand = Math.floor((n % 100000) / 1000);
-            const hundred = Math.floor((n % 1000) / 100);
-            const remainder = n % 100;
-            return [
-                crore > 0 && `${wholeRupees(crore)} Crore`,
-                lakh > 0 && `${convertLessThanHundred(lakh)} Lakh`,
-                thousand > 0 && `${convertLessThanHundred(thousand)} Thousand`,
-                hundred > 0 && `${ones[hundred]} Hundred`,
-                remainder > 0 && convertLessThanHundred(remainder),
-            ].filter(Boolean).join(' ');
-        }
-
-        function convertLessThanHundred(n) {
-            if (n < 20) return ones[n];
-            return tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : '');
-        }
-    };
-
     const finishPDF = async (doc, action) => {
-        addSyncoraPDFFooter(doc);
-        const filename = `Invoice_${invoice?.invoice_number || 'Draft'}.pdf`;
+        const kind = classifyVoucherDocument(invoice, items);
+        const prefix = kind.isAccountingVoucher ? kind.heading.replace(' ', '_') : 'Invoice';
+        const filename = (prefix + '_' + (invoice?.invoice_number || 'Draft') + '.pdf').replace(/[\\/:*?"<>|]/g, '-');
         if (action === 'share') {
             const message = formatFullWhatsAppMessage({
                 voucherType: invoice?.voucher_type || 'Sales', voucherNumber: String(invoice?.invoice_number || ''),
@@ -959,7 +936,7 @@ export default function InvoicePDFPage() {
                     quantity: i.quantity, unit: i.unit || '', rate: Number(i.rate) || 0,
                     amount: Number(i.amount) || (Number(i.quantity) * Number(i.rate)) || 0,
                     gstRate: Number(i.gst_rate) || 0, hsnCode: i.hsn_code || '', discount: Number(i.discount_percent || i.discount) || 0 }))
-            }, { name: companyInfo?.name || selectedCompany?.name, gstin: companyInfo?.gstin || selectedCompany?.gstin,
+            }, { ...sharePayment, name: companyInfo?.name || selectedCompany?.name, gstin: companyInfo?.gstin || selectedCompany?.gstin,
                 phone: companyInfo?.phone || companyInfo?.phone_number || selectedCompany?.phone });
             if (Capacitor.getPlatform() === 'android') {
                 const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
@@ -976,680 +953,39 @@ export default function InvoicePDFPage() {
                 return;
             }
         }
-        const { savePdf } = await import('../lib/savePdf');
-        await savePdf(doc, filename);
+        const url = await savePdf(doc, filename);
+        if (url) {
+            toast(t => <span>PDF ready · <a href={url} target="_blank" rel="noopener noreferrer"
+                className="underline font-semibold" onClick={() => toast.dismiss(t.id)}>Open PDF</a></span>,
+                {duration:9000, id:'invoice-pdf-ready'});
+        } else toast.success('PDF saved to Downloads');
     };
 
-    // Generate Professional PDF using jsPDF
-    const generatePDF = async (action = 'download') => {
-        const doc = new jsPDF('p', 'mm', 'a4');
-        if (template !== 'classic') {
-            const pdfLedgers = ledgerLineEntries.filter(l => l.ledger_name && Math.abs(Number(l.amount) || 0) > 0);
-            await renderStyledInvoicePDF(doc, { invoice, company: companyInfo, items, ledgerEntries: pdfLedgers, visibility: columnVisibility, theme: activeTemplate, formatDate, numberToWords, hsnSummary, upiId });
-            await finishPDF(doc, action);
-            return;
-        }
-        const extPdf = extractVoucherExtendedDetails(invoice, invoice?.party_ledger || null);
-        const metaPairsPdf = buildInvoiceMetaPairs(extPdf);
-        const eInvoiceQrPng = extPdf.eInvoice.qrCode ? await generateQrDataUrl(extPdf.eInvoice.qrCode, 150) : '';
-        const upiQrPng = upiId ? await generateQrDataUrl(`upi://pay?pa=${upiId}&pn=${encodeURIComponent(companyInfo?.name || '')}&am=${invoice?.net_amount || 0}&cu=INR`, 150) : '';
-        const pageWidth = doc.internal.pageSize.getWidth();
-        const pageHeight = doc.internal.pageSize.getHeight();
-        const margin = 10;
-        let y = 15;
-
-        if (template !== 'classic') {
-            doc.setFillColor(activeTemplate.color);
-            doc.rect(margin, y - 2, pageWidth - 2 * margin, 1.2, 'F');
-        }
-
-        // --- STYLES ---
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(16);
-        doc.setTextColor(0, 0, 0);
-
-        // --- HEADER ---
-        // Header Box
-        const headerH = 30; // Compact height
-        if (template !== 'classic') {
-            doc.setFillColor(...activeTemplate.tint);
-            doc.rect(margin, y, pageWidth - 2 * margin, headerH, 'F');
-        }
-        doc.rect(margin, y, pageWidth - 2 * margin, headerH);
-
-        // Vertical Divider
-        const midX = margin + (pageWidth - 2 * margin) * 0.55; // 55% Left, 45% Right for better balance
-        doc.line(midX, y, midX, y + headerH);
-
-        // LEFT: Header info — sale = apna company, purchase = supplier (party) upar
-        const vTypePdf = invoice?.voucher_type?.toLowerCase() || '';
-        const isPurchase = vTypePdf.includes('purchase');
-        const isReceiptP = vTypePdf.includes('receipt');
-        const isRcpPayP = vTypePdf.includes('receipt') || vTypePdf.includes('payment') || vTypePdf.includes('contra') || (vTypePdf.includes('journal') && items.length === 0);
-        const isDrPdf = (l) => l.is_debit === true || l.is_debit === 'true';
-        const rcpPartyNameP = invoice?.party_ledger_name
-            || ledgerLineEntries.find(l => !isDrPdf(l))?.ledger_name
-            || ledgerLineEntries.find(isDrPdf)?.ledger_name || '';
-        const hfName = isPurchase ? (invoice?.party_ledger_name || 'Supplier') : (companyInfo?.name || 'Company Name');
-        const hfSrc = isPurchase ? {
-            gstin: invoice?.party_gstin,
-            state: invoice?.party_state || invoice?.place_of_supply,
-            phone: null,
-            address: invoice?.party_address
-        } : {
-            gstin: companyInfo?.gstin,
-            state: companyInfo?.state,
-            phone: companyInfo?.phone,
-            address: companyInfo?.address
-        };
-        let leftY = y + 5;
-        const leftX = margin + 4;
-        const maxLeftW = midX - leftX - 2;
-
-        doc.setFontSize(12); // Slightly smaller but bold
-        doc.setFont('helvetica', 'bold');
-
-        // Handle long names by wrapping
-        const nameLines = doc.splitTextToSize(hfName, maxLeftW);
-        doc.text(nameLines, leftX, leftY);
-        leftY += (nameLines.length * 5); // Dynamic height adjustment
-
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'normal');
-        if (hfSrc.phone) {
-            doc.text(`Contact: ${hfSrc.phone}`, leftX, leftY);
-            leftY += 4;
-        }
-        if (hfSrc.gstin) {
-            doc.text(`GSTIN/UIN: ${hfSrc.gstin}`, leftX, leftY);
-            leftY += 4;
-        }
-        if (hfSrc.state) {
-            doc.text(`State: ${hfSrc.state}`, leftX, leftY);
-            leftY += 4;
-        }
-        if (hfSrc.address) {
-            const addrLines = doc.splitTextToSize(hfSrc.address, maxLeftW);
-            doc.text(addrLines, leftX, leftY);
-        }
-
-        // RIGHT: Invoice Title & Details
-        let rightY = y + 6;
-        const rightX = midX + 4;
-        const title = vTypePdf.includes('receipt') ? 'RECEIPT VOUCHER'
-            : vTypePdf.includes('payment') ? 'PAYMENT VOUCHER'
-            : vTypePdf.includes('contra') ? 'CONTRA VOUCHER'
-            : vTypePdf.includes('journal') ? 'JOURNAL VOUCHER'
-            : vTypePdf.includes('credit note') ? 'CREDIT NOTE'
-            : vTypePdf.includes('debit note') ? 'DEBIT NOTE'
-            : (isPurchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE');
-        const pdfBadges = [
-            extPdf.isCancelled && 'CANCELLED',
-            extPdf.isOptional && 'OPTIONAL',
-            extPdf.isPostDated && 'POST-DATED',
-            extPdf.statutory.isReverseCharge && 'RCM',
-        ].filter(Boolean).join(' • ');
-
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'bold');
-        doc.text(pdfBadges ? `${title} [${pdfBadges}]` : title, midX + ((pageWidth - margin - midX) / 2), rightY, { align: 'center' });
-
-        const subY1 = y + 10;
-        const headerBottom = y + headerH;
-        const hasHeaderRow2 = Boolean(extPdf.order.paymentTerms || extPdf.referenceNumber);
-        const subY2 = y + 20;
-
-        doc.line(midX, subY1, pageWidth - margin, subY1);
-        if (hasHeaderRow2) doc.line(midX, subY2, pageWidth - margin, subY2);
-
-        // Invoice No | Date
-        const subMidX = midX + ((pageWidth - margin - midX) / 2);
-        doc.line(subMidX, subY1, subMidX, hasHeaderRow2 ? subY2 : headerBottom);
-
-        // Row 1: Invoice No | Date
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'normal');
-        doc.text("Invoice No.", rightX, subY1 + 3.8);
-        doc.text("Dated", subMidX + 2, subY1 + 3.8);
-
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'bold');
-        doc.text(invoice?.invoice_number || '-', rightX, subY1 + 8.5);
-        doc.text(formatDate(invoice?.invoice_date), subMidX + 2, subY1 + 8.5);
-
-        // Row 2: Payment Terms / Reference No (only if populated; no blank box!)
-        if (hasHeaderRow2) {
-            doc.setFontSize(7.5);
-            doc.setFont('helvetica', 'normal');
-            if (extPdf.order.paymentTerms && extPdf.referenceNumber) {
-                doc.line(subMidX, subY2, subMidX, headerBottom);
-                doc.text("Payment Terms", rightX, subY2 + 3.5);
-                doc.text("Reference No.", subMidX + 2, subY2 + 3.5);
-                doc.setFont('helvetica', 'bold');
-                doc.text(String(extPdf.order.paymentTerms).slice(0, 24), rightX, subY2 + 7.5);
-                doc.text(`${extPdf.referenceNumber}${extPdf.referenceDate ? ` (${formatShortDate(extPdf.referenceDate)})` : ''}`.slice(0, 24), subMidX + 2, subY2 + 7.5);
-            } else {
-                const lbl = extPdf.order.paymentTerms ? "Mode/Terms of Payment" : "Reference No.";
-                const val = extPdf.order.paymentTerms || `${extPdf.referenceNumber}${extPdf.referenceDate ? ` (${formatShortDate(extPdf.referenceDate)})` : ''}`;
-                doc.text(lbl, rightX, subY2 + 3.5);
-                doc.setFont('helvetica', 'bold');
-                doc.text(String(val).slice(0, 44), rightX, subY2 + 7.5);
-            }
-        }
-
-        y += headerH;
-
-        // --- BORDERS & GRID ---
-        const contentStartY = y;
-
-        // --- SECOND INFO BAND: sale = Buyer (+ optional Consignee side-by-side), purchase = apna firm details ---
-        doc.setFontSize(9);
-        const bandName = isPurchase ? (companyInfo?.name || 'Purchaser') : (extPdf.partyMailingName || invoice?.party_ledger_name || 'Cash');
-        const bandGstin = isPurchase ? companyInfo?.gstin : extPdf.partyGstin;
-        const bandState = isPurchase ? companyInfo?.state : [extPdf.partyState, extPdf.partyPincode].filter(Boolean).join(' - ');
-        const bandPhone = isPurchase ? companyInfo?.phone : null;
-        const bandAddr = isPurchase ? companyInfo?.address : extPdf.partyAddress;
-        const showConsigneePdf = !isPurchase && !isRcpPayP && extPdf.hasConsignee;
-        const contentWidth = pageWidth - 2 * margin;
-        const buyerBoxW = showConsigneePdf ? (contentWidth / 2) - 6 : contentWidth - 10;
-        const bandAddrLines = bandAddr ? doc.splitTextToSize(bandAddr, buyerBoxW) : [];
-        const shipAddrJoined = [extPdf.consignee.address, [extPdf.consignee.state, extPdf.consignee.pincode, extPdf.consignee.country].filter(Boolean).join(', ')].filter(Boolean).join('\n');
-        const shipAddrLines = showConsigneePdf && shipAddrJoined ? doc.splitTextToSize(shipAddrJoined, buyerBoxW) : [];
-        const buyerH = 14 + bandAddrLines.length * 3.8 + (bandPhone ? 4 : 0) + (bandGstin || bandState ? 4 : 0) + (extPdf.placeOfSupply ? 4 : 0);
-        const shipH = showConsigneePdf ? (14 + shipAddrLines.length * 3.8 + (extPdf.consignee.gstin ? 4 : 0)) : 0;
-        const partySectionH = Math.max(22, buyerH, shipH);
-
-        doc.rect(margin, y, contentWidth, partySectionH);
-        if (showConsigneePdf) {
-            doc.line(margin + contentWidth / 2, y, margin + contentWidth / 2, y + partySectionH);
-        }
-
-        let partyY = y + 4.5;
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'bold');
-        const partyLabel = isPurchase ? 'FIRM DETAILS (PURCHASER)' : isRcpPayP ? (isReceiptP ? 'PARTY (RECEIVED FROM)' : 'PARTY (PAID TO)') : 'BUYER (BILL TO)';
-        doc.text(partyLabel, leftX, partyY);
-        partyY += 4.5;
-
-        doc.setFontSize(9.5);
-        doc.text(doc.splitTextToSize(bandName, buyerBoxW), leftX, partyY);
-        partyY += 4.5;
-
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8.5);
-        if (bandAddrLines.length > 0) {
-            doc.text(bandAddrLines, leftX, partyY);
-            partyY += (bandAddrLines.length * 3.8) + 1;
-        }
-        if (bandPhone) {
-            doc.setFont('helvetica', 'bold');
-            doc.text(`Contact: ${bandPhone}`, leftX, partyY);
-            doc.setFont('helvetica', 'normal');
-            partyY += 4;
-        }
-        if (bandGstin) {
-            doc.text(`GSTIN/UIN: ${bandGstin}`, leftX, partyY);
-            partyY += 4;
-        }
-        if (bandState || extPdf.placeOfSupply) {
-            const locText = [bandState ? `State: ${bandState}` : '', extPdf.placeOfSupply ? `Place of Supply: ${extPdf.placeOfSupply}` : ''].filter(Boolean).join('  |  ');
-            doc.text(doc.splitTextToSize(locText, buyerBoxW), leftX, partyY);
-        }
-
-        if (showConsigneePdf) {
-            let sy = y + 4.5;
-            const sx = margin + (contentWidth / 2) + 4;
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'bold');
-            doc.text('CONSIGNEE (SHIP TO)', sx, sy);
-            sy += 4.5;
-            if (extPdf.consignee.name) {
-                doc.setFontSize(9.5);
-                doc.text(doc.splitTextToSize(extPdf.consignee.name, buyerBoxW), sx, sy);
-                sy += 4.5;
-            }
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(8.5);
-            if (shipAddrLines.length > 0) {
-                doc.text(shipAddrLines, sx, sy);
-                sy += (shipAddrLines.length * 3.8) + 1;
-            }
-            if (extPdf.consignee.gstin) {
-                doc.text(`GSTIN/UIN: ${extPdf.consignee.gstin}`, sx, sy);
-            }
-        }
-
-        y += partySectionH; // Move Y past party section
-
-        // --- POPULATED DISPATCH / ORDER / REFERENCE METADATA (zero blank boxes) ---
-        if (!isRcpPayP && metaPairsPdf.length > 0) {
-            const metaRows = [];
-            for (let i = 0; i < metaPairsPdf.length; i += 2) {
-                const a = metaPairsPdf[i];
-                const b = metaPairsPdf[i + 1];
-                metaRows.push([
-                    `${a.label}: ${a.value}`,
-                    b ? `${b.label}: ${b.value}` : '',
-                ]);
-            }
-            autoTable(doc, {
-                startY: y,
-                body: metaRows,
-                theme: 'grid',
-                styles: { fontSize: 7.5, cellPadding: 1.4, textColor: [0, 0, 0], lineWidth: 0.1, lineColor: [0, 0, 0] },
-                margin: { left: margin, right: margin },
-            });
-            y = doc.lastAutoTable.finalY;
-        }
-
-        // --- GST E-INVOICE & E-WAY BILL BANDS (only when present) ---
-        if (!isRcpPayP && extPdf.hasEInvoice) {
-            const eTextW = eInvoiceQrPng ? (contentWidth - 28) : (contentWidth - 6);
-            const irnLines = extPdf.eInvoice.irn ? doc.splitTextToSize(`IRN: ${extPdf.eInvoice.irn}`, eTextW) : [];
-            const ackLine = [
-                extPdf.eInvoice.ackNo ? `Ack No: ${extPdf.eInvoice.ackNo}` : '',
-                extPdf.eInvoice.ackDate ? `Ack Date: ${formatShortDate(extPdf.eInvoice.ackDate)}` : '',
-                extPdf.eInvoice.irpSource ? `Source: ${extPdf.eInvoice.irpSource}` : '',
-            ].filter(Boolean).join('   |   ');
-            const eBoxH = Math.max(eInvoiceQrPng ? 24 : 11, 8 + irnLines.length * 3.6 + (ackLine ? 4.2 : 0));
-            doc.rect(margin, y, contentWidth, eBoxH);
-            let ey = y + 4;
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'bold');
-            doc.text(`GST e-Invoice${extPdf.eInvoice.cancelled ? ' (Cancelled)' : ''}`, margin + 3, ey);
-            ey += 4;
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(7.5);
-            if (irnLines.length > 0) {
-                doc.text(irnLines, margin + 3, ey);
-                ey += irnLines.length * 3.6;
-            }
-            if (ackLine) doc.text(ackLine, margin + 3, ey);
-            if (eInvoiceQrPng) {
-                doc.addImage(eInvoiceQrPng, 'PNG', pageWidth - margin - 23, y + 2, 20, 20);
-            }
-            y += eBoxH;
-        }
-
-        if (!isRcpPayP && extPdf.hasEwayBill) {
-            const ewbText = [
-                extPdf.ewayBill.billNumber ? `E-Way Bill No: ${extPdf.ewayBill.billNumber}` : 'E-Way Bill',
-                extPdf.ewayBill.billDate ? `Date: ${formatShortDate(extPdf.ewayBill.billDate)}` : '',
-                extPdf.ewayBill.distanceKm ? `Distance: ${extPdf.ewayBill.distanceKm} km` : '',
-                extPdf.ewayBill.transportMode ? `Mode: ${extPdf.ewayBill.transportMode}` : '',
-                extPdf.ewayBill.vehicleNumber ? `Vehicle: ${extPdf.ewayBill.vehicleNumber}` : '',
-                extPdf.ewayBill.transporterName ? `Transporter: ${extPdf.ewayBill.transporterName}` : '',
-                extPdf.ewayBill.transporterId ? `Transporter ID: ${extPdf.ewayBill.transporterId}` : '',
-            ].filter(Boolean).join('  |  ');
-            const ewbLines = doc.splitTextToSize(ewbText, contentWidth - 6);
-            const ewbH = 5 + ewbLines.length * 3.6;
-            doc.rect(margin, y, contentWidth, ewbH);
-            doc.setFontSize(7.5);
-            doc.setFont('helvetica', 'normal');
-            doc.text(ewbLines, margin + 3, y + 4);
-            y += ewbH;
-        }
-
-        if (!isRcpPayP) {
-        // --- ITEMS TABLE ---
-        const _hasDisc = columnVisibility.hasDiscount;
-
-        const tableColumns = [
-            { header: 'SI No.', dataKey: 'sno' },
-            { header: 'Description of Goods', dataKey: 'desc' },
-        ];
-
-        if (columnVisibility.hasHSN) tableColumns.push({ header: 'HSN/SAC', dataKey: 'hsn' });
-        if (columnVisibility.hasGST) tableColumns.push({ header: 'GST Rate', dataKey: 'gst' });
-        if (columnVisibility.hasCess) tableColumns.push({ header: 'Cess %', dataKey: 'cess' });
-        if (columnVisibility.hasQty) tableColumns.push({ header: 'Quantity', dataKey: 'qty' });
-        if (columnVisibility.hasRate) tableColumns.push({ header: 'Rate', dataKey: 'rate' });
-        if (columnVisibility.hasUnit) tableColumns.push({ header: 'Per', dataKey: 'unit' });
-        if (_hasDisc) tableColumns.push({ header: 'Disc %', dataKey: 'disc' });
-        tableColumns.push({ header: 'Amount', dataKey: 'amount' });
-
-        const tableBody = items.map((item, index) => {
-            // Logic to find valid GST Rate: Item Rate > Master Rate > HSN Summary Rate
-            let displayGst = 0;
-            if (Number(item.gst_rate) > 0) {
-                displayGst = Number(item.gst_rate);
-            } else {
-                const hsnMatch = hsnSummary.find(h => h.hsn === summaryHsn(item.hsn_code));
-                if (hsnMatch && hsnMatch.gst_rate > 0) displayGst = hsnMatch.gst_rate;
-            }
-            const subLine = formatItemSubLine(item);
-            const descLines = [item.stock_item_name || 'Item', subLine].filter(Boolean).join('\n');
-            const cessVal = Number(item.cess_rate ?? item.raw_data?.cess_rate ?? 0);
-
-            return {
-                sno: index + 1,
-                desc: descLines,
-                hsn: item.hsn_code && item.hsn_code !== '-' ? item.hsn_code : '',
-                gst: displayGst > 0 ? `${displayGst}%` : '',
-                cess: cessVal > 0 ? `${cessVal}%` : '',
-                qty: item.quantity || 0,
-                rate: formatNumber(item.rate),
-                unit: item.unit || '',
-                disc: (Number(item.discount) || Number(item.discount_percent)) ? `${item.discount || item.discount_percent}%` : '',
-                amount: formatNumber(item.amount)
-            };
-        });
-
-        const totalQtyVal = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
-        const footRow = {
-            sno: '',
-            desc: 'Total',
-            ...(columnVisibility.hasHSN ? { hsn: '' } : {}),
-            ...(columnVisibility.hasGST ? { gst: '' } : {}),
-            ...(columnVisibility.hasCess ? { cess: '' } : {}),
-            ...(columnVisibility.hasQty ? { qty: totalQtyVal.toString() } : {}),
-            ...(columnVisibility.hasRate ? { rate: '' } : {}),
-            ...(columnVisibility.hasUnit ? { unit: '' } : {}),
-            ...(_hasDisc ? { disc: '' } : {}),
-            amount: formatNumber(invoice.taxable_amount),
-        };
-
-        autoTable(doc, {
-            startY: y,
-            columns: tableColumns,
-            body: tableBody,
-            foot: [footRow],
-            showFoot: 'lastPage',
-            theme: 'plain',
-            styles: {
-                lineWidth: 0.1,
-                lineColor: [0, 0, 0],
-                textColor: [0, 0, 0],
-                fontSize: 9,
-                valign: 'middle', // Better vertical alignment
-                cellPadding: 2,   // More breathing room
-            },
-            headStyles: {
-                fillColor: activeTemplate.tint,
-                textColor: [0, 0, 0],
-                fontStyle: 'bold',
-                halign: 'center',
-                lineWidth: 0.1,
-                lineColor: [0, 0, 0]
-            },
-            footStyles: {
-                fillColor: [245, 247, 250],
-                textColor: [0, 0, 0],
-                fontStyle: 'bold',
-                lineWidth: 0.1,
-                lineColor: [0, 0, 0],
-            },
-            columnStyles: {
-                sno: { halign: 'center', cellWidth: 10 },
-                desc: { halign: 'left' },
-                hsn: { halign: 'center', cellWidth: 20 },
-                gst: { halign: 'center', cellWidth: 15 },
-                qty: { halign: 'right', cellWidth: 20 },
-                rate: { halign: 'right', cellWidth: 25 },
-                unit: { halign: 'center', cellWidth: 15 },
-                disc: { halign: 'center', cellWidth: 15 },
-                amount: { halign: 'right', cellWidth: 30 }
-            },
-            margin: { left: margin, right: margin },
-            tableLineWidth: 0.1,
-            tableLineColor: [0, 0, 0],
-        });
-
-        y = doc.lastAutoTable.finalY;
+    const buildDocument = async () => {
+        const doc = new jsPDF('p','mm','a4');
+        const options = {invoice,company:companyInfo,items,visibility:columnVisibility,hsnSummary,hidden,
+            qr:generateQrDataUrl,upiId,formatDate,numberToWords,theme:activeTemplate,themeId:template};
+        if (classifyVoucherDocument(invoice,items).isAccountingVoucher) {
+            renderAccountingVoucher(doc,{...options,ledgerEntries:ledgerLineEntries});
+        } else if (template === 'classic') {
+            await renderPersonalInvoice(doc,options);
         } else {
-            // --- RECEIPT/PAYMENT: Dr/Cr particulars table ---
-            const rcpRows = ledgerLineEntries.filter(l => l.ledger_name && Math.abs(Number(l.amount) || 0) > 0);
-            const drTotal = rcpRows.filter(isDrPdf).reduce((s, l) => s + Math.abs(Number(l.amount) || 0), 0);
-            const crTotal = rcpRows.filter(l => !isDrPdf(l)).reduce((s, l) => s + Math.abs(Number(l.amount) || 0), 0);
-            autoTable(doc, {
-                startY: y,
-                head: [['Particulars', 'Debit (Dr)', 'Credit (Cr)']],
-                body: rcpRows.length === 0 ? [['No ledger entries', '', '']] : rcpRows.map(l => {
-                    const dr = isDrPdf(l);
-                    const amt = Math.abs(Number(l.amount) || 0);
-                    return [dr ? `Dr ${l.ledger_name}` : `${l.ledger_name} Cr`, dr ? formatNumber(amt) : '', !dr ? formatNumber(amt) : ''];
-                }),
-                foot: [['Total', formatNumber(drTotal), formatNumber(crTotal)]],
-                theme: 'grid',
-                styles: { fontSize: 9, cellPadding: 2, lineColor: [0, 0, 0], lineWidth: 0.1, valign: 'middle' },
-                headStyles: { fillColor: activeTemplate.tint, textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', lineWidth: 0.1, lineColor: [0, 0, 0] },
-                footStyles: { fontStyle: 'bold', fillColor: [240, 240, 240] },
-                columnStyles: {
-                    0: { halign: 'left' },
-                    1: { halign: 'right', cellWidth: 40 },
-                    2: { halign: 'right', cellWidth: 40 }
-                }
-            });
-            y = doc.lastAutoTable.finalY;
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(9);
-            const stmtLine = isReceiptP
-                ? `Received with thanks from ${rcpPartyNameP} a sum of Rs. ${formatNumber(invoice?.net_amount || 0)}${invoice?.payment_mode ? ` by ${invoice.payment_mode}` : ''}`
-                : `Paid to ${rcpPartyNameP} a sum of Rs. ${formatNumber(invoice?.net_amount || 0)}${invoice?.payment_mode ? ` by ${invoice.payment_mode}` : ''}`;
-            doc.text(doc.splitTextToSize(stmtLine, pageWidth - 2 * margin), margin + 2, y + 7);
-            y += 11;
-            if (invoice?.narration) {
-                doc.setFontSize(8);
-                doc.text(doc.splitTextToSize(`Narration: ${invoice.narration}`, pageWidth - 2 * margin), margin + 2, y + 2);
-                y += 7;
-            }
-            if (metaPairsPdf.length > 0) {
-                const refLine = metaPairsPdf.map(p => `${p.label}: ${p.value}`).join('  |  ');
-                const refLines = doc.splitTextToSize(refLine, pageWidth - 2 * margin - 4);
-                doc.setFontSize(7.5);
-                doc.text(refLines, margin + 2, y + 1);
-                y += refLines.length * 3.8 + 2;
-            }
+            await renderStyledInvoicePDF(doc,{...options,ledgerEntries:ledgerLineEntries.filter(l => l.ledger_name && Math.abs(Number(l.amount)) > 0)});
         }
-
-        // --- AMOUNT IN WORDS & TAXES ---
-        const bottomSectionStart = y;
-
-        // Left: Amount in words
-        doc.setFontSize(9);
-        doc.text('Amount Chargeable (in words)', margin + 2, y + 4);
-        doc.setFont('helvetica', 'bold');
-
-        const words = numberToWords(invoice?.net_amount || 0);
-        const wordLines = doc.splitTextToSize(words, (pageWidth / 2) - 10);
-        doc.text(wordLines, margin + 2, y + 9);
-
-        // Right: Tax Breakdown
-        let taxY = y + 2;
-        const rightXStart = pageWidth - 80;
-
-        doc.line(rightXStart, y, rightXStart, y + 40);
-
-        const drawTaxRow = (label, amount) => {
-            if (amount !== 0) {
-                doc.setFont('helvetica', 'normal');
-                doc.text(label, rightXStart + 2, taxY + 3);
-                doc.setFont('helvetica', 'bold');
-                doc.text(formatNumber(amount), pageWidth - margin - 2, taxY + 3, { align: 'right' });
-                taxY += 5;
-            }
-        };
-
-        if (invoice?.cgst_amount) drawTaxRow('CGST Amount', invoice.cgst_amount);
-        if (invoice?.sgst_amount) drawTaxRow('SGST Amount', invoice.sgst_amount);
-        if (invoice?.igst_amount) drawTaxRow('IGST Amount', invoice.igst_amount);
-        if (invoice?.cess_amount) drawTaxRow('Cess Amount', invoice.cess_amount);
-        for (const { label, amount } of invoice?.adjustments || []) drawTaxRow(label, amount);
-        if (invoice?.round_off) drawTaxRow('Round Off', invoice.round_off);
-
-        // Grand Total Line
-        doc.line(rightXStart, taxY, pageWidth - margin, taxY);
-        taxY += 5;
-        doc.text('Total (INR)', rightXStart + 2, taxY);
-        doc.text(formatNumber(invoice.net_amount), pageWidth - margin - 2, taxY, { align: 'right' });
-
-        y = Math.max(y + 10, taxY + 2);
-        y = Math.max(y, bottomSectionStart + 30); // Reduced min height
-
-        doc.line(margin, y, pageWidth - margin, y);
-
-        if (extPdf.billAllocations.length > 0) {
-            const billLine = `Bill References: ${extPdf.billAllocations.map(b => `${b.bill_name || b.bill_type}${b.amount > 0 ? ` (Rs. ${formatNumber(b.amount)})` : ''}`).join('  |  ')}`;
-            const billWrapped = doc.splitTextToSize(billLine, pageWidth - 2 * margin - 4);
-            doc.setFontSize(7.5);
-            doc.setFont('helvetica', 'normal');
-            doc.text(billWrapped, margin + 2, y + 4);
-            y += billWrapped.length * 3.8 + 2;
-            doc.line(margin, y, pageWidth - margin, y);
-        }
-        if (extPdf.hasBankAllocations) {
-            const bankLine = `Bank / Instrument: ${extPdf.bankAllocations.map(b => [b.transaction_type, b.instrument_number ? `Inst ${b.instrument_number}` : '', b.instrument_date ? formatShortDate(b.instrument_date) : '', b.bank_name, b.payment_favouring ? `Favouring ${b.payment_favouring}` : '', b.ifsc_code ? `IFSC ${b.ifsc_code}` : '', b.account_number ? `A/C ${b.account_number}` : ''].filter(Boolean).join(' • ')).join('  |  ')}`;
-            const bankWrapped = doc.splitTextToSize(bankLine, pageWidth - 2 * margin - 4);
-            doc.setFontSize(7.5);
-            doc.setFont('helvetica', 'normal');
-            doc.text(bankWrapped, margin + 2, y + 4);
-            y += bankWrapped.length * 3.8 + 2;
-            doc.line(margin, y, pageWidth - margin, y);
-        }
-        if (extPdf.hasCostCentres) {
-            const ccLine = `Cost Centres: ${extPdf.costCentreAllocations.map(c => `${c.category ? `${c.category} / ` : ''}${c.cost_centre}${c.amount > 0 ? ` (Rs. ${formatNumber(c.amount)})` : ''}`).join('  |  ')}`;
-            const ccWrapped = doc.splitTextToSize(ccLine, pageWidth - 2 * margin - 4);
-            doc.setFontSize(7.5);
-            doc.setFont('helvetica', 'normal');
-            doc.text(ccWrapped, margin + 2, y + 4);
-            y += ccWrapped.length * 3.8 + 2;
-            doc.line(margin, y, pageWidth - margin, y);
-        }
-
-        // --- TAX ANALYSIS (HSN SUMMARY) ---
-        if (columnVisibility.hasGST && hsnSummary.length > 0) {
-            y += 4;
-            doc.setFontSize(8);
-            doc.setFont('helvetica', 'bold');
-            doc.text("Tax Analysis:", margin, y);
-            y += 2;
-
-            const taxColumns = [
-                { header: 'HSN/SAC', dataKey: 'hsn' },
-                { header: 'Taxable Value', dataKey: 'taxable', halign: 'right' },
-            ];
-
-            if (columnVisibility.isIGST) {
-                taxColumns.push({ header: 'IGST Rate', dataKey: 'rate', halign: 'center' });
-                taxColumns.push({ header: 'IGST Amount', dataKey: 'tax', halign: 'right' });
-            } else {
-                taxColumns.push({ header: 'CGST Rate', dataKey: 'crate', halign: 'center' });
-                taxColumns.push({ header: 'CGST Amount', dataKey: 'cval', halign: 'right' });
-                taxColumns.push({ header: 'SGST Rate', dataKey: 'srate', halign: 'center' });
-                taxColumns.push({ header: 'SGST Amount', dataKey: 'sval', halign: 'right' });
-            }
-            taxColumns.push({ header: 'Total Tax', dataKey: 'total_tax', halign: 'right' });
-
-            const taxBody = hsnSummary.map(row => {
-                const base = {
-                    hsn: row.hsn,
-                    taxable: formatNumber(row.taxable),
-                    total_tax: formatNumber(row.total - row.taxable)
-                };
-
-                if (columnVisibility.isIGST) {
-                    return { ...base, rate: `${row.gst_rate}%`, tax: formatNumber(row.igst) };
-                } else {
-                    return {
-                        ...base,
-                        crate: `${row.gst_rate / 2}%`,
-                        cval: formatNumber(row.cgst),
-                        srate: `${row.gst_rate / 2}%`,
-                        sval: formatNumber(row.sgst)
-                    };
-                }
-            });
-
-            autoTable(doc, {
-                startY: y,
-                columns: taxColumns,
-                body: taxBody,
-                theme: 'plain',
-                styles: { lineWidth: 0.1, lineColor: [0, 0, 0], textColor: [0, 0, 0], fontSize: 7, cellPadding: 1, overflow: 'linebreak' },
-                headStyles: { fillColor: activeTemplate.tint, textColor: [0, 0, 0], fontStyle: 'bold', lineWidth: 0.1, lineColor: [0, 0, 0], halign: 'center' },
-                columnStyles: {
-                    hsn: { halign: 'center' },
-                    taxable: { halign: 'right' },
-                    rate: { halign: 'center' },
-                    tax: { halign: 'right' },
-                    crate: { halign: 'center' },
-                    cval: { halign: 'right' },
-                    srate: { halign: 'center' },
-                    sval: { halign: 'right' },
-                    total_tax: { halign: 'right' }
-                },
-                margin: { left: margin, right: margin },
-                tableLineWidth: 0.1,
-                tableLineColor: [0, 0, 0],
-            });
-
-            y = doc.lastAutoTable.finalY + 2;
-        } else {
-            y += 2;
-        }
-
-        // --- FOOTER (Bank & Sign) ---
-        const footerY = y;
-        const footerH = 30;
-        const contentW = pageWidth - 2 * margin;
-
-        if (upiQrPng) {
-            // 3 Columns: Bank (40%), QR (20%), Sign (40%)
-            const col1X = margin + (contentW * 0.4);
-            const col2X = margin + (contentW * 0.6);
-
-            doc.line(col1X, footerY, col1X, footerY + footerH);
-            doc.line(col2X, footerY, col2X, footerY + footerH);
-
-            try {
-                const qrSize = 20;
-                const qrX = col1X + ((col2X - col1X) - qrSize) / 2;
-                const qrY = footerY + (footerH - qrSize) / 2 - 2;
-                doc.addImage(upiQrPng, 'PNG', qrX, qrY, qrSize, qrSize);
-                doc.setFontSize(8);
-                doc.text("Scan to Pay", col1X + ((col2X - col1X) / 2), qrY + qrSize + 4, { align: 'center' });
-            } catch (err) {
-                console.error("Failed to draw QR for PDF", err);
-            }
-        } else {
-            const middleX = pageWidth / 2;
-            doc.line(middleX, footerY, middleX, footerY + footerH); // Vertical split
-        }
-
-        // Left: Bank Details (only render populated bank lines, otherwise show narration/declaration)
-        doc.setFontSize(8.5);
-        let bankCursorY = footerY + 4.5;
-        if (companyInfo?.bank_name || companyInfo?.bank_account || companyInfo?.bank_ifsc) {
-            doc.setFont('helvetica', 'bold');
-            doc.text("Company's Bank Details", margin + 2, bankCursorY);
-            bankCursorY += 4.5;
-            doc.setFont('helvetica', 'normal');
-            if (companyInfo?.bank_name) { doc.text(`Bank Name: ${companyInfo.bank_name}`, margin + 2, bankCursorY); bankCursorY += 4.2; }
-            if (companyInfo?.bank_account) { doc.text(`A/C No: ${companyInfo.bank_account}`, margin + 2, bankCursorY); bankCursorY += 4.2; }
-            if (companyInfo?.bank_ifsc) { doc.text(`IFS Code: ${companyInfo.bank_ifsc}`, margin + 2, bankCursorY); bankCursorY += 4.2; }
-            if (companyInfo?.bank_branch) { doc.text(`Branch: ${companyInfo.bank_branch}`, margin + 2, bankCursorY); }
-        } else if (invoice?.narration) {
-            doc.setFont('helvetica', 'bold');
-            doc.text('Narration:', margin + 2, bankCursorY);
-            bankCursorY += 4.2;
-            doc.setFont('helvetica', 'normal');
-            doc.text(doc.splitTextToSize(String(invoice.narration), (upiQrPng ? contentW * 0.4 : contentW * 0.5) - 6).slice(0, 4), margin + 2, bankCursorY);
-        } else {
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(7.5);
-            doc.text(doc.splitTextToSize('We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.', (upiQrPng ? contentW * 0.4 : contentW * 0.5) - 6), margin + 2, bankCursorY);
-        }
-        doc.setFont('helvetica', 'normal');
-
-        // Right: Signature
-        doc.text(`for ${companyInfo?.name}`, pageWidth - margin - 2, footerY + 4, { align: 'right' });
-        doc.setFontSize(8);
-        doc.text('Authorized Signatory', pageWidth - margin - 2, footerY + 28, { align: 'right' });
-
-        // Bottom border
-        doc.rect(margin, contentStartY, pageWidth - 2 * margin, (footerY + 30) - contentStartY); // Re-draw outer box to be sure it covers all
-
-        await finishPDF(doc, action);
+        if (!hidden.includes('footer')) addSyncoraPDFFooter(doc);
+        return doc;
+    };
+    const [exporting,setExporting] = useState(false);
+    const generatePDF = async (action) => {
+        if (loading || loadFailed || exporting) return;
+        setExporting(true);
+        try {
+            await finishPDF(await buildDocument(),action);
+        } catch (error) {
+            if (action === 'share') throw error;
+            console.error('PDF download failed',error);
+            toast.error('Could not download PDF. '+(error?.message || 'Please retry.'));
+        } finally { setExporting(false); }
     };
 
     const handleSharePDF = () => {
@@ -1728,29 +1064,31 @@ export default function InvoicePDFPage() {
             phone: companyInfo?.phone || companyInfo?.phone_number || selectedCompany?.phone,
             address: companyInfo?.address || selectedCompany?.address,
             state: companyInfo?.state || selectedCompany?.state,
-            bank_name: companyInfo?.bank_name || (companyInfo?.bank_details ? String(companyInfo.bank_details) : ''),
-            account_number: companyInfo?.bank_account || '',
-            ifsc_code: companyInfo?.bank_ifsc || '',
-            upi_id: upiId || companyInfo?.upi_id || ''
+            ...sharePayment
         });
     };
 
     const ext = useMemo(() => extractVoucherExtendedDetails(invoice || {}, invoice?.party_ledger || null), [invoice]);
     const metaPairs = useMemo(() => buildInvoiceMetaPairs(ext), [ext]);
     const eInvoiceQrUrl = useQrDataUrl(ext.eInvoice.qrCode, 150);
-    const upiQrUrl = useQrDataUrl(upiId && invoice ? `upi://pay?pa=${upiId}&pn=${encodeURIComponent(companyInfo?.name || '')}&am=${invoice.net_amount || 0}&cu=INR` : '', 150);
+    const upiQrUrl = useQrDataUrl(loading || hidden.includes('upi') ? '' : invoiceUpiUri(invoice,companyInfo.business_name || companyInfo?.name,upiId), 400);
 
     if (!selectedCompany) {
         return <div className="page-m3 flex justify-center items-center"><p>Please select a company first</p></div>;
     }
 
+    if (loadFailed) {
+        return <div className="page-m3 flex justify-center items-center gap-3" role="alert">
+            Could not load invoice details.
+            <button onClick={() => setAttempt(n => n + 1)}>Retry</button>
+            <button onClick={() => navigate(backTarget)}>Back</button>
+        </div>;
+    }
+
     if (loading && !invoice) {
         return (
             <div className="page-m3">
-                <div className="page-m3__loading">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-700 mb-2"></div>
-                    <p className="text-sm text-gray-500">Loading Invoice...</p>
-                </div>
+                <PageSkeleton />
             </div>
         );
     }
@@ -1762,26 +1100,18 @@ export default function InvoicePDFPage() {
     const totalQty = items.reduce((sum, i) => sum + (i.quantity || 0), 0);
     const vTypeL = (invoice?.voucher_type || '').toLowerCase();
     const isPurchaseVch = vTypeL.includes('purchase');
-    const isReceiptVch = vTypeL.includes('receipt');
-    const isContraVch = vTypeL.includes('contra');
-    const isJournalVch = vTypeL.includes('journal');
-    const isRcpPay = vTypeL.includes('receipt') || vTypeL.includes('payment') || isContraVch || (isJournalVch && items.length === 0);
-    const vchDocTitle = isReceiptVch ? 'Receipt Voucher'
-        : vTypeL.includes('payment') ? 'Payment Voucher'
-        : isContraVch ? 'Contra Voucher'
-        : isJournalVch ? 'Journal Voucher'
-        : vTypeL.includes('credit note') ? 'Credit Note'
-        : vTypeL.includes('debit note') ? 'Debit Note'
-        : (isPurchaseVch ? 'Purchase Voucher' : 'Tax Invoice');
-    // Receipt/Payment: Dr/Cr ledger lines (Tally voucher view)
+    const kind = classifyVoucherDocument(invoice, items);
+    const isRcpPay = kind.isAccountingVoucher;
+    const vchDocTitle = kind.heading;
     const isDrRow = (l) => l.is_debit === true || l.is_debit === 'true';
     const rcpLedgers = ledgerLineEntries.filter(l => l.ledger_name && Math.abs(Number(l.amount) || 0) > 0);
     const rcpDrTotal = rcpLedgers.filter(isDrRow).reduce((s, l) => s + Math.abs(Number(l.amount) || 0), 0);
     const rcpCrTotal = rcpLedgers.filter(l => !isDrRow(l)).reduce((s, l) => s + Math.abs(Number(l.amount) || 0), 0);
-    const rcpParty = invoice?.party_ledger_name
-        || rcpLedgers.find(l => !isDrRow(l))?.ledger_name
-        || rcpLedgers.find(isDrRow)?.ledger_name || '';
-
+    const voucherInfo = voucherSummary(invoice, kind, rcpDrTotal, rcpCrTotal);
+    const partyPhone = <InvoicePartyPhone invoice={invoice} companyId={selectedCompany.id}
+        desktop={!isMobile} loading={loading} canEdit={canEditPhone}
+        onSaved={phone => setInvoice(current => ({...current, party_phone: phone,
+            party_ledger: {...current.party_ledger, phone}}))} />;
     return (
         <div className="invoice-preview-page bg-[#f8f9fa] min-h-screen pb-10 font-sans">
             {/* Header Actions Portal */}
@@ -1790,7 +1120,7 @@ export default function InvoicePDFPage() {
                     <button type="button" className="invoice-preview-back" aria-label="Back" onClick={() => navigate(backTarget)}><ArrowLeft size={18} /></button>
                     <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-nowrap">
-                        <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none whitespace-nowrap">Invoice #{invoice?.invoice_number}</h1>
+                        <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none whitespace-nowrap">{kind.isAccountingVoucher ? vchDocTitle : 'Invoice'} #{invoice?.invoice_number}</h1>
                         <div className="hidden md:flex items-center gap-1.5 shrink-0">
                             <TallyPushBadge narration={invoice?.narration} />
                             <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
@@ -1810,7 +1140,7 @@ export default function InvoicePDFPage() {
             <HeaderPortal type="actions">
                 <div className="invoice-header-actions flex items-center gap-1 md:gap-2">
                     <button
-                        onClick={handleWhatsAppShare}
+                        disabled={pay.loading || loading} onClick={handleWhatsAppShare}
                         className="p-1.5 md:p-2 md:px-3 md:py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
                         title="WhatsApp"
                         aria-label="Share on WhatsApp"
@@ -1819,7 +1149,7 @@ export default function InvoicePDFPage() {
                         <span className="hidden md:inline text-[10px] font-bold uppercase tracking-wider">WhatsApp</span>
                     </button>
                     <button
-                        onClick={handleSharePDF}
+                        disabled={pay.loading || loading} onClick={handleSharePDF}
                         className="p-1.5 md:p-2 md:px-3 md:py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
                         title="Share"
                         aria-label="Share PDF"
@@ -1828,7 +1158,7 @@ export default function InvoicePDFPage() {
                         <span className="hidden md:inline text-[10px] font-bold uppercase tracking-wider">Share</span>
                     </button>
                     <button
-                        onClick={() => generatePDF('download')}
+                        disabled={pay.loading || loading || exporting} onClick={() => generatePDF('download')}
                         className="p-1.5 md:p-2 md:px-3 md:py-2 bg-purple-500 hover:bg-purple-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
                         title="Download"
                         aria-label="Download PDF"
@@ -1888,11 +1218,12 @@ export default function InvoicePDFPage() {
                 <Pencil size={18} />
             </button>
 
+            {!isMobile && partyPhone}
             {/* Universal Document Preview (Scales for Mobile) */}
-            <div className="invoice-preview-label md:hidden"><span>INVOICE PREVIEW</span><span>#{invoice?.invoice_number || '—'}</span></div>
+            <div className="invoice-preview-label md:hidden"><span>{kind.isAccountingVoucher ? 'VOUCHER PREVIEW' : 'INVOICE PREVIEW'}</span><span>#{invoice?.invoice_number || '—'}</span></div>
             <div className="invoice-preview-document w-full flex justify-center items-start overflow-x-auto pt-2">
                 <div className="relative w-full">
-                    {template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={upiId} upiQrUrl={upiQrUrl} /> : <div
+                    {hidden.length ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
                         className={`invoice-document-style invoice-style-${activeTemplate.id} shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] bg-white border border-gray-300 printable-content text-slate-900 mx-auto`}
                         style={{
                             width: isMobile ? '100%' : `${210 * scale}mm`,
@@ -1913,7 +1244,7 @@ export default function InvoicePDFPage() {
                                     {/* Mobile: All-in-one compact row */}
                                     <div className="md:hidden">
                                         <div className="flex items-center justify-between p-1 border-b border-black bg-gray-50">
-                                            <span className="text-[8px] font-bold uppercase">{isPurchaseVch ? 'Purchase Voucher' : 'Tax Invoice'}</span>
+                                            <span className="text-[8px] font-bold uppercase">{kind.isAccountingVoucher ? vchDocTitle : isPurchaseVch ? 'Purchase Voucher' : 'Tax Invoice'}</span>
                                             <span className="text-[7px] font-bold">#{invoice.invoice_number}</span>
                                             <span className="text-[7px]">{formatDate(invoice.invoice_date)}</span>
                                         </div>
@@ -2030,6 +1361,8 @@ export default function InvoicePDFPage() {
                                 {!isRcpPay && (<>
                                 {/* Band below header: sale = Buyer (party), purchase = Firm details (apna) */}
                                 <div className="border-b-2 border-black p-0">
+                                    <div className={upiQrUrl ? 'bill-payment-layout md:hidden' : 'contents'}>
+                                    <div className={upiQrUrl ? 'min-w-0 flex-1' : 'contents'}>
                                     {/* Mobile: Compact single-line */}
                                     <div className="md:hidden flex items-center justify-between p-1 bg-gray-100 border-b border-black">
                                         <div className="min-w-0 flex-1">
@@ -2059,11 +1392,15 @@ export default function InvoicePDFPage() {
                                             </p>
                                         )}
                                     </div>
+                                    </div>
+                                    <PaymentQr src={upiQrUrl}/>
+                                    </div>
                                     {/* Desktop: Full details */}
                                     <div className="hidden md:block">
                                         <div className={(!isPurchaseVch && ext.hasConsignee) ? 'grid md:grid-cols-2' : ''}>
                                             <div className={(!isPurchaseVch && ext.hasConsignee) ? 'md:border-r-2 border-black' : ''}>
                                                 <div className="bg-gray-100 px-2 py-1 text-[10px] font-bold border-b border-black uppercase">{isPurchaseVch ? 'Firm Details (Purchaser)' : 'Buyer (Bill to)'}</div>
+                                                <div className={upiQrUrl ? "bill-payment-layout" : "contents"}>
                                                 <div className="p-2 text-[10px]">
                                                     {isPurchaseVch ? (
                                                         <>
@@ -2092,6 +1429,8 @@ export default function InvoicePDFPage() {
                                                             </div>
                                                         </>
                                                     )}
+                                                </div>
+                                                <PaymentQr src={upiQrUrl}/>
                                                 </div>
                                             </div>
                                             {!isPurchaseVch && ext.hasConsignee && (
@@ -2340,21 +1679,18 @@ export default function InvoicePDFPage() {
                                                 </tr>
                                             </tbody>
                                         </table>
-                                        {/* Statement line */}
-                                        <div className="p-2 md:p-3 text-[9px] md:text-xs">
-                                            {isReceiptVch ? (
-                                                <p>Received with thanks from <b className="uppercase">{rcpParty}</b> a sum of <b>Rs. {formatNumber(invoice.net_amount)}</b>{invoice.payment_mode ? <> by {invoice.payment_mode}</> : null}.</p>
-                                            ) : (
-                                                <p>Paid to <b className="uppercase">{rcpParty}</b> a sum of <b>Rs. {formatNumber(invoice.net_amount)}</b>{invoice.payment_mode ? <> by {invoice.payment_mode}</> : null}.</p>
-                                            )}
+                                        <VoucherNotes details={voucherInfo} />
+                                        <div className="mt-auto p-3 bg-slate-50 flex flex-wrap justify-between gap-3 font-bold">
+                                            <span>{voucherInfo.label}</span>
+                                            <span>{kind.isJournal || kind.isContra ? (voucherInfo.balanced ? 'Balanced' : 'Check ledger totals') : voucherInfo.money}</span>
                                         </div>
                                         {/* Words + Narration */}
                                         <div className="mt-auto p-2 border-t border-gray-300 text-[9px] md:text-xs">
                                             <p>
                                                 <span className="text-gray-500">Amount (in words): </span>
-                                                <span className="font-bold italic">{numberToWords(invoice.net_amount)}</span>
+                                                <span className="font-bold italic">{voucherInfo.words}</span>
                                             </p>
-                                            {invoice.narration && <p className="mt-1"><span className="text-gray-500">Narration: </span><span className="italic">{invoice.narration}</span></p>}
+                                            {!voucherInfo.noteTitle && invoice.narration && <p className="mt-1"><span className="text-gray-500">Narration: </span><span className="italic">{invoice.narration}</span></p>}
                                             {ext.billAllocations.length > 0 && (
                                                 <p className="mt-1"><span className="text-gray-500">Bills: </span><b>{ext.billAllocations.map(b => `${b.bill_name || b.bill_type}${b.amount > 0 ? ` (Rs. ${formatNumber(b.amount)})` : ''}`).join(' | ')}</b></p>
                                             )}
@@ -2457,20 +1793,13 @@ export default function InvoicePDFPage() {
                                         </div>
                                         {/* Right: QR + Signatory */}
                                         <div className="p-1 flex flex-col items-center justify-between">
-                                            {upiId && upiQrUrl && (
-                                                <img
-                                                    src={upiQrUrl}
-                                                    alt="UPI QR"
-                                                    className="w-8 h-8 mix-blend-multiply"
-                                                />
-                                            )}
                                             <p className="text-right w-full text-[6px] mt-0.5">for <span className="font-bold">{companyInfo?.name}</span></p>
                                         </div>
                                     </div>
                                 </div>
 
                                 {/* Desktop: Full footer */}
-                                <div className="hidden md:grid md:grid-cols-5 flex-grow min-h-[8rem]">
+                                <div className="hidden md:grid md:grid-cols-4 flex-grow min-h-[8rem]">
                                     {/* Bank & Terms (40%) */}
                                     <div className="col-span-2 border-r-2 border-black p-2 text-[10px] flex flex-col justify-between h-full">
                                         {(companyInfo?.bank_name || companyInfo?.bank_account) ? (
@@ -2485,22 +1814,6 @@ export default function InvoicePDFPage() {
                                             <p className="underline mb-0.5">Declaration:</p>
                                             <p>We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.</p>
                                         </div>
-                                    </div>
-
-                                    {/* QR Code (20%) */}
-                                    <div className="col-span-1 border-r-2 border-black flex flex-col items-center justify-center p-2">
-                                        {upiId && upiQrUrl && (
-                                            <>
-                                                <div className="bg-white p-0.5">
-                                                    <img
-                                                        src={upiQrUrl}
-                                                        alt="UPI QR"
-                                                        className="w-16 h-16 mix-blend-multiply"
-                                                    />
-                                                </div>
-                                                <p className="text-[9px] font-bold mt-1 text-center uppercase tracking-tight">Scan to Pay</p>
-                                            </>
-                                        )}
                                     </div>
 
                                     {/* Signatory (40%) */}
@@ -2522,24 +1835,24 @@ export default function InvoicePDFPage() {
                 </div>
             </div>
             <section className="invoice-preview-summary md:hidden" aria-label="Invoice details and actions">
-                <div className="invoice-preview-summary-heading"><div><span className="invoice-preview-caption">{invoice.voucher_type || 'Invoice'} · {formatDate(invoice.invoice_date)}</span><h2>{invoice.party_ledger_name || 'Cash'}</h2>{invoice.party_phone && <p>{invoice.party_phone}</p>}</div><strong>{formatCurrency(invoice.net_amount)}</strong></div>
+                <div className="invoice-preview-summary-heading"><div><span className="invoice-preview-caption">{invoice.voucher_type || 'Invoice'} · {formatDate(invoice.invoice_date)}</span><h2>{invoice.party_ledger_name || 'Cash'}</h2>{isMobile && partyPhone}</div><strong>{formatCurrency(invoice.net_amount)}</strong></div>
                 <div className="invoice-preview-actions">
-                    <button type="button" onClick={() => generatePDF('download')}><Download size={19} /><span>Download</span></button>
-                    <button type="button" onClick={handleSharePDF}><Share2 size={19} /><span>Share PDF</span></button>
-                    <button type="button" onClick={handleWhatsAppShare}><MessageCircle size={19} /><span>WhatsApp</span></button>
+                    <button type="button" disabled={pay.loading || loading || exporting} onClick={() => generatePDF('download')}><Download size={19} /><span>{exporting?'Preparing…':'Download'}</span></button>
+                    <button type="button" disabled={pay.loading || loading} onClick={handleSharePDF}><Share2 size={19} /><span>Share PDF</span></button>
+                    <button type="button" disabled={pay.loading || loading} onClick={handleWhatsAppShare}><MessageCircle size={19} /><span>WhatsApp</span></button>
                     <button type="button" className="invoice-preview-done" onClick={() => navigate(backTarget)}>Done</button>
                 </div>
             </section>
-            {templateSettingsOpen && <div className="invoice-settings-overlay" onClick={() => setTemplateSettingsOpen(false)}>
-                <section className="invoice-settings-panel" role="dialog" aria-modal="true" aria-labelledby="invoice-settings-title" onClick={event => event.stopPropagation()}>
-                    <div className="invoice-settings-heading"><div><h2 id="invoice-settings-title">Invoice settings</h2><p>Apni company ke liye style chunein</p></div><button type="button" aria-label="Close settings" onClick={() => setTemplateSettingsOpen(false)}><X size={20} /></button></div>
-                    <div className="invoice-template-grid">{INVOICE_STYLES.map(item => <button type="button" className={`invoice-template-option ${item.id === template ? 'selected' : ''}`} key={item.id} onClick={() => { setTemplate(item.id); try { localStorage.setItem(`syncora_invoice_style_${selectedCompany.id}`, item.id); } catch (error) { console.error('Could not save invoice style', error); } }}>
-                        <span className={`invoice-template-mini invoice-template-mini-${item.id}`} style={{ '--template-color': item.color, '--template-secondary': item.secondary }}><i /><i /><i /></span><span><strong>{item.name}</strong><small>{item.subtitle || item.description}</small></span>{item.id === template && <Check size={16} />}
-                    </button>)}</div>
-                    <p className="invoice-settings-note">Style isi device par company ke liye save hota hai. Tally Default wahi rehta hai; MyBillBook, Vyapar, Busy aur Marg sabhi invoices aur Receipt/Payment vouchers par apply hote hain.</p>
-                    <button type="button" className="invoice-settings-done" onClick={() => setTemplateSettingsOpen(false)}>Done</button>
-                </section>
-            </div>}
+            {pay.error && <button type="button" onClick={()=>pay.retry()}>Payment details unavailable · Retry</button>}
+            {templateSettingsOpen && <PdfSettings accounting={isRcpPay} initial={preferences}
+                invoice={invoice} allowPayment={canCollect(invoice)}
+                onClose={() => setTemplateSettingsOpen(false)}
+                onSave={({upiId:legacy,...next}) => {
+                    if (!settingsKey) throw new Error('Missing account');
+                    localStorage.setItem(settingsKey,JSON.stringify(next));
+                    setSavedPreferences({key:settingsKey, value:next});
+                    setTemplateSettingsOpen(false);
+                }} />}
         </div>
     );
 }

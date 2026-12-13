@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Users,
@@ -603,16 +604,7 @@ function UsersManagement({
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="text"
-            placeholder="Search by name or email..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-zinc-800/50 border border-zinc-700 rounded-lg text-white placeholder-zinc-400 focus:outline-none focus:border-cyan-500 transition-colors"
-          />
-        </div>
+        <div className="relative flex-1"><PageSearch placeholder="Search by name or email..." value={searchTerm} onValue={setSearchTerm} /></div>
         <select
           value={filterRole}
           onChange={(e) => setFilterRole(e.target.value)}

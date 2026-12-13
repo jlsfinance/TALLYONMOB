@@ -1,3 +1,4 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
 ﻿import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -567,7 +568,7 @@ export default function DashboardPage() {
 
             {loading ? (
                 <div className="flex flex-col items-center justify-center py-32 space-y-3">
-                    <Spinner size="lg" />
+                    <PageSkeleton />
                     <p className="text-[var(--text-muted)] text-sm">Loading financial data...</p>
                 </div>
             ) : (

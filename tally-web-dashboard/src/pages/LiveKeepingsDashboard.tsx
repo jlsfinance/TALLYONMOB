@@ -1,3 +1,7 @@
+import {useCompanyPayments} from '../hooks/useCompanyPayments';
+import { PageSearch } from '@/components/shared/PageSearch';
+import {activeSale, salesFigures, uniqueLedgers} from '../lib/bookLists.mjs';
+import { readAllPages } from '../lib/readAllPages.mjs';
 import { HeaderPortal } from '../components/layout/HeaderPortal';
 import { useState, useEffect, useMemo, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -55,8 +59,9 @@ function generateInvoiceMessage(v: any) {
     return `📄 *Invoice #${v.voucher_number || 'NA'}*\n👤 ${v.party_name || 'Customer'}\n💰 Amount: ${amt}\n📅 Date: ${v.voucher_date ? format(new Date(v.voucher_date), 'dd MMM yyyy') : 'Recent'}\n📝 Type: ${v.voucher_type}`;
 }
 
-export default memo(function LiveKeepingsDashboard() {
+export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?: React.ReactNode}) {
     const { selectedCompany, companies, refreshCompanies } = useAuth() as any;
+    const paymentProfile = useCompanyPayments();
     const navigate = useNavigate();
     const { selectedFY, setSelectedFY, fyDates, stepFY } = useFY();
 
@@ -71,7 +76,7 @@ export default memo(function LiveKeepingsDashboard() {
         queryKey: ['dashboard-last-successful-sync', selectedCompany?.id],
         enabled: Boolean(selectedCompany?.id),
         staleTime: 60_000,
-        refetchOnWindowFocus: false,
+        refetchOnWindowFocus: true,
         queryFn: async () => {
             const { data, error } = await supabase.from('sync_history')
                 .select('completed_at').eq('company_id', selectedCompany.id)
@@ -118,64 +123,40 @@ export default memo(function LiveKeepingsDashboard() {
     }, [selectedCompany?.id]);
 
     // React Query — dashboard data
-    const { data: dashboard, isLoading, refetch } = useQuery({
+    const { data: dashboard, isLoading, isError, refetch } = useQuery({
         queryKey: ['dashboard-fy-v4', selectedCompany?.id, selectedFY],
         queryFn: async () => {
             if (!selectedCompany?.id) return null;
             const today = format(new Date(), 'yyyy-MM-dd');
 
-            async function fetchAllVouchers(type: string | null, select: string) {
-                const rows: any[] = [];
-                for (let fromIndex = 0; rows.length < 50000; fromIndex += 1000) {
-                    let query = supabase.from('vouchers').select(select)
-                        .eq('company_id', selectedCompany.id).eq('is_deleted', false)
-                        .gte('voucher_date', fyDates.from).lte('voucher_date', fyDates.to);
-                    if (type) query = query.eq('voucher_type', type);
-                    const { data, error } = await query.order('voucher_date', { ascending: false })
-                        .order('id', { ascending: false }).range(fromIndex, fromIndex + 999);
-                    if (error) throw error;
-                    const batch = data || [];
-                    rows.push(...batch);
-                    if (batch.length < 1000) break;
-                }
-                return rows;
-            }
-
-            async function fetchLedgers() {
-                const rows: any[] = [];
-                for (let offset = 0; ; offset += 1000) {
-                    const { data, error } = await supabase.from('ledgers')
-                        .select('id, name, current_balance, parent, parent_group, closing_balance, phone')
-                        .eq('company_id', selectedCompany.id).order('id', { ascending: true }).range(offset, offset + 999);
-                    if (error) throw error;
-                    const batch = data || [];
-                    rows.push(...batch);
-                    if (batch.length < 1000) return rows;
-                }
-            }
-
-            const [salesRes, purchasesRes, receiptsRes, paymentsRes, ledgersRes, recentRes, stockRes] = await Promise.all([
-                fetchAllVouchers('Sales', 'grand_total, total_amount, voucher_date, party_name, id').then(data => ({ data })),
-                fetchAllVouchers('Purchase', 'grand_total, total_amount, voucher_date, party_name, id').then(data => ({ data })),
-                fetchAllVouchers('Receipt', 'grand_total, total_amount, voucher_date, party_name, id').then(data => ({ data })),
-                fetchAllVouchers('Payment', 'grand_total, total_amount, voucher_date, party_name, id').then(data => ({ data })),
-                fetchLedgers().then(data => ({ data })),
-                fetchAllVouchers(null, 'id, voucher_type, voucher_number, party_name, grand_total, total_amount, voucher_date').then(data => ({ data })),
-                supabase.from('stock_items').select('id, name, current_stock, opening_stock, stock_group, rate')
-                    .eq('company_id', selectedCompany.id),
+            const [voucherResult, ledgerResult, stockResult] = await Promise.all([
+                readAllPages(() => supabase.from('vouchers')
+                    .select('id, voucher_type, voucher_number, party_name, grand_total, total_amount, voucher_date, is_cancelled, is_optional')
+                    .eq('company_id', selectedCompany.id).or('is_deleted.eq.false,is_deleted.is.null')
+                    .gte('voucher_date', fyDates.from).lte('voucher_date', fyDates.to)
+                    .order('voucher_date', { ascending: false }).order('id', { ascending: false })),
+                readAllPages(() => supabase.from('ledgers')
+                    .select('id, name, current_balance, parent, parent_group, closing_balance, phone, gstin, master_id, is_deleted')
+                    .eq('company_id', selectedCompany.id).order('id')),
+                readAllPages(() => supabase.from('stock_items')
+                    .select('id, name, current_stock, opening_stock, stock_group, rate')
+                    .eq('company_id', selectedCompany.id).order('id')),
             ]);
-
-            const sales = salesRes.data || [];
-            const purchases = (recentRes.data || []).filter((v: any) => ['purchase', 'purchase invoice', 'purchase voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
-            const debitNotes = (recentRes.data || []).filter((v: any) => ['debit note', 'debit note voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
-            const creditNotes = (recentRes.data || []).filter((v: any) => ['credit note', 'credit note voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
+            for (const result of [voucherResult, ledgerResult, stockResult]) {
+                if (result.error) throw result.error;
+            }
+            const fyVouchers: any[] = voucherResult.data || [];
+            const sales = fyVouchers.filter(activeSale);
+            const receipts = fyVouchers.filter(v => v.voucher_type === 'Receipt');
+            const payments = fyVouchers.filter(v => v.voucher_type === 'Payment');
+            const ledgers: any[] = uniqueLedgers(ledgerResult.data || []);
+            const stockItems: any[] = stockResult.data || [];
+            const purchases = fyVouchers.filter((v: any) => ['purchase', 'purchase invoice', 'purchase voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
+            const debitNotes = fyVouchers.filter((v: any) => ['debit note', 'debit note voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
+            const creditNotes = fyVouchers.filter((v: any) => ['credit note', 'credit note voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
             const sumAmounts = (rows: any[]) => rows.reduce((sum, v) => sum + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
-            const receipts = receiptsRes.data || [];
-            const payments = paymentsRes.data || [];
-            const ledgers = ledgersRes.data || [];
-            const stockItems = stockRes.data || [];
 
-            const totalSales = sales.reduce((s, v) => s + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
+            const totalSales = salesFigures(sales).total;
             const totalPurchases = purchases.reduce((s, v) => s + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
             const totalReceipts = receipts.reduce((s, v) => s + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
             const totalPayments = payments.reduce((s, v) => s + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
@@ -198,7 +179,7 @@ export default memo(function LiveKeepingsDashboard() {
             const ledgerMap = new Map(ledgers.map((l: any) => [(l.name || '').trim().toLowerCase(), l]));
             const seenCustomers = new Set();
             const recentCustomers: any[] = [];
-            for (const v of [...sales, ...(recentRes.data || [])]) {
+            for (const v of [...sales, ...fyVouchers]) {
                 const pName = (v.party_name || '').trim();
                 if (!pName || pName.toLowerCase() === 'cash' || seenCustomers.has(pName.toLowerCase())) continue;
                 seenCustomers.add(pName.toLowerCase());
@@ -230,7 +211,6 @@ export default memo(function LiveKeepingsDashboard() {
                 return [...totals.values()].sort ( (a, b) => b.total - a.total );
             };
             const topCustomers = rankParties(sales);
-            const fyVouchers = recentRes.data || [];
             const supplierPurchases = fyVouchers.filter((v: any) =>
                 ['purchase', 'purchase invoice', 'purchase voucher'].includes(String(v.voucher_type || '').trim().toLowerCase())
             );
@@ -261,7 +241,7 @@ export default memo(function LiveKeepingsDashboard() {
                 receivables, payables, todaySales, debitNoteTotal: sumAmounts(debitNotes), creditNoteTotal: sumAmounts(creditNotes), debitNoteCount: debitNotes.length, creditNoteCount: creditNotes.length,
                 salesCount: sales.length, purchaseCount: purchases.length,
                 receiptsCount: receipts.length, paymentsCount: payments.length,
-                recentVouchers: recentRes.data || [],
+                recentVouchers: fyVouchers,
                 recentCustomers, topCustomers, topSuppliers, debtorCount: debtors.length, creditorCount: creditors.length,
                 soldRecently,
                 topDebtors: overdueParties.slice(0, 5),
@@ -271,7 +251,7 @@ export default memo(function LiveKeepingsDashboard() {
         enabled: !!selectedCompany?.id,
         staleTime: 60 * 1000,
         refetchInterval: 60 * 1000,
-        refetchOnWindowFocus: false,
+        refetchOnWindowFocus: true,
     });
 
     // Filtered lists for Desktop
@@ -325,6 +305,8 @@ export default memo(function LiveKeepingsDashboard() {
     }, [dashboard?.recentVouchers, mobileVoucherFilter]);
 
     const companyInitials = (selectedCompany?.name || 'A').slice(0, 2).toUpperCase();
+
+    if (isError && !dashboard) return <div role="alert" className="p-6">Could not load the dashboard. <button onClick={() => refetch()}>Retry</button></div>;
 
     return (
         <div className={`dashboard-app ${isDark ? 'dashboard-dark' : 'dashboard-light'} text-slate-100 max-w-7xl mx-auto`}>
@@ -506,6 +488,7 @@ export default memo(function LiveKeepingsDashboard() {
                         <section className="g-home-actions" aria-label="Quick actions">
                             <div className="g-home-section-head">
                                 <h2 className="g-home-section-title">Quick actions</h2>
+                                {quickCreate}
                             </div>
                             <div className="g-home-actions-grid">
                                 {[
@@ -664,7 +647,7 @@ export default memo(function LiveKeepingsDashboard() {
                                                             title="Share on WhatsApp"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
-                                                                shareVoucherOnWhatsApp(v, selectedCompany);
+                                                                shareVoucherOnWhatsApp(v, paymentProfile.details);
                                                             }}
                                                         >
                                                             <MessageCircle size={14} />
@@ -799,14 +782,14 @@ export default memo(function LiveKeepingsDashboard() {
                 <div className="flex items-center justify-between border-b border-[#1E2B38] pb-2 overflow-x-auto gap-2">
                     <div className="flex gap-1.5 shrink-0">
                         {[
-                            { key: 'overview', label: 'Executive Overview', icon: <Layers size={13} /> },
+                            { key: 'overview', label: 'Overview', icon: <Layers size={13} /> },
                             { key: 'vouchers', label: 'Latest Vouchers', icon: <FileText size={13} />, count: (dashboard?.recentVouchers || []).length },
                             { key: 'customers', label: 'Recent Customers', icon: <Users size={13} />, count: (dashboard?.recentCustomers || []).length },
                             { key: 'stock', label: 'Inventory Stock', icon: <Package size={13} />, count: (dashboard?.soldRecently || []).length },
                             { key: 'cashflow', label: 'Cash & Bank Flow', icon: <Landmark size={13} /> },
                         ].map(tab => (
                             <button
-                                key={tab.key}
+                                key={tab.key} aria-pressed={activeTab === tab.key}
                                 onClick={() => setActiveTab(tab.key as any)}
                                 className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
                                     activeTab === tab.key
@@ -829,7 +812,7 @@ export default memo(function LiveKeepingsDashboard() {
 
                     <div className="flex items-center gap-2 text-xs text-slate-400">
                         <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-                        <span>Real-time Tally Data</span>
+                        <span>Tally data</span>
                     </div>
                 </div>
 
@@ -840,11 +823,11 @@ export default memo(function LiveKeepingsDashboard() {
                         <div className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38]">
                             <div className="flex items-center justify-between mb-2">
                                 <span className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                                    <Sparkles size={14} className="text-[#00E599]" /> Quick Access & Modules
+                                    <Sparkles size={14} className="text-[#00E599]" /> Quick actions
                                 </span>
-                                <span className="text-[11px] text-slate-500">Instant Navigation</span>
+                                <span className="text-[11px] text-slate-500"></span>
                             </div>
-                            <div className="grid grid-cols-8 gap-2">
+                            <div className="dashboard-shortcuts grid grid-cols-8 gap-2">
                                 {QUICK_ACCESS_ITEMS.map((item, idx) => (
                                     <button
                                         key={idx}
@@ -970,7 +953,7 @@ export default memo(function LiveKeepingsDashboard() {
                                                             <button
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
-                                                                    shareVoucherOnWhatsApp(v, selectedCompany);
+                                                                    shareVoucherOnWhatsApp(v, paymentProfile.details);
                                                                 }}
                                                                 className="p-1.5 rounded-lg bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30 transition-colors"
                                                                 title="WhatsApp"
@@ -1062,15 +1045,7 @@ export default memo(function LiveKeepingsDashboard() {
                 {activeTab === 'vouchers' && (
                     <div className="space-y-3">
                         <div className="flex items-center gap-2">
-                            <div className="relative flex-1 w-full">
-                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                                <input
-                                    value={searchQuery}
-                                    onChange={e => setSearchQuery(e.target.value)}
-                                    placeholder="Search vouchers by party name, voucher # or type..."
-                                    className="w-full pl-9 pr-4 py-2 rounded-xl bg-[#121B24] border border-[#1E2B38] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#00E599]"
-                                />
-                            </div>
+                            <div className="relative flex-1 w-full"><PageSearch placeholder="Search vouchers by party name, voucher # or type..." value={searchQuery} onValue={setSearchQuery} /></div>
                             <div className="flex items-center gap-1.5 shrink-0">
                                 <Filter size={13} className="text-slate-400" />
                                 <span className="text-[10px] font-bold text-slate-400">Type:</span>
@@ -1143,7 +1118,7 @@ export default memo(function LiveKeepingsDashboard() {
                                                             </button>
                                                             {isSale && (
                                                                 <button
-                                                                    onClick={() => shareVoucherOnWhatsApp(v, selectedCompany)}
+                                                                    onClick={() => shareVoucherOnWhatsApp(v, paymentProfile.details)}
                                                                     className="p-1 rounded-lg bg-emerald-600/20 text-emerald-400 hover:bg-emerald-600/30 transition-colors"
                                                                     title="WhatsApp"
                                                                 >
@@ -1165,15 +1140,7 @@ export default memo(function LiveKeepingsDashboard() {
                 {/* 6. RECENT CUSTOMERS (Desktop) */}
                 {activeTab === 'customers' && (
                     <div className="space-y-3">
-                        <div className="relative w-full">
-                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input
-                                value={searchQuery}
-                                onChange={e => setSearchQuery(e.target.value)}
-                                placeholder="Search customers by name or group..."
-                                className="w-full pl-9 pr-4 py-2 rounded-xl bg-[#121B24] border border-[#1E2B38] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#00E599]"
-                            />
-                        </div>
+                        <div className="relative w-full"><PageSearch placeholder="Search customers by name or group..." value={searchQuery} onValue={setSearchQuery} /></div>
 
                         <div className="rounded-2xl border border-[#1E2B38] bg-[#121B24] overflow-hidden shadow-xs">
                             <div className="overflow-x-auto">
@@ -1230,15 +1197,7 @@ export default memo(function LiveKeepingsDashboard() {
                 {/* 7. INVENTORY STOCK (Desktop) */}
                 {activeTab === 'stock' && (
                     <div className="space-y-3">
-                        <div className="relative w-full">
-                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input
-                                value={searchQuery}
-                                onChange={e => setSearchQuery(e.target.value)}
-                                placeholder="Search inventory items by name or category..."
-                                className="w-full pl-9 pr-4 py-2 rounded-xl bg-[#121B24] border border-[#1E2B38] text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#00E599]"
-                            />
-                        </div>
+                        <div className="relative w-full"><PageSearch placeholder="Search inventory items by name or category..." value={searchQuery} onValue={setSearchQuery} /></div>
 
                         <div className="rounded-2xl border border-[#1E2B38] bg-[#121B24] overflow-hidden shadow-xs">
                             <div className="overflow-x-auto">

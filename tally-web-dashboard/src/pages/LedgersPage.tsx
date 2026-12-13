@@ -1,9 +1,13 @@
+import { PageSearch } from '@/components/shared/PageSearch';
+import {masterNameKey} from '../lib/invoiceMasterFields.mjs';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
 import './PartiesPolish.css';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
-import { ledgerApi, supabase } from '../lib/insforge';
+import {readAllPages} from '../lib/readAllPages.mjs';
+import {uniqueLedgers} from '../lib/bookLists.mjs';
+import {supabase} from '../lib/insforge';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -66,28 +70,32 @@ export default function LedgersPage() {
         });
     };
 
-    const { data: ledgersData, isLoading: ledgersLoading } = useQuery(
-        ['ledgers', selectedCompany?.id],
+    const { data: ledgersData, isLoading: ledgersLoading, isError: ledgersError, refetch: retryLedgers } = useQuery(
+        ['ledgers', selectedCompany?.id, 'party-directory'],
         async () => {
-            const { data, error } = await ledgerApi.list(selectedCompany.id, null);
+            const { data, error } = await readAllPages(() => supabase.from('ledgers')
+                .select('id,name,parent,parent_group,phone,gstin,master_id,opening_balance,current_balance')
+                .eq('company_id', selectedCompany.id).or('is_deleted.eq.false,is_deleted.is.null')
+                .order('name').order('id'));
             if (error) throw error;
-            const synced = data || [];
-            const syncedNames = new Set(synced.map((l: any) => String(l?.name || '').trim().toLowerCase()));
+            const synced = uniqueLedgers(data || []);
+            const syncedNames = new Set(synced.map((l: any) => masterNameKey(l?.name)));
 
-            const { data: pendingRows } = await supabase
+            const { data: pendingRows, error: pendingError } = await readAllPages(() => supabase
                 .from('pending_transactions')
                 .select('id, status, voucher_data, created_at, error_message')
                 .eq('company_id', selectedCompany.id)
                 .in('transaction_type', ['LEDGER_CREATE', 'PARTY_CREATE', 'CREATE_PARTY', 'CREATE_LEDGER'])
                 .in('status', ['pending', 'processing', 'failed'])
-                .order('created_at', { ascending: false });
+                .order('created_at', { ascending: false }).order('id'));
+            if (pendingError) throw pendingError;
 
             const pendingParties: any[] = [];
             for (const p of (pendingRows || [])) {
                 const d = (p.voucher_data && typeof p.voucher_data === 'object') ? p.voucher_data : {};
                 const partyName = String(d.name || d.party_name || d.ledger_name || '').trim();
-                if (!partyName || syncedNames.has(partyName.toLowerCase())) continue;
-                syncedNames.add(partyName.toLowerCase());
+                if (!partyName || syncedNames.has(masterNameKey(partyName))) continue;
+                syncedNames.add(masterNameKey(partyName));
                 const opAmt = Number(d.opening_balance) || 0;
                 const signedOp = String(d.opening_balance_type || '').toUpperCase() === 'CR' ? -Math.abs(opAmt) : Math.abs(opAmt);
                 pendingParties.push({
@@ -103,16 +111,16 @@ export default function LedgersPage() {
                     pending_status: p.status,
                 });
             }
-            return [...pendingParties, ...synced];
+            return uniqueLedgers([...synced, ...pendingParties]);
         },
         {
             enabled: !!selectedCompany?.id,
             staleTime: 5 * 60 * 1000,
             cacheTime: 60 * 60 * 1000,
-            refetchOnWindowFocus: false,
+            refetchOnWindowFocus: true,
             refetchOnMount: true,
-            refetchOnReconnect: false,
-            keepPreviousData: true
+            refetchOnReconnect: true,
+            keepPreviousData: false
         }
     );
 
@@ -162,7 +170,7 @@ export default function LedgersPage() {
     const filteredLedgers = useMemo(() => {
         let list = groupFilteredLedgers;
         if (searchTerm.trim()) {
-            const q = searchTerm.toLowerCase();
+            const q = searchTerm.trim().toLowerCase();
             list = list.filter((l: any) =>
                 l.name?.toLowerCase().includes(q) ||
                 l.gstin?.toLowerCase().includes(q) ||
@@ -311,9 +319,10 @@ export default function LedgersPage() {
     }, [filteredLedgers, scope, loading, partyList.count]);
 
     if (!selectedCompany) return null;
+    if (ledgersError && !ledgersData) return <div role="alert" className="p-5">Could not load all parties. <button onClick={() => retryLedgers()}>Retry</button></div>;
 
     return (
-        <div className="parties-screen min-h-screen w-full max-w-full min-w-0 overflow-x-hidden bg-[#070b14] text-slate-100 pb-24 selection:bg-cyan-500/20">
+        <div data-searching={showSearch} className="parties-screen min-h-screen w-full max-w-full min-w-0 overflow-x-hidden bg-[#070b14] text-slate-100 pb-24 selection:bg-cyan-500/20">
             {/* Header Portal for Top Bar Integration */}
             <HeaderPortal type="title">
                 <div className="parties-header-title flex items-center gap-2.5">
@@ -323,7 +332,7 @@ export default function LedgersPage() {
                     <div className="flex flex-col">
                         <div className="flex items-center gap-2">
                             <h1 className="text-sm md:text-base font-extrabold text-[var(--on-surface)] tracking-wide uppercase leading-none font-sans">
-                                Global Ledger
+                                Parties
                             </h1>
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -338,34 +347,7 @@ export default function LedgersPage() {
             </HeaderPortal>
 
             <HeaderPortal type="search">
-                <div className="flex items-center gap-2">
-                    {showSearch ? (
-                        <div className="parties-header-search relative flex items-center">
-                            <Search size={14} className="absolute left-3 text-cyan-400" />
-                            <input
-                                autoFocus
-                                placeholder="Search party, GSTIN, phone..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-48 md:w-64 bg-[#10192e] border border-cyan-500/40 rounded-xl py-1.5 pl-8 pr-7 text-xs text-white placeholder-slate-400 focus:outline-none shadow-inner"
-                            />
-                            <button
-                                onClick={() => { setSearchTerm(''); setShowSearch(false); }}
-                                className="absolute right-2 text-slate-400 hover:text-white"
-                            >
-                                <X size={13} />
-                            </button>
-                        </div>
-                    ) : (
-                        <button
-                            onClick={() => setShowSearch(true)}
-                            className="w-9 h-9 rounded-xl bg-[#131e36] border border-[#213257] flex items-center justify-center text-slate-300 hover:text-cyan-400 transition-all"
-                            title="Search Parties"
-                        >
-                            <Search size={16} />
-                        </button>
-                    )}
-                </div>
+                <PageSearch iconOnly label="Search parties" placeholder="Search party, GSTIN, phone..." value={searchTerm} onValue={setSearchTerm} onOpenChange={setShowSearch} />
             </HeaderPortal>
 
             <HeaderPortal type="filters">
@@ -545,7 +527,7 @@ export default function LedgersPage() {
                 ) : (
                     <div>
                         {/* PC / Large View: Dense Table Rows with Expansion */}
-                        <div className="hidden md:block space-y-1.5">
+                        <div className="hidden md:block party-table">
                             {/* Table Column Headers */}
                             <div className="grid grid-cols-[1fr_130px_140px_110px_90px] gap-3 px-4 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-[#0c1424] border border-[#1a2640] rounded-xl">
                                 <div>Party & Details</div>
@@ -566,7 +548,7 @@ export default function LedgersPage() {
                                         initial={{ opacity: 0, y: 3 }}
                                         animate={{ opacity: 1, y: 0 }}
                                         transition={{ delay: Math.min(i * 0.008, 0.15) }}
-                                        className="group bg-[#0f172a]/80 hover:bg-[#142038] border border-[#1b2848] hover:border-cyan-500/40 rounded-xl transition-all cursor-pointer shadow-sm"
+                                        className="party-table-row group bg-[#0f172a]/80 hover:bg-[#142038] border border-[#1b2848] hover:border-cyan-500/40 rounded-xl transition-all cursor-pointer shadow-sm"
                                         onClick={() => {
                                             if (ledger.is_pending_create) {
                                                 toast(ledger.pending_status === 'failed'

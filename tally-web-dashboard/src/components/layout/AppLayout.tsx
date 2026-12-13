@@ -1,3 +1,4 @@
+import {useIsFetching} from '@tanstack/react-query';
 import { ReminderBell } from '@/components/reminders/ReminderBell';
 import LicenseBadge from '@/components/LicenseBadge';
 import { useDueReminders } from '@/components/reminders/useDueReminders';
@@ -135,6 +136,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const [showSearch, setShowSearch] = useState(false);
     const [pendingOffline, setPendingOffline] = useState(0);
     const location = useLocation();
+    const refreshing = useIsFetching({predicate:q=>q.state.data!==undefined && !!q.getObserversCount()})>0;
     const lastRefreshRef = useRef(0);
     const reportRefreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => () => { if (reportRefreshTimer.current) clearTimeout(reportRefreshTimer.current); }, []);
@@ -156,14 +158,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // Cmd+K / Ctrl+K global search
     useEffect(() => {
         const handler = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+            if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
+                if (!showSearch) document.dispatchEvent(new Event('syncora:close-search'));
                 setShowSearch(s => !s);
             }
         };
         document.addEventListener('keydown', handler);
         return () => document.removeEventListener('keydown', handler);
-    }, []);
+    }, [showSearch]);
 
     const getGreeting = () => {
         const hour = new Date().getHours();
@@ -325,7 +328,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     ], [homePath]);
 
     return (
-        <div className={`app-shell ${location.pathname.startsWith('/invoice/') ? 'invoice-page-shell' : ''} ${['/ledgers', '/sales', '/vouchers'].includes(location.pathname) ? 'ledger-layout' : ''} flex min-h-screen relative overflow-x-hidden bg-[var(--background)]`}>
+        <div className={`app-shell ${refreshing ? "workspace-refreshing" : ""} ${location.pathname.startsWith('/invoice/') ? 'invoice-page-shell' : ''} ${['/ledgers', '/sales', '/vouchers'].includes(location.pathname) ? 'ledger-layout' : ''} flex min-h-screen relative overflow-x-hidden bg-[var(--background)]`}>
 
             {/* ===== MOBILE SIDEBAR OVERLAY ===== */}
             <AnimatePresence>
@@ -595,7 +598,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                             <div className="g-topbar-actions">
                                 <button
                                     type="button"
-                                    onClick={() => setShowSearch(true)}
+                                    onClick={() => {document.dispatchEvent(new Event('syncora:close-search')); setShowSearch(true);}}
                                     className="g-topbar-icon-btn"
                                     data-native-feedback
                                     aria-label="Search"
@@ -629,12 +632,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                     {selectedCompany?.name || 'Dashboard'}
                                 </h2>
                             </div>
-                            <div id="header-filters-mobile" className="flex items-center shrink-0" />
                         </div>
 
                         {/* Actions — right, no shrink */}
                         <div className="flex items-center gap-0.5 shrink-0">
                             <div id="header-search-mobile" className="flex items-center" />
+                            <div id="header-filters-mobile" className="flex items-center min-w-0" />
                             {pendingOffline > 0 && (
                                 <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-bold animate-pulse">
                                     {pendingOffline}
@@ -665,7 +668,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 {pendingOffline} offline
                             </span>
                         )}
-                        <button onClick={() => setShowSearch(true)} className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[var(--border)] hover:bg-[var(--surface-container)] text-[var(--text-muted)] text-xs transition-all">
+                        <button onClick={() => {document.dispatchEvent(new Event('syncora:close-search')); setShowSearch(true);}} className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[var(--border)] hover:bg-[var(--surface-container)] text-[var(--text-muted)] text-xs transition-all">
                             <Search size={14} />
                             <span className="hidden lg:inline">Search...</span>
                             <kbd className="hidden lg:flex items-center gap-0.5 px-1 py-0.5 text-[8px] font-bold bg-[var(--surface-container)] rounded border border-[var(--border)]">
@@ -741,7 +744,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 </nav>
             )}
 
-            {['/', '/dashboard', '/billing'].includes(location.pathname) && <VoucherFab />}
+            {['/', '/dashboard', '/billing'].includes(location.pathname) && <div className={location.pathname === '/dashboard' ? 'hidden md:contents' : 'contents'}><VoucherFab /></div>}
             <CommandPalette />
             <GlobalSearch open={showSearch} onClose={() => setShowSearch(false)} />
         </div>

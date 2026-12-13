@@ -1,3 +1,5 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { format, startOfMonth, endOfMonth } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -245,15 +247,7 @@ export default function TallyDataViewerPage() {
             </HeaderPortal>
 
             <HeaderPortal type="search">
-                <div className="relative hidden w-full max-w-xs md:block">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                    <input
-                        value={searchTerm}
-                        onChange={(event) => setSearchTerm(event.target.value)}
-                        placeholder="Search Tally data"
-                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] py-2 pl-9 pr-3 text-xs font-bold text-[var(--on-surface)] outline-none focus:border-[var(--primary)]"
-                    />
-                </div>
+                <PageSearch iconOnly label="Search Tally data" placeholder="Search ledgers, invoices, vouchers" value={searchTerm} onValue={setSearchTerm} />
             </HeaderPortal>
 
             <HeaderPortal type="filters">
@@ -287,15 +281,7 @@ export default function TallyDataViewerPage() {
             </HeaderPortal>
 
             <div className="sticky top-[68px] z-20 -mx-4 space-y-3 bg-[var(--background)]/90 px-4 py-3 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0 md:py-0">
-                <div className="relative md:hidden">
-                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                    <input
-                        value={searchTerm}
-                        onChange={(event) => setSearchTerm(event.target.value)}
-                        placeholder="Search ledgers, invoices, vouchers"
-                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] py-3 pl-10 pr-3 text-sm font-semibold text-[var(--on-surface)] outline-none"
-                    />
-                </div>
+
 
                 <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
                     {tabs.map((tab) => (
@@ -328,7 +314,7 @@ export default function TallyDataViewerPage() {
 
             {loading ? (
                 <div className="flex flex-col items-center justify-center py-24">
-                    <Spinner size="lg" />
+                    <PageSkeleton />
                     <p className="mt-4 text-xs font-black uppercase tracking-[0.25em] text-[var(--text-muted)]">Fetching Tally XML</p>
                 </div>
             ) : !data ? (

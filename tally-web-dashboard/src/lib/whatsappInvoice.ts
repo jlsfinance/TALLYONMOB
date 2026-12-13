@@ -43,6 +43,8 @@ export interface WhatsAppCompanyDetails {
     account_number?: string;
     ifsc_code?: string;
     upi_id?: string;
+    business_name?: string;
+    qr_enabled?: boolean;
 }
 
 export function formatINR(val: number): string {
@@ -162,7 +164,9 @@ export function generatePublicInvoiceUrl(
         bnk: company?.bank_name || '',
         acc: company?.account_number || '',
         ifsc: company?.ifsc_code || '',
-        upi: company?.upi_id || ''
+        upi: company?.upi_id || '',
+        qr: company?.qr_enabled !== false,
+        pn: company?.business_name || company?.name
     };
 
     const token = encodeInvoicePayload(compactPayload);
@@ -285,7 +289,7 @@ export function formatFullWhatsAppMessage(
     lines.push(`_${numberToWordsINR(details.grandTotal)}_`);
 
     // Bank Details
-    if (company?.bank_name || company?.account_number || company?.upi_id) {
+    if (isSale && (company?.bank_name || company?.account_number || company?.upi_id)) {
         lines.push('');
         lines.push('🏦 *Bank / Payment Details:*');
         const bnkParts: string[] = [];
@@ -483,6 +487,9 @@ export async function shareVoucherOnWhatsApp(
     const loadingToast = toast.loading('Preparing detailed WhatsApp invoice...');
     try {
         const details = await fetchFullVoucherDetails(voucher, company?.id);
+        if (!/^sales(?: invoice| voucher)?$/i.test(details.voucherType) || voucher.is_cancelled || voucher.is_optional) {
+            company={...company,bank_name:'',account_number:'',ifsc_code:'',upi_id:''};
+        }
         const message = formatFullWhatsAppMessage(details, company);
 
         const targetPhone = cleanPhoneNumber(explicitPhone || details.partyPhone || '');

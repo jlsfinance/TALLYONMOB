@@ -1,3 +1,4 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -328,7 +329,7 @@ export default function AgeingReportPage() {
 
                 {loading ? (
                     <div className="flex items-center justify-center py-16">
-                        <Spinner size="lg" />
+                        <PageSkeleton />
                     </div>
                 ) : parties.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-[var(--text-muted)]">

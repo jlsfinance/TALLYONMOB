@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import './DayBookPage.css';
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -517,26 +518,7 @@ export default function DayBookPage() {
 
       {/* Search & Sort Toolbar */}
       <div className="daybook-toolbar flex flex-wrap items-center gap-2 mb-3">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search party, voucher #, narration, or amount..."
-            className="daybook-search-input w-full pl-8 pr-8 py-1.5 rounded-xl border text-xs outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--on-surface)]"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        <div className="relative flex-1 min-w-[200px]"><PageSearch placeholder="Search party, voucher #, narration, or amount..." value={searchQuery} onValue={setSearchQuery} /></div>
 
         <div className="flex items-center gap-1.5 daybook-sort-wrap px-2.5 py-1.5 rounded-xl border text-xs">
           <ArrowUpDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />

@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/insforge';
 
@@ -38,7 +39,7 @@ export default function AdminDirectory({ mode, onOpenCompany }: { mode: 'users' 
 
     return <section className="space-y-3 p-2">
         <h2 className="text-lg font-bold">{isCompanies ? 'Companies' : 'User Directory'}</h2>
-        <div className="flex flex-wrap gap-2"><input value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }} aria-label="Search directory" placeholder={isCompanies ? 'Search company or owner' : 'Search name, email or company'} className="min-w-48 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm" /><select value={filter} onChange={e => { setFilter(e.target.value); setOffset(0); }} aria-label="Filter results" className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm"><option value="all">All</option>{isCompanies ? <><option value="inactive">Inactive</option><option value="active">Active</option></> : <><option value="ACTIVE">Active</option><option value="TRIAL">Trial</option><option value="EXPIRED">Expired</option><option value="NONE">No license</option></>}</select></div>
+        <div className="flex flex-wrap gap-2"><PageSearch placeholder={isCompanies ? 'Search company or owner' : 'Search name, email or company'} value={search} onValue={text => { setSearch(text); setOffset(0); }} label="Search directory" /><select value={filter} onChange={e => { setFilter(e.target.value); setOffset(0); }} aria-label="Filter results" className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm"><option value="all">All</option>{isCompanies ? <><option value="inactive">Inactive</option><option value="active">Active</option></> : <><option value="ACTIVE">Active</option><option value="TRIAL">Trial</option><option value="EXPIRED">Expired</option><option value="NONE">No license</option></>}</select></div>
         {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm">{error} <button className="underline" onClick={() => void load()}>Retry</button></p>}
         {loading && <p className="text-sm text-[var(--text-muted)]">Loading…</p>}
         {!loading && !error && visible.length === 0 && <p className="text-sm text-[var(--text-muted)]">No matching records.</p>}

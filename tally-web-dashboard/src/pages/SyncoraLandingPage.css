@@ -181,3 +181,13 @@
 /* Footer legal floor */
 .landing-footer-links a, .landing-footer-top > div:first-child > p { font-size: 12.5px; }
 .landing-footer-bottom { color: #b4cbbd; font-size: 11.5px; }
+
+.landing {--l-ink:#132c47; --l-muted:#516780; --l-green:#1265aa; --l-line:#dce6ef; background:#f8fafc;}
+.landing .landing-header {background:rgba(255,255,255,.95);border-color:var(--l-line);}
+.landing .landing-nav {height:66px;}
+.landing .landing-button {border-radius:12px; box-shadow:0 3px 8px #12386012;}
+.landing .landing-hero {background:linear-gradient(162deg,#fff 18%,#edf5ff 98%);padding-block:clamp(40px,6vw,82px);}
+.landing .landing-section {padding-block:clamp(42px,6vw,80px);}
+.landing :is(h1,h2) {letter-spacing:-.045em;text-wrap:balance;}
+.landing :is(.landing-faq-list details,.landing-steps li) {background:white; border:1px solid var(--l-line); border-radius:16px; padding:16px 20px; margin-bottom:8px;}
+.landing .landing-faq-list summary {padding-block:2px;}

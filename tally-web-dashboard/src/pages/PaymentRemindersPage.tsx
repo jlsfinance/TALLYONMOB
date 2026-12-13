@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/insforge';
@@ -348,15 +349,7 @@ export default function PaymentRemindersPage() {
                 </div>
 
                 {activeTab === 'outstanding' && (
-                    <div className="relative w-full sm:w-72">
-                        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                        <input
-                            value={searchQuery}
-                            onChange={e => setSearchQuery(e.target.value)}
-                            placeholder="Search by party name or phone..."
-                            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs"
-                        />
-                    </div>
+                    <div className="relative w-full sm:w-72"><PageSearch placeholder="Search by party name or phone..." value={searchQuery} onValue={setSearchQuery} /></div>
                 )}
             </div>
 

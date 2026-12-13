@@ -9,7 +9,7 @@ interface TransactionCardProps {
     voucherNumber?: string;
     date: string | Date;
     amount: number;
-    status: 'Confirmed' | 'Pending' | 'Synced' | 'Failed' | 'Sent to Tally';
+    status: 'Confirmed' | 'Pending' | 'Synced' | 'Failed' | 'Sent to Tally' | 'Sync Failed' | 'Pending Sync';
     onClick?: () => void;
     highlighted?: boolean;
     compact?: boolean;
@@ -132,8 +132,8 @@ const TransactionCard: React.FC<TransactionCardProps> = ({
                 </p>
                 <div className={`inline-flex items-center gap-0.5 mt-0.5 px-1.5 py-px rounded-full text-[8px] font-bold uppercase tracking-wider ${
                     isSynced ? 'bg-emerald-500/10 text-emerald-500' :
-                    status?.toLowerCase() === 'pending' ? 'bg-amber-500/10 text-amber-500' :
-                    status?.toLowerCase() === 'failed' ? 'bg-red-500/10 text-red-500' :
+                    status?.toLowerCase().includes('pending') ? 'bg-amber-500/10 text-amber-500' :
+                    status?.toLowerCase().includes('fail') ? 'bg-red-500/10 text-red-500' :
                     'bg-[var(--surface-active)] text-[var(--text-muted)]'
                 }`}>
                     {status || 'SYNCED'}

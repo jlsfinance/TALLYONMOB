@@ -1,10 +1,11 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
 import './SalesTiles.css';
 import { useState, useMemo, useRef, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { format, startOfMonth, endOfMonth, subDays } from 'date-fns';
+import { format, startOfMonth, endOfMonth } from 'date-fns';
 import { supabase } from '@/lib/supabase';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingUp, Search, ChevronLeft, ChevronRight, ChevronDown, Plus } from 'lucide-react';
@@ -15,7 +16,8 @@ import { CompactDateFilter } from '@/components/shared/CompactDateFilter';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
 import { useFY } from '@/contexts/FYContext';
 
-const MAX_ROWS = 1000;
+import { readAllPages } from '@/lib/readAllPages.mjs';
+import { activeSale, salesFigures } from '@/lib/bookLists.mjs';
 
 export default function SalesPage() {
     const { selectedCompany } = useAuth() as any;
@@ -48,21 +50,20 @@ export default function SalesPage() {
         const yearPart = parseInt(cleanFy.split('-')[0]);
         const startYear = yearPart < 100 ? 2000 + yearPart : yearPart;
         const today = new Date();
-        const yesterday = subDays(today, 1);
+
 
         const months = [];
 
         for (let i = 0; i < 12; i++) {
             const date = new Date(startYear, 3 + i, 1);
             const monthEnd = endOfMonth(date);
-            // Only include months that have fully passed (month end <= yesterday)
-            if (monthEnd > yesterday) break;
+            if (date > today) break;
             months.push({
                 key: format(date, 'yyyy-MM'),
                 label: format(date, 'MMM'),
                 fullLabel: format(date, 'MMMM yyyy'),
                 start: format(startOfMonth(date), 'yyyy-MM-dd'),
-                end: format(monthEnd > yesterday ? yesterday : monthEnd, 'yyyy-MM-dd')
+                end: format(monthEnd, 'yyyy-MM-dd')
             });
         }
 
@@ -94,121 +95,46 @@ export default function SalesPage() {
         };
     }, [selectedMonth, monthsInFy, selectedFy]);
 
-    // ── Aggregate stats (lightweight) ──
-    const { data: statsCount, isLoading: statsLoading } = useQuery(
-        ['sales-count', selectedCompany?.id, dateRange.start, dateRange.end],
-        async () => {
-            if (!selectedCompany?.id) return 0;
-            const { count, error } = await supabase.from('vouchers')
-                .select('*', { count: 'exact', head: true })
-                .eq('company_id', selectedCompany.id)
-                .eq('voucher_type', 'Sales')
-                .or('is_deleted.eq.false,is_deleted.is.null')
-                .gte('voucher_date', dateRange.start)
-                .lte('voucher_date', dateRange.end);
-            if (error) throw error;
-            return count || 0;
-        },
-        {
-            enabled: !!selectedCompany?.id,
-            staleTime: 60 * 1000,
-            refetchInterval: 60 * 1000,
-            refetchOnWindowFocus: false,
-        }
-    );
-
-    // ── Sales list (capped at MAX_ROWS for fast loading) ──
-    const { data: allSales = [], isLoading: salesLoading, isError: salesError } = useQuery(
-        ['sales', selectedCompany?.id, dateRange.start, dateRange.end],
-        async () => {
-            if (!selectedCompany?.id) return [];
-
-            const { data: syncedData, error } = await supabase.from('vouchers')
-                .select('id, party_name, voucher_number, voucher_date, voucher_type, grand_total, total_amount')
-                .eq('company_id', selectedCompany.id)
-                .eq('voucher_type', 'Sales')
-                .or('is_deleted.eq.false,is_deleted.is.null')
-                .gte('voucher_date', dateRange.start)
-                .lte('voucher_date', dateRange.end)
-                .order('voucher_date', { ascending: false })
-                .limit(MAX_ROWS);
-
-            if (error) throw error;
-
-            const { data: pendingData, error: pendingError } = await supabase.from('pending_transactions')
-                .select('*')
-                .eq('company_id', selectedCompany.id)
-                .eq('transaction_type', 'Sales')
-                .in('status', ['pending', 'failed']);
-
-            if (pendingError) throw pendingError;
-
-            const pendingSales = (pendingData || []).map(p => {
-                const { id, ...rest } = p.voucher_data || {};
-                return {
-                    id: p.id,
-                    party_name: rest.customerName || 'Pending Customer',
-                    voucher_number: rest.invoiceNumber || 'NEW',
-                    voucher_date: rest.date || p.created_at,
-                    grand_total: rest.total,
-                    total_amount: rest.total,
-                    sync_status: p.status,
-                    status: p.status,
-                    voucher_type: 'Sales',
-                };
+    const fy = monthsInFy[0];
+    const { data: yearlySales = [], isLoading: loading, isError: salesError } = useQuery(
+        ['sales', selectedCompany?.id, fy.start, fy.end, 'all-pages'],
+        async (): Promise<any[]> => {
+            const [posted, queue] = await Promise.all([
+                readAllPages(() => supabase.from('vouchers')
+                    .select('id,party_name,voucher_number,voucher_date,voucher_type,grand_total,total_amount,is_cancelled,is_optional')
+                    .eq('company_id', selectedCompany.id)
+                    .in('voucher_type', ['Sales', 'Sales Invoice', 'Sales Voucher'])
+                    .or('is_deleted.eq.false,is_deleted.is.null')
+                    .gte('voucher_date', fy.start).lte('voucher_date', fy.end)
+                    .order('voucher_date', {ascending:false}).order('id')),
+                readAllPages(() => supabase.from('pending_transactions')
+                    .select('id,voucher_data,created_at,status').eq('company_id', selectedCompany.id)
+                    .eq('transaction_type', 'Sales').in('status', ['pending','failed','processing'])
+                    .order('created_at', {ascending:false}).order('id'))
+            ]);
+            if (posted.error || queue.error) throw posted.error || queue.error;
+            const pending = (queue.data || []).map((row: any) => {
+                const v = row.voucher_data || {};
+                return {id:row.id, party_name:v.customerName || v.party_name || 'Pending Customer',
+                    voucher_number:v.invoiceNumber || v.voucher_number || 'NEW',
+                    voucher_date:String(v.date || v.voucher_date || row.created_at).slice(0,10),
+                    grand_total:v.total ?? v.grand_total ?? v.total_amount, voucher_type:'Sales',
+                    status:row.status, sync_status:row.status};
             });
-            return [...pendingSales, ...(syncedData || [])];
+            return [...pending, ...(posted.data || []).filter(activeSale)];
         },
-        {
-            enabled: !!selectedCompany?.id,
-            staleTime: 60 * 1000,
-            refetchInterval: 60 * 1000,
-            refetchOnWindowFocus: false,
-        }
+        {enabled:!!selectedCompany?.id, staleTime:60000, refetchInterval:60000}
     );
+    const allSales = useMemo(() => yearlySales.filter(v => v.voucher_date >= dateRange.start &&
+        v.voucher_date <= dateRange.end), [yearlySales, dateRange]);
+    const {count: statsCount, total: totalFromLoaded} = useMemo(() => salesFigures(allSales), [allSales]);
 
-    const loading = salesLoading && allSales.length === 0;
-
-    const totalFromLoaded = useMemo(() =>
-        allSales.reduce((s: number, v: any) => s + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0),
-    [allSales]);
-
-    // ── Month aggregates: single-pass from loaded data ──
-    const monthAggs = useMemo(() => {
-        const monthBuckets = monthsInFy.reduce((acc, m) => {
-            acc[m.key] = { count: 0, total: 0, ...m };
-            return acc;
-        }, {} as Record<string, any>);
-
-        for (const v of allSales) {
-            const d = v.voucher_date;
-            if (!d) continue;
-            for (const m of monthsInFy) {
-                if (d >= m.start && d <= m.end) {
-                    monthBuckets[m.key].count++;
-                    monthBuckets[m.key].total += Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0);
-                    break;
-                }
-            }
-        }
-
-        return monthsInFy.map(m => monthBuckets[m.key]);
-    }, [monthsInFy, allSales]);
-
-    const formatCurrency = (amount: number) => {
-        const absAmount = Math.abs(amount || 0);
-        if (absAmount >= 10000000) return `₹${(absAmount / 10000000).toFixed(2)}Cr`;
-        if (absAmount >= 100000) return `₹${(absAmount / 100000).toFixed(2)}L`;
-        return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(absAmount);
-    };
-
-    const filteredSales = allSales.filter(s =>
+    const filteredSales = allSales.filter(s => !searchTerm.trim() ||
         s.party_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        s.voucher_number?.toLowerCase().includes(searchTerm.toLowerCase())
+        String(s.voucher_number || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
 
     const salesList = useProgressiveList(filteredSales, JSON.stringify(['sales', selectedCompany?.id, selectedFy, selectedMonth, searchTerm]));
-    const [showSearch, setShowSearch] = useState(false);
 
     if (!selectedCompany) return null;
 
@@ -216,41 +142,13 @@ export default function SalesPage() {
         <div className="space-y-4 max-w-7xl mx-auto pb-24">
             <HeaderPortal type="title">
                 <div>
-                    <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none">Revenue Feed</h1>
+                    <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none">Sales</h1>
                     <p className="hidden md:block text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest mt-0.5">{selectedCompany.name}</p>
                 </div>
             </HeaderPortal>
 
             <HeaderPortal type="search">
-                <div className="flex items-center gap-2">
-                    <AnimatePresence>
-                        {showSearch ? (
-                            <motion.div
-                                initial={{ width: 0, opacity: 0 }}
-                                animate={{ width: '200px', opacity: 1 }}
-                                exit={{ width: 0, opacity: 0 }}
-                                className="relative overflow-hidden"
-                            >
-                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--primary)]" />
-                                <input
-                                    autoFocus
-                                    placeholder="Search..."
-                                    value={searchTerm}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    onBlur={() => !searchTerm && setShowSearch(false)}
-                                    className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-1.5 pl-9 pr-3 text-[11px] font-bold text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)]"
-                                />
-                            </motion.div>
-                        ) : (
-                            <button
-                                onClick={() => setShowSearch(true)}
-                                className="p-2 rounded-xl hover:bg-[var(--surface-variant)] text-[var(--text-muted)] hover:text-[var(--primary)] transition-all"
-                            >
-                                <Search size={18} />
-                            </button>
-                        )}
-                    </AnimatePresence>
-                </div>
+                <PageSearch iconOnly label="Search sales" placeholder="Search party or invoice number" value={searchTerm} onValue={setSearchTerm} />
             </HeaderPortal>
 
             <HeaderPortal type="actions">
@@ -275,12 +173,12 @@ export default function SalesPage() {
             {/* Performance Indicators */}
             <div className="sales-summary grid grid-cols-2">
                 <div className="bg-[var(--surface-variant)] p-4 rounded-2xl border border-[var(--border)]">
-                    <p className="text-[8px] font-black text-[var(--text-muted)] uppercase tracking-widest">Selected FY Total</p>
-                    <p className="text-lg font-black text-emerald-500 mt-1">{formatCurrency(totalFromLoaded)}</p>
+                    <p className="text-[8px] font-black text-[var(--text-muted)] uppercase tracking-widest">{selectedMonth === 'all' ? 'FY sales' : 'Monthly sales'}</p>
+                    <p className="text-lg font-black text-emerald-500 mt-1">{loading || salesError ? '—' : '₹' + totalFromLoaded.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</p>
                 </div>
                 <div className="bg-[var(--surface-variant)] p-4 rounded-2xl border border-[var(--border)]">
                     <p className="text-[8px] font-black text-[var(--text-muted)] uppercase tracking-widest">Bill Count</p>
-                    <p className="text-lg font-black text-[var(--on-surface)] mt-1">{statsLoading ? '...' : statsCount}</p>
+                    <p className="text-lg font-black text-[var(--on-surface)] mt-1">{loading || salesError ? '—' : statsCount}</p>
                 </div>
             </div>
 
@@ -312,7 +210,7 @@ export default function SalesPage() {
                             </div>
                         )}
                     </div>
-                    {monthAggs.map((month) => {
+                    {monthsInFy.map((month) => {
                         const isActive = selectedMonth === month.key;
                         return (
                             <button key={month.key} onClick={() => setSelectedMonth(isActive ? 'all' : month.key)}
@@ -359,10 +257,10 @@ export default function SalesPage() {
                                             voucherNumber={sale.voucher_number}
                                             date={sale.voucher_date}
                                             amount={sale.grand_total || sale.total_amount || 0}
-                                            status={(sale as any).status === 'pending' ? 'Pending' : ((sale as any).status === 'failed' ? 'Failed' : 'Synced')}
+                                            status={['processing','pending'].includes(sale.status) ? 'Pending' : ((sale as any).status === 'failed' ? 'Failed' : 'Synced')}
                                             highlighted={(sale as any).status === 'pending'}
                                             onClick={() => {
-                                                navigate(`/invoice/${encodeURIComponent(sale.id)}`, { state: { voucher: sale, from: '/sales' } });
+                                                navigate((sale.sync_status ? '/edit-invoice/' : '/invoice/') + encodeURIComponent(sale.id), { state: { voucher: sale, from: '/sales' } });
                                             }}
                                         />
                                     </div>

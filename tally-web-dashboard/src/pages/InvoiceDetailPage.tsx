@@ -1,3 +1,6 @@
+import {useCompanyPayments} from '../hooks/useCompanyPayments';
+import {CompanyPaymentSettings} from '../components/shared/CompanyPaymentSettings';
+import {invoiceUpiUri} from '../lib/invoiceUpi.mjs';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
@@ -10,32 +13,22 @@ import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemMeta, 
 import { useQrDataUrl } from '@/lib/qrCodeDataUrl';
 
 export default function InvoiceDetailPage() {
+    const {selectedCompany,user}=useAuth() as any;
+    return <CompanyView key={JSON.stringify([user?.id,selectedCompany?.id])}/>;
+}
+
+function CompanyView() {
     const { id } = useParams();
     const navigate = useNavigate();
-    const { selectedCompany } = useAuth() as any;
+    const {details:selectedCompany} = useCompanyPayments();
     const [invoice, setInvoice] = useState<any>(null);
     const [loading, setLoading] = useState(true);
-    const [upiId, setUpiId] = useState('');
-    const [isEditingUpi, setIsEditingUpi] = useState(false);
+    const upiQrUrl = useQrDataUrl(selectedCompany.qr_enabled && invoice?.company_id===selectedCompany.id
+        ? invoiceUpiUri(invoice,selectedCompany.business_name,selectedCompany.upi_id) : '',400);
 
     useEffect(() => {
-        if (id) loadInvoice();
-    }, [id]);
-
-    useEffect(() => {
-        if (selectedCompany?.id) {
-            const savedUpi = localStorage.getItem(`upi_${selectedCompany.id}`);
-            if (savedUpi) setUpiId(savedUpi);
-        }
-    }, [selectedCompany]);
-
-    const saveUpiId = () => {
-        if (selectedCompany?.id) {
-            localStorage.setItem(`upi_${selectedCompany.id}`, upiId);
-            setIsEditingUpi(false);
-            toast.success('UPI ID Saved');
-        }
-    };
+        if (id && selectedCompany.id) loadInvoice();
+    }, [id,selectedCompany.id]);
 
     const loadInvoice = async () => {
         try {
@@ -43,7 +36,7 @@ export default function InvoiceDetailPage() {
             let { data: voucherData } = await supabase
                 .from('vouchers')
                 .select('*')
-                .eq('id', id)
+                .eq('company_id',selectedCompany.id).eq('id', id)
                 .single();
             // Legacy voucher_id fallback removed because current vouchers schema uses only id.
 
@@ -175,8 +168,7 @@ export default function InvoiceDetailPage() {
     const hasBank = Boolean(selectedCompany?.bank_name || selectedCompany?.account_number || selectedCompany?.ifsc_code);
 
     // QR Code Generation
-    const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(selectedCompany.name)}&am=${invoice.net_amount}&cu=INR`;
-    const upiQrUrl = useQrDataUrl(upiId ? upiLink : '', 150);
+
 
     return (
         <div className="min-h-screen bg-gray-100 flex flex-col items-center py-8 font-sans text-gray-900 md:py-12 px-4 print:p-0 print:bg-white box-border">
@@ -397,7 +389,7 @@ export default function InvoiceDetailPage() {
                                         <div className="text-xs font-medium text-gray-500 grid grid-cols-2 gap-2 mt-2">
                                             {selectedCompany.account_number && <span>A/C No: {selectedCompany.account_number}</span>}
                                             {selectedCompany.ifsc_code && <span>IFSC: {selectedCompany.ifsc_code}</span>}
-                                            {selectedCompany.branch_name && <span className="col-span-2">Branch: {selectedCompany.branch_name}</span>}
+                                            {selectedCompany.bank_branch && <span className="col-span-2">Branch: {selectedCompany.bank_branch}</span>}
                                         </div>
                                     </div>
                                 </div>
@@ -446,53 +438,10 @@ export default function InvoiceDetailPage() {
                             </div>
                         </div>
 
-                        {/* MIDDLE: QR CODE */}
-                        <div className="w-32 flex flex-col items-center justify-end pb-2">
-                            {upiId && !isEditingUpi && upiQrUrl ? (
-                                <div className="text-center group relative">
-                                    <div className="bg-white p-2 rounded-lg border border-gray-200 shadow-sm inline-block">
-                                        <img src={upiQrUrl} alt="UPI QR" className="w-24 h-24 mix-blend-multiply" />
-                                    </div>
-                                    <p className="text-[10px] font-bold text-gray-500 mt-2 uppercase tracking-wide">Scan to Pay</p>
-
-                                    {/* Edit Button (Hidden in Print) */}
-                                    <button
-                                        onClick={() => setIsEditingUpi(true)}
-                                        className="absolute -top-2 -right-2 bg-gray-900 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity print:hidden"
-                                        title="Change UPI ID"
-                                    >
-                                        <Edit size={12} />
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="h-full flex flex-col justify-end items-center print:hidden">
-                                    {isEditingUpi ? (
-                                        <div className="bg-white p-3 rounded-xl border border-gray-200 shadow-lg w-48">
-                                            <p className="text-[10px] font-bold uppercase mb-2">Company UPI ID</p>
-                                            <input
-                                                type="text"
-                                                placeholder="e.g. name@upi"
-                                                value={upiId}
-                                                onChange={(e) => setUpiId(e.target.value)}
-                                                className="w-full text-xs p-2 border rounded-lg mb-2"
-                                            />
-                                            <button onClick={saveUpiId} className="w-full bg-emerald-500 text-white text-xs font-bold py-1.5 rounded-lg active:scale-95 transition-transform">
-                                                {upiId ? 'Update & Apply to All' : 'Save for All Invoices'}
-                                            </button>
-                                            <button onClick={() => setIsEditingUpi(false)} className="w-full mt-1 text-[10px] font-bold text-gray-400 hover:text-gray-600">Cancel</button>
-                                        </div>
-                                    ) : (
-                                        <button
-                                            onClick={() => setIsEditingUpi(true)}
-                                            className="text-xs font-bold text-emerald-600 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-100 hover:bg-emerald-100 transition-colors"
-                                        >
-                                            + Add Payment QR
-                                        </button>
-                                    )}
-                                </div>
-                            )}
+                        <div className="max-w-44">
+                            {upiQrUrl && <img width={130} height={130} src={upiQrUrl} alt="Scan to pay"/>}
+                            <div className="print:hidden"><CompanyPaymentSettings /></div>
                         </div>
-
                         {/* Right: Totals (W-64 to accommodate QR) */}
                         <div className="w-full md:w-64 space-y-3">
                             <div className="flex justify-between text-sm font-bold text-gray-500">

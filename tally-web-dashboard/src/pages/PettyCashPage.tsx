@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/insforge';
@@ -148,10 +149,7 @@ export default function PettyCashPage() {
             )}
 
             <div className="flex gap-3">
-                <div className="flex-1 relative">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                    <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search..." className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)] text-xs" />
-                </div>
+                <div className="flex-1 relative"><PageSearch placeholder="Search..." value={search} onValue={setSearch} /></div>
                 <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className="px-3 py-2.5 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)] text-xs font-bold">
                     <option value="all">All Categories</option>
                     {CATEGORIES.map(c => <option key={c}>{c}</option>)}

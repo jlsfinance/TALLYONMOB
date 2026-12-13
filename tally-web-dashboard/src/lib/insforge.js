@@ -327,7 +327,8 @@ const ledgerApi = {
       let entryRows = entriesRes.data || [];
       if (entryRows.length === 0 && itemName) {
         entriesRes = await db.from("voucher_stock_entries").select("*").eq('is_deleted', false).eq("company_id", companyId).ilike("stock_item_name", "%" + String(itemName).trim() + "%").limit(limit);
-        if (!entriesRes.error && Array.isArray(entriesRes.data)) entryRows = entriesRes.data;
+        if (entriesRes.error) return entriesRes;
+        if (Array.isArray(entriesRes.data)) entryRows = entriesRes.data;
       }
       const voucherIds = [...new Set(entryRows.map((e) => e.voucher_id).filter(Boolean))];
       if (voucherIds.length === 0) return { data: [], error: null };
@@ -449,24 +450,24 @@ const stockApi = {
     if (error) return { data: [], error };
     return { data: [...new Set(data.map((s) => s.stock_group).filter(Boolean))], error: null };
   },
-  getHistory: async (companyId, itemIdOrName, { fromDate, toDate, party, voucherTypes, sort = "desc", limit = 5e3 } = {}) => {
+  getHistory: async (companyId, itemIdOrName, { fromDate, toDate, party, voucherTypes, sort = "desc", limit = 5e3, knownItem } = {}) => {
     try {
       if (!companyId || !itemIdOrName) return { data: null, error: null };
       let item = null;
       let itemName = itemIdOrName;
-      const itemByIdRes = await db.from("stock_items").select("*").eq("company_id", companyId).eq("id", itemIdOrName).maybeSingle();
+      const itemByIdRes = knownItem?.id === itemIdOrName && knownItem?.company_id === companyId ? {data:knownItem} : await db.from("stock_items").select("*").eq("company_id", companyId).eq("id", itemIdOrName).maybeSingle();
       if (itemByIdRes.data) { item = itemByIdRes.data; itemName = item.name; }
       else {
         const itemByNameRes = await db.from("stock_items").select("*").eq("company_id", companyId).ilike("name", String(itemIdOrName)).maybeSingle();
         item = itemByNameRes.data || null;
         if (item?.name) itemName = item.name;
       }
-      const voucherTypesParam = voucherTypes?.length ? voucherTypes : null;
-      let entriesRes = await fetchAllPages(() => db.from("voucher_stock_entries").select(STOCK_ENTRY_COLUMNS).eq('is_deleted', false).eq("company_id", companyId).eq("stock_item_name", itemName).order("id"), { maxRows: limit });
+      const readEntries = knownItem ? readAllPages : query => fetchAllPages(query, { maxRows: limit });
+      let entriesRes = await readEntries(() => db.from("voucher_stock_entries").select(STOCK_ENTRY_COLUMNS).eq('is_deleted', false).eq("company_id", companyId).eq("stock_item_name", itemName).order("id"));
       if (entriesRes.error) return entriesRes;
       let entryRows = entriesRes.data || [];
       if (entryRows.length === 0 && itemName) {
-        entriesRes = await fetchAllPages(() => db.from("voucher_stock_entries").select(STOCK_ENTRY_COLUMNS).eq('is_deleted', false).eq("company_id", companyId).ilike("stock_item_name", "%" + String(itemName).trim() + "%").order("id"), { maxRows: limit });
+        entriesRes = await readEntries(() => db.from("voucher_stock_entries").select(STOCK_ENTRY_COLUMNS).eq('is_deleted', false).eq("company_id", companyId).ilike("stock_item_name", "%" + String(itemName).trim() + "%").order("id"));
         if (!entriesRes.error && Array.isArray(entriesRes.data)) entryRows = entriesRes.data;
       }
       const voucherIds = [...new Set(entryRows.map((e) => e.voucher_id).filter(Boolean))];

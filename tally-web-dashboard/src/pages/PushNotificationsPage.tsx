@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import type { AuthContextType } from '@/contexts/types';
 import React, { useState, useCallback, useEffect } from 'react';
 import {
@@ -951,16 +952,7 @@ const HistoryTab: React.FC<{
       {/* Filters */}
       <Card>
         <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search notifications..."
-              className="w-full bg-zinc-800/50 border border-zinc-700 rounded-lg pl-10 pr-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-cyan-500/50"
-            />
-          </div>
+          <div className="relative flex-1"><PageSearch placeholder="Search notifications..." value={searchTerm} onValue={setSearchTerm} /></div>
           <div className="flex gap-1.5 flex-wrap">
             {statuses.map((s) => (
               <button
@@ -1179,16 +1171,7 @@ const SubscribersTab: React.FC<{
 
       {/* Search */}
       <Card>
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search subscribers..."
-            className="w-full bg-zinc-800/50 border border-zinc-700 rounded-lg pl-10 pr-3 py-2.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-cyan-500/50"
-          />
-        </div>
+        <div className="relative"><PageSearch placeholder="Search subscribers..." value={searchTerm} onValue={setSearchTerm} /></div>
       </Card>
 
       {/* Subscribers Table */}

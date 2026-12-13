@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ChevronDown, LifeBuoy, Mail, Phone, Search } from 'lucide-react';
@@ -42,7 +43,7 @@ export default function SyncHelpPage() {
     return <div className="sync-help-page">
         <HeaderPortal type="title"><div className="sync-help-header"><button type="button" aria-label="Back to dashboard" onClick={() => navigate('/dashboard')}><ArrowLeft size={20} /></button><h1>Help &amp; Support</h1></div></HeaderPortal>
         <section className="sync-help-intro"><LifeBuoy size={24} /><div><h2>हम आपकी मदद के लिए हैं</h2><p>Sync, Tally और app से जुड़े आम सवालों के जवाब।</p></div></section>
-        <label className="sync-help-search"><Search size={18} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="अपना सवाल खोजें..." aria-label="Search help questions" /></label>
+        <PageSearch placeholder="अपना सवाल खोजें..." value={search} onValue={setSearch} label="Search help questions" />
         <div className="sync-help-heading"><h2>अक्सर पूछे जाने वाले सवाल</h2><span>{visible.length} सवाल</span></div>
         <div className="sync-help-faq">{visible.map(([question, answer]) => <details key={question}><summary>{question}<ChevronDown size={17} /></summary><p>{answer}</p></details>)}{visible.length === 0 && <p className="sync-help-empty">इस खोज से कोई सवाल नहीं मिला। दूसरे शब्दों से खोजें या नीचे संपर्क करें।</p>}</div>
         <section className="sync-help-contact"><h2>अभी भी मदद चाहिए?</h2><p>हमें कॉल या ईमेल करें।</p><a href="tel:+919413821007"><Phone size={17} /> 9413821007</a><a href="mailto:lovneetrathhi@gmail.com"><Mail size={17} /> lovneetrathhi@gmail.com</a></section>

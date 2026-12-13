@@ -1,3 +1,4 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
 import { useMemo } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -255,7 +256,7 @@ export default function ReportViewPage() {
 
             {key === 'items-sold-qty' ? <div className="sold-qty-page">
                 <div className="sold-qty-intro"><div><span>SALES REPORT</span><h2>Items sold by quantity</h2><p>{selectedFY} · {selectedCompany?.name}</p></div><span className="sold-qty-count">{list.length} items</span></div>
-                {isLoading ? <div className="sold-qty-state"><Spinner size="lg"/><span>Loading items...</span></div> : isError ? <div className="sold-qty-state sold-qty-error">{(error as any)?.message || 'Failed to load report'}</div> : list.length === 0 ? <div className="sold-qty-state">No data for {selectedFY}.</div> : <>
+                {isLoading ? <div className="sold-qty-state"><PageSkeleton /><span>Loading items...</span></div> : isError ? <div className="sold-qty-state sold-qty-error">{(error as any)?.message || 'Failed to load report'}</div> : list.length === 0 ? <div className="sold-qty-state">No data for {selectedFY}.</div> : <>
                     <div className="sold-qty-summary"><span>Total amount</span><strong>{money(total)}</strong></div>
                     <div className="sold-qty-list"><div className="sold-qty-labels"><span>ITEM</span><span>QTY / AMOUNT</span></div>{list.map((r, i) => <div className="sold-qty-row" key={`${r.label}-${i}`}><span className="sold-qty-index">{String(i + 1).padStart(2,'0')}</span><div className="sold-qty-name"><strong>{r.label}</strong>{r.sub && <small>{r.sub}</small>}</div><div className="sold-qty-values"><strong>{(r.count || 0).toLocaleString('en-IN')}</strong><small>{money(r.value)}</small></div></div>)}</div>
                 </>}
@@ -268,7 +269,7 @@ export default function ReportViewPage() {
 
                     {isLoading ? (
                         <div className="flex flex-col items-center justify-center py-24 gap-3">
-                            <Spinner size="lg" />
+                            <PageSkeleton />
                             <p className="text-xs text-[var(--text-muted)]">Loading {def.title.toLowerCase()}...</p>
                         </div>
                     ) : isError ? (

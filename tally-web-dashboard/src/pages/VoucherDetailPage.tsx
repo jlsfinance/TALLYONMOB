@@ -1,3 +1,4 @@
+import {useCompanyPayments} from '../hooks/useCompanyPayments';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase as insforgeClient, voucherApi } from '@/lib/supabase';
@@ -36,6 +37,7 @@ export default function VoucherDetailPage() {
     const { voucherId } = useParams();
     const navigate = useNavigate();
     const { selectedCompany, can } = useAuth() as any;
+    const paymentProfile = useCompanyPayments();
     const canEditVoucher = typeof can === 'function' ? can('Vouchers:Edit') : true;
     const canDeleteVoucher = typeof can === 'function' ? can('Vouchers:Delete') : true;
     const canExportReport = typeof can === 'function' ? can('Reports:Export') : true;
@@ -344,7 +346,7 @@ export default function VoucherDetailPage() {
             return;
         }
         if (!voucher) return;
-        shareVoucherOnWhatsApp(voucher, selectedCompany);
+        shareVoucherOnWhatsApp(voucher, paymentProfile.details);
     };
 
     const handleDownloadPDF = () => {

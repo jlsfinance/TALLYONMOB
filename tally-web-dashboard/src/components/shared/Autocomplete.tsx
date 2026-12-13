@@ -1,3 +1,4 @@
+import { SearchPicker } from '@/components/shared/PageSearch';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Search, User, Plus, ChevronRight, Package, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -66,33 +67,12 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [query, setQuery] = useState('');
-    const wrapperRef = useRef<HTMLDivElement>(null);
     const [activeIndex, setActiveIndex] = useState(-1);
 
+    const selectedName = options.find(o => o.id === value)?.label || '';
     useEffect(() => {
-        const selected = options.find(o => o.id === value);
-        if (selected) {
-            setQuery(selected.label);
-        } else if (!value) {
-            setQuery('');
-        }
-    }, [value, options]);
-
-    useEffect(() => {
-        function handleClickOutside(event: MouseEvent) {
-            if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
-                setIsOpen(false);
-                const selected = options.find(o => o.id === value);
-                if (selected) {
-                    setQuery(selected.label);
-                } else if (value === '' || value === null) {
-                    setQuery('');
-                }
-            }
-        }
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, [wrapperRef, value, options]);
+        if (!isOpen) setQuery(selectedName);
+    }, [isOpen, selectedName]);
 
     const filteredOptions = useMemo(() => {
         if (!query || (options.find(o => o.label === query) && !isOpen)) return options.slice(0, 10);
@@ -161,38 +141,12 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
     }, [query]);
 
     return (
-        <div ref={wrapperRef} className={`relative ${className}`}>
-            <div className="relative group">
-                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)] group-focus-within:text-blue-500 transition-colors">
-                    {type === 'customer' ? <User size={16} /> : <Package size={16} />}
-                </div>
-                <input
-                    type="text"
-                    className="w-full bg-[var(--surface-variant)] border-2 border-transparent focus:border-blue-500/50 rounded-2xl py-3 pl-10 pr-10 text-sm font-bold text-[var(--on-surface)] placeholder:text-[var(--text-muted)] outline-none transition-all shadow-sm focus:ring-4 focus:ring-blue-500/10"
-                    placeholder={placeholder}
-                    value={query}
-                    onChange={(e) => {
-                        const val = e.target.value;
-                        setQuery(val);
-                        setIsOpen(true);
-                        if (val === '') onChange('');
-                    }}
-                    onFocus={() => setIsOpen(true)}
-                    onKeyDown={handleKeyDownLocal}
-                    ref={inputRef}
-                    autoFocus={autoFocus}
-                />
-                <div className="absolute right-4 top-1/2 -translate-y-1/2">
-                    {query ? (
-                        <button onClick={() => { setQuery(''); onChange(''); }} className="text-[var(--text-muted)] hover:text-[var(--on-surface)]">
-                            <X size={16} />
-                        </button>
-                    ) : (
-                        <Search size={16} className="text-[var(--text-muted)] group-focus-within:text-blue-500 transition-colors" />
-                    )}
-                </div>
-            </div>
-
+        <div className={className}>
+            <SearchPicker open={isOpen} onOpen={() => setIsOpen(true)} onClose={() => setIsOpen(false)}
+                placeholder={placeholder} autoFocus={autoFocus} inputRef={inputRef} selected={selectedName}
+                value={query} onValue={setQuery} onKeyDown={handleKeyDownLocal}>
+            {value && <button type="button" onClick={() => { onChange(''); setQuery(''); setIsOpen(false); }}
+                className="px-3 py-2 text-sm font-semibold text-[var(--primary)]">Clear selection</button>}
             <AnimatePresence>
                 {isOpen && (
                     <motion.div
@@ -262,6 +216,7 @@ const Autocomplete: React.FC<AutocompleteProps> = ({
                     </motion.div>
                 )}
             </AnimatePresence>
+            </SearchPicker>
         </div>
     );
 };

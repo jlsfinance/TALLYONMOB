@@ -1,3 +1,4 @@
+import { SearchPicker } from './shared/PageSearch';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
     Brain,
@@ -47,7 +48,7 @@ export default function VectorSearchPanel({ companyId, companyName, userId }: Ve
     const [isGenerating, setIsGenerating] = useState(false);
     const [embeddingsReady, setEmbeddingsReady] = useState<boolean | null>(null);
     const [stats, setStats] = useState<{ vouchers: { total: number; embedded: number }; ledgers: { total: number; embedded: number } } | null>(null);
-    const inputRef = useRef<HTMLInputElement>(null);
+    const [editing, setEditing] = useState(false);
 
     // Check if embeddings exist on mount
     useEffect(() => {
@@ -207,21 +208,13 @@ export default function VectorSearchPanel({ companyId, companyName, userId }: Ve
             )}
 
             {/* Search Box */}
-            <div className="relative">
-                <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                <input
-                    ref={inputRef}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder="Search... (e.g. 'Ramesh ka pending kitna hai', 'Sales above 50000')"
-                    className="w-full rounded-2xl border-2 border-[var(--border)] bg-[var(--surface)] py-4 pl-12 pr-28 text-sm font-bold text-[var(--on-surface)] outline-none transition-all focus:border-[var(--primary)] focus:shadow-lg focus:shadow-[var(--primary-glow)]"
-                    disabled={isGenerating}
-                />
+            <div className="flex gap-2">
+                <SearchPicker open={editing} onOpen={() => { if (!isGenerating) setEditing(true); }} onClose={() => setEditing(false)}
+                    value={query} onValue={setQuery} onKeyDown={handleKeyDown} placeholder="Search Tally data..." />
                 <button
                     onClick={handleSearch}
                     disabled={searching || !query.trim() || isGenerating}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg shadow-[var(--primary-glow)] transition-all disabled:opacity-50"
+                    className="flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg shadow-[var(--primary-glow)] transition-all disabled:opacity-50"
                 >
                     {searching ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
                     Search
@@ -236,7 +229,7 @@ export default function VectorSearchPanel({ companyId, companyName, userId }: Ve
                             key={sq}
                             onClick={() => {
                                 setQuery(sq);
-                                inputRef.current?.focus();
+                                setEditing(true);
                             }}
                             className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[10px] font-bold text-[var(--on-surface-variant)] transition-all hover:border-[var(--primary)] hover:text-[var(--primary)]"
                         >

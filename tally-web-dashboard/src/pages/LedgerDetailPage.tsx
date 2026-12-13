@@ -1,3 +1,5 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
+import { PageSearch } from '@/components/shared/PageSearch';
 import { loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
 import { extractPartyDetails } from '@/lib/tallyDetails.mjs';
 import { cleanPhoneNumber } from '@/lib/whatsappInvoice';
@@ -599,9 +601,7 @@ function LedgerDetail() {
 
     if (loading && !ledger) {
         return (
-            <div className="min-h-screen bg-[#0B1118] flex items-center justify-center">
-                <div className="w-8 h-8 rounded-full border-2 border-emerald-500 border-t-transparent animate-spin" />
-            </div>
+            <PageSkeleton />
         );
     }
 
@@ -822,16 +822,7 @@ function LedgerDetail() {
                 {activeTab === 'ledger' && (
                     <div className="ledger-detail-transactions space-y-3 mx-3 mt-3">
                         {/* Search Bar */}
-                        <div className="relative">
-                            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <input
-                                value={searchQuery}
-                                onChange={e => setSearchQuery(e.target.value)}
-                                placeholder="Search by voucher #, amount..."
-                                className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-[#121B24] border border-[#1E2B38] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-500/50"
-                            />
-                            <Filter size={14} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                        </div>
+                        <div className="relative"><PageSearch placeholder="Search by voucher #, amount..." value={searchQuery} onValue={setSearchQuery} /></div>
 
                         {/* Mobile Type Filters Row with Purchases, Payments & Custom Dates */}
                         <div className="flex items-center gap-1.5 overflow-x-auto text-[11px] pb-1.5 scrollbar-hide">

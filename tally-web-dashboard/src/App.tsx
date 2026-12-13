@@ -1,3 +1,4 @@
+import VoucherFab from './components/VoucherFab';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { lazy, Suspense, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
@@ -417,7 +418,7 @@ function AppContent() {
                                 <SubscriptionGate>
                                 <ReadOnlyBanner />
                                 <Routes>
-                                    <Route path="/dashboard" element={<LiveKeepingsDashboard />} />
+                                    <Route path="/dashboard" element={<LiveKeepingsDashboard quickCreate={<VoucherFab />} />} />
                                     <Route path="/sync-help" element={<SyncHelpPage />} />
                                     <Route path="/legacy-dashboard" element={<DashboardPage />} />
                                     <Route path="/tally-dashboard" element={<TallyDataViewerPage />} />

@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, pendingTransactionApi } from '@/lib/insforge';
@@ -1009,15 +1010,7 @@ export default function PayrollPage() {
                 <div className="space-y-3">
                     {/* Search & Department Filters */}
                     <div className="flex flex-col sm:flex-row items-center gap-2">
-                        <div className="relative flex-1 w-full">
-                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                            <input
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                                placeholder="Search by name, employee ID, or designation..."
-                                className="w-full pl-9 pr-4 py-2 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs focus:outline-none"
-                            />
-                        </div>
+                        <div className="relative flex-1 w-full"><PageSearch placeholder="Search by name, employee ID, or designation..." value={search} onValue={setSearch} /></div>
                         <div className="flex items-center gap-1.5 shrink-0 w-full sm:w-auto">
                             <Filter size={13} className="text-[var(--text-muted)]" />
                             <span className="text-[10px] font-bold text-[var(--text-muted)]">Dept:</span>

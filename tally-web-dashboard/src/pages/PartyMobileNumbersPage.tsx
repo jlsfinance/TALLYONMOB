@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Phone, Plus, Search } from 'lucide-react';
@@ -98,12 +99,7 @@ function PartyContacts({ companyId, companyName, canEdit }: { companyId: string;
             </header>
 
             <div className="grid gap-2 sm:grid-cols-[1fr_12rem]">
-                <label className="relative block">
-                    <span className="sr-only">Search by party name or phone</span>
-                    <Search size={18} aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 text-[var(--text-muted)]" />
-                    <input type="search" className={`${field} pl-10`} placeholder="Search by party name or phone"
-                        value={search} onChange={event => setSearch(event.target.value)} />
-                </label>
+                <PageSearch placeholder="Search by party name or phone" value={search} onValue={setSearch} />
                 <label>
                     <span className="sr-only">Filter by phone number</span>
                     <select className={field} value={filter} onChange={event => setFilter(event.target.value as PhoneFilter)}>

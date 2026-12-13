@@ -1,0 +1,40 @@
+
+button.sync-search-trigger, .sync-search-field {
+    display:flex; align-items:center; gap:10px; min-width:0; width:100%; height:42px;
+    padding:0 12px; border:1px solid var(--border,#dce4ef); border-radius:13px;
+    background:var(--surface,#fff); color:var(--text-muted,#53647a); text-align:left;
+    font-size:14px; font-weight:500; line-height:1.25; text-transform:none; letter-spacing:normal;
+}
+button.sync-search-trigger.is-icon {flex:none; width:38px; height:38px; padding:0; justify-content:center;}
+button.sync-search-trigger svg,.sync-search-field svg { flex:none; color:var(--primary,#1265aa); }
+button.sync-search-trigger span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button.sync-search-trigger:is(:hover,:focus-visible,[data-filtered=true]) { border-color:var(--primary,#1265aa); color:var(--on-surface,#182b42); }
+.sync-search-dock {
+    position:fixed; z-index:10020; inset:0 0 auto; margin:auto; width:min(580px,100%);
+    background:var(--surface,#fff); padding:calc(7px + env(safe-area-inset-top,0px)) 10px 7px;
+    box-shadow:0 4px 16px #09274212; border-radius:0 0 16px 16px;
+}
+.sync-search-field { padding:0 3px 0 12px; background:var(--surface-container,#f3f6fa); }
+.sync-search-field:focus-within {border-color:var(--primary,#1265aa);}
+.sync-search-field input {
+    flex:1; min-width:0; width:100%; height:100%; font-size:16px; background:transparent;
+    border:none; padding:0; outline:none; color:var(--on-surface,#172c46); box-shadow:none;
+}
+.sync-search-field button { display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:10px; }
+.sync-search-field button svg {color:var(--on-surface,#172c46);}
+.sync-search-field button:hover {background:var(--surface,#fff);}
+.sync-search-global {padding:calc(7px + env(safe-area-inset-top,0px)) 10px 7px;}
+@media (max-width:767px) {
+    .sync-search-dock {width:100%; border-radius:0;}
+    .sync-search-layer {padding-top:0!important;}
+    .sync-search-layer > .sync-search-results {max-width:none; margin:0; border:none; border-radius:0 0 16px 16px; max-height:95dvh; overflow:auto;}
+}
+@media(prefers-reduced-motion:no-preference) {
+    .sync-search-dock,.sync-search-results {animation:search-enter .15s ease-out;}
+    @keyframes search-enter {from{opacity:0;transform:translateY(-5px)}}
+}
+
+.sync-search-shade {position:fixed; inset:0; z-index:10025; background:#071a3544;}
+.sync-search-options {max-height:60dvh; overflow:auto; overscroll-behavior:contain; color:var(--on-surface,#172c46);}
+.sync-search-options > div {position:static!important; margin-top:7px; box-shadow:none; border-radius:12px;}
+.sync-search-options button {text-transform:none; letter-spacing:normal;}

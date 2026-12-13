@@ -1,4 +1,9 @@
-import { useState, useEffect } from 'react';
+import { PageSkeleton } from '../components/ui/Skeleton';
+import { PageSearch } from '@/components/shared/PageSearch';
+import { useState, useEffect, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useProgressiveList } from '@/hooks/useProgressiveList';
+import { stockHistoryView } from '@/lib/stockHistoryView.mjs';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFY } from '@/contexts/FYContext';
@@ -35,36 +40,26 @@ export default function StockItemDetailPage() {
     const { selectedCompany } = useAuth() as any;
     const { fyDates } = useFY();
     const supabase: any = insforgeClient;
-    const [item, setItem] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
+    const companyId = selectedCompany?.id;
+    const cache = useQueryClient();
+    const master = useQuery(['stockItem', companyId, id], async () => {
+        const {data, error} = await supabase.from('stock_items').select('*')
+            .eq('company_id', companyId).eq('id', id).single();
+        if (error) throw error;
+        return data;
+    }, {
+        enabled: !!companyId && !!id, staleTime: 30000, retry: 1,
+        placeholderData: () => cache.getQueryData<any[]>(['stockItems', companyId])?.find(row => row.id === id && !row.is_pending_create)
+    });
+    const item = master.data;
+    const history = useQuery(['stockHistory', companyId, id, item?.name, item?.alter_id], async () => {
+        const {data, error} = await stockApi.getHistory(companyId, id, {knownItem:item, sort:'desc'} as any);
+        if (error) throw error;
+        return data?.rows || [];
+    }, {enabled: !!item && !master.isPlaceholderData, staleTime:30000, retry:1});
+    const historyLoading = !history.data && !history.isError;
     const [activeTab, setActiveTab] = useState<'summary' | 'history' | 'customers' | 'suppliers'>('summary');
 
-    const [stats, setStats] = useState({
-        totalSalesQty: 0,
-        totalSalesVal: 0,
-        totalPurchaseQty: 0,
-        totalPurchaseVal: 0,
-        salesCount: 0,
-        lastSaleDate: null,
-        lastSalePrice: 0,
-        avgSalePrice: 0,
-        maxGstRate: 0
-    });
-
-    const [customers, setCustomers] = useState<any[]>([]);
-    const [suppliers, setSuppliers] = useState<any[]>([]);
-
-    const [historyLoading, setHistoryLoading] = useState(false);
-    const [historyRows, setHistoryRows] = useState<any[]>([]);
-    const [historySummary, setHistorySummary] = useState({
-        opening_qty: 0,
-        total_in_qty: 0,
-        total_out_qty: 0,
-        total_in_amount: 0,
-        total_out_amount: 0,
-        closing_qty: 0
-    });
-    const [voucherTypeOptions, setVoucherTypeOptions] = useState<string[]>(['All']);
     const [historyFilters, setHistoryFilters] = useState({
         fromDate: fyDates.from,
         toDate: fyDates.to,
@@ -88,25 +83,6 @@ export default function StockItemDetailPage() {
         });
     };
 
-    useEffect(() => {
-        if (id && selectedCompany) {
-            loadItemDetails();
-        }
-    }, [id, selectedCompany]);
-
-    useEffect(() => {
-        if (item && selectedCompany) {
-            loadStockHistory(item);
-        }
-    }, [
-        item?.id,
-        selectedCompany?.id,
-        historyFilters.fromDate,
-        historyFilters.toDate,
-        historyFilters.party,
-        historyFilters.voucherType
-    ]);
-
     const openPartyLedger = (party: { id?: string | null; name: string }) => {
         if (party.id) {
             navigate(`/ledgers/${party.id}`);
@@ -115,183 +91,97 @@ export default function StockItemDetailPage() {
         }
     };
 
-    const loadStockHistory = async (sourceItem?: any) => {
-        const itemRef = sourceItem || item;
-        if (!itemRef || !selectedCompany?.id) return;
-
-        setHistoryLoading(true);
-        try {
-            const voucherTypes = historyFilters.voucherType && historyFilters.voucherType !== 'All'
-                ? [historyFilters.voucherType]
-                : undefined;
-
-            const { data, error } = await stockApi.getHistory(selectedCompany.id, itemRef.id || itemRef.name, {
-                fromDate: historyFilters.fromDate || undefined,
-                toDate: historyFilters.toDate || undefined,
-                party: historyFilters.party?.trim() || undefined,
-                voucherTypes,
-                sort: 'desc',
-                limit: 5000
-            } as any);
-
-            if (error) throw error;
-
-            const rows = (data && !Array.isArray(data) ? data.rows : undefined) || [];
-            setHistoryRows(rows);
-            setHistorySummary((data && !Array.isArray(data) ? data.summary : undefined) || {
-                opening_qty: Number(itemRef.opening_stock || itemRef.opening_balance || 0),
-                total_in_qty: 0,
-                total_out_qty: 0,
-                total_in_amount: 0,
-                total_out_amount: 0,
-                closing_qty: Number(itemRef.opening_stock || itemRef.opening_balance || 0)
-            });
-
-            const typeOptions = ['All', ...Array.from(new Set(rows.map((r: any) => r.voucher_type).filter(Boolean)))] as string[];
-            setVoucherTypeOptions(typeOptions);
-        } catch (error: any) {
-            console.error('Error loading stock history:', error);
-            setHistoryRows([]);
-        } finally {
-            setHistoryLoading(false);
-        }
-    };
-
-    const loadItemDetails = async () => {
-        setLoading(true);
-        try {
-            const { data: itemData, error: itemError } = await supabase
-                .from('stock_items')
-                .select('*')
-                .eq('id', id)
-                .single();
-            if (itemError) throw itemError;
-            setItem(itemData);
-            const { data: allHistory, error: allHistoryError } = await stockApi.getHistory(
-                selectedCompany.id,
-                itemData.id || itemData.name,
-                {
-                    sort: 'desc',
-                    limit: 10000
-                } as any
-            );
-            if (allHistoryError) throw allHistoryError;
-            const rows = allHistory && !Array.isArray(allHistory) ? allHistory.rows : [];
-            let sQty = 0;
-            let sVal = 0;
-            let pQty = 0;
-            let pVal = 0;
-            let lastSDate: string | null = null;
-            let lastSPrice = 0;
-            let maxGstRate = 0;
-            const saleVoucherSet = new Set<string>();
-            const custMap: Record<string, any> = {};
-            const suppMap: Record<string, any> = {};
-            rows.forEach((row: any) => {
-                const type = String(row.voucher_type || '').trim();
-                const party = String(row.party_name || '').trim() || 'Unknown Party';
-                const date = row.voucher_date || row.created_at || null;
-                const qtyAbs = Math.abs(Number(row.quantity) || 0);
-                const qtyDelta = Number(row.qty_delta || 0);
-                const qtyIn = Math.abs(Number(row.qty_in || (qtyDelta > 0 ? qtyDelta : 0)));
-                const qtyOut = Math.abs(Number(row.qty_out || (qtyDelta < 0 ? qtyDelta : 0)));
-                const inwardQty = qtyIn > 0 ? qtyIn : qtyAbs;
-                const outwardQty = qtyOut > 0 ? qtyOut : qtyAbs;
-                const amount = Math.abs(Number(row.amount) || 0);
-                const rate = Math.abs(Number(row.rate) || 0) || (qtyAbs > 0 ? amount / qtyAbs : 0);
-                const gstRate = Number(row.tax_rate ?? row.gst_rate ?? 0) || 0;
-                if (gstRate > maxGstRate) maxGstRate = gstRate;
-                if (SALES_TYPES.has(type)) {
-                    sQty += outwardQty;
-                    sVal += amount;
-                    if (row.voucher_id) saleVoucherSet.add(String(row.voucher_id));
-                    if (date && (!lastSDate || new Date(date).getTime() > new Date(lastSDate).getTime())) {
-                        lastSDate = date;
-                        lastSPrice = rate;
-                    }
-                    if (!custMap[party]) {
-                        custMap[party] = { name: party, lastDate: date, qty: 0, val: 0, rates: [], id: null };
-                    }
-                    custMap[party].qty += outwardQty;
-                    custMap[party].val += amount;
-                    custMap[party].rates.push(rate);
-                    if (date && (!custMap[party].lastDate || new Date(date).getTime() > new Date(custMap[party].lastDate).getTime())) {
-                        custMap[party].lastDate = date;
-                    }
-                } else if (PURCHASE_TYPES.has(type)) {
-                    pQty += inwardQty;
-                    pVal += amount;
-                    if (!suppMap[party]) {
-                        suppMap[party] = { name: party, lastDate: date, qty: 0, val: 0, rates: [], id: null };
-                    }
-                    suppMap[party].qty += inwardQty;
-                    suppMap[party].val += amount;
-                    suppMap[party].rates.push(rate);
-                    if (date && (!suppMap[party].lastDate || new Date(date).getTime() > new Date(suppMap[party].lastDate).getTime())) {
-                        suppMap[party].lastDate = date;
-                    }
+    const {stats, customers, suppliers, voucherTypeOptions} = useMemo(() => {
+        const rows = history.data || [];
+        let sQty = 0;
+        let sVal = 0;
+        let pQty = 0;
+        let pVal = 0;
+        let lastSDate: string | null = null;
+        let lastSPrice = 0;
+        let maxGstRate = 0;
+        const saleVoucherSet = new Set<string>();
+        const custMap: Record<string, any> = Object.create(null);
+        const suppMap: Record<string, any> = Object.create(null);
+        rows.forEach((row: any) => {
+            const type = String(row.voucher_type || '').trim();
+            const party = String(row.party_name || '').trim() || 'Unknown Party';
+            const date = row.voucher_date || row.created_at || null;
+            const qtyAbs = Math.abs(Number(row.quantity) || 0);
+            const qtyDelta = Number(row.qty_delta || 0);
+            const qtyIn = Math.abs(Number(row.qty_in || (qtyDelta > 0 ? qtyDelta : 0)));
+            const qtyOut = Math.abs(Number(row.qty_out || (qtyDelta < 0 ? qtyDelta : 0)));
+            const inwardQty = qtyIn > 0 ? qtyIn : qtyAbs;
+            const outwardQty = qtyOut > 0 ? qtyOut : qtyAbs;
+            const amount = Math.abs(Number(row.amount) || 0);
+            const rate = Math.abs(Number(row.rate) || 0) || (qtyAbs > 0 ? amount / qtyAbs : 0);
+            const gstRate = Number(row.tax_rate ?? row.gst_rate ?? 0) || 0;
+            if (gstRate > maxGstRate) maxGstRate = gstRate;
+            if (SALES_TYPES.has(type)) {
+                sQty += outwardQty;
+                sVal += amount;
+                if (row.voucher_id) saleVoucherSet.add(String(row.voucher_id));
+                if (date && (!lastSDate || new Date(date).getTime() > new Date(lastSDate).getTime())) {
+                    lastSDate = date;
+                    lastSPrice = rate;
                 }
-            });
-            setStats({
-                totalSalesQty: sQty,
-                totalSalesVal: sVal,
-                totalPurchaseQty: pQty,
-                totalPurchaseVal: pVal,
-                salesCount: saleVoucherSet.size,
-                lastSaleDate: lastSDate,
-                lastSalePrice: lastSPrice,
-                avgSalePrice: sQty > 0 ? sVal / sQty : 0,
-                maxGstRate
-            });
-            // Fetch company ledgers to resolve exact ledger IDs for customers and suppliers
-            if (selectedCompany?.id) {
-                try {
-                    const { data: companyLedgers } = await supabase
-                        .from('ledgers')
-                        .select('id, name')
-                        .eq('company_id', selectedCompany.id);
-
-                    if (companyLedgers && companyLedgers.length > 0) {
-                        const lMap = new Map<string, string>();
-                        companyLedgers.forEach((l: any) => {
-                            if (l.name) lMap.set(l.name.trim().toLowerCase(), l.id);
-                        });
-
-                        Object.values(custMap).forEach((c: any) => {
-                            const foundId = lMap.get((c.name || '').trim().toLowerCase());
-                            if (foundId) c.id = foundId;
-                        });
-
-                        Object.values(suppMap).forEach((s: any) => {
-                            const foundId = lMap.get((s.name || '').trim().toLowerCase());
-                            if (foundId) s.id = foundId;
-                        });
-                    }
-                } catch (err) {
-                    console.error('Error resolving ledger IDs for stock item:', err);
+                if (!custMap[party]) {
+                    custMap[party] = { name: party, lastDate: date, qty: 0, val: 0, rates: [], id: null };
+                }
+                custMap[party].qty += outwardQty;
+                custMap[party].val += amount;
+                custMap[party].rates.push(rate);
+                if (date && (!custMap[party].lastDate || new Date(date).getTime() > new Date(custMap[party].lastDate).getTime())) {
+                    custMap[party].lastDate = date;
+                }
+            } else if (PURCHASE_TYPES.has(type)) {
+                pQty += inwardQty;
+                pVal += amount;
+                if (!suppMap[party]) {
+                    suppMap[party] = { name: party, lastDate: date, qty: 0, val: 0, rates: [], id: null };
+                }
+                suppMap[party].qty += inwardQty;
+                suppMap[party].val += amount;
+                suppMap[party].rates.push(rate);
+                if (date && (!suppMap[party].lastDate || new Date(date).getTime() > new Date(suppMap[party].lastDate).getTime())) {
+                    suppMap[party].lastDate = date;
                 }
             }
+        });
+        const stats = {
+            totalSalesQty: sQty,
+            totalSalesVal: sVal,
+            totalPurchaseQty: pQty,
+            totalPurchaseVal: pVal,
+            salesCount: saleVoucherSet.size,
+            lastSaleDate: lastSDate,
+            lastSalePrice: lastSPrice,
+            avgSalePrice: sQty > 0 ? sVal / sQty : 0,
+            maxGstRate
+        };
+        return {stats, customers:Object.values(custMap).sort((a,b) => b.val-a.val),
+            suppliers:Object.values(suppMap).sort((a,b) => b.val-a.val),
+            voucherTypeOptions:['All', ...new Set<string>(rows.map((r:any) => r.voucher_type).filter(Boolean))]};
+    }, [history.data]);
+    const {rows:historyRows, summary:historySummary} = useMemo(() =>
+        stockHistoryView(activeTab === 'history' ? history.data || [] : [], item, historyFilters),
+        [activeTab, history.data, item, historyFilters]);
+    const list = useProgressiveList<any>(historyRows, JSON.stringify([companyId,id,historyFilters,activeTab]));
+    const waiting = !history.data;
+    const status = history.isError
+        ? <button type="button" className="p-3" onClick={() => history.refetch()}>Stock history unavailable. Retry</button>
+        : <p role="status" className="p-3 text-sm text-[var(--text-muted)]">Loading stock history…</p>;
 
-            setCustomers(Object.values(custMap).sort((a, b) => b.val - a.val));
-            setSuppliers(Object.values(suppMap).sort((a, b) => b.val - a.val));
-            // History tab loads itself from the filters effect; calling it here too doubled every request.
-        } catch (error: any) {
-            console.error('Error loading item details:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    if (loading) {
+    if (master.isLoading && !item) {
         return (
             <div className="flex flex-col items-center justify-center py-32 space-y-4">
-                <Spinner size="lg" />
+                <PageSkeleton />
                 <p className="text-[var(--text-muted)] animate-pulse uppercase text-[10px] font-black tracking-widest">Identifying SKU...</p>
             </div>
         );
     }
 
-    if (!item) return null;
+    if (!item) return <button className="p-4" onClick={() => master.refetch()}>Item unavailable. Retry</button>;
 
     return (
         <div className="space-y-6 max-w-4xl mx-auto pb-24">
@@ -318,21 +208,21 @@ export default function StockItemDetailPage() {
                         <ShoppingCart size={18} />
                     </div>
                     <p className="text-[9px] font-black text-[var(--text-muted)] uppercase tracking-widest">Sales Val</p>
-                    <p className="text-sm font-black text-[var(--on-surface)]">{formatCurrency(stats.totalSalesVal)}</p>
+                    <p className="text-sm font-black text-[var(--on-surface)]">{waiting ? '—' : formatCurrency(stats.totalSalesVal)}</p>
                 </Card>
                 <Card className="flex flex-col items-center justify-center p-4">
                     <div className="p-2 bg-emerald-500/10 text-emerald-500 rounded-lg mb-2">
                         <TrendingUp size={18} />
                     </div>
                     <p className="text-[9px] font-black text-[var(--text-muted)] uppercase tracking-widest">Avg Price</p>
-                    <p className="text-sm font-black text-[var(--on-surface)]">₹{stats.avgSalePrice.toFixed(2)}</p>
+                    <p className="text-sm font-black text-[var(--on-surface)]">{waiting ? '—' : '₹' + stats.avgSalePrice.toFixed(2)}</p>
                 </Card>
                 <Card className="flex flex-col items-center justify-center p-4">
                     <div className="p-2 bg-amber-500/10 text-amber-500 rounded-lg mb-2">
                         <Users size={18} />
                     </div>
                     <p className="text-[9px] font-black text-[var(--text-muted)] uppercase tracking-widest">Customers</p>
-                    <p className="text-sm font-black text-[var(--on-surface)]">{customers.length}</p>
+                    <p className="text-sm font-black text-[var(--on-surface)]">{waiting ? '—' : customers.length}</p>
                 </Card>
                 <Card className="flex flex-col items-center justify-center p-4">
                     <div className="p-2 bg-rose-500/10 text-rose-500 rounded-lg mb-2">
@@ -470,6 +360,7 @@ export default function StockItemDetailPage() {
                                 </Card>
 
                                 {/* Sales Analysis */}
+                                {waiting ? status : (
                                 <Card padding="none" className="overflow-hidden">
                                     <div className="px-4 py-3 bg-[var(--surface-variant)]/50 border-b border-[var(--border)]">
                                         <h3 className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-[2px]">Lifecycle Metrics</h3>
@@ -496,10 +387,11 @@ export default function StockItemDetailPage() {
                                             <span className="text-xs font-black text-emerald-500">₹{stats.lastSalePrice.toFixed(2)}</span>
                                         </div>
                                     </div>
-                                </Card>
+                                </Card>)}
                             </div>
 
                             {/* Standard Rates Section */}
+                            {!waiting && (
                             <Card padding="md" className="bg-gradient-to-br from-[var(--surface)] to-[var(--surface-variant)]">
                                 <div className="flex items-center gap-3 mb-4">
                                     <BarChart3 className="text-[var(--primary)]" size={20} />
@@ -517,7 +409,7 @@ export default function StockItemDetailPage() {
                                         <p className="text-[8px] font-bold text-[var(--text-muted)] uppercase mt-1">Weighted Sales Avg</p>
                                     </div>
                                 </div>
-                            </Card>
+                            </Card>)}
                         </motion.div>
                     )}
                     {activeTab === 'history' && (
@@ -542,13 +434,7 @@ export default function StockItemDetailPage() {
                                         onChange={(e) => setHistoryFilters(prev => ({ ...prev, toDate: e.target.value }))}
                                         className="px-3 py-2 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)] text-xs font-bold text-[var(--on-surface)]"
                                     />
-                                    <input
-                                        type="text"
-                                        value={historyFilters.party}
-                                        onChange={(e) => setHistoryFilters(prev => ({ ...prev, party: e.target.value }))}
-                                        placeholder="Filter party"
-                                        className="px-3 py-2 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)] text-xs font-bold text-[var(--on-surface)] placeholder:text-[var(--text-muted)]"
-                                    />
+                                    <PageSearch placeholder="Filter party" value={historyFilters.party} onValue={text => setHistoryFilters(prev => ({ ...prev, party: text }))} />
                                     <select
                                         value={historyFilters.voucherType}
                                         onChange={(e) => setHistoryFilters(prev => ({ ...prev, voucherType: e.target.value }))}
@@ -562,15 +448,15 @@ export default function StockItemDetailPage() {
                                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                                     <div className="p-3 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)]">
                                         <p className="text-[9px] font-black text-[var(--text-muted)] uppercase tracking-widest">Opening</p>
-                                        <p className="text-sm font-black text-[var(--on-surface)]">{formatQuantity(historySummary.opening_qty, item.unit)}</p>
+                                        <p className="text-sm font-black text-[var(--on-surface)]">{waiting ? '—' : formatQuantity(historySummary.opening_qty, item.unit)}</p>
                                     </div>
                                     <div className="p-3 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)]">
                                         <p className="text-[9px] font-black text-[var(--text-muted)] uppercase tracking-widest">Inward</p>
-                                        <p className="text-sm font-black text-emerald-500">{formatQuantity(historySummary.total_in_qty, item.unit)}</p>
+                                        <p className="text-sm font-black text-emerald-500">{waiting ? '—' : formatQuantity(historySummary.total_in_qty, item.unit)}</p>
                                     </div>
                                     <div className="p-3 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)]">
                                         <p className="text-[9px] font-black text-[var(--text-muted)] uppercase tracking-widest">Outward</p>
-                                        <p className="text-sm font-black text-rose-500">{formatQuantity(historySummary.total_out_qty, item.unit)}</p>
+                                        <p className="text-sm font-black text-rose-500">{waiting ? '—' : formatQuantity(historySummary.total_out_qty, item.unit)}</p>
                                     </div>
                                 </div>
                             </Card>
@@ -584,13 +470,13 @@ export default function StockItemDetailPage() {
                                     <div className="col-span-2 text-right">Running</div>
                                 </div>
 
-                                {historyLoading ? (
-                                    <div className="p-8 flex justify-center"><Spinner /></div>
+                                {history.isError ? status : historyLoading ? (
+                                    <div className="p-8 flex justify-center"><PageSkeleton /></div>
                                 ) : historyRows.length === 0 ? (
                                     <div className="p-8 text-center text-xs font-bold uppercase tracking-widest text-[var(--text-muted)]">No transactions found</div>
                                 ) : (
                                     <div className="divide-y divide-[var(--border)]">
-                                        {historyRows.map((row: any) => (
+                                        {list.visible.map((row: any) => (
                                             <button
                                                 key={row.entry_id || row.id || [row.voucher_id || 'v', row.voucher_date || '', row.party_name || ''].join('-')}
                                                 onClick={() => openVoucher(row)}
@@ -627,6 +513,7 @@ export default function StockItemDetailPage() {
                                                 </div>
                                             </button>
                                         ))}
+                                        {list.hasMore && <div ref={list.sentinelRef}><button onClick={list.loadMore}>Load more</button></div>}
                                     </div>
                                 )}
                             </Card>
@@ -641,7 +528,7 @@ export default function StockItemDetailPage() {
                             exit={{ opacity: 0, x: -10 }}
                             className="space-y-3"
                         >
-                            {customers.length === 0 ? (
+                            {waiting ? status : customers.length === 0 ? (
                                 <EmptyState icon={<Users size={40} />} title="No Buyers" description="This item has not been sold to any customer yet." />
                             ) : (
                                 customers.map((c, i) => (
@@ -694,7 +581,7 @@ export default function StockItemDetailPage() {
                             exit={{ opacity: 0, x: -10 }}
                             className="space-y-3"
                         >
-                            {suppliers.length === 0 ? (
+                            {waiting ? status : suppliers.length === 0 ? (
                                 <EmptyState icon={<Store size={40} />} title="No Sources" description="No purchase history found for this item." />
                             ) : (
                                 suppliers.map((s, i) => (

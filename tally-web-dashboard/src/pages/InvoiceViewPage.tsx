@@ -1,3 +1,6 @@
+import {useCompanyPayments} from '../hooks/useCompanyPayments';
+import {useQrDataUrl} from '../lib/qrCodeDataUrl';
+import {paymentUri} from '../lib/companyPayments.mjs';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { jsPDF } from 'jspdf';
@@ -22,6 +25,7 @@ interface DisplayItem {
 }
 
 interface InvoiceModel {
+    sourceCompany?: string;
     voucherId?: string;
     voucherNumber: string;
     voucherDate: string;
@@ -47,12 +51,25 @@ interface InvoiceModel {
     bankAccount?: string;
     bankIfsc?: string;
     upiId?: string;
+    payee?: string;
+    qrEnabled?: boolean;
 }
 
 export default function InvoiceViewPage() {
     const { id } = useParams<{ id: string }>();
     const [searchParams] = useSearchParams();
-    const [invoice, setInvoice] = useState<InvoiceModel | null>(null);
+    const [record, setInvoice] = useState<InvoiceModel | null>(null);
+    const payment = useCompanyPayments();
+    // Encoded links retain the sender's snapshot. Database invoices only use the signed-in company's profile.
+    const profile = payment.ready && record?.sourceCompany && record.sourceCompany===payment.company?.id
+        ? payment.details : null;
+    const invoice = record?.sourceCompany && profile ? {
+        ...record,bankName:profile.bank_name,bankAccount:profile.account_number,bankIfsc:profile.ifsc_code,
+        upiId:profile.upi_id,payee:profile.business_name,qrEnabled:profile.qr_enabled
+    } : record;
+    const publicQr=useQrDataUrl(/^sales(?: invoice| voucher)?$/i.test(invoice?.voucherType || "") && invoice?.qrEnabled!==false && Number(invoice?.grandTotal)>0 ? paymentUri({
+        upi_id:invoice?.upiId,business_name:invoice?.payee||invoice?.companyName
+    },invoice?.grandTotal,'') : '',400);
     const [loading, setLoading] = useState(true);
     const [downloading, setDownloading] = useState(false);
     const [showUpiModal, setShowUpiModal] = useState(false);
@@ -62,6 +79,8 @@ export default function InvoiceViewPage() {
 
         async function loadInvoiceData() {
             setLoading(true);
+            setInvoice(null);
+            setShowUpiModal(false);
             const token = searchParams.get('d');
 
             // 1. Try decoding compact token from URL
@@ -104,7 +123,7 @@ export default function InvoiceViewPage() {
                         bankName: decoded.bnk || '',
                         bankAccount: decoded.acc || '',
                         bankIfsc: decoded.ifsc || '',
-                        upiId: decoded.upi || ''
+                        qrEnabled:decoded.qr!==false,payee:decoded.pn,upiId: decoded.upi || ''
                     });
                     setLoading(false);
                     return;
@@ -193,10 +212,7 @@ export default function InvoiceViewPage() {
                             roundOff,
                             grandTotal: total,
                             narration: vData.narration || '',
-                            bankName: comp.bank_name || '',
-                            bankAccount: comp.bank_account || comp.account_number || '',
-                            bankIfsc: comp.bank_ifsc || comp.ifsc_code || '',
-                            upiId: comp.upi_id || ''
+                            sourceCompany:!vData.is_cancelled && !vData.is_optional ? vData.company_id : undefined
                         });
                         setLoading(false);
                         return;
@@ -541,7 +557,7 @@ export default function InvoiceViewPage() {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                    {invoice.upiId && (
+                    {publicQr && (
                         <button
                             onClick={() => setShowUpiModal(true)}
                             className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 hover:bg-amber-500/25 text-xs font-bold active:scale-95 transition-all cursor-pointer"
@@ -782,14 +798,14 @@ export default function InvoiceViewPage() {
             </div>
 
             {/* UPI QR Payment Modal */}
-            {showUpiModal && invoice.upiId && (
+            {showUpiModal && publicQr && (
                 <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
                     <div className="bg-white rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl">
                         <h3 className="text-base font-black text-slate-900">Scan & Pay via UPI</h3>
                         <p className="text-xs text-slate-500">Scan using any UPI App (GPay, PhonePe, Paytm, BHIM)</p>
                         <div className="flex justify-center p-3 bg-slate-50 rounded-2xl border border-slate-100">
                             <img
-                                src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`upi://pay?pa=${invoice.upiId}&pn=${encodeURIComponent(invoice.companyName)}&am=${invoice.grandTotal}&cu=INR`)}`}
+                                src={publicQr}
                                 alt="UPI QR"
                                 className="w-48 h-48 mix-blend-multiply"
                             />

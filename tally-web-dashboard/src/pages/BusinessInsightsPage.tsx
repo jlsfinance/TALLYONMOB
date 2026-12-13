@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/insforge';
@@ -1220,16 +1221,7 @@ export default function BusinessInsightsPage() {
                                         <div className="space-y-4">
                                             {/* Anomaly Controls */}
                                             <div className="flex flex-col sm:flex-row gap-3 justify-between items-start sm:items-center">
-                                                <div className="relative flex-1 w-full sm:max-w-xs">
-                                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" size={14} />
-                                                    <input
-                                                        type="text"
-                                                        placeholder="Search by party, type, or ref..."
-                                                        value={anomalySearch}
-                                                        onChange={e => setAnomalySearch(e.target.value)}
-                                                        className="w-full pl-9 pr-3 py-1.5 text-xs bg-zinc-950/60 border border-zinc-800 rounded-lg text-zinc-200 outline-none focus:border-cyan-500"
-                                                    />
-                                                </div>
+                                                <div className="relative flex-1 w-full sm:max-w-xs"><PageSearch placeholder="Search by party, type, or ref..." value={anomalySearch} onValue={setAnomalySearch} /></div>
                                                 <div className="flex gap-1.5">
                                                     {(['ALL', 'CRITICAL', 'HIGH', 'MEDIUM'] as const).map(sev => (
                                                         <button

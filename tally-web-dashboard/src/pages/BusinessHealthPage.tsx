@@ -1,3 +1,4 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -260,7 +261,7 @@ export default function BusinessHealthPage() {
 
                 {loading ? (
                     <div className="flex min-h-[360px] items-center justify-center">
-                        <Spinner size="lg" />
+                        <PageSkeleton />
                     </div>
                 ) : (
                     <>

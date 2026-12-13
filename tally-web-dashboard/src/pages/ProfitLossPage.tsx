@@ -1,3 +1,4 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFY } from '@/contexts/FYContext';
@@ -223,7 +224,7 @@ export default function ProfitLossPage() {
         return (
             <div className="min-h-screen flex items-center justify-center">
                 <div className="text-center">
-                    <Spinner size="lg" />
+                    <PageSkeleton />
                     <p className="mt-4 text-sm text-[var(--text-muted)]">Calculating period Profit & Loss...</p>
                 </div>
             </div>

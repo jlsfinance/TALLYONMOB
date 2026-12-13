@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 ﻿import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSafeNavigate } from '@/hooks/useSafeNavigate';
@@ -21,7 +22,6 @@ export default function SelectCompanyPage() {
     const { search } = useLocation();
     const destination = getPartyMobileNumbersDestination(search);
     const { isDark } = useTheme();
-    const [searchOpen, setSearchOpen] = useState(false);
     const [searchQ, setSearchQ] = useState('');
     const [menuFor, setMenuFor] = useState<string | null>(null);
     const [syncTimes, setSyncTimes] = useState<Record<string, string | null | undefined>>({});
@@ -124,13 +124,7 @@ export default function SelectCompanyPage() {
                         </button>
                         <h1 className={`text-center text-lg sm:text-xl font-bold ${titleC} truncate`}>Select Company</h1>
                         <div className="flex items-center -mr-2">
-                            <button
-                                onClick={() => { setSearchOpen(o => !o); if (searchOpen) setSearchQ(''); }}
-                                aria-label={searchOpen ? 'Close search' : 'Search companies'}
-                                className={`p-2 rounded-lg ${iconC} hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 transition-colors`}
-                            >
-                                {searchOpen ? <X size={22} /> : <Search size={21} />}
-                            </button>
+                            <PageSearch iconOnly label="Search companies" placeholder="Search companies by name..." value={searchQ} onValue={setSearchQ} />
                             <button
                                 onClick={() => { void signOut(); navigate('/login'); }}
                                 aria-label="Log out"
@@ -140,21 +134,7 @@ export default function SelectCompanyPage() {
                             </button>
                         </div>
                     </div>
-                    <AnimatePresence>
-                        {searchOpen && (
-                            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                                <input
-                                    autoFocus
-                                    value={searchQ}
-                                    onChange={(e) => setSearchQ(e.target.value)}
-                                    placeholder="Search companies by name..."
-                                    className={`w-full mb-2.5 px-3 py-2 rounded-lg text-sm border ${
-                                        isDark ? 'bg-white/5 border-white/10 text-white placeholder:text-slate-500 focus:border-violet-500/60' : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-violet-500'
-                                    } focus:outline-none focus:ring-2 focus:ring-violet-500/20`}
-                                />
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
+
                 </div>
             </div>
 

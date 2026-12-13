@@ -1,3 +1,4 @@
+import { SearchPicker } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/insforge';
@@ -29,6 +30,7 @@ export default function SalesTeamPage() {
     const [currentVisit, setCurrentVisit] = useState<Visit | null>(null);
     const [parties, setParties] = useState<any[]>([]);
     const [selectedParty, setSelectedParty] = useState('');
+    const [choosing, setChoosing] = useState(false);
     const [partySearch, setPartySearch] = useState('');
     const [visitNotes, setVisitNotes] = useState('');
     const [locating, setLocating] = useState(false);
@@ -227,21 +229,19 @@ export default function SalesTeamPage() {
 
                             <div className="mb-3">
                                 <label className="text-xs text-[var(--text-muted)] mb-1 block">Customer/Party</label>
-                                <input type="text" value={selectedParty || partySearch}
-                                    onChange={(e) => { setPartySearch(e.target.value); setSelectedParty(''); }}
-                                    placeholder="Search customer..."
-                                    className="w-full px-3 py-2.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-sm text-[var(--on-surface)]"
-                                />
-                                {partySearch && !selectedParty && (
+                                <SearchPicker open={choosing} onOpen={() => setChoosing(true)}
+                                    onClose={() => { setChoosing(false); setPartySearch(''); }}
+                                    placeholder="Search customer..." value={partySearch} onValue={setPartySearch}
+                                    selected={selectedParty}>
                                     <div className="mt-1 bg-[var(--background)] border border-[var(--border)] rounded-lg max-h-40 overflow-y-auto">
                                         {filteredParties.map(p => (
-                                            <button key={p.id} onClick={() => { setSelectedParty(p.name); setPartySearch(''); }}
+                                            <button key={p.id} onClick={() => { setSelectedParty(p.name); setPartySearch(''); setChoosing(false); }}
                                                 className="w-full text-left px-3 py-2 text-sm text-[var(--on-surface)] hover:bg-[var(--surface)] border-b border-[var(--border)] last:border-0">
                                                 {p.name}
                                             </button>
                                         ))}
                                     </div>
-                                )}
+                                </SearchPicker>
                             </div>
 
                             <div className="mb-4">

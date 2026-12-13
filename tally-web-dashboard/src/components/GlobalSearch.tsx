@@ -1,3 +1,4 @@
+import { SearchField } from './shared/PageSearch';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, FileText, Users, Package, X, ArrowRight, Command, Clock } from 'lucide-react';
@@ -131,6 +132,13 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
         else if (e.key === 'Escape') { onClose(); }
     };
 
+    useEffect(() => {
+        if (!open) return;
+        const dismiss = (e: Event) => { e.preventDefault(); onClose(); };
+        document.addEventListener('syncora:close-search', dismiss);
+        return () => document.removeEventListener('syncora:close-search', dismiss);
+    }, [open, onClose]);
+
     if (!open) return null;
 
     const typeIcon = (type: string) => {
@@ -140,31 +148,14 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]" onClick={onClose}>
+        <div className="sync-search-layer fixed inset-0 z-[10030] flex items-start justify-center" onClick={onClose}>
             <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-            <div className="relative w-full max-w-lg mx-4 bg-white dark:bg-[#1E1E2E] rounded-2xl shadow-2xl border border-[var(--border)] overflow-hidden"
+            <div className="sync-search-results relative w-full max-w-lg mx-4 bg-white dark:bg-[#1E1E2E] rounded-2xl shadow-2xl border border-[var(--border)] overflow-hidden"
                 onClick={e => e.stopPropagation()}>
-                {/* Search Input */}
-                <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border)]">
-                    <Search size={18} className="text-[var(--text-muted)] shrink-0" />
-                    <input
-                        ref={inputRef}
-                        value={query}
-                        onChange={e => setQuery(e.target.value)}
-                        onKeyDown={handleKeyDown}
-                        placeholder="Search vouchers, parties, stock..."
-                        className="flex-1 bg-transparent text-sm font-medium text-[var(--on-surface)] placeholder:text-[var(--text-muted)] focus:outline-none"
-                    />
-                    {query && (
-                        <button onClick={() => setQuery('')} className="p-1 rounded hover:bg-[var(--surface-variant)]">
-                            <X size={14} className="text-[var(--text-muted)]" />
-                        </button>
-                    )}
-                    <kbd className="hidden md:flex items-center gap-0.5 px-1.5 py-0.5 text-[9px] font-bold text-[var(--text-muted)] bg-[var(--surface-container)] rounded border border-[var(--border)]">
-                        ESC
-                    </kbd>
+                <div className="sync-search-global">
+                    <SearchField inputRef={inputRef} value={query} onValue={setQuery} onClose={onClose}
+                        onKeyDown={handleKeyDown} placeholder="Search vouchers, parties, stock..." />
                 </div>
-
                 {/* Results */}
                 <div className="max-h-80 overflow-y-auto">
                     {loading && (

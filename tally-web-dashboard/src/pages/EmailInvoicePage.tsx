@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Mail,
@@ -1177,12 +1178,9 @@ const EmailHistory: React.FC<{ emails: EmailRecord[] }> = ({ emails }) => {
           <span className="text-sm text-zinc-400">Filters</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-            <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search subject or email..." className="w-full bg-zinc-800 border border-zinc-700 rounded-lg pl-9 pr-3 py-2 text-sm text-white outline-none focus:border-cyan-500/50 placeholder-zinc-600" />
-          </div>
+          <div className="relative"><PageSearch placeholder="Search subject or email..." value={searchQuery} onValue={setSearchQuery} /></div>
           <input type="date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} className="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-cyan-500/50" />
-          <input type="text" value={filterRecipient} onChange={(e) => setFilterRecipient(e.target.value)} placeholder="Filter by recipient..." className="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-cyan-500/50 placeholder-zinc-600" />
+          <PageSearch placeholder="Filter by recipient..." value={filterRecipient} onValue={setFilterRecipient} />
           <select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)} className="bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-cyan-500/50">
             {statusOptions.map((s) => (
               <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>

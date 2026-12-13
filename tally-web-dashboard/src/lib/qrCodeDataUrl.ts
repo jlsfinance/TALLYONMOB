@@ -13,13 +13,14 @@ export async function generateQrDataUrl(text: string | null | undefined, width =
         const QRCode = mod.default || mod;
         const dataUrl = await QRCode.toDataURL(clean, {
             errorCorrectionLevel: 'M',
-            margin: 1,
+            margin: clean.startsWith('upi://pay?') ? 4 : 1,
             width,
             color: {
                 dark: '#0f172a',
                 light: '#ffffff',
             },
         });
+        if (qrCache.size >= 64) qrCache.delete(qrCache.keys().next().value!);
         qrCache.set(cacheKey, dataUrl);
         return dataUrl;
     } catch {
@@ -55,5 +56,5 @@ export function useQrDataUrl(text: string | null | undefined, width = 160): stri
         };
     }, [clean, width, cacheKey]);
 
-    return url;
+    return clean && qrCache.get(cacheKey) === url ? url : '';
 }

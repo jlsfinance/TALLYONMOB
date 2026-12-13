@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { supabase, portalApi } from '../lib/insforge';
@@ -127,13 +128,7 @@ export default function PortalLinksPage() {
                 background: 'var(--card-bg, #fff)', border: '1px solid var(--border-color, #e5e7eb)',
                 marginBottom: '16px',
             }}>
-                <Search size={18} color="#999" />
-                <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search parties..."
-                    style={{ flex: 1, border: 'none', outline: 'none', fontSize: '14px', background: 'transparent', color: 'var(--text-primary)' }}
-                />
+                <PageSearch placeholder="Search parties..." value={search} onValue={setSearch} />
                 <span style={{ fontSize: '12px', color: '#999' }}>{filteredParties.length} parties</span>
             </div>
 

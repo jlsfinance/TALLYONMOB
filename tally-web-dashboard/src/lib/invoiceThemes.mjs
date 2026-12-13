@@ -88,10 +88,10 @@ export function companyMonogram(name) {
 export function classifyVoucherDocument(invoice, items = []) {
     const vType = String(invoice?.voucher_type || '').toLowerCase();
     const isPurchase = vType.includes('purchase');
-    const isReceipt = vType.includes('receipt');
-    const isPayment = vType.includes('payment');
-    const isContra = vType.includes('contra');
-    const isJournal = vType.includes('journal');
+    const isJournal = /\bjournal\b/.test(vType);
+    const isContra = !isJournal && /\bcontra\b/.test(vType);
+    const isReceipt = !isJournal && !isContra && /\breceipt\b(?!\s+note)/.test(vType);
+    const isPayment = !isJournal && !isContra && !isReceipt && /\bpayment\b/.test(vType);
     const isCreditNote = vType.includes('credit note');
     const isDebitNote = vType.includes('debit note');
     const hasItems = Array.isArray(items) && items.length > 0;
@@ -307,10 +307,10 @@ export function buildThemeDocumentData({
 
     const partyDisplay =
         invoice?.party_ledger_name
-        || validLedgers.find((entry) => !isDr(entry))?.ledger_name
+        || validLedgers.find((entry) => isDr(entry) === docKind.isPayment)?.ledger_name
         || validLedgers.find(isDr)?.ledger_name
         || 'Party';
-    const amountFormatted = `Rs. ${formatMoneyIN(invoice?.net_amount || 0)}`;
+    const amountFormatted = `Rs. ${formatMoneyIN(Math.abs(invoice?.net_amount || 0))}`;
     const modeSuffix = invoice?.payment_mode ? ` via ${invoice.payment_mode}` : '';
     let voucherStatement = '';
     if (docKind.isReceipt) {

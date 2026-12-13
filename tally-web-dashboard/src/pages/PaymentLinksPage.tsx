@@ -1,3 +1,9 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
+import {useCompanyPayments} from '../hooks/useCompanyPayments';
+import {CompanyPaymentSettings} from '../components/shared/CompanyPaymentSettings';
+import {useQrDataUrl} from '../lib/qrCodeDataUrl';
+import {paymentUri,matchesPayee} from '../lib/companyPayments.mjs';
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase, pendingTransactionApi } from '../lib/insforge';
@@ -28,8 +34,13 @@ interface PaymentLink {
 }
 
 export default function PaymentLinksPage() {
+    const {selectedCompany,user}=useAuth() as any;
+    return <CompanyView key={JSON.stringify([user?.id,selectedCompany?.id])}/>;
+}
+
+function CompanyView() {
     const { selectedCompany } = useAuth() as any;
-    const companyId = selectedCompany?.id || 'default_co';
+    const companyId = selectedCompany?.id;
     const LOCAL_STORAGE_KEY = `tally_payment_links_${companyId}`;
 
     const [links, setLinks] = useState<PaymentLink[]>([]);
@@ -40,13 +51,16 @@ export default function PaymentLinksPage() {
     const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
     const [customAmount, setCustomAmount] = useState('');
     const [customParty, setCustomParty] = useState('');
-    const [customUpiId, setCustomUpiId] = useState('');
+    const payment=useCompanyPayments();
     const [customDesc, setCustomDesc] = useState('');
     const [creating, setCreating] = useState(false);
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState<'all' | 'active' | 'paid'>('all');
     const [qrModalLink, setQrModalLink] = useState<PaymentLink | null>(null);
+    const validLink=(link:PaymentLink)=>link.company_id===companyId && matchesPayee(link,payment.profile);
+    const qrImage=useQrDataUrl(qrModalLink && validLink(qrModalLink) && payment.profile.qr_enabled ? qrModalLink.link_url : '',360);
+    const invalidLink=()=>toast.error('Check the company payment settings and create a new link.');
     const [supabaseOk, setSupabaseOk] = useState<boolean | null>(null);
 
     // Load Invoices, Debtors and Links
@@ -139,12 +153,12 @@ export default function PaymentLinksPage() {
         setCreating(true);
         try {
             const linkId = `PAY-${Date.now().toString(36).toUpperCase()}`;
-            const businessName = selectedCompany?.name || 'Enterprise';
-            const upiId = customUpiId.trim() || 'business@upi';
+            const upiId = payment.details.upi_id;
             const description = customDesc.trim() || `Invoice ${selectedInvoice?.voucher_number || 'Payment'}`;
 
             // Generate standard NPCI UPI Intent URL
-            const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(businessName)}&am=${amount}&cu=INR&tn=${encodeURIComponent(description)}`;
+            const upiUrl=paymentUri(payment.profile,amount,description);
+            if (!companyId || !upiUrl) { invalidLink(); return; }
 
             const newLink: PaymentLink = {
                 id: linkId,
@@ -246,6 +260,7 @@ export default function PaymentLinksPage() {
 
     // Copy Link URL
     const copyLink = async (link: PaymentLink) => {
+        if (!validLink(link)) {invalidLink();return;}
         await navigator.clipboard.writeText(link.link_url);
         setCopiedId(link.id);
         setTimeout(() => setCopiedId(null), 2000);
@@ -254,6 +269,7 @@ export default function PaymentLinksPage() {
 
     // Share on WhatsApp
     const shareWhatsApp = (link: PaymentLink) => {
+        if (!validLink(link)) {invalidLink();return;}
         const text = `*PAYMENT REQUEST - ${selectedCompany?.name || 'Company'}*\n\n` +
             `Dear ${link.party_name},\n` +
             `Please pay *${formatCurrency(link.amount)}* for Invoice *#${link.invoice_number}*.\n\n` +
@@ -367,7 +383,7 @@ export default function PaymentLinksPage() {
 
             {/* Links List */}
             {loading ? (
-                <div className="py-20 flex justify-center"><Loader2 size={24} className="animate-spin text-indigo-500" /></div>
+                <PageSkeleton />
             ) : displayedLinks.length === 0 ? (
                 <div className="py-16 text-center text-[var(--text-muted)] border border-[var(--border)] rounded-2xl bg-[var(--surface)]">
                     <CreditCard size={36} className="mx-auto mb-2 opacity-40" />
@@ -432,7 +448,7 @@ export default function PaymentLinksPage() {
                                         <MessageCircle size={13} /> WhatsApp
                                     </button>
                                     <button
-                                        onClick={() => setQrModalLink(link)}
+                                        disabled={!payment.profile.qr_enabled} onClick={() => validLink(link)?setQrModalLink(link):invalidLink()}
                                         className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 hover:bg-indigo-500/20 text-xs font-bold transition-colors cursor-pointer"
                                     >
                                         <QrCode size={13} /> QR Code
@@ -482,15 +498,7 @@ export default function PaymentLinksPage() {
                                 <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase mb-1 block">
                                     Select Unpaid Sales Invoice (Optional)
                                 </label>
-                                <div className="relative mb-2">
-                                    <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                                    <input
-                                        value={searchQuery}
-                                        onChange={e => setSearchQuery(e.target.value)}
-                                        placeholder="Search by invoice number or customer name..."
-                                        className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)] text-xs"
-                                    />
-                                </div>
+                                <div className="relative mb-2"><PageSearch placeholder="Search by invoice number or customer name..." value={searchQuery} onValue={setSearchQuery} /></div>
                                 <div className="max-h-36 overflow-y-auto space-y-1 border border-[var(--border)] rounded-xl p-1 bg-[var(--surface-variant)]/30">
                                     {filteredInvoices.map(inv => {
                                         const amt = Number(inv.grand_total) || Number(inv.total_amount) || 0;
@@ -544,16 +552,8 @@ export default function PaymentLinksPage() {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">UPI VPA (Merchant ID)</label>
-                                    <input
-                                        value={customUpiId}
-                                        onChange={e => setCustomUpiId(e.target.value)}
-                                        placeholder="yourname@paytm / okaxis"
-                                        className="w-full mt-1 px-3 py-2 rounded-xl bg-[var(--surface-variant)] border border-[var(--border)] text-xs"
-                                    />
-                                </div>
+                            <div className="grid gap-3">
+                                <CompanyPaymentSettings />
                                 <div>
                                     <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Payment Description</label>
                                     <input
@@ -575,7 +575,7 @@ export default function PaymentLinksPage() {
                             </button>
                             <button
                                 onClick={createPaymentLink}
-                                disabled={creating}
+                                disabled={creating || !payment.details.upi_id}
                                 className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50"
                             >
                                 {creating ? 'Generating...' : 'Generate Link'}
@@ -586,7 +586,7 @@ export default function PaymentLinksPage() {
             )}
 
             {/* MODAL 2: LIVE QR CODE PREVIEW */}
-            {qrModalLink && (
+            {qrModalLink && qrImage && (
                 <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
                     <div className="w-full max-w-sm bg-white text-gray-900 rounded-3xl shadow-2xl p-6 text-center space-y-4">
                         <div className="flex justify-end">
@@ -601,10 +601,10 @@ export default function PaymentLinksPage() {
                             <p className="text-[11px] text-gray-500">Invoice #{qrModalLink.invoice_number}</p>
                         </div>
 
-                        {/* Live QR Image from QR Server API */}
+                        {/* Generated locally from the verified link */}
                         <div className="p-3 bg-gray-50 rounded-2xl border border-gray-200 inline-block shadow-inner">
                             <img
-                                src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrModalLink.link_url)}`}
+                                src={qrImage}
                                 alt="UPI QR Code"
                                 className="w-48 h-48 mx-auto"
                             />

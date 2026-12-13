@@ -1,3 +1,4 @@
+import { SearchPicker } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -254,7 +255,7 @@ export default function EditVoucherPage() {
                 if (mastersError) throw mastersError;
 
                 const hydrated = hydrateSyncedVoucher(vData, ledgerEntries || [], stockEntries || [], masters || [], effectiveGstRate);
-                const ext = { ...(hydrated.extended || emptyExtendedFields()) };
+                const ext: typeof hydrated.extended & Partial<Record<"party_state" | "place_of_supply" | "party_gstin" | "party_address", string>> = { ...(hydrated.extended || emptyExtendedFields()) };
 
                 if (vData.party_name && (!ext.place_of_supply || !ext.party_gstin || !ext.party_address)) {
                     const { data: partyRows } = await supabase
@@ -916,14 +917,9 @@ export default function EditVoucherPage() {
                                     >
                                         <div className="flex items-start justify-between gap-2">
                                             <div className="flex-1 relative">
-                                                <input
-                                                    className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-xl py-2 px-3 text-sm font-bold text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] placeholder:text-[var(--text-muted)]"
-                                                    placeholder="Search stock item..."
-                                                    value={item.stock_item_name}
-                                                    onChange={e => { updateItem(idx, 'stock_item_name', e.target.value); setActiveStockIdx(idx); }}
-                                                    onFocus={() => setActiveStockIdx(idx)}
-                                                    onBlur={() => setTimeout(() => setActiveStockIdx(null), 200)}
-                                                />
+                                                <SearchPicker open={activeStockIdx === idx} onOpen={() => setActiveStockIdx(idx)}
+                                                    onClose={() => setActiveStockIdx(null)} placeholder="Search stock item..."
+                                                    value={item.stock_item_name} onValue={text => updateItem(idx, 'stock_item_name', text)}>
                                                 <AnimatePresence>
                                                     {activeStockIdx === idx && getFilteredStocks(item.stock_item_name).length > 0 && (
                                                         <motion.div
@@ -936,7 +932,7 @@ export default function EditVoucherPage() {
                                                                 <button
                                                                     key={si}
                                                                     type="button"
-                                                                    onMouseDown={() => selectStockItem(idx, stock)}
+                                                                    onClick={() => selectStockItem(idx, stock)}
                                                                     className="w-full text-left px-4 py-2.5 hover:bg-[var(--surface-variant)] transition-colors border-b border-[var(--border)]/20 last:border-0 cursor-pointer"
                                                                 >
                                                                     <span className="text-xs font-bold text-[var(--on-surface)] block">{stock.name}</span>
@@ -952,6 +948,7 @@ export default function EditVoucherPage() {
                                                         </motion.div>
                                                     )}
                                                 </AnimatePresence>
+                                                </SearchPicker>
                                             </div>
                                             <button
                                                 type="button"

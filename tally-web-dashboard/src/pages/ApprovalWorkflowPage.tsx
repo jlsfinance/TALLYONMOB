@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -1452,16 +1453,7 @@ const ApprovalWorkflowPage: React.FC = () => {
               </div>
 
               <div className="flex gap-3">
-                <div className="relative flex-1 sm:w-64">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-                  <input
-                    type="text"
-                    placeholder="Search approvals..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 bg-zinc-900/50 border border-zinc-800 rounded-xl text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-500/50 transition-colors text-sm"
-                  />
-                </div>
+                <div className="relative flex-1 sm:w-64"><PageSearch placeholder="Search approvals..." value={searchQuery} onValue={setSearchQuery} /></div>
               </div>
             </div>
 

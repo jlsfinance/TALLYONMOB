@@ -1,3 +1,5 @@
+import { PageSkeleton } from '../components/ui/Skeleton';
+import { PageSearch } from '@/components/shared/PageSearch';
 import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -475,26 +477,7 @@ export default function TrialBalancePage() {
 
                 {/* Toolbar */}
                 <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-2.5">
-                    <div className="relative flex-1 min-w-[200px]">
-                        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                        <input
-                            type="text"
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Search ledger or group..."
-                            className="w-full pl-9 pr-8 py-1.5 bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl text-xs text-[var(--on-surface)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--primary)]"
-                        />
-                        {searchQuery && (
-                            <button
-                                type="button"
-                                onClick={() => setSearchQuery('')}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--on-surface)]"
-                                aria-label="Clear search"
-                            >
-                                <X size={14} />
-                            </button>
-                        )}
-                    </div>
+                    <div className="relative flex-1 min-w-[200px]"><PageSearch placeholder="Search ledger or group..." value={searchQuery} onValue={setSearchQuery} /></div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
                         {/* View Mode */}
@@ -576,7 +559,7 @@ export default function TrialBalancePage() {
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl overflow-hidden">
                     {loading ? (
                         <div className="flex flex-col items-center justify-center py-24 gap-3">
-                            <Spinner size="lg" />
+                            <PageSkeleton />
                             <p className="text-xs text-[var(--text-muted)]">Computing Trial Balance for {dateRange.from} to {dateRange.to}...</p>
                         </div>
                     ) : loadError ? (

@@ -1,5 +1,11 @@
+import {drawPaymentQr,invoiceUpiUri} from '../lib/invoiceUpi.mjs';
+import {PaymentQr} from '../components/shared/PaymentQr';
+
+import {printFields, visibleReferences} from '../lib/invoicePreferences.mjs';
+import {formatItemSubLine} from '../lib/tallyDetails.mjs';
+import { voucherSummary } from '../lib/accountingVoucher.mjs';
 import React, { useMemo } from 'react';
-import autoTable from 'jspdf-autotable';
+import { autoTable } from 'jspdf-autotable';
 import './InvoiceStyledDocument.css';
 import {
     buildThemeDocumentData,
@@ -19,20 +25,6 @@ function pickStr(...values) {
         if (s && s !== '-' && s !== 'null' && s !== 'undefined') return s;
     }
     return '';
-}
-
-function buildUpiPaymentUri(upiId, merchantName, amount, voucherNumber) {
-    const cleanUpi = pickStr(upiId);
-    if (!cleanUpi || !cleanUpi.includes('@')) return '';
-    const params = new URLSearchParams({
-        pa: cleanUpi,
-        pn: pickStr(merchantName, 'Merchant'),
-        cu: 'INR',
-    });
-    const amtNum = Number(amount || 0);
-    if (amtNum > 0) params.set('am', amtNum.toFixed(2));
-    if (voucherNumber) params.set('tn', `Inv ${voucherNumber}`.trim());
-    return `upi://pay?${params.toString()}`;
 }
 
 function resolveDocumentExtras(invoice, company, ext, docKind, upiIdProp, formatDate) {
@@ -67,20 +59,17 @@ function resolveDocumentExtras(invoice, company, ext, docKind, upiIdProp, format
         state: pickStr(ext?.consignee?.state),
     };
 
-    const firstBankAlloc = Array.isArray(ext?.bankAllocations) ? ext.bankAllocations[0] : null;
     const bank = {
-        name: pickStr(firstBankAlloc?.bank_name, company?.bank_name, ext?.party?.bank?.name),
-        accountNo: pickStr(firstBankAlloc?.account_number, company?.bank_account_no, company?.bank_account, ext?.party?.bank?.accountNumber),
-        ifsc: pickStr(firstBankAlloc?.ifsc_code, company?.bank_ifsc, ext?.party?.bank?.ifsc),
-        branch: pickStr(company?.bank_branch, ext?.party?.bank?.branch),
+        name: company?.bank_name || '',
+        accountNo: company?.bank_account_no || company?.bank_account || '',
+        ifsc: company?.bank_ifsc || '',
+        branch: company?.bank_branch || '',
     };
 
     const terms = pickStr(ext?.order?.termsOfDelivery, ext?.order?.paymentTerms, company?.invoice_terms, company?.terms);
-    const effectiveUpiId = pickStr(upiIdProp, company?.upi_id);
-    const allowUpiQr = !docKind?.isPurchase && !docKind?.isPayment && !docKind?.isContra;
-    const upiUri = allowUpiQr
-        ? buildUpiPaymentUri(effectiveUpiId, company?.name, invoice?.net_amount, docNumber)
-        : '';
+    const address = upiIdProp ?? company?.upi_id;
+    const upiUri = invoiceUpiUri(invoice,company?.business_name || company?.name,address);
+    const effectiveUpiId = upiUri ? address.trim() : '';
 
     const statusBadges = [];
     if (ext?.isCancelled || invoice?.is_cancelled) statusBadges.push({ text: 'Cancelled', cls: 'si-badge si-badge-red' });
@@ -139,6 +128,11 @@ function StatusBadges({ badges }) {
     );
 }
 
+function BillTo({party,qr}) {
+    if (!qr) return <PartyTextLines party={party}/>;
+    return <div className="bill-payment-layout"><div className="flex flex-col"><PartyTextLines party={party}/></div><PaymentQr src={qr}/></div>;
+}
+
 function PartyTextLines({ party, showEmail = true }) {
     return (
         <>
@@ -183,6 +177,25 @@ function ComplianceBlock({ info, irnQrDataUrl }) {
             )}
         </>
     );
+}
+
+export function VoucherNotes({details}) {
+    if (!details.noteTitle || !details.note) return null;
+    return <section style={{border:'1px solid #cbd5df',borderRadius:5,padding:'10px 12px',margin:'10px 0',textAlign:'left',color:'#14263a',background:'#fff'}}>
+        <strong style={{fontSize:'0.9em',letterSpacing:'0.06em',textTransform:'uppercase'}}>{details.noteTitle}</strong>
+        <div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',lineHeight:1.5,marginTop:4}}>{details.note}</div>
+    </section>;
+}
+
+function PostingSummary({invoice,docData}) {
+    const {docKind,drTotal,crTotal} = docData;
+    if (!docKind.isAccountingVoucher) return null;
+    const details = voucherSummary(invoice,docKind,drTotal,crTotal);
+    return <><VoucherNotes details={details}/><div className="si-vch-statement" style={{flexWrap:"wrap",gap:6,display:'flex',justifyContent:'space-between'}}>
+        <strong>{details.label}</strong>
+        <strong>{docKind.isJournal || docKind.isContra
+            ? (details.balanced ? 'Balanced' : 'Check ledger totals') : details.money}</strong>
+    </div></>;
 }
 
 function ItemsOrVoucherTable({ docData, netAmount }) {
@@ -423,7 +436,8 @@ function TotalsList({ totals, rowClassName }) {
 }
 
 function MyBillBookDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQr, amountWords }) {
-    const { docKind, parties, totals, totalSaved, voucherStatement } = docData;
+    const { docKind, parties, totals, totalSaved } = docData;
+    const voucherStatement = docKind.isReceipt || docKind.isPayment ? null : docData.voucherStatement;
     const netAmount = Number(invoice?.net_amount || 0);
     const firmName = pickStr(company?.name, parties.seller?.name, 'Company');
 
@@ -462,7 +476,7 @@ function MyBillBookDocument({ invoice, company, docData, info, hsnSummary, irnQr
                 <div className="mbb-parties">
                     <div className="mbb-party-card">
                         <small>{parties.purchase && !docKind.isAccountingVoucher ? 'BILL FROM / SUPPLIER' : docKind.partyRoleLabel}</small>
-                        <PartyTextLines party={parties.buyer} />
+                        <BillTo party={parties.buyer} qr={upiQr} />
                     </div>
                     {info.consignee.name && (
                         <div className="mbb-party-card">
@@ -486,6 +500,7 @@ function MyBillBookDocument({ invoice, company, docData, info, hsnSummary, irnQr
                 {voucherStatement && <div className="si-vch-statement">{voucherStatement}</div>}
 
                 <ItemsOrVoucherTable docData={docData} netAmount={netAmount} />
+            <PostingSummary invoice={invoice} docData={docData} />
 
                 <div className="mbb-bottom-grid">
                     <div className="mbb-left-card">
@@ -493,8 +508,8 @@ function MyBillBookDocument({ invoice, company, docData, info, hsnSummary, irnQr
                             <strong>Amount in Words:</strong> {amountWords}
                         </div>
                         <HsnTaxTable hsnSummary={hsnSummary} docKind={docKind} />
-                        <BankAndQrBlock bank={info.bank} upiId={info.effectiveUpiId} upiQr={upiQr} terms={info.terms} />
-                        <AllocationsAndNarration allocations={info.allocations} narration={invoice?.narration} />
+                        <BankAndQrBlock bank={info.bank} upiId={info.effectiveUpiId} terms={info.terms} />
+                        <AllocationsAndNarration allocations={info.allocations} narration={docKind.isReceipt || docKind.isPayment ? null : invoice?.narration} />
                     </div>
 
                     <div className="mbb-right-card">
@@ -530,7 +545,8 @@ function MyBillBookDocument({ invoice, company, docData, info, hsnSummary, irnQr
 }
 
 function VyaparDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQr, amountWords }) {
-    const { docKind, parties, totals, totalSaved, voucherStatement } = docData;
+    const { docKind, parties, totals, totalSaved } = docData;
+    const voucherStatement = docKind.isReceipt || docKind.isPayment ? null : docData.voucherStatement;
     const netAmount = Number(invoice?.net_amount || 0);
     const firmName = pickStr(company?.name, parties.seller?.name, 'Company');
 
@@ -569,7 +585,7 @@ function VyaparDocument({ invoice, company, docData, info, hsnSummary, irnQr, up
                         {parties.purchase && !docKind.isAccountingVoucher ? 'Bill From' : docKind.partyRoleLabel}
                     </div>
                     <div className="vy-party-content">
-                        <PartyTextLines party={parties.buyer} />
+                        <BillTo party={parties.buyer} qr={upiQr} />
                     </div>
                 </div>
                 {(info.consignee.name || info.ewayPairs.length > 0) && (
@@ -600,6 +616,7 @@ function VyaparDocument({ invoice, company, docData, info, hsnSummary, irnQr, up
             )}
 
             <ItemsOrVoucherTable docData={docData} netAmount={netAmount} />
+            <PostingSummary invoice={invoice} docData={docData} />
 
             <div className="vy-footer-grid">
                 <div className="vy-footer-left">
@@ -610,8 +627,8 @@ function VyaparDocument({ invoice, company, docData, info, hsnSummary, irnQr, up
                         <div style={{ fontWeight: 600 }}>{amountWords}</div>
                     </div>
                     <HsnTaxTable hsnSummary={hsnSummary} docKind={docKind} />
-                    <BankAndQrBlock bank={info.bank} upiId={info.effectiveUpiId} upiQr={upiQr} terms={info.terms} />
-                    <AllocationsAndNarration allocations={info.allocations} narration={invoice?.narration} />
+                    <BankAndQrBlock bank={info.bank} upiId={info.effectiveUpiId} terms={info.terms} />
+                    <AllocationsAndNarration allocations={info.allocations} narration={docKind.isReceipt || docKind.isPayment ? null : invoice?.narration} />
                 </div>
 
                 <div className="vy-footer-right">
@@ -646,7 +663,8 @@ function VyaparDocument({ invoice, company, docData, info, hsnSummary, irnQr, up
 }
 
 function BusyDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQr, amountWords }) {
-    const { docKind, parties, totals, totalSaved, voucherStatement } = docData;
+    const { docKind, parties, totals, totalSaved } = docData;
+    const voucherStatement = docKind.isReceipt || docKind.isPayment ? null : docData.voucherStatement;
     const netAmount = Number(invoice?.net_amount || 0);
     const firmName = pickStr(company?.name, parties.seller?.name, 'Company');
 
@@ -681,7 +699,7 @@ function BusyDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQ
                 <div className="busy-party-col">
                     <div className="busy-party-block">
                         <small>{parties.purchase && !docKind.isAccountingVoucher ? 'Billed From (Supplier)' : `Billed To (${docKind.partyRoleLabel})`}</small>
-                        <PartyTextLines party={parties.buyer} />
+                        <BillTo party={parties.buyer} qr={upiQr} />
                     </div>
                     {info.consignee.name && (
                         <div className="busy-party-block">
@@ -712,13 +730,14 @@ function BusyDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQ
             )}
 
             <ItemsOrVoucherTable docData={docData} netAmount={netAmount} />
+            <PostingSummary invoice={invoice} docData={docData} />
 
             <div className="busy-summary-band">
                 <div className="busy-tax-panel">
                     {!docKind.isAccountingVoucher && Array.isArray(hsnSummary) && hsnSummary.length > 0 ? (
                         <HsnTaxTable hsnSummary={hsnSummary} docKind={docKind} />
                     ) : (
-                        <AllocationsAndNarration allocations={info.allocations} narration={invoice?.narration} />
+                        <AllocationsAndNarration allocations={info.allocations} narration={docKind.isReceipt || docKind.isPayment ? null : invoice?.narration} />
                     )}
                 </div>
                 <div className="busy-totals-panel">
@@ -744,7 +763,7 @@ function BusyDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQ
 
             {!docKind.isAccountingVoucher && Array.isArray(hsnSummary) && hsnSummary.length > 0 && (
                 <div style={{ padding: '0 8px' }}>
-                    <AllocationsAndNarration allocations={info.allocations} narration={invoice?.narration} />
+                    <AllocationsAndNarration allocations={info.allocations} narration={docKind.isReceipt || docKind.isPayment ? null : invoice?.narration} />
                 </div>
             )}
 
@@ -766,14 +785,7 @@ function BusyDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQ
                 </div>
 
                 <div className="busy-footer-cell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    {upiQr ? (
-                        <div className="si-qr-box">
-                            <img src={upiQr} alt="UPI Payment QR" />
-                            <span>Pay via UPI</span>
-                        </div>
-                    ) : (
-                        <span style={{ color: '#64748b', fontSize: '0.85em' }}>Receiver&apos;s Signature</span>
-                    )}
+                    <span style={{ color: '#64748b', fontSize: '0.85em' }}>Receiver&apos;s Signature</span>
                 </div>
 
                 <div className="busy-footer-cell">
@@ -786,7 +798,8 @@ function BusyDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQ
 }
 
 function MargDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQr, amountWords }) {
-    const { docKind, parties, totals, totalSaved, voucherStatement } = docData;
+    const { docKind, parties, totals, totalSaved } = docData;
+    const voucherStatement = docKind.isReceipt || docKind.isPayment ? null : docData.voucherStatement;
     const netAmount = Number(invoice?.net_amount || 0);
     const firmName = pickStr(company?.name, parties.seller?.name, 'Company');
 
@@ -821,7 +834,7 @@ function MargDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQ
             <div className="marg-3col">
                 <div>
                     <h4>{parties.purchase && !docKind.isAccountingVoucher ? 'Supplier Details' : docKind.partyRoleLabel}</h4>
-                    <PartyTextLines party={parties.buyer} />
+                    <BillTo party={parties.buyer} qr={upiQr} />
                 </div>
                 <div>
                     <h4>Ship / Dispatch Details</h4>
@@ -855,12 +868,13 @@ function MargDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQ
             )}
 
             <ItemsOrVoucherTable docData={docData} netAmount={netAmount} />
+            <PostingSummary invoice={invoice} docData={docData} />
 
             <div className="marg-bottom-split">
                 <div className="marg-bottom-left">
                     <HsnTaxTable hsnSummary={hsnSummary} docKind={docKind} />
-                    <BankAndQrBlock bank={info.bank} upiId={info.effectiveUpiId} upiQr={upiQr} terms={info.terms} />
-                    <AllocationsAndNarration allocations={info.allocations} narration={invoice?.narration} />
+                    <BankAndQrBlock bank={info.bank} upiId={info.effectiveUpiId} terms={info.terms} />
+                    <AllocationsAndNarration allocations={info.allocations} narration={docKind.isReceipt || docKind.isPayment ? null : invoice?.narration} />
                 </div>
                 <div className="marg-bottom-right">
                     <div className="marg-calc-rows">
@@ -909,7 +923,7 @@ export function InvoiceStyledDocument({
     formatDate,
     numberToWords,
     hsnSummary = [],
-    upiId = '',
+    upiId,
     upiQrUrl = '',
 }) {
     const ext = useMemo(
@@ -935,7 +949,7 @@ export function InvoiceStyledDocument({
         [invoice, company, ext, docData.docKind, upiId, formatDate]
     );
     const computedIrnQr = useQrDataUrl(info.irnQrText, 140);
-    const computedUpiQr = useQrDataUrl(upiQrUrl ? '' : info.upiUri, 140);
+    const computedUpiQr = useQrDataUrl(upiQrUrl ? '' : info.upiUri, 400);
 
     if (!invoice) return null;
 
@@ -1004,7 +1018,7 @@ function drawPartyLinesPdf(doc, x, startY, width, party, maxLines = 4) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
-    doc.text(doc.splitTextToSize(pickStr(party?.name, 'Cash'), width).slice(0, 2), x, y);
+    doc.text(doc.splitTextToSize(party?.name ?? 'Cash', width).slice(0, 2), x, y);
     y += 4.3;
 
     doc.setFont('helvetica', 'normal');
@@ -1025,9 +1039,10 @@ function drawPartyLinesPdf(doc, x, startY, width, party, maxLines = 4) {
 
 export async function renderStyledInvoicePDF(
     doc,
-    { invoice, company, items = [], ledgerEntries = [], visibility = {}, theme, formatDate, numberToWords, hsnSummary = [], upiId = '' }
+    { invoice:source, company:business, items = [], ledgerEntries = [], visibility:original = {}, theme, formatDate, numberToWords, hsnSummary = [], upiId, hidden=[] }
 ) {
-    const ext = extractVoucherExtendedDetails(invoice || {}, invoice?.party_ledger || null);
+    const {invoice, company, columns:visibility, ext, show} = printFields(source,business,original,
+        extractVoucherExtendedDetails(source,source?.party_ledger),hidden);
     const resolvedTheme = getInvoiceTheme(theme?.id);
     const palette = PDF_THEMES[resolvedTheme.id] || PDF_THEMES.mybillbook;
     const docData = buildThemeDocumentData({
@@ -1041,15 +1056,49 @@ export async function renderStyledInvoicePDF(
         hsnSummary,
     });
     const info = resolveDocumentExtras(invoice, company, ext, docData.docKind, upiId, formatDate);
+    info.upiUri = invoiceUpiUri(source,business?.business_name || business?.name,upiId ?? business?.upi_id);
+    if (hidden.length) {
+        info.metaPairs = [...info.metaPairs.slice(0,2), ...visibleReferences(info.metaPairs.slice(2),show)];
+        if (!show('ship')) info.consignee = {};
+        if (!show('irn')) info.irn = '';
+        if (!show('irnQr')) info.irnQrText = '';
+        if (!show('upi')) {info.upiUri = ''; info.effectiveUpiId = '';}
+        if (!show('terms')) info.terms = '';
+        for (const [key,prop] of Object.entries({bank:'name',account:'accountNo',ifsc:'ifsc',branch:'branch'})) {
+            if (!show(key)) info.bank[prop] = '';
+        }
+        const totals = {'Taxable Value':'taxable',CGST:'cgst',SGST:'sgst',IGST:'igst',Cess:'cessTotal','Round Off':'round'};
+        docData.totals = docData.totals.filter(([label]) => show(totals[label] || 'adjustments'));
+        const hasBatch = docData.columns.some(c => c.key === 'batch');
+        docData.rows.forEach((row,i) => {
+            if (!show('name')) row.name = '';
+            row.sub = formatItemSubLine(items[i],[...hidden,'mfg','expiry',...(hasBatch ? ['batch'] : [])]);
+            if (!show('mfg') || !show('expiry')) {
+                row.mfgExp = formatItemSubLine(items[i],[...hidden,'batch','description','godown','track','order','cost']);
+            }
+        });
+        docData.columns = docData.columns.filter(c => c.key === 'name'
+            ? show('name') || docData.rows.some(r=>r.sub)
+            : c.key === 'mfgExp' ? show('mfg') || show('expiry') : show(c.key));
+    }
+    const party = docData.docKind.isPurchase ? docData.parties.seller : docData.parties.buyer;
+    party.name = invoice.party_ledger_name || invoice.party_name || party.name;
     const [irnQrImg, upiQrImg] = await Promise.all([
         info.irnQrText ? generateQrDataUrl(info.irnQrText, 140) : Promise.resolve(''),
-        info.upiUri ? generateQrDataUrl(info.upiUri, 140) : Promise.resolve(''),
+        info.upiUri ? generateQrDataUrl(info.upiUri, 400) : Promise.resolve(''),
     ]);
 
+    if (info.upiUri && !upiQrImg) throw new Error('UPI QR could not be generated.');
+    function billTo(x,top,width,offset=4.5) {
+        const end = drawPartyLinesPdf(doc,x,top+offset,width-(upiQrImg ? 30 : 0),docData.parties.buyer);
+        if (!upiQrImg) return end;
+        drawPaymentQr(doc,upiQrImg,x+width,top+2);
+        return Math.max(end,top+32);
+    }
     const M = 10;
     const pageW = doc.internal.pageSize.getWidth();
     const contentW = pageW - M * 2;
-    const firmName = pickStr(company?.name, docData.parties.seller?.name, 'Company');
+    const firmName = docData.docKind.isPurchase ? docData.parties.seller.name : show('company') ? pickStr(company?.name,'Company') : '';
     const netAmount = Number(invoice?.net_amount || 0);
     const amountWords = typeof numberToWords === 'function' ? numberToWords(netAmount) : `Rs. ${formatMoneyIN(netAmount)} Only`;
 
@@ -1094,7 +1143,7 @@ export async function renderStyledInvoicePDF(
         if (info.consignee.name) doc.text('SHIP TO', M + contentW / 2 + 3, y + 4);
         y += 5.5;
 
-        const p1 = drawPartyLinesPdf(doc, M + 3, y + 4.5, info.consignee.name ? contentW / 2 - 6 : contentW - 6, docData.parties.buyer);
+        const p1 = billTo(M + 3,y,info.consignee.name ? contentW / 2 - 6 : contentW - 6);
         const p2 = info.consignee.name
             ? drawPartyLinesPdf(doc, M + contentW / 2 + 3, y + 4.5, contentW / 2 - 6, info.consignee, 3)
             : y + 4.5;
@@ -1130,7 +1179,7 @@ export async function renderStyledInvoicePDF(
         doc.rect(M, y, contentW, 13);
         y += 13;
 
-        const pEnd = drawPartyLinesPdf(doc, M + 3, y + 4.5, 96, docData.parties.buyer);
+        const pEnd = billTo(M + 3,y,96);
         let kvY = y + 4.5;
         doc.setFontSize(7.8);
         for (const pair of info.metaPairs.slice(0, 5)) {
@@ -1180,27 +1229,31 @@ export async function renderStyledInvoicePDF(
         doc.setFillColor(...palette.tint);
         doc.rect(M, y, contentW, 22, 'F');
         doc.setDrawColor(...palette.primary);
-        doc.rect(M, y, contentW, 22);
-        const colW = contentW / 3;
-        doc.line(M + colW, y, M + colW, y + 22);
-        doc.line(M + colW * 2, y, M + colW * 2, y + 22);
-        drawPartyLinesPdf(doc, M + 2.5, y + 4.5, colW - 5, docData.parties.buyer, 3);
+        const colW = upiQrImg ? 54 : contentW / 3;
+        const billW = contentW-2*colW;
+        const buyerEnd = billTo(M+2.5,y,billW-5);
+        let shipEnd = y;
         if (info.consignee.name) {
-            drawPartyLinesPdf(doc, M + colW + 2.5, y + 4.5, colW - 5, info.consignee, 3);
+            shipEnd = drawPartyLinesPdf(doc, M + billW + 2.5, y + 4.5, colW - 5, info.consignee, 3);
         } else {
             doc.setFontSize(7.6);
             doc.setTextColor(51, 65, 85);
-            doc.text('Same as Billing Address', M + colW + 2.5, y + 7);
+            if (show('ship')) doc.text('Same as Billing Address', M + billW + 2.5, y + 7);
         }
         let mY = y + 4.5;
         doc.setFontSize(7.5);
         for (const pair of info.metaPairs.slice(0, 4)) {
             doc.setFont('helvetica', 'normal');
             doc.setTextColor(51, 65, 85);
-            doc.text(`${pair.label}: ${pair.value}`, M + colW * 2 + 2.5, mY);
-            mY += 4.1;
+            const lines = doc.splitTextToSize(`${pair.label}: ${pair.value}`,colW - 5);
+            doc.text(lines, M + billW + colW + 2.5, mY);
+            mY += lines.length * 4.1;
         }
-        y += 25;
+        const boxH = Math.max(22,Math.max(buyerEnd,shipEnd,mY)-y+1);
+        doc.rect(M,y,contentW,boxH);
+        doc.line(M+billW,y,M+billW,y+boxH);
+        doc.line(M+billW+colW,y,M+billW+colW,y+boxH);
+        y += boxH + 3;
     } else {
         // MyBillBook PDF Header
         doc.setFillColor(...palette.primary);
@@ -1245,7 +1298,7 @@ export async function renderStyledInvoicePDF(
         doc.setFontSize(7.5);
         doc.setTextColor(...palette.primary);
         doc.text(docData.docKind.partyRoleLabel, M + 2, y + 3);
-        const partyEnd = drawPartyLinesPdf(doc, M + 2, y + 7, 110, docData.parties.buyer);
+        const partyEnd = billTo(M + 2,y,upiQrImg ? contentW-5 : 110,7);
         doc.setFillColor(...palette.primary);
         doc.rect(M, y, 1.2, partyEnd - y + 1, 'F');
         y = partyEnd + 4;
@@ -1267,7 +1320,7 @@ export async function renderStyledInvoicePDF(
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7.5);
         doc.setTextColor(51, 65, 85);
-        doc.text(`IRN: ${info.irn}`, M, y + 3.5);
+        if (show('irn')) doc.text(`IRN: ${info.irn}`, M, y + 3.5);
         doc.addImage(irnQrImg, 'PNG', pageW - M - 16, y - 1, 16, 16);
         y += 17;
     }
@@ -1299,7 +1352,7 @@ export async function renderStyledInvoicePDF(
         columnStyles[4] = { halign: 'right', cellWidth: 32 };
     }
 
-    autoTable(doc, {
+    if (head[0].length) autoTable(doc, {
         startY: y,
         margin: { left: M, right: M },
         head,
@@ -1327,11 +1380,13 @@ export async function renderStyledInvoicePDF(
         y = 14;
     }
 
-    if (!docData.docKind.isAccountingVoucher && Array.isArray(hsnSummary) && hsnSummary.length > 0) {
+    if (show('summary') && show('hsn') && !docData.docKind.isAccountingVoucher && Array.isArray(hsnSummary) && hsnSummary.length > 0) {
+        const taxKeys = ['hsn','taxable','cgst','sgst','igst'];
+        const include = (_,i) => i === taxKeys.length ? taxKeys.slice(2).every(show) : show(taxKeys[i]);
         autoTable(doc, {
             startY: y,
             margin: { left: M, right: M },
-            head: [['HSN/SAC', 'Taxable (Rs.)', 'CGST', 'SGST', 'IGST', 'Total Tax']],
+            head: [['HSN/SAC', 'Taxable (Rs.)', 'CGST', 'SGST', 'IGST', 'Total Tax'].filter(include)],
             body: hsnSummary.map((r) => {
                 const c = Number(r.cgst_amount ?? r.cgst ?? 0);
                 const s = Number(r.sgst_amount ?? r.sgst ?? 0);
@@ -1343,7 +1398,7 @@ export async function renderStyledInvoicePDF(
                     formatMoneyIN(s),
                     formatMoneyIN(ig),
                     formatMoneyIN(r.total_tax ?? c + s + ig),
-                ];
+                ].filter(include);
             }),
             styles: { fontSize: 7.2, cellPadding: 1.8, lineColor: palette.lineColor, lineWidth: 0.15 },
             headStyles: { fillColor: palette.tint, textColor: [15, 23, 42], fontStyle: 'bold' },
@@ -1352,15 +1407,27 @@ export async function renderStyledInvoicePDF(
         y = (doc.lastAutoTable?.finalY || y + 14) + 5;
     }
 
+    if (invoice.narration) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(51, 65, 85);
+        for (const line of doc.splitTextToSize('Notes: ' + invoice.narration,contentW)) {
+            if (y > 276) { doc.addPage(); y = 14; }
+            doc.text(line, M, y + 3);
+            y += 4;
+        }
+        y += 4;
+    }
+    if (y > 226) { doc.addPage(); y = 14; }
     const leftX = M;
     let leftY = y;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.setTextColor(15, 23, 42);
-    doc.text('Amount in Words:', leftX, leftY);
+    if (show('words')) doc.text('Amount in Words:', leftX, leftY);
     doc.setFont('helvetica', 'normal');
     const wordsLines = doc.splitTextToSize(amountWords, 108);
-    doc.text(wordsLines, leftX, leftY + 4);
+    if (show('words')) doc.text(wordsLines, leftX, leftY + 4);
     leftY += 4 + wordsLines.length * 3.6 + 2;
 
     if (info.bank.name || info.bank.accountNo || info.effectiveUpiId) {
@@ -1380,12 +1447,7 @@ export async function renderStyledInvoicePDF(
         leftY += 4;
     }
 
-    if (upiQrImg) {
-        doc.addImage(upiQrImg, 'PNG', M + 82, y, 22, 22);
-        doc.setFontSize(6.5);
-        doc.text('SCAN TO PAY', M + 93, y + 25, { align: 'center' });
-        leftY = Math.max(leftY, y + 27);
-    }
+
 
     let rightY = y;
     const rightLabelX = pageW - M - 72;
@@ -1403,6 +1465,7 @@ export async function renderStyledInvoicePDF(
         }
     }
 
+    if (show('total')) {
     if (resolvedTheme.id === 'busy') {
         doc.setDrawColor(...palette.primary);
         doc.setLineWidth(0.45);
@@ -1429,7 +1492,8 @@ export async function renderStyledInvoicePDF(
         rightY += 10;
     }
 
-    if (docData.totalSaved > 0) {
+    }
+    if (show('discount') && docData.totalSaved > 0) {
         doc.setFillColor(220, 252, 231);
         doc.rect(rightLabelX - 2, rightY, 74, 5.5, 'F');
         doc.setFont('helvetica', 'bold');
@@ -1444,8 +1508,8 @@ export async function renderStyledInvoicePDF(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(51, 65, 85);
-    doc.text(`For ${firmName}`, pageW - M, sigY, { align: 'right' });
-    doc.text('Authorised Signatory', pageW - M, sigY + 10, { align: 'right' });
+    if (show('company') && show('sign')) doc.text(`For ${company?.name || ''}`, pageW - M, sigY, { align: 'right' });
+    if (show('sign')) doc.text('Authorised Signatory', pageW - M, sigY + 10, { align: 'right' });
 
     if (info.terms) {
         doc.setFontSize(7.5);
@@ -1453,18 +1517,6 @@ export async function renderStyledInvoicePDF(
     }
 }
 
-export function addSyncoraPDFFooter(doc) {
-    const pageCount = doc.getNumberOfPages();
-    const pageW = doc.internal.pageSize.getWidth();
-    const pageH = doc.internal.pageSize.getHeight();
-    for (let i = 1; i <= pageCount; i++) {
-        doc.setPage(i);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.5);
-        doc.setTextColor(120, 128, 138);
-        doc.text('Powered by Syncora', 10, pageH - 6);
-        doc.text(`Page ${i} of ${pageCount}`, pageW - 10, pageH - 6, { align: 'right' });
-    }
-}
+export { addSyncoraPDFFooter } from '../lib/syncoraPdfFooter.mjs';
 
 export default InvoiceStyledDocument;

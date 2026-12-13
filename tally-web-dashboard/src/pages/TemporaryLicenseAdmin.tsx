@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/insforge';
 import { applyLicenseAdminAction } from '@/lib/licenseAdmin.mjs';
@@ -50,7 +51,7 @@ export default function TemporaryLicenseAdmin() {
 
     return <section className="space-y-3 p-2">
         <div><h2 className="text-lg font-bold">License Management</h2><p className="text-sm text-[var(--text-muted)]">One license per user, shared across their companies.</p></div>
-        <input value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }} placeholder="Search email, name or company" aria-label="Search email, name or company" className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-sm" />
+        <PageSearch placeholder="Search email, name or company" value={search} onValue={text => { setSearch(text); setOffset(0); }} label="Search email, name or company" />
         <div className="flex flex-wrap gap-2"><label className="text-sm">Days <input value={days} onChange={e => setDays(e.target.value)} type="number" min="1" max="36500" className="w-24 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2" /></label><input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder="Reason (optional)" className="min-w-40 flex-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-sm" /></div>
         {error && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-600">{error} <button className="underline" onClick={() => void load()}>Retry</button></p>}
         {busy && <p className="text-sm text-[var(--text-muted)]">Loading…</p>}

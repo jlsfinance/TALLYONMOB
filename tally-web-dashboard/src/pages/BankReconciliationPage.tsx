@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import toast from "react-hot-toast";
 import { useAuth } from '@/contexts/AuthContext';
@@ -434,15 +435,7 @@ export default function BankReconciliationPage() {
 
                     {/* Filters */}
                     <div className="flex flex-col md:flex-row gap-3">
-                        <div className="flex-1 relative">
-                            <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                            <input
-                                placeholder="Search by party, voucher number, narration..."
-                                value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
-                                className="w-full bg-[var(--surface-variant)] border border-[var(--border)] rounded-xl py-3 pl-11 pr-4 text-sm text-[var(--on-surface)] focus:outline-none focus:border-[var(--primary)] transition-all"
-                            />
-                        </div>
+                        <div className="flex-1 relative"><PageSearch placeholder="Search by party, voucher number, narration..." value={searchTerm} onValue={setSearchTerm} /></div>
                         <div className="flex items-center gap-2">
                             {(['all', 'receipt', 'payment'] as const).map(f => (
                                 <button

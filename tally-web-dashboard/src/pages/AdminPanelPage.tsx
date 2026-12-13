@@ -1,3 +1,4 @@
+import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -407,12 +408,7 @@ export default function AdminPanelPage() {
                         loading={assignLicenseMutation.isLoading}
                     />
                     <div className="flex items-center gap-2">
-                        <div className="flex-1 relative">
-                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                            <input value={search} onChange={e => setSearch(e.target.value)}
-                                placeholder="Search by license key, serial, GST, company..."
-                                className="w-full pl-9 pr-3 py-2 text-[12px] bg-[var(--surface)] border border-[var(--border)] rounded-lg text-[var(--on-surface)]" />
-                        </div>
+                        <div className="flex-1 relative"><PageSearch placeholder="Search by license key, serial, GST, company..." value={search} onValue={setSearch} /></div>
                     </div>
                     <div className="space-y-1.5">
                         {filteredUsers.map((u: any) => {
