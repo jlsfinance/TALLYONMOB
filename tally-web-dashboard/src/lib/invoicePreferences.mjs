@@ -68,3 +68,27 @@ export function printFields(source, business, visibility, details, hidden) {
     }
     return {company, invoice, columns, ext, show};
 }
+
+export function pdfDefaults(value, accounting) {
+    const sections = accounting ? voucherSections : invoiceSections;
+    const fields = new Set(sections.flatMap(([, group]) => Object.keys(group)));
+    return {
+        style: resolveInvoiceStyleId(value.style),
+        hidden: [...new Set((value.hidden || []).filter(field => fields.has(field)))],
+    };
+}
+
+export async function fetchPdfDefaults(db, companyId) {
+    const { data, error } = await db.from('company_invoice_preferences')
+        .select('document_kind,style,hidden').eq('company_id', companyId);
+    if (error) throw error;
+    return Object.fromEntries(data.map(row => [row.document_kind, pdfDefaults(row, row.document_kind === 'voucher')]));
+}
+
+export async function savePdfDefaults(db, companyId, kind, value) {
+    const row = { company_id: companyId, document_kind: kind, ...pdfDefaults(value, kind === 'voucher') };
+    const { data, error } = await db.from('company_invoice_preferences')
+        .upsert(row, { onConflict: 'company_id,document_kind' }).select('style,hidden').single();
+    if (error) throw error;
+    return pdfDefaults(data, kind === 'voucher');
+}

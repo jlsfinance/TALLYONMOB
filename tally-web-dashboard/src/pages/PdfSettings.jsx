@@ -5,7 +5,15 @@ import {INVOICE_STYLES} from '../lib/invoiceThemes.mjs';
 import {invoiceSections,voucherSections} from '../lib/invoicePreferences.mjs';
 
 
-export function PdfSettings({accounting,initial,onClose,onSave,allowPayment}) {
+export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPayment}) {
+    const [saving,setSaving]=useState(false);
+    async function save() {
+        setSaving(true);
+        setError('');
+        try { await onSave(draft); }
+        catch { setError('Could not save company settings. Check your connection and retry.'); }
+        finally { setSaving(false); }
+    }
     const [draft,setDraft]=useState(initial);
     const [error,setError]=useState('');
     const [tab,setTab]=useState('fields');
@@ -36,8 +44,9 @@ export function PdfSettings({accounting,initial,onClose,onSave,allowPayment}) {
                     <span><strong>{item.name}</strong><small>{item.subtitle}</small></span>{draft.style===item.id&&<Check size={15}/>}</button>)}</div>}
                 <p>Only available data is shown. Check tax details before sharing.</p>
             </section>
-            <footer>{error && <p role="alert">{error}</p>}<button onClick={()=>{try{onSave(draft);}catch{setError('Could not save settings on this device.');}}}>Save preferences</button>
-                <small>Saved for your account and company on this device</small></footer>
+            <footer>{error && <p role="alert">{error}</p>}<button disabled={saving || !canManage} onClick={save}>
+                {saving ? 'Saving…' : 'Save for company'}</button>
+                <small>{canManage ? 'Applies to all parties on web and mobile' : 'Billing Manage permission required to save'}</small></footer>
         </div>
     </dialog>;
 }

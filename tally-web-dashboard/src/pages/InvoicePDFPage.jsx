@@ -4,7 +4,7 @@ import {PaymentQr} from '../components/shared/PaymentQr';
 import {paymentCompany} from '../lib/companyPayments.mjs';
 import {canCollect,invoiceUpiUri} from '../lib/invoiceUpi.mjs';
 import {PdfSettings, PdfPages} from './PdfSettings';
-import {preferenceKey,readPreferences} from '../lib/invoicePreferences.mjs';
+import {preferenceKey,readPreferences,fetchPdfDefaults,savePdfDefaults} from '../lib/invoicePreferences.mjs';
 import { InvoicePartyPhone } from '@/components/ledger/InvoicePartyPhone';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { VoucherEditHistory } from '@/components/vouchers/VoucherEditHistory';
@@ -14,7 +14,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { queryClient } from '../lib/queryClient';
 import { invoiceScope, readInvoiceLines, invoiceStockLookup, invoiceItemName } from '../lib/invoiceLoading.mjs';
 import { supabase } from '../lib/insforge';
-import { jsPDF } from 'jspdf';
+import { createInvoicePdf } from '../lib/invoicePdfDocument.mjs';
+import { useQuery } from '@tanstack/react-query';
 import {renderPersonalInvoice} from '../lib/personalInvoice.mjs';
 import {savePdf} from '../lib/savePdf';
 import { HeaderPortal } from '../components/layout/HeaderPortal';
@@ -171,10 +172,23 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     const [loading, setLoading] = useState(true);
     const [loadFailed, setLoadFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
-    const settingsKey = preferenceKey(userId,selectedCompany?.id,classifyVoucherDocument(invoice || {},items).isAccountingVoucher);
-    const [savedPreferences,setSavedPreferences] = useState(null);
-    const preferences = useMemo(()=>savedPreferences?.key===settingsKey ? savedPreferences.value :
-        readPreferences(localStorage,settingsKey,localStorage.getItem('syncora_invoice_style_'+selectedCompany?.id)),[settingsKey,savedPreferences,selectedCompany?.id]);
+    const accounting = classifyVoucherDocument(invoice || {},items).isAccountingVoucher;
+    const pdfKind = accounting ? 'voucher' : 'invoice';
+    const companyId = selectedCompany?.id;
+    const settingsKey = preferenceKey(userId,companyId,accounting);
+    const defaultsKey = ['company-pdf-defaults',userId,companyId];
+    const defaults = useQuery({
+        queryKey: defaultsKey,
+        queryFn: () => fetchPdfDefaults(supabase,companyId),
+        enabled: !!settingsKey,
+        retry: 1,
+        refetchOnMount: 'always',
+        staleTime: 0,
+    });
+    const preferences = useMemo(() => defaults.data?.[pdfKind] ??
+        readPreferences(localStorage,settingsKey,localStorage.getItem('syncora_invoice_style_'+companyId)),
+        [defaults.data,pdfKind,settingsKey,companyId]);
+    const settingsBusy = !settingsKey || defaults.isFetching || defaults.isError;
     const {style:template, hidden} = preferences;
     const [templateSettingsOpen, setTemplateSettingsOpen] = useState(false);
     const [actionsOpen, setActionsOpen] = useState(false);
@@ -962,7 +976,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     };
 
     const buildDocument = async () => {
-        const doc = new jsPDF('p','mm','a4');
+        const doc = createInvoicePdf();
         const options = {invoice,company:companyInfo,items,visibility:columnVisibility,hsnSummary,hidden,
             qr:generateQrDataUrl,upiId,formatDate,numberToWords,theme:activeTemplate,themeId:template};
         if (classifyVoucherDocument(invoice,items).isAccountingVoucher) {
@@ -977,7 +991,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     };
     const [exporting,setExporting] = useState(false);
     const generatePDF = async (action) => {
-        if (loading || loadFailed || exporting) return;
+        if (settingsBusy || loading || loadFailed || exporting) return;
         setExporting(true);
         try {
             await finishPDF(await buildDocument(),action);
@@ -1140,7 +1154,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             <HeaderPortal type="actions">
                 <div className="invoice-header-actions flex items-center gap-1 md:gap-2">
                     <button
-                        disabled={pay.loading || loading} onClick={handleWhatsAppShare}
+                        disabled={settingsBusy || pay.loading || loading} onClick={handleWhatsAppShare}
                         className="p-1.5 md:p-2 md:px-3 md:py-2 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
                         title="WhatsApp"
                         aria-label="Share on WhatsApp"
@@ -1149,7 +1163,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                         <span className="hidden md:inline text-[10px] font-bold uppercase tracking-wider">WhatsApp</span>
                     </button>
                     <button
-                        disabled={pay.loading || loading} onClick={handleSharePDF}
+                        disabled={settingsBusy || pay.loading || loading} onClick={handleSharePDF}
                         className="p-1.5 md:p-2 md:px-3 md:py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
                         title="Share"
                         aria-label="Share PDF"
@@ -1158,7 +1172,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                         <span className="hidden md:inline text-[10px] font-bold uppercase tracking-wider">Share</span>
                     </button>
                     <button
-                        disabled={pay.loading || loading || exporting} onClick={() => generatePDF('download')}
+                        disabled={settingsBusy || pay.loading || loading || exporting} onClick={() => generatePDF('download')}
                         className="p-1.5 md:p-2 md:px-3 md:py-2 bg-purple-500 hover:bg-purple-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
                         title="Download"
                         aria-label="Download PDF"
@@ -1175,7 +1189,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                         <MoreVertical size={16} />
                     </button>
                     <button
-                        onClick={() => setTemplateSettingsOpen(true)}
+                        disabled={loading || settingsBusy} onClick={() => setTemplateSettingsOpen(true)}
                         className="p-1.5 md:p-2 md:px-3 md:py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg md:rounded-xl flex items-center gap-1.5 transition-all active:scale-95"
                         title="Invoice settings"
                         aria-label="Invoice settings"
@@ -1223,7 +1237,8 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             <div className="invoice-preview-label md:hidden"><span>{kind.isAccountingVoucher ? 'VOUCHER PREVIEW' : 'INVOICE PREVIEW'}</span><span>#{invoice?.invoice_number || '—'}</span></div>
             <div className="invoice-preview-document w-full flex justify-center items-start overflow-x-auto pt-2">
                 <div className="relative w-full">
-                    {hidden.length ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
+                    {defaults.isError ? <button className="p-4" onClick={() => defaults.refetch()}>Could not load company PDF settings. Retry</button>
+                    : defaults.isLoading ? <PageSkeleton /> : hidden.length ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
                         className={`invoice-document-style invoice-style-${activeTemplate.id} shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] bg-white border border-gray-300 printable-content text-slate-900 mx-auto`}
                         style={{
                             width: isMobile ? '100%' : `${210 * scale}mm`,
@@ -1837,21 +1852,24 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             <section className="invoice-preview-summary md:hidden" aria-label="Invoice details and actions">
                 <div className="invoice-preview-summary-heading"><div><span className="invoice-preview-caption">{invoice.voucher_type || 'Invoice'} · {formatDate(invoice.invoice_date)}</span><h2>{invoice.party_ledger_name || 'Cash'}</h2>{isMobile && partyPhone}</div><strong>{formatCurrency(invoice.net_amount)}</strong></div>
                 <div className="invoice-preview-actions">
-                    <button type="button" disabled={pay.loading || loading || exporting} onClick={() => generatePDF('download')}><Download size={19} /><span>{exporting?'Preparing…':'Download'}</span></button>
-                    <button type="button" disabled={pay.loading || loading} onClick={handleSharePDF}><Share2 size={19} /><span>Share PDF</span></button>
-                    <button type="button" disabled={pay.loading || loading} onClick={handleWhatsAppShare}><MessageCircle size={19} /><span>WhatsApp</span></button>
+                    <button type="button" disabled={settingsBusy || pay.loading || loading || exporting} onClick={() => generatePDF('download')}><Download size={19} /><span>{exporting?'Preparing…':'Download'}</span></button>
+                    <button type="button" disabled={settingsBusy || pay.loading || loading} onClick={handleSharePDF}><Share2 size={19} /><span>Share PDF</span></button>
+                    <button type="button" disabled={settingsBusy || pay.loading || loading} onClick={handleWhatsAppShare}><MessageCircle size={19} /><span>WhatsApp</span></button>
                     <button type="button" className="invoice-preview-done" onClick={() => navigate(backTarget)}>Done</button>
                 </div>
             </section>
             {pay.error && <button type="button" onClick={()=>pay.retry()}>Payment details unavailable · Retry</button>}
-            {templateSettingsOpen && <PdfSettings accounting={isRcpPay} initial={preferences}
+            {templateSettingsOpen && <PdfSettings key={settingsKey} canManage={pay.canManage} accounting={accounting} initial={preferences}
                 invoice={invoice} allowPayment={canCollect(invoice)}
                 onClose={() => setTemplateSettingsOpen(false)}
-                onSave={({upiId:legacy,...next}) => {
-                    if (!settingsKey) throw new Error('Missing account');
-                    localStorage.setItem(settingsKey,JSON.stringify(next));
-                    setSavedPreferences({key:settingsKey, value:next});
+                onSave={async draft => {
+                    if (!settingsKey || !pay.canManage) throw new Error('Missing permission');
+                    const saved = await savePdfDefaults(supabase,companyId,pdfKind,draft);
+                    await queryClient.cancelQueries({queryKey:defaultsKey});
+                    queryClient.setQueryData(defaultsKey, current => ({...current,[pdfKind]:saved}));
+                    try { localStorage.setItem(settingsKey,JSON.stringify(saved)); } catch { /* Cloud save succeeded. */ }
                     setTemplateSettingsOpen(false);
+                    toast.success('PDF settings saved for this company');
                 }} />}
         </div>
     );
