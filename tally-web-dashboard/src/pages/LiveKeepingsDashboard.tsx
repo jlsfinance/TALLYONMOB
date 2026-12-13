@@ -62,6 +62,10 @@ function generateInvoiceMessage(v: any) {
     return `📄 *Invoice #${v.voucher_number || 'NA'}*\n👤 ${v.party_name || 'Customer'}\n💰 Amount: ${amt}\n📅 Date: ${v.voucher_date ? format(new Date(v.voucher_date), 'dd MMM yyyy') : 'Recent'}\n📝 Type: ${v.voucher_type}`;
 }
 
+function ValueSkeleton({small = false}: {small?: boolean}) {
+    return <span aria-hidden="true" className={small ? 'dashboard-value-placeholder is-count' : 'dashboard-value-placeholder'} />;
+}
+
 export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?: React.ReactNode}) {
     const { selectedCompany, companies, refreshCompanies, user } = useAuth() as any;
     const paymentProfile = useCompanyPayments();
@@ -119,15 +123,16 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
     const [mobileVoucherFilter, setMobileVoucherFilter] = useState<'all' | 'customers' | 'suppliers'>('all');
 
     // Pending Tally count
-    const [pendingCount, setPendingCount] = useState(0);
-    useEffect(() => {
-        if (!selectedCompany?.id) { setPendingCount(0); return; }
-        let cancelled = false;
-        pendingTransactionApi.getPendingCount(selectedCompany.id).then(({ count }: any) => {
-            if (!cancelled) setPendingCount(count || 0);
-        });
-        return () => { cancelled = true; };
-    }, [selectedCompany?.id]);
+    const {data: pendingCount = 0, isLoading: checkingSync, isError: syncUnavailable} = useQuery({
+        queryKey: ['dashboard-sync-count', selectedCompany?.id, user?.id],
+        enabled: !!selectedCompany?.id,
+        queryFn: async () => {
+            const {count, error} = await pendingTransactionApi.getPendingCount(selectedCompany.id);
+            if (error) throw error;
+            return count ?? 0;
+        },
+        staleTime: 30000,
+    });
 
     // React Query — dashboard data
     const { data: dashboard, isLoading, isError, refetch } = useQuery({
@@ -301,10 +306,18 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
 
     const companyInitials = (selectedCompany?.name || 'A').slice(0, 2).toUpperCase();
 
+    // Keep the real cards and controls mounted. Cached data remains visible on refresh.
+    const waiting = !dashboard;
+    const amount = (value: number, formatValue = formatCompact) =>
+        waiting ? <ValueSkeleton /> : formatValue(value);
+    const count = (value?: number) => waiting ? <ValueSkeleton small /> : (value ?? 0);
+    const loadingList = <p className="py-5 text-center text-xs text-[var(--text-muted)]">Loading…</p>;
+
     if (isError && !dashboard) return <div role="alert" className="p-6">Could not load the dashboard. <button onClick={() => refetch()}>Retry</button></div>;
 
     return (
         <div className={`dashboard-app ${isDark ? 'dashboard-dark' : 'dashboard-light'} text-slate-100 max-w-7xl mx-auto`}>
+            {waiting && <span className="sr-only" role="status">Loading dashboard figures</span>}
             {syncAgeDays !== null && syncAgeDays >= 3 && dismissedSyncWarning !== warningKey && (
                 <div className="dashboard-sync-warning" role="status">
                     <AlertTriangle size={19} aria-hidden="true" />
@@ -317,359 +330,349 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
             {/* 📱 MOBILE VIEW (Google Material 3 Native Home Screen)    */}
             {/* ======================================================== */}
             <div className="block md:hidden g-home">
-                {isLoading && !dashboard ? (
-                    <div className="g-home-skeleton" role="status" aria-label="Loading business overview">
-                        <div className="g-home-skel-block h-56" />
-                        <div className="g-home-skel-block h-28" />
-                        <div className="g-home-skel-block h-52" />
-                    </div>
-                ) : (
-                    <>
-                        {/* 1. UNIFIED BUSINESS SUMMARY TILE */}
-                        {(() => {
-                            const salesTotal = dashboard?.totalSales || 0;
-                            const purchaseTotal = dashboard?.totalPurchases || 0;
-                            const ratioTotal = salesTotal + purchaseTotal;
-                            const salesShare = ratioTotal > 0 ? (salesTotal / ratioTotal) * 100 : 0;
-                            const metricCells = [
-                                {
-                                    label: 'Receivables',
-                                    value: formatCompact(dashboard?.receivables || 0),
-                                    sub: `${dashboard?.debtorCount || 0} debtors`,
-                                    icon: <ArrowDownLeft size={13} />,
-                                    tone: 'g-home-metric-icon--receivable',
-                                    onClick: () => navigate('/aging-report'),
-                                },
-                                {
-                                    label: 'Payables',
-                                    value: formatCompact(dashboard?.payables || 0),
-                                    sub: `${dashboard?.creditorCount || 0} creditors`,
-                                    icon: <ArrowUpRight size={13} />,
-                                    tone: 'g-home-metric-icon--payable',
-                                    onClick: () => navigate('/ledgers'),
-                                },
-                                {
-                                    label: 'Receipts (In)',
-                                    value: formatCompact(dashboard?.totalReceipts || 0),
-                                    sub: 'Collections',
-                                    icon: <TrendingUp size={13} />,
-                                    tone: 'g-home-metric-icon--receipt',
-                                    onClick: () => navigate('/vouchers', { state: { type: 'Receipt' } }),
-                                },
-                                {
-                                    label: 'Payments (Out)',
-                                    value: formatCompact(dashboard?.totalPayments || 0),
-                                    sub: 'Outflow',
-                                    icon: <TrendingDown size={13} />,
-                                    tone: 'g-home-metric-icon--payment',
-                                    onClick: () => navigate('/vouchers', { state: { type: 'Payment' } }),
-                                },
-                            ];
+                {/* 1. UNIFIED BUSINESS SUMMARY TILE */}
+                {(() => {
+                    const salesTotal = dashboard?.totalSales || 0;
+                    const purchaseTotal = dashboard?.totalPurchases || 0;
+                    const ratioTotal = salesTotal + purchaseTotal;
+                    const salesShare = ratioTotal > 0 ? (salesTotal / ratioTotal) * 100 : 0;
+                    const metricCells = [
+                        {
+                            label: 'Receivables',
+                            value: amount(dashboard?.receivables || 0),
+                            sub: <>{count(dashboard?.debtorCount)} debtors</>,
+                            icon: <ArrowDownLeft size={13} />,
+                            tone: 'g-home-metric-icon--receivable',
+                            onClick: () => navigate('/aging-report'),
+                        },
+                        {
+                            label: 'Payables',
+                            value: amount(dashboard?.payables || 0),
+                            sub: <>{count(dashboard?.creditorCount)} creditors</>,
+                            icon: <ArrowUpRight size={13} />,
+                            tone: 'g-home-metric-icon--payable',
+                            onClick: () => navigate('/ledgers'),
+                        },
+                        {
+                            label: 'Receipts (In)',
+                            value: amount(dashboard?.totalReceipts || 0),
+                            sub: 'Collections',
+                            icon: <TrendingUp size={13} />,
+                            tone: 'g-home-metric-icon--receipt',
+                            onClick: () => navigate('/vouchers', { state: { type: 'Receipt' } }),
+                        },
+                        {
+                            label: 'Payments (Out)',
+                            value: amount(dashboard?.totalPayments || 0),
+                            sub: 'Outflow',
+                            icon: <TrendingDown size={13} />,
+                            tone: 'g-home-metric-icon--payment',
+                            onClick: () => navigate('/vouchers', { state: { type: 'Payment' } }),
+                        },
+                    ];
 
-                            return (
-                                <section className="g-home-summary-tile" aria-label="Business summary">
-                                    <div className="g-home-summary-tile__bar">
-                                        <div className="g-home-hero__status-group">
-                                            <span className="g-home-summary-tile__fy">{formatFYRange(selectedFY)}</span>
-                                            <button
-                                                type="button"
-                                                data-native-feedback
-                                                onClick={() => navigate('/sync-history')}
-                                                className={`g-home-sync-pill ${pendingCount > 0 ? 'g-home-sync-pill--pending' : ''}`}
-                                            >
-                                                <span className="g-home-sync-pill__dot" aria-hidden="true" />
-                                                <span>{pendingCount > 0 ? `${pendingCount} pending` : 'Synced'}</span>
-                                            </button>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            data-native-feedback
-                                            onClick={() => navigate('/profit-loss')}
-                                            className="g-home-text-btn"
-                                        >
-                                            <span>Analytics</span>
-                                            <ChevronRight size={14} />
-                                        </button>
-                                    </div>
-
-                                    <div className="g-home-tile-grid g-home-tile-grid--hero">
-                                        <button
-                                            type="button"
-                                            data-native-feedback
-                                            onClick={() => navigate('/sales')}
-                                            className="g-home-tile-cell g-home-tile-cell--hero"
-                                        >
-                                            <div className="g-home-tile-head">
-                                                <span className="g-home-tile-label">Total sales</span>
-                                                {(dashboard?.todaySales || 0) > 0 && (
-                                                    <span className="g-home-tile-today">Today {formatCompact(dashboard?.todaySales || 0)}</span>
-                                                )}
-                                            </div>
-                                            <span className="g-home-tile-value g-home-tile-value--hero">{formatCompact(salesTotal)}</span>
-                                            <span className="g-home-tile-sub">{dashboard?.salesCount || 0} bills</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            data-native-feedback
-                                            onClick={() => navigate('/purchases')}
-                                            className="g-home-tile-cell g-home-tile-cell--hero"
-                                        >
-                                            <div className="g-home-tile-head">
-                                                <span className="g-home-tile-label">Total purchase</span>
-                                            </div>
-                                            <span className="g-home-tile-value g-home-tile-value--hero">{formatCompact(purchaseTotal)}</span>
-                                            <span className="g-home-tile-sub">{dashboard?.purchaseCount || 0} bills</span>
-                                        </button>
-                                    </div>
-
-                                    <div className="g-home-ratio-bar" aria-hidden="true">
-                                        <div className="g-home-ratio-bar__sales" style={{ width: `${salesShare}%` }} />
-                                    </div>
-
-                                    <div className="g-home-tile-grid g-home-tile-grid--metrics">
-                                        {metricCells.map((item) => (
-                                            <button
-                                                key={item.label}
-                                                type="button"
-                                                data-native-feedback
-                                                onClick={item.onClick}
-                                                className="g-home-tile-cell"
-                                            >
-                                                <div className="g-home-tile-head">
-                                                    <span className="g-home-tile-label">{item.label}</span>
-                                                    <span className={`g-home-metric-icon ${item.tone}`} aria-hidden="true">
-                                                        {item.icon}
-                                                    </span>
-                                                </div>
-                                                <span className="g-home-tile-value">{item.value}</span>
-                                                <span className="g-home-tile-sub">{item.sub}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    <div className="g-home-tile-notes">
-                                        <button
-                                            type="button"
-                                            data-native-feedback
-                                            onClick={() => navigate('/vouchers', { state: { type: 'Debit Note' } })}
-                                            className="g-home-tile-note"
-                                        >
-                                            <span className="truncate">
-                                                <span className="g-home-tile-note__label">Debit notes</span>
-                                                <span className="g-home-tile-note__count">({dashboard?.debitNoteCount || 0})</span>
-                                            </span>
-                                            <span className="g-home-tile-note__val">{formatCompact(dashboard?.debitNoteTotal || 0)}</span>
-                                        </button>
-
-                                        <button
-                                            type="button"
-                                            data-native-feedback
-                                            onClick={() => navigate('/vouchers', { state: { type: 'Credit Note' } })}
-                                            className="g-home-tile-note"
-                                        >
-                                            <span className="truncate">
-                                                <span className="g-home-tile-note__label">Credit notes</span>
-                                                <span className="g-home-tile-note__count">({dashboard?.creditNoteCount || 0})</span>
-                                            </span>
-                                            <span className="g-home-tile-note__val">{formatCompact(dashboard?.creditNoteTotal || 0)}</span>
-                                        </button>
-                                    </div>
-                                </section>
-                            );
-                        })()}
-
-                        {/* 3. QUICK ACTIONS — 4x2 Google Pay Style Grid */}
-                        <section className="g-home-actions" aria-label="Quick actions">
-                            <div className="g-home-section-head">
-                                <h2 className="g-home-section-title">Quick actions</h2>
-                                {quickCreate}
-                            </div>
-                            <div className="g-home-actions-grid">
-                                {[
-                                    { label: 'New invoice', icon: <Plus size={19} />, path: '/create-invoice', primary: true },
-                                    { label: 'Day book', icon: <Clock size={18} />, path: '/day-book' },
-                                    { label: 'Parties', icon: <Landmark size={18} />, path: '/ledgers' },
-                                    { label: 'GST reports', icon: <Receipt size={18} />, path: '/gst-reports' },
-                                    { label: 'Purchase', icon: <Package size={18} />, path: '/create-voucher?type=Purchase' },
-                                    { label: 'Stock', icon: <Box size={18} />, path: '/stock' },
-                                    { label: 'P&L report', icon: <BarChart3 size={18} />, path: '/profit-loss' },
-                                    { label: 'Sync status', icon: <RefreshCw size={18} />, path: '/sync-history' },
-                                ].map((action) => (
+                    return (
+                        <section className="g-home-summary-tile" aria-label="Business summary">
+                            <div className="g-home-summary-tile__bar">
+                                <div className="g-home-hero__status-group">
+                                    <span className="g-home-summary-tile__fy">{formatFYRange(selectedFY)}</span>
                                     <button
-                                        key={action.path}
                                         type="button"
                                         data-native-feedback
-                                        onClick={() => navigate(action.path)}
-                                        className="g-home-action-item"
+                                        onClick={() => navigate('/sync-history')}
+                                        className={`g-home-sync-pill ${pendingCount > 0 ? 'g-home-sync-pill--pending' : ''}`}
                                     >
-                                        <span
-                                            className={`g-home-action-badge ${action.primary ? 'g-home-action-badge--primary' : ''}`}
-                                            aria-hidden="true"
-                                        >
-                                            {action.icon}
-                                        </span>
-                                        <span className="g-home-action-label">{action.label}</span>
+                                        {!checkingSync && !syncUnavailable && <span className="g-home-sync-pill__dot" aria-hidden="true" />}
+                                        <span>{checkingSync ? 'Checking…' : syncUnavailable ? 'Sync status' : pendingCount > 0 ? `${pendingCount} pending` : 'Synced'}</span>
                                     </button>
-                                ))}
-                            </div>
-                        </section>
-
-                        {/* 4. RECENT ACTIVITY & PARTY RANKINGS */}
-                        <section className="g-home-activity" aria-label="Recent activity">
-                            <div className="g-home-section-head">
-                                <div className="flex items-baseline gap-2">
-                                    <h2 className="g-home-section-title">Recent activity</h2>
-                                    <span className="g-home-section-sub">{(dashboard?.recentVouchers || []).length} synced</span>
                                 </div>
                                 <button
                                     type="button"
                                     data-native-feedback
-                                    onClick={() => navigate('/vouchers')}
+                                    onClick={() => navigate('/profit-loss')}
                                     className="g-home-text-btn"
                                 >
-                                    <span>See all</span>
+                                    <span>Analytics</span>
+                                    <ChevronRight size={14} />
                                 </button>
                             </div>
 
-                            <div className="g-segmented" role="tablist" aria-label="Filter recent activity">
-                                {([
-                                    { key: 'all', label: 'All' },
-                                    { key: 'customers', label: 'Customers' },
-                                    { key: 'suppliers', label: 'Suppliers' },
-                                ] as const).map((seg) => {
-                                    const active = mobileVoucherFilter === seg.key;
-                                    return (
-                                        <button
-                                            key={seg.key}
-                                            type="button"
-                                            role="tab"
-                                            aria-selected={active}
-                                            data-native-feedback
-                                            onClick={() => setMobileVoucherFilter(seg.key)}
-                                            className={`g-segmented__btn ${active ? 'is-active' : ''}`}
-                                        >
-                                            {active && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
-                                            <span>{seg.label}</span>
-                                        </button>
-                                    );
-                                })}
+                            <div className="g-home-tile-grid g-home-tile-grid--hero">
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/sales')}
+                                    className="g-home-tile-cell g-home-tile-cell--hero"
+                                >
+                                    <div className="g-home-tile-head">
+                                        <span className="g-home-tile-label">Total sales</span>
+                                        {(dashboard?.todaySales || 0) > 0 && (
+                                            <span className="g-home-tile-today">Today {formatCompact(dashboard?.todaySales || 0)}</span>
+                                        )}
+                                    </div>
+                                    <span className="g-home-tile-value g-home-tile-value--hero">{amount(salesTotal)}</span>
+                                    <span className="g-home-tile-sub">{count(dashboard?.salesCount)} bills</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/purchases')}
+                                    className="g-home-tile-cell g-home-tile-cell--hero"
+                                >
+                                    <div className="g-home-tile-head">
+                                        <span className="g-home-tile-label">Total purchase</span>
+                                    </div>
+                                    <span className="g-home-tile-value g-home-tile-value--hero">{amount(purchaseTotal)}</span>
+                                    <span className="g-home-tile-sub">{count(dashboard?.purchaseCount)} bills</span>
+                                </button>
                             </div>
 
-                            <div className="g-activity-card">
-                                {mobileVoucherFilter !== 'all' ? (
-                                    (mobileVoucherFilter === 'customers' ? dashboard?.topCustomers : dashboard?.topSuppliers)?.length ? (
-                                        (mobileVoucherFilter === 'customers' ? dashboard?.topCustomers : dashboard?.topSuppliers)
-                                            .slice(0, 10)
-                                            .map((party: any, index: number) => (
-                                                <button
-                                                    key={party.name}
-                                                    type="button"
-                                                    data-native-feedback
-                                                    onClick={() => party.id && openParty(party)}
-                                                    className="g-activity-row"
-                                                >
-                                                    <span className="g-activity-avatar g-activity-avatar--rank">{index + 1}</span>
-                                                    <span className="g-activity-body">
-                                                        <span className="block g-activity-title">{party.name}</span>
-                                                        <span className="block g-activity-meta">
-                                                            {party.count} {mobileVoucherFilter === 'customers' ? 'sales' : party.basis} · {formatFYRange(selectedFY)}
-                                                        </span>
-                                                    </span>
-                                                    <span className="g-activity-amount">{formatCurrency(party.total)}</span>
-                                                </button>
-                                            ))
-                                    ) : (
-                                        <div className="g-activity-empty">
-                                            {mobileVoucherFilter === 'suppliers'
-                                                ? 'No supplier purchases or payments found for this financial year.'
-                                                : 'No customer sales found for this financial year.'}
+                            <div className="g-home-ratio-bar" aria-hidden="true">
+                                <div className="g-home-ratio-bar__sales" style={{ width: `${salesShare}%` }} />
+                            </div>
+
+                            <div className="g-home-tile-grid g-home-tile-grid--metrics">
+                                {metricCells.map((item) => (
+                                    <button
+                                        key={item.label}
+                                        type="button"
+                                        data-native-feedback
+                                        onClick={item.onClick}
+                                        className="g-home-tile-cell"
+                                    >
+                                        <div className="g-home-tile-head">
+                                            <span className="g-home-tile-label">{item.label}</span>
+                                            <span className={`g-home-metric-icon ${item.tone}`} aria-hidden="true">
+                                                {item.icon}
+                                            </span>
                                         </div>
-                                    )
-                                ) : mobileVouchersList.length === 0 ? (
-                                    <div className="g-activity-empty">No transactions found for this financial year.</div>
-                                ) : (
-                                    mobileVouchersList.slice(0, 10).map((v: any) => {
-                                        const amt = Number(v.grand_total) || Number(v.total_amount) || 0;
-                                        const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
-                                        const isReceipt = v.voucher_type === 'Receipt';
-                                        const isPurchase = v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice';
-                                        const openVoucher = () => navigate(`/invoice/${v.id}`, { state: { voucher: v, from: '/dashboard' } });
-                                        const avatarTone = isSale
-                                            ? 'g-activity-avatar--sale'
-                                            : isReceipt
-                                                ? 'g-activity-avatar--receipt'
-                                                : isPurchase
-                                                    ? 'g-activity-avatar--purchase'
-                                                    : 'g-activity-avatar--payment';
+                                        <span className="g-home-tile-value">{item.value}</span>
+                                        <span className="g-home-tile-sub">{item.sub}</span>
+                                    </button>
+                                ))}
+                            </div>
 
-                                        return (
-                                            <div
-                                                key={v.id}
-                                                className="g-activity-row cursor-pointer"
-                                                role="button"
-                                                tabIndex={0}
-                                                data-native-feedback
-                                                onClick={openVoucher}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter' || e.key === ' ') {
-                                                        e.preventDefault();
-                                                        openVoucher();
-                                                    }
-                                                }}
-                                            >
-                                                <span className={`g-activity-avatar ${avatarTone}`} aria-hidden="true">
-                                                    {isSale ? <ArrowUpRight size={18} /> : isReceipt ? <ArrowDownLeft size={18} /> : isPurchase ? <Package size={18} /> : <Send size={16} />}
-                                                </span>
+                            <div className="g-home-tile-notes">
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/vouchers', { state: { type: 'Debit Note' } })}
+                                    className="g-home-tile-note"
+                                >
+                                    <span className="truncate">
+                                        <span className="g-home-tile-note__label">Debit notes</span>
+                                        <span className="g-home-tile-note__count">({count(dashboard?.debitNoteCount)})</span>
+                                    </span>
+                                    <span className="g-home-tile-note__val">{amount(dashboard?.debitNoteTotal || 0)}</span>
+                                </button>
 
-                                                <div className="g-activity-body">
-                                                    <h4 className="g-activity-title">{v.party_name || 'CASH'}</h4>
-                                                    <p className="g-activity-meta">
-                                                        {v.voucher_type} · #{v.voucher_number || '---'} · {v.voucher_date ? format(new Date(v.voucher_date), 'dd MMM') : 'Recent'}
-                                                    </p>
-                                                </div>
-
-                                                <div className="g-activity-right">
-                                                    <span className={`g-activity-amount ${isReceipt ? 'g-activity-amount--receipt' : ''}`}>
-                                                        {isReceipt ? '+' : ''}{formatCurrency(amt)}
-                                                    </span>
-                                                    <div className="g-activity-actions">
-                                                        <button
-                                                            type="button"
-                                                            className="g-activity-action-btn"
-                                                            data-native-feedback
-                                                            aria-label={`Share voucher ${v.voucher_number || ''}`}
-                                                            title="Share on WhatsApp"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                shareVoucherOnWhatsApp(v, paymentProfile.details);
-                                                            }}
-                                                        >
-                                                            <MessageCircle size={14} />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="g-activity-action-btn"
-                                                            data-native-feedback
-                                                            aria-label={`View PDF for voucher ${v.voucher_number || ''}`}
-                                                            title="View PDF"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                openVoucher();
-                                                            }}
-                                                        >
-                                                            <FileText size={14} />
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })
-                                )}
+                                <button
+                                    type="button"
+                                    data-native-feedback
+                                    onClick={() => navigate('/vouchers', { state: { type: 'Credit Note' } })}
+                                    className="g-home-tile-note"
+                                >
+                                    <span className="truncate">
+                                        <span className="g-home-tile-note__label">Credit notes</span>
+                                        <span className="g-home-tile-note__count">({count(dashboard?.creditNoteCount)})</span>
+                                    </span>
+                                    <span className="g-home-tile-note__val">{amount(dashboard?.creditNoteTotal || 0)}</span>
+                                </button>
                             </div>
                         </section>
-                    </>
-                )}
+                    );
+                })()}
+
+                {/* 3. QUICK ACTIONS — 4x2 Google Pay Style Grid */}
+                <section className="g-home-actions" aria-label="Quick actions">
+                    <div className="g-home-section-head">
+                        <h2 className="g-home-section-title">Quick actions</h2>
+                        {quickCreate}
+                    </div>
+                    <div className="g-home-actions-grid">
+                        {[
+                            { label: 'New invoice', icon: <Plus size={19} />, path: '/create-invoice', primary: true },
+                            { label: 'Day book', icon: <Clock size={18} />, path: '/day-book' },
+                            { label: 'Parties', icon: <Landmark size={18} />, path: '/ledgers' },
+                            { label: 'GST reports', icon: <Receipt size={18} />, path: '/gst-reports' },
+                            { label: 'Purchase', icon: <Package size={18} />, path: '/create-voucher?type=Purchase' },
+                            { label: 'Stock', icon: <Box size={18} />, path: '/stock' },
+                            { label: 'P&L report', icon: <BarChart3 size={18} />, path: '/profit-loss' },
+                            { label: 'Sync status', icon: <RefreshCw size={18} />, path: '/sync-history' },
+                        ].map((action) => (
+                            <button
+                                key={action.path}
+                                type="button"
+                                data-native-feedback
+                                onClick={() => navigate(action.path)}
+                                className="g-home-action-item"
+                            >
+                                <span
+                                    className={`g-home-action-badge ${action.primary ? 'g-home-action-badge--primary' : ''}`}
+                                    aria-hidden="true"
+                                >
+                                    {action.icon}
+                                </span>
+                                <span className="g-home-action-label">{action.label}</span>
+                            </button>
+                        ))}
+                    </div>
+                </section>
+
+                {/* 4. RECENT ACTIVITY & PARTY RANKINGS */}
+                <section className="g-home-activity" aria-label="Recent activity">
+                    <div className="g-home-section-head">
+                        <div className="flex items-baseline gap-2">
+                            <h2 className="g-home-section-title">Recent activity</h2>
+                            <span className="g-home-section-sub">{count(dashboard?.recentVouchers.length)} synced</span>
+                        </div>
+                        <button
+                            type="button"
+                            data-native-feedback
+                            onClick={() => navigate('/vouchers')}
+                            className="g-home-text-btn"
+                        >
+                            <span>See all</span>
+                        </button>
+                    </div>
+
+                    <div className="g-segmented" role="tablist" aria-label="Filter recent activity">
+                        {([
+                            { key: 'all', label: 'All' },
+                            { key: 'customers', label: 'Customers' },
+                            { key: 'suppliers', label: 'Suppliers' },
+                        ] as const).map((seg) => {
+                            const active = mobileVoucherFilter === seg.key;
+                            return (
+                                <button
+                                    key={seg.key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    data-native-feedback
+                                    onClick={() => setMobileVoucherFilter(seg.key)}
+                                    className={`g-segmented__btn ${active ? 'is-active' : ''}`}
+                                >
+                                    {active && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
+                                    <span>{seg.label}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="g-activity-card">
+                        {waiting ? loadingList : mobileVoucherFilter !== 'all' ? (
+                            (mobileVoucherFilter === 'customers' ? dashboard?.topCustomers : dashboard?.topSuppliers)?.length ? (
+                                (mobileVoucherFilter === 'customers' ? dashboard?.topCustomers : dashboard?.topSuppliers)
+                                    .slice(0, 10)
+                                    .map((party: any, index: number) => (
+                                        <button
+                                            key={party.name}
+                                            type="button"
+                                            data-native-feedback
+                                            onClick={() => party.id && openParty(party)}
+                                            className="g-activity-row"
+                                        >
+                                            <span className="g-activity-avatar g-activity-avatar--rank">{index + 1}</span>
+                                            <span className="g-activity-body">
+                                                <span className="block g-activity-title">{party.name}</span>
+                                                <span className="block g-activity-meta">
+                                                    {party.count} {mobileVoucherFilter === 'customers' ? 'sales' : party.basis} · {formatFYRange(selectedFY)}
+                                                </span>
+                                            </span>
+                                            <span className="g-activity-amount">{formatCurrency(party.total)}</span>
+                                        </button>
+                                    ))
+                            ) : (
+                                <div className="g-activity-empty">
+                                    {mobileVoucherFilter === 'suppliers'
+                                        ? 'No supplier purchases or payments found for this financial year.'
+                                        : 'No customer sales found for this financial year.'}
+                                </div>
+                            )
+                        ) : mobileVouchersList.length === 0 ? (
+                            <div className="g-activity-empty">No transactions found for this financial year.</div>
+                        ) : (
+                            mobileVouchersList.slice(0, 10).map((v: any) => {
+                                const amt = Number(v.grand_total) || Number(v.total_amount) || 0;
+                                const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
+                                const isReceipt = v.voucher_type === 'Receipt';
+                                const isPurchase = v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice';
+                                const openVoucher = () => navigate(`/invoice/${v.id}`, { state: { voucher: v, from: '/dashboard' } });
+                                const avatarTone = isSale
+                                    ? 'g-activity-avatar--sale'
+                                    : isReceipt
+                                        ? 'g-activity-avatar--receipt'
+                                        : isPurchase
+                                            ? 'g-activity-avatar--purchase'
+                                            : 'g-activity-avatar--payment';
+
+                                return (
+                                    <div
+                                        key={v.id}
+                                        className="g-activity-row cursor-pointer"
+                                        role="button"
+                                        tabIndex={0}
+                                        data-native-feedback
+                                        onClick={openVoucher}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                openVoucher();
+                                            }
+                                        }}
+                                    >
+                                        <span className={`g-activity-avatar ${avatarTone}`} aria-hidden="true">
+                                            {isSale ? <ArrowUpRight size={18} /> : isReceipt ? <ArrowDownLeft size={18} /> : isPurchase ? <Package size={18} /> : <Send size={16} />}
+                                        </span>
+
+                                        <div className="g-activity-body">
+                                            <h4 className="g-activity-title">{v.party_name || 'CASH'}</h4>
+                                            <p className="g-activity-meta">
+                                                {v.voucher_type} · #{v.voucher_number || '---'} · {v.voucher_date ? format(new Date(v.voucher_date), 'dd MMM') : 'Recent'}
+                                            </p>
+                                        </div>
+
+                                        <div className="g-activity-right">
+                                            <span className={`g-activity-amount ${isReceipt ? 'g-activity-amount--receipt' : ''}`}>
+                                                {isReceipt ? '+' : ''}{formatCurrency(amt)}
+                                            </span>
+                                            <div className="g-activity-actions">
+                                                <button
+                                                    type="button"
+                                                    className="g-activity-action-btn"
+                                                    data-native-feedback
+                                                    aria-label={`Share voucher ${v.voucher_number || ''}`}
+                                                    title="Share on WhatsApp"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        shareVoucherOnWhatsApp(v, paymentProfile.details);
+                                                    }}
+                                                >
+                                                    <MessageCircle size={14} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="g-activity-action-btn"
+                                                    data-native-feedback
+                                                    aria-label={`View PDF for voucher ${v.voucher_number || ''}`}
+                                                    title="View PDF"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        openVoucher();
+                                                    }}
+                                                >
+                                                    <FileText size={14} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+                </section>
             </div>
 
             {/* ======================================================== */}
@@ -684,9 +687,9 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                     {[
                         {
                             label: 'Total Sales',
-                            value: formatCompact(dashboard?.totalSales || 0),
+                            value: amount(dashboard?.totalSales || 0),
                             valueTone: 'text-white',
-                            footerLeft: `${dashboard?.salesCount || 0} bills`,
+                            footerLeft: <>{count(dashboard?.salesCount)} bills</>,
                             footerRight: (dashboard?.todaySales || 0) > 0 ? `Today: ${formatCompact(dashboard.todaySales)}` : '',
                             footerRightTone: 'text-emerald-400 font-bold',
                             icon: <TrendingUp size={13} />,
@@ -695,9 +698,9 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                         },
                         {
                             label: 'Total Purchases',
-                            value: formatCompact(dashboard?.totalPurchases || 0),
+                            value: amount(dashboard?.totalPurchases || 0),
                             valueTone: 'text-white',
-                            footerLeft: `${dashboard?.purchaseCount || 0} inward bills`,
+                            footerLeft: <>{count(dashboard?.purchaseCount)} inward bills</>,
                             footerRight: '',
                             footerRightTone: '',
                             icon: <Package size={13} />,
@@ -706,9 +709,9 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                         },
                         {
                             label: 'Receivables',
-                            value: formatCompact(dashboard?.receivables || 0),
+                            value: amount(dashboard?.receivables || 0),
                             valueTone: 'text-amber-400',
-                            footerLeft: `${dashboard?.debtorCount || 0} debtors`,
+                            footerLeft: <>{count(dashboard?.debtorCount)} debtors</>,
                             footerRight: 'Aging →',
                             footerRightTone: 'text-amber-400 font-bold',
                             icon: <Clock size={13} />,
@@ -717,9 +720,9 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                         },
                         {
                             label: 'Payables',
-                            value: formatCompact(dashboard?.payables || 0),
+                            value: amount(dashboard?.payables || 0),
                             valueTone: 'text-rose-400',
-                            footerLeft: `${dashboard?.creditorCount || 0} creditors`,
+                            footerLeft: <>{count(dashboard?.creditorCount)} creditors</>,
                             footerRight: 'Ledgers →',
                             footerRightTone: 'text-rose-400 font-bold',
                             icon: <Wallet size={13} />,
@@ -728,9 +731,9 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                         },
                         {
                             label: 'Debit Note',
-                            value: formatCompact(dashboard?.debitNoteTotal || 0),
+                            value: amount(dashboard?.debitNoteTotal || 0),
                             valueTone: 'text-white',
-                            footerLeft: `${dashboard?.debitNoteCount || 0} notes in FY`,
+                            footerLeft: <>{count(dashboard?.debitNoteCount)} notes in FY</>,
                             footerRight: '',
                             footerRightTone: '',
                             icon: <FileText size={13} />,
@@ -739,9 +742,9 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                         },
                         {
                             label: 'Credit Note',
-                            value: formatCompact(dashboard?.creditNoteTotal || 0),
+                            value: amount(dashboard?.creditNoteTotal || 0),
                             valueTone: 'text-white',
-                            footerLeft: `${dashboard?.creditNoteCount || 0} notes in FY`,
+                            footerLeft: <>{count(dashboard?.creditNoteCount)} notes in FY</>,
                             footerRight: '',
                             footerRightTone: '',
                             icon: <Receipt size={13} />,
@@ -799,7 +802,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                     <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
                                         activeTab === tab.key ? 'bg-black/20 text-black' : 'bg-[#1E2B38] text-slate-400'
                                     }`}>
-                                        {tab.count}
+                                        {count(tab.count)}
                                     </span>
                                 )}
                             </button>
@@ -858,16 +861,16 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                         <div className="p-2.5 rounded-xl bg-[#0B1118] border border-[#1A2634]">
                                             <span className="text-[10px] font-bold uppercase text-slate-400">Total Inflow (Receipts)</span>
                                             <p className="text-lg font-black text-emerald-400 mt-0.5">
-                                                {formatCompact(dashboard?.totalReceipts || 0)}
+                                                {amount(dashboard?.totalReceipts || 0)}
                                             </p>
-                                            <span className="text-[10px] text-slate-500">{dashboard?.receiptsCount || 0} collections</span>
+                                            <span className="text-[10px] text-slate-500">{count(dashboard?.receiptsCount)} collections</span>
                                         </div>
                                         <div className="p-2.5 rounded-xl bg-[#0B1118] border border-[#1A2634]">
                                             <span className="text-[10px] font-bold uppercase text-slate-400">Total Outflow (Payments)</span>
                                             <p className="text-lg font-black text-amber-400 mt-0.5">
-                                                {formatCompact(dashboard?.totalPayments || 0)}
+                                                {amount(dashboard?.totalPayments || 0)}
                                             </p>
-                                            <span className="text-[10px] text-slate-500">{dashboard?.paymentsCount || 0} expenses paid</span>
+                                            <span className="text-[10px] text-slate-500">{count(dashboard?.paymentsCount)} expenses paid</span>
                                         </div>
                                         <div className="p-2.5 rounded-xl bg-[#0B1118] border border-[#1A2634]">
                                             <span className="text-[10px] font-bold uppercase text-slate-400">Net Operating Flow</span>
@@ -876,7 +879,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                                     ? 'text-emerald-400'
                                                     : 'text-rose-400'
                                             }`}>
-                                                {formatCompact((dashboard?.totalReceipts || 0) - (dashboard?.totalPayments || 0))}
+                                                {amount((dashboard?.totalReceipts || 0) - (dashboard?.totalPayments || 0))}
                                             </p>
                                             <span className="text-[10px] text-slate-500">Inflow - Outflow</span>
                                         </div>
@@ -902,13 +905,13 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                                 <option value="Payment">Payment Only</option>
                                             </select>
                                             <button onClick={() => setActiveTab('vouchers')} className="text-xs font-bold text-[#00E599] hover:underline">
-                                                View All ({filteredVouchers.length}) →
+                                                View All ({count(filteredVouchers.length)}) →
                                             </button>
                                         </div>
                                     </div>
 
                                     <div className="space-y-2">
-                                        {recentFiltered.length === 0 && (
+                                        {waiting ? loadingList : recentFiltered.length === 0 && (
                                             <p className={`text-center py-4 text-xs ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                                                 No {recentVoucherFilter !== 'All' ? recentVoucherFilter + ' ' : ''}vouchers in this period
                                             </p>
@@ -978,7 +981,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                     </div>
 
                                     <div className="space-y-2">
-                                        {(dashboard?.topDebtors || []).length === 0 ? (
+                                        {waiting ? loadingList : (dashboard?.topDebtors || []).length === 0 ? (
                                             <p className="text-xs text-slate-500 text-center py-4">No overdue debtors</p>
                                         ) : (
                                             (dashboard?.topDebtors || []).map((d: any, idx: number) => (
@@ -1011,7 +1014,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                     </div>
 
                                     <div className="space-y-2">
-                                        {(dashboard?.lowStock || []).length === 0 ? (
+                                        {waiting ? loadingList : (dashboard?.lowStock || []).length === 0 ? (
                                             <p className="text-xs text-slate-500 text-center py-4">Stock levels are healthy</p>
                                         ) : (
                                             (dashboard?.lowStock || []).map((s: any) => (
@@ -1073,6 +1076,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[#182330]">
+                                        {waiting && <tr><td colSpan={8}>{loadingList}</td></tr>}
                                         {filteredVouchers.map(v => {
                                             const amt = Number(v.grand_total) || Number(v.total_amount) || 0;
                                             const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
@@ -1151,6 +1155,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[#182330]">
+                                        {waiting && <tr><td colSpan={8}>{loadingList}</td></tr>}
                                         {filteredCustomers.map((c: any, idx: number) => (
                                             <tr key={idx} className="hover:bg-[#182330] transition-colors">
                                                 <td className="px-4 py-3">
@@ -1208,6 +1213,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[#182330]">
+                                        {waiting && <tr><td colSpan={8}>{loadingList}</td></tr>}
                                         {filteredStock.map((s: any) => (
                                             <tr key={s.id} className="hover:bg-[#182330] transition-colors">
                                                 <td className="px-4 py-3">
@@ -1255,16 +1261,16 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                             <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38]">
                                 <span className="text-[10px] font-bold uppercase text-slate-400">Total Money Collected</span>
                                 <p className="text-2xl font-black text-emerald-400 mt-1">
-                                    {formatCurrency(dashboard?.totalReceipts || 0)}
+                                    {amount(dashboard?.totalReceipts || 0, formatCurrency)}
                                 </p>
-                                <p className="text-xs text-slate-500 mt-0.5">{dashboard?.receiptsCount || 0} receipt vouchers</p>
+                                <p className="text-xs text-slate-500 mt-0.5">{count(dashboard?.receiptsCount)} receipt vouchers</p>
                             </div>
                             <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38]">
                                 <span className="text-[10px] font-bold uppercase text-slate-400">Total Payments Disbursed</span>
                                 <p className="text-2xl font-black text-amber-400 mt-1">
-                                    {formatCurrency(dashboard?.totalPayments || 0)}
+                                    {amount(dashboard?.totalPayments || 0, formatCurrency)}
                                 </p>
-                                <p className="text-xs text-slate-500 mt-0.5">{dashboard?.paymentsCount || 0} payment vouchers</p>
+                                <p className="text-xs text-slate-500 mt-0.5">{count(dashboard?.paymentsCount)} payment vouchers</p>
                             </div>
                             <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38]">
                                 <span className="text-[10px] font-bold uppercase text-slate-400">Net Cash Position</span>
@@ -1273,7 +1279,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                         ? 'text-emerald-400'
                                         : 'text-rose-400'
                                 }`}>
-                                    {formatCurrency((dashboard?.totalReceipts || 0) - (dashboard?.totalPayments || 0))}
+                                    {amount((dashboard?.totalReceipts || 0) - (dashboard?.totalPayments || 0), formatCurrency)}
                                 </p>
                                 <p className="text-xs text-slate-500 mt-0.5">Surplus liquidity for FY</p>
                             </div>
