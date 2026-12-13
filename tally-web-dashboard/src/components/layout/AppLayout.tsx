@@ -89,7 +89,7 @@ const NavItem = memo(({
         else if (path === '/ledgers') prefetchLedgers(companyId, user?.id);
         else if (path === '/stock') prefetchStock(companyId);
         else if (path === '/sales') {
-            prefetchSales(companyId, fyDates.from, fyDates.to);
+            prefetchSales(companyId, fyDates.from, fyDates.to, user?.id, fy);
         }
     }, [to, companyId, selectedFY, user?.id]);
     return (
@@ -720,7 +720,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 if (path === '/vouchers') prefetchVouchers(selectedCompany.id, 'all', String(getFYStartYear(fy)));
                                 else if (path === '/ledgers') prefetchLedgers(selectedCompany.id, user?.id);
                                 else if (path === '/stock') prefetchStock(selectedCompany.id);
-                                else if (path === '/sales') prefetchSales(selectedCompany.id, fyDates.from, fyDates.to);
+                                else if (path === '/sales') prefetchSales(selectedCompany.id, fyDates.from, fyDates.to, user?.id, fy);
                             };
                             return (
                                 <SafeLink key={item.to} to={item.to} aria-current={isActive ? 'page' : undefined} data-native-feedback onMouseEnter={prefetchOnHover} onFocus={prefetchOnHover} onTouchStart={prefetchOnHover} className="flex-1 relative group">

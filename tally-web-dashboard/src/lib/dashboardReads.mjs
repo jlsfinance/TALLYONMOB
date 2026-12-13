@@ -2,19 +2,20 @@ import {readAllPages} from './readAllPages.mjs';
 import {uniqueLedgers} from './bookLists.mjs';
 
 // Request the count once. Keep a stable sort and bound the number of concurrent pages.
-export async function readDashboardPages(build, size = 1000) {
-    const first = await build(true).range(0, size - 1);
+export async function readDashboardPages(build, size = 1000, firstSize = size, onFirst = undefined) {
+    const first = await build(true).range(0, firstSize - 1);
     if (first.error) throw first.error;
     const rows = [...first.data];
-    if (rows.length < size) return rows;
+    if (rows.length < firstSize || rows.length === first.count) return rows;
+    onFirst?.(rows);
     if (first.count == null) {
         const rest = await readAllPages(() => ({
-            range: (start, end) => build(false).range(size + start, size + end)
+            range: (start, end) => build(false).range(firstSize + start, firstSize + end)
         }), size);
         if (rest.error) throw rest.error;
         return rows.concat(rest.data);
     }
-    for (let i = size; i < first.count; i += size * 4) {
+    for (let i = firstSize; i < first.count; i += size * 4) {
         const pages = [];
         for (let start = i; start < Math.min(first.count, i + size * 4); start += size) {
             pages.push(build(false).range(start, start + size - 1));

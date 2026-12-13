@@ -1,3 +1,4 @@
+import {salesQueries} from './salesReads.mjs';
 import {directoryQuery} from './dashboardReads.mjs';
 import { queryClient } from './queryClient';
 import { supabase } from './supabase';
@@ -109,29 +110,11 @@ export function prefetchStock(companyId: string) {
 /**
  * Prefetch sales data
  */
-export function prefetchSales(companyId: string, start: string, end: string) {
+export function prefetchSales(companyId: string, start: string, end: string, userId: string, fy: string) {
     if (!start || !end || start.includes('NaN') || end.includes('NaN')) return;
-    queryClient.prefetchQuery({
-        queryKey: ['sales', companyId, start, end],
-        queryFn: async () => {
-            const { data: syncedData, error } = await supabase.from('vouchers')
-                .select('id, party_name, voucher_number, voucher_date, voucher_type, grand_total, total_amount')
-                .eq('company_id', companyId).eq('voucher_type', 'Sales').or('is_deleted.eq.false,is_deleted.is.null')
-                .gte('voucher_date', start).lte('voucher_date', end)
-                .order('voucher_date', { ascending: false }).limit(1000);
-            if (error) throw error;
-            const { data: pendingData, error: pendingError } = await supabase.from('pending_transactions')
-                .select('*').eq('company_id', companyId).eq('transaction_type', 'Sales').in('status', ['pending', 'failed']);
-            if (pendingError) throw pendingError;
-            const pending = (pendingData || []).map((p: any) => ({
-                id: p.id, party_name: p.voucher_data?.customerName || 'Pending Customer',
-                voucher_number: p.voucher_data?.invoiceNumber || 'NEW', voucher_date: p.voucher_data?.date || p.created_at,
-                grand_total: p.voucher_data?.total, total_amount: p.voucher_data?.total,
-                sync_status: p.status, status: p.status, voucher_type: 'Sales',
-            }));
-            return [...pending, ...(syncedData || [])];
-        }, staleTime: 3 * 60 * 1000,
-    });
+    const {posted, pending} = salesQueries(queryClient, supabase, userId, companyId, fy, start, end);
+    void queryClient.prefetchQuery(posted);
+    void queryClient.prefetchQuery(pending);
 }
 
 /**

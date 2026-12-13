@@ -2,7 +2,7 @@ import { PageSearch } from '@/components/shared/PageSearch';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
 import './SalesTiles.css';
 import { useState, useMemo, useRef, useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { format, startOfMonth, endOfMonth } from 'date-fns';
@@ -16,11 +16,11 @@ import { CompactDateFilter } from '@/components/shared/CompactDateFilter';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
 import { useFY } from '@/contexts/FYContext';
 
-import { readAllPages } from '@/lib/readAllPages.mjs';
-import { activeSale, salesFigures } from '@/lib/bookLists.mjs';
+import { salesQueries } from '@/lib/salesReads.mjs';
+import { salesFigures } from '@/lib/bookLists.mjs';
 
 export default function SalesPage() {
-    const { selectedCompany } = useAuth() as any;
+    const { selectedCompany, user } = useAuth() as any;
     const navigate = useNavigate();
     const { selectedFY: selectedFy, setSelectedFY: setSelectedFy } = useFY();
     const [searchTerm, setSearchTerm] = useState('');
@@ -96,35 +96,17 @@ export default function SalesPage() {
     }, [selectedMonth, monthsInFy, selectedFy]);
 
     const fy = monthsInFy[0];
-    const { data: yearlySales = [], isLoading: loading, isError: salesError } = useQuery(
-        ['sales', selectedCompany?.id, fy.start, fy.end, 'all-pages'],
-        async (): Promise<any[]> => {
-            const [posted, queue] = await Promise.all([
-                readAllPages(() => supabase.from('vouchers')
-                    .select('id,party_name,voucher_number,voucher_date,voucher_type,grand_total,total_amount,is_cancelled,is_optional')
-                    .eq('company_id', selectedCompany.id)
-                    .in('voucher_type', ['Sales', 'Sales Invoice', 'Sales Voucher'])
-                    .or('is_deleted.eq.false,is_deleted.is.null')
-                    .gte('voucher_date', fy.start).lte('voucher_date', fy.end)
-                    .order('voucher_date', {ascending:false}).order('id')),
-                readAllPages(() => supabase.from('pending_transactions')
-                    .select('id,voucher_data,created_at,status').eq('company_id', selectedCompany.id)
-                    .eq('transaction_type', 'Sales').in('status', ['pending','failed','processing'])
-                    .order('created_at', {ascending:false}).order('id'))
-            ]);
-            if (posted.error || queue.error) throw posted.error || queue.error;
-            const pending = (queue.data || []).map((row: any) => {
-                const v = row.voucher_data || {};
-                return {id:row.id, party_name:v.customerName || v.party_name || 'Pending Customer',
-                    voucher_number:v.invoiceNumber || v.voucher_number || 'NEW',
-                    voucher_date:String(v.date || v.voucher_date || row.created_at).slice(0,10),
-                    grand_total:v.total ?? v.grand_total ?? v.total_amount, voucher_type:'Sales',
-                    status:row.status, sync_status:row.status};
-            });
-            return [...pending, ...(posted.data || []).filter(activeSale)];
-        },
-        {enabled:!!selectedCompany?.id, staleTime:60000, refetchInterval:60000}
-    );
+    const client = useQueryClient();
+    const queries = salesQueries(client, supabase, user?.id, selectedCompany?.id, selectedFy, fy.start, fy.end);
+    const options = {enabled:!!selectedCompany?.id, refetchInterval:60000};
+    const posted = useQuery<any[]>({...queries.posted, ...options});
+    const queue = useQuery<any[]>({...queries.pending, ...options});
+    const preview = useQuery<any[]>({queryKey:queries.previewKey, enabled:false, cacheTime:60000});
+    const salesError = posted.isError;
+    const partial = posted.data === undefined;
+    const yearlySales = useMemo(() => [
+        ...(queue.data || []), ...(posted.data ?? preview.data ?? []),
+    ], [posted.data, preview.data, queue.data]);
     const allSales = useMemo(() => yearlySales.filter(v => v.voucher_date >= dateRange.start &&
         v.voucher_date <= dateRange.end), [yearlySales, dateRange]);
     const {count: statsCount, total: totalFromLoaded} = useMemo(() => salesFigures(allSales), [allSales]);
@@ -134,6 +116,7 @@ export default function SalesPage() {
         String(s.voucher_number || '').toLowerCase().includes(searchTerm.toLowerCase())
     );
 
+    const loading = !salesError && !filteredSales.length && (partial || queue.isLoading);
     const salesList = useProgressiveList(filteredSales, JSON.stringify(['sales', selectedCompany?.id, selectedFy, selectedMonth, searchTerm]));
 
     if (!selectedCompany) return null;
@@ -174,11 +157,11 @@ export default function SalesPage() {
             <div className="sales-summary grid grid-cols-2">
                 <div className="bg-[var(--surface-variant)] p-4 rounded-2xl border border-[var(--border)]">
                     <p className="text-[8px] font-black text-[var(--text-muted)] uppercase tracking-widest">{selectedMonth === 'all' ? 'FY sales' : 'Monthly sales'}</p>
-                    <p className="text-lg font-black text-emerald-500 mt-1">{loading || salesError ? '—' : '₹' + totalFromLoaded.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</p>
+                    <p className="text-lg font-black text-emerald-500 mt-1">{partial || salesError ? '—' : '₹' + totalFromLoaded.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</p>
                 </div>
                 <div className="bg-[var(--surface-variant)] p-4 rounded-2xl border border-[var(--border)]">
                     <p className="text-[8px] font-black text-[var(--text-muted)] uppercase tracking-widest">Bill Count</p>
-                    <p className="text-lg font-black text-[var(--on-surface)] mt-1">{loading || salesError ? '—' : statsCount}</p>
+                    <p className="text-lg font-black text-[var(--on-surface)] mt-1">{partial || salesError ? '—' : statsCount}</p>
                 </div>
             </div>
 
@@ -230,6 +213,9 @@ export default function SalesPage() {
                 </button>
             </div>
 
+            {partial && !salesError && !!filteredSales.length &&
+                <p role="status" className="text-xs text-[var(--text-muted)]">Loading remaining sales and totals…</p>}
+            {queue.isError && <button onClick={() => queue.refetch()}>Pending sales unavailable · Retry</button>}
             {/* Transaction Logic */}
             <AnimatePresence mode="wait">
                 {loading ? (
