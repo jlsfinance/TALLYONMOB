@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { historyQuery, ledgerCache } from '@/lib/ledgerQueries';
+import { historyQuery, ledgerCache, masterQuery } from '@/lib/ledgerQueries';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
 import { loadLedgerItems, reconcileLedgerPeriod, loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
 import { extractPartyDetails } from '@/lib/tallyDetails.mjs';
@@ -12,7 +12,7 @@ import { HeaderPortal } from '@/components/layout/HeaderPortal';
 import './LedgerDetailPage.css';
 import { PartyItemsBreakdownView, PartyTransactedItem } from '@/components/ledger/PartyItemsBreakdownView';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFY } from '@/contexts/FYContext';
 import { supabase as insforgeClient } from '@/lib/supabase';
@@ -43,6 +43,7 @@ export default function LedgerDetailPage() {
 function LedgerDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const preview = useLocation().state?.partyPreview;
     const { selectedCompany, user } = useAuth() as any;
     const { selectedFY, fyDates } = useFY();
     const supabase: any = insforgeClient;
@@ -116,51 +117,7 @@ function LedgerDetail() {
         setLoading(true);
 
         try {
-            const ledgerData = await queryClient.fetchQuery({
-                ...ledgerCache,
-                queryKey: ['ledger-master', user?.id, selectedCompany.id, id],
-                queryFn: async () => {
-                    // Ledger Master - supports both UUID and Party Name
-                    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');
-                    let ledgerData: any = null;
-
-                    if (isUUID) {
-                        const { data, error } = await supabase
-                            .from('ledgers')
-                            .select('*')
-                            .eq('id', id)
-                            .eq('company_id', selectedCompany.id)
-                            .eq('is_deleted', false)
-                            .maybeSingle();
-                        if (error) throw error;
-                        ledgerData = data;
-                    }
-
-                    if (!ledgerData && !isUUID) {
-                        const decodedName = decodeURIComponent(id).trim();
-                        const { data, error } = await supabase.from('ledgers').select('*')
-                            .eq('company_id', selectedCompany.id).eq('is_deleted', false)
-                            .ilike('name', decodedName.replace(/[\\%_]/g, '\\$&')).maybeSingle();
-                        if (error) throw error;
-                        ledgerData = data;
-                    }
-                    if (!ledgerData && isUUID) throw new Error('Ledger not found for this company');
-
-                    const targetPartyName = ledgerData?.name || decodeURIComponent(id || '').trim();
-
-                    if (!ledgerData) {
-                        ledgerData = {
-                            id: id,
-                            name: targetPartyName,
-                            company_id: selectedCompany.id,
-                            parent_group: 'Sundry Debtors',
-                            opening_balance: null,
-                            closing_balance: null
-                        };
-                    }
-                    return ledgerData;
-                },
-            });
+            const ledgerData = await queryClient.fetchQuery(masterQuery(supabase, user?.id, selectedCompany.id, id));
             if (request !== ledgerRequest.current) return;
             setLedger(ledgerData);
             const parsedDetails = extractPartyDetails(ledgerData);
@@ -621,9 +578,36 @@ function LedgerDetail() {
     </div>;
 
     if (loading) {
-        return (
-            <PageSkeleton />
-        );
+        const known = ledger || queryClient.getQueryData<any[]>(['ledgers', selectedCompany?.id, 'directory', user?.id])
+            ?.find(row => row.id === id);
+        if (!known) return <PageSkeleton />;
+        const balance = known.current_balance ?? known.closing_balance;
+        const recent = preview?.companyId === selectedCompany?.id && preview?.userId === user?.id &&
+            preview?.id === id && preview?.fy === selectedFY && !customDateRange.from && !customDateRange.to
+            ? preview?.rows?.filter((row: any) => row.party_name === known.name) : [];
+        return <div className="ledger-detail-page min-h-screen bg-[#0B1118] text-slate-100 p-4">
+            <section className="mx-auto max-w-4xl">
+                <button onClick={() => navigate('/ledgers')} className="flex items-center gap-2 py-3 font-semibold">
+                    <ChevronLeft size={19}/> {known.name}
+                </button>
+                <div className="rounded-2xl border border-slate-700 bg-[#101b2a] p-4">
+                    <p className="text-xs text-slate-300">{known.parent_group || known.parent} {known.phone}</p>
+                    {balance != null && <div className="mt-3">
+                        <div className="text-xs text-slate-400">Last synced Tally balance</div>
+                        <strong className="text-2xl text-emerald-400">{formatCurrency(Math.abs(balance))} {Number(balance) < 0 ? 'Cr' : 'Dr'}</strong>
+                    </div>}
+                </div>
+                <div role="status" className="py-4 text-sm text-slate-400">Loading ledger entries…</div>
+                {recent?.length > 0 && <section>
+                    <h2 className="text-xs font-semibold uppercase tracking-wide">Recent vouchers</h2>
+                    {recent.map((v: any) => <button key={v.id} onClick={() => openVoucher(v)}
+                        className="flex w-full items-center justify-between border-b border-slate-700 py-3 text-sm">
+                        <span>{v.voucher_type} #{v.voucher_number}<small className="block text-left text-slate-400">{v.voucher_date}</small></span>
+                        <strong>{formatCurrency(Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0))}</strong>
+                    </button>)}
+                </section>}
+            </section>
+        </div>;
     }
 
     if (!ledger) {

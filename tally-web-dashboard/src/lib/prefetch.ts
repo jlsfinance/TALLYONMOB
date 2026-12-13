@@ -1,3 +1,4 @@
+import {directoryQuery} from './dashboardReads.mjs';
 import { queryClient } from './queryClient';
 import { supabase } from './supabase';
 
@@ -80,23 +81,8 @@ export function prefetchVouchers(companyId: string, month: string, fyStart?: str
 /**
  * Prefetch active ledgers, matching ledgerApi.list and excluding retired placeholders.
  */
-export function prefetchLedgers(companyId: string) {
-    const key = ['ledgers', companyId];
-    if (queryClient.getQueryData(key)) return;
-
-    queryClient.prefetchQuery({
-        queryKey: key,
-        queryFn: async () => {
-            const { data, error } = await supabase.from('ledgers')
-                .select('*')
-                .eq('company_id', companyId)
-                .eq('is_deleted', false)
-                .order('name');
-            if (error) throw error;
-            return data || [];
-        },
-        staleTime: 3 * 60 * 1000,
-    });
+export function prefetchLedgers(companyId: string, userId: string) {
+    void queryClient.prefetchQuery(directoryQuery(supabase, userId, companyId));
 }
 
 /**
@@ -159,6 +145,7 @@ export function invalidateDashboard(companyId: string) {
     queryClient.invalidateQueries({ queryKey: ['purchases', companyId] });
     queryClient.invalidateQueries({ queryKey: ['daybook', companyId] });
     queryClient.invalidateQueries({ queryKey: ['dashboard-fy-v4', companyId] });
+    queryClient.invalidateQueries({ predicate: q => ['ledger-master','ledger-history','ledger-items'].includes(String(q.queryKey[0])) && q.queryKey[2] === companyId });
     queryClient.invalidateQueries({ queryKey: ['party-recent', companyId] });
     queryClient.invalidateQueries({ queryKey: ['ledgers', companyId] });
     queryClient.invalidateQueries({ queryKey: ['stockItems', companyId] });

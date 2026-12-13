@@ -73,6 +73,7 @@ const NavItem = memo(({
     to, icon, label, collapsed, active, companyId
 }: { to: string; icon: React.ReactNode; label: string; collapsed: boolean; active: boolean; companyId?: string }) => {
     const { selectedFY } = useFY();
+    const {user} = useAuth() as any;
     const prefetchOnHover = useCallback(() => {
         // 1. Prefetch route chunk
         const importer = routePrefetchMap[to.split('?')[0]];
@@ -85,12 +86,12 @@ const NavItem = memo(({
         const path = to.split('?')[0];
 
         if (path === '/vouchers') prefetchVouchers(companyId, 'all', String(getFYStartYear(fy)));
-        else if (path === '/ledgers') prefetchLedgers(companyId);
+        else if (path === '/ledgers') prefetchLedgers(companyId, user?.id);
         else if (path === '/stock') prefetchStock(companyId);
         else if (path === '/sales') {
             prefetchSales(companyId, fyDates.from, fyDates.to);
         }
-    }, [to, companyId, selectedFY]);
+    }, [to, companyId, selectedFY, user?.id]);
     return (
         <SafeLink to={to} onMouseEnter={prefetchOnHover} onFocus={prefetchOnHover} onTouchStart={prefetchOnHover}>
             <div className={`
@@ -190,13 +191,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         if (!selectedCompany?.id) return;
         const companyId = selectedCompany.id;
-        const fy = selectedFY;
-        const dates = getFYDates(fy);
         const timer = window.setTimeout(() => {
             ['/dashboard', '/vouchers', '/ledgers', '/sales', '/reports'].forEach(path => routePrefetchMap[path]().catch(() => {}));
-            prefetchLedgers(companyId);
-            prefetchVouchers(companyId, 'all', String(getFYStartYear(fy)));
-            prefetchSales(companyId, dates.from, dates.to);
         }, 1500);
         return () => window.clearTimeout(timer);
     }, [selectedCompany?.id, selectedFY]);
@@ -722,7 +718,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 const path = item.to.split('?')[0];
 
                                 if (path === '/vouchers') prefetchVouchers(selectedCompany.id, 'all', String(getFYStartYear(fy)));
-                                else if (path === '/ledgers') prefetchLedgers(selectedCompany.id);
+                                else if (path === '/ledgers') prefetchLedgers(selectedCompany.id, user?.id);
                                 else if (path === '/stock') prefetchStock(selectedCompany.id);
                                 else if (path === '/sales') prefetchSales(selectedCompany.id, fyDates.from, fyDates.to);
                             };

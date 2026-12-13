@@ -1,7 +1,9 @@
+import {warmLedger} from '../lib/ledgerQueries';
 import {useCompanyPayments} from '../hooks/useCompanyPayments';
 import { PageSearch } from '@/components/shared/PageSearch';
-import {activeSale, salesFigures, uniqueLedgers} from '../lib/bookLists.mjs';
-import { readAllPages } from '../lib/readAllPages.mjs';
+import {activeSale, salesFigures} from '../lib/bookLists.mjs';
+import {dashboardStock, directoryQuery, readDashboardPages} from '../lib/dashboardReads.mjs';
+import {queryClient} from '../lib/queryClient';
 import { HeaderPortal } from '../components/layout/HeaderPortal';
 import { useState, useEffect, useMemo, memo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -61,9 +63,13 @@ function generateInvoiceMessage(v: any) {
 }
 
 export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?: React.ReactNode}) {
-    const { selectedCompany, companies, refreshCompanies } = useAuth() as any;
+    const { selectedCompany, companies, refreshCompanies, user } = useAuth() as any;
     const paymentProfile = useCompanyPayments();
     const navigate = useNavigate();
+    const openParty = (party: { id?: string; name: string }) => {
+        warmLedger(queryClient, supabase, user?.id, selectedCompany?.id, party);
+        navigate(`/ledgers/${party.id || encodeURIComponent(party.name)}`);
+    };
     const { selectedFY, setSelectedFY, fyDates, stepFY } = useFY();
 
     // Desktop Tabs & Filters
@@ -125,33 +131,24 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
 
     // React Query — dashboard data
     const { data: dashboard, isLoading, isError, refetch } = useQuery({
-        queryKey: ['dashboard-fy-v4', selectedCompany?.id, selectedFY],
+        queryKey: ['dashboard-fy-v4', selectedCompany?.id, selectedFY, user?.id],
         queryFn: async () => {
             if (!selectedCompany?.id) return null;
             const today = format(new Date(), 'yyyy-MM-dd');
 
-            const [voucherResult, ledgerResult, stockResult] = await Promise.all([
-                readAllPages(() => supabase.from('vouchers')
-                    .select('id, voucher_type, voucher_number, party_name, grand_total, total_amount, voucher_date, is_cancelled, is_optional')
+            const [fyVouchers, ledgers, stockResult] = await Promise.all([
+                readDashboardPages(count => supabase.from('vouchers')
+                    .select('id, voucher_type, voucher_number, party_name, grand_total, total_amount, voucher_date, is_cancelled, is_optional', count ? {count:'exact'} : {})
                     .eq('company_id', selectedCompany.id).or('is_deleted.eq.false,is_deleted.is.null')
                     .gte('voucher_date', fyDates.from).lte('voucher_date', fyDates.to)
                     .order('voucher_date', { ascending: false }).order('id', { ascending: false })),
-                readAllPages(() => supabase.from('ledgers')
-                    .select('id, name, current_balance, parent, parent_group, closing_balance, phone, gstin, master_id, is_deleted')
-                    .eq('company_id', selectedCompany.id).order('id')),
-                readAllPages(() => supabase.from('stock_items')
-                    .select('id, name, current_stock, opening_stock, stock_group, rate')
-                    .eq('company_id', selectedCompany.id).order('id')),
+                queryClient.fetchQuery({...directoryQuery(supabase, user?.id, selectedCompany.id), staleTime:0}),
+                dashboardStock(supabase, selectedCompany.id),
             ]);
-            for (const result of [voucherResult, ledgerResult, stockResult]) {
-                if (result.error) throw result.error;
-            }
-            const fyVouchers: any[] = voucherResult.data || [];
             const sales = fyVouchers.filter(activeSale);
             const receipts = fyVouchers.filter(v => v.voucher_type === 'Receipt');
             const payments = fyVouchers.filter(v => v.voucher_type === 'Payment');
-            const ledgers: any[] = uniqueLedgers(ledgerResult.data || []);
-            const stockItems: any[] = stockResult.data || [];
+            const stockItems: any[] = stockResult.items;
             const purchases = fyVouchers.filter((v: any) => ['purchase', 'purchase invoice', 'purchase voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
             const debitNotes = fyVouchers.filter((v: any) => ['debit note', 'debit note voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
             const creditNotes = fyVouchers.filter((v: any) => ['credit note', 'credit note voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
@@ -171,10 +168,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
             const overdueParties = debtors.filter(d => (Number(d.current_balance) || 0) > 0)
                 .sort((a, b) => Number(b.current_balance) - Number(a.current_balance));
 
-            const lowStock = stockItems.filter(s => {
-                const stock = Number(s.current_stock) || Number(s.opening_stock) || 0;
-                return stock <= 5 && stock > 0;
-            });
+            const lowStock = stockResult.low;
 
             // Deriving recent customers from recent transactions & ledger directory
             const ledgerMap = new Map(ledgers.map((l: any) => [(l.name || '').trim().toLowerCase(), l]));
@@ -572,7 +566,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                                     key={party.name}
                                                     type="button"
                                                     data-native-feedback
-                                                    onClick={() => party.id && navigate(`/ledgers/${party.id}`)}
+                                                    onClick={() => party.id && openParty(party)}
                                                     className="g-activity-row"
                                                 >
                                                     <span className="g-activity-avatar g-activity-avatar--rank">{index + 1}</span>
@@ -990,7 +984,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                             (dashboard?.topDebtors || []).map((d: any, idx: number) => (
                                                 <div
                                                     key={d.id || idx}
-                                                    onClick={() => navigate(`/ledgers/${d.id || encodeURIComponent(d.name)}`)}
+                                                    onClick={() => openParty(d)}
                                                     className="p-2.5 rounded-xl bg-[#0B1118] border border-[#1A2634] hover:border-amber-500/40 flex items-center justify-between gap-2 cursor-pointer transition-colors"
                                                 >
                                                     <div className="min-w-0">
@@ -1181,7 +1175,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                                 </td>
                                                 <td className="px-4 py-3 text-right">
                                                     <button
-                                                        onClick={() => navigate(`/ledgers/${c.id || encodeURIComponent(c.name)}`)}
+                                                        onClick={() => openParty(c)}
                                                         className="px-3 py-1 rounded-lg bg-[#00E599]/15 text-[#00E599] hover:bg-[#00E599]/25 text-[11px] font-bold transition-colors cursor-pointer"
                                                     >
                                                         View Ledger →

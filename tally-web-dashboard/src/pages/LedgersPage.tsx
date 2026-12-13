@@ -1,4 +1,4 @@
-import { historyQuery } from '@/lib/ledgerQueries';
+import { warmLedger } from '@/lib/ledgerQueries';
 import { PageSearch } from '@/components/shared/PageSearch';
 import {masterNameKey} from '../lib/invoiceMasterFields.mjs';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
@@ -10,7 +10,7 @@ import {readAllPages} from '../lib/readAllPages.mjs';
 import {uniqueLedgers} from '../lib/bookLists.mjs';
 import {supabase} from '../lib/insforge';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import {directoryQuery, recentByParty} from '../lib/dashboardReads.mjs';
 import {
     Users, Search, Wallet, CreditCard, Building2,
     Star, ChevronRight, Phone, ArrowDownNarrowWide,
@@ -42,13 +42,24 @@ export default function LedgersPage() {
     const [sortBy, setSortBy] = useState<SortOption>('name-asc');
     const { selectedFY: selectedFy, fyDates } = useFY();
     const queryClient = useQueryClient();
-    const openLedger = (ledger: { id: string; name: string }) => {
-        if (selectedCompany?.id && ledger.name) {
-            void queryClient.prefetchQuery(historyQuery(supabase, user?.id, selectedCompany.id, ledger.name));
+    const hoverTimer = useRef<number>();
+    const cancelHover = () => window.clearTimeout(hoverTimer.current);
+    useEffect(() => cancelHover, [selectedCompany?.id, user?.id]);
+    const prepareParty = (ledger: any) => {
+        cancelHover();
+        if (!ledger.is_pending_create) {
+            hoverTimer.current = window.setTimeout(() =>
+                warmLedger(queryClient, supabase, user?.id, selectedCompany?.id, ledger), 160);
         }
-        navigate(`/ledgers/${ledger.id}`);
     };
-    const mobilePartyListRef = useRef<HTMLDivElement>(null);
+    const openLedger = (ledger: { id: string; name: string }) => {
+        warmLedger(queryClient, supabase, user?.id, selectedCompany?.id, ledger);
+        cancelHover();
+        navigate(`/ledgers/${ledger.id}`, {state: {
+            partyPreview: {companyId:selectedCompany.id, userId:user?.id, fy:selectedFy, id:ledger.id,
+                rows:partyTransactions[ledger.name] || []},
+        }});
+    };
     const [partyTransactions, setPartyTransactions] = useState<Record<string, any[]>>({});
     const [showSearch, setShowSearch] = useState(false);
 
@@ -77,17 +88,15 @@ export default function LedgersPage() {
         });
     };
 
-    const { data: ledgersData, isLoading: ledgersLoading, isError: ledgersError, refetch: retryLedgers } = useQuery(
-        ['ledgers', selectedCompany?.id, 'party-directory'],
-        async () => {
-            const { data, error } = await readAllPages(() => supabase.from('ledgers')
-                .select('id,name,parent,parent_group,phone,gstin,master_id,opening_balance,current_balance')
-                .eq('company_id', selectedCompany.id).or('is_deleted.eq.false,is_deleted.is.null')
-                .order('name').order('id'));
-            if (error) throw error;
-            const synced = uniqueLedgers(data || []);
-            const syncedNames = new Set(synced.map((l: any) => masterNameKey(l?.name)));
-
+    const { data: synced, isLoading: ledgersLoading, isError: ledgersError, refetch: retryLedgers } = useQuery<any[]>({
+        ...directoryQuery(supabase, user?.id, selectedCompany?.id),
+        enabled: !!selectedCompany?.id,
+    });
+    const pending = useQuery({
+        queryKey: ['ledgers', selectedCompany?.id, 'pending-create', user?.id],
+        enabled: !!selectedCompany?.id,
+        staleTime: 60000,
+        queryFn: async () => {
             const { data: pendingRows, error: pendingError } = await readAllPages(() => supabase
                 .from('pending_transactions')
                 .select('id, status, voucher_data, created_at, error_message')
@@ -97,39 +106,36 @@ export default function LedgersPage() {
                 .order('created_at', { ascending: false }).order('id'));
             if (pendingError) throw pendingError;
 
-            const pendingParties: any[] = [];
-            for (const p of (pendingRows || [])) {
-                const d = (p.voucher_data && typeof p.voucher_data === 'object') ? p.voucher_data : {};
-                const partyName = String(d.name || d.party_name || d.ledger_name || '').trim();
-                if (!partyName || syncedNames.has(masterNameKey(partyName))) continue;
-                syncedNames.add(masterNameKey(partyName));
-                const opAmt = Number(d.opening_balance) || 0;
-                const signedOp = String(d.opening_balance_type || '').toUpperCase() === 'CR' ? -Math.abs(opAmt) : Math.abs(opAmt);
-                pendingParties.push({
-                    id: p.id,
-                    name: partyName,
-                    parent: d.parent_group || 'Sundry Debtors',
-                    parent_group: d.parent_group || 'Sundry Debtors',
-                    gstin: d.gstin || '',
-                    phone: d.phone || '',
-                    opening_balance: signedOp,
-                    current_balance: signedOp,
-                    is_pending_create: true,
-                    pending_status: p.status,
-                });
-            }
-            return uniqueLedgers([...synced, ...pendingParties]);
+            return pendingRows;
         },
-        {
-            enabled: !!selectedCompany?.id,
-            staleTime: 5 * 60 * 1000,
-            cacheTime: 60 * 60 * 1000,
-            refetchOnWindowFocus: true,
-            refetchOnMount: true,
-            refetchOnReconnect: true,
-            keepPreviousData: false
+    });
+    const ledgersData = useMemo(() => {
+        if (!synced || !pending.data?.length) return synced;
+        const pendingRows = pending.data;
+        const syncedNames = new Set(synced.map(l => masterNameKey(l.name)));
+        const pendingParties: any[] = [];
+        for (const p of (pendingRows || [])) {
+            const d = (p.voucher_data && typeof p.voucher_data === 'object') ? p.voucher_data : {};
+            const partyName = String(d.name || d.party_name || d.ledger_name || '').trim();
+            if (!partyName || syncedNames.has(masterNameKey(partyName))) continue;
+            syncedNames.add(masterNameKey(partyName));
+            const opAmt = Number(d.opening_balance) || 0;
+            const signedOp = String(d.opening_balance_type || '').toUpperCase() === 'CR' ? -Math.abs(opAmt) : Math.abs(opAmt);
+            pendingParties.push({
+                id: p.id,
+                name: partyName,
+                parent: d.parent_group || 'Sundry Debtors',
+                parent_group: d.parent_group || 'Sundry Debtors',
+                gstin: d.gstin || '',
+                phone: d.phone || '',
+                opening_balance: signedOp,
+                current_balance: signedOp,
+                is_pending_create: true,
+                pending_status: p.status,
+            });
         }
-    );
+        return uniqueLedgers([...synced, ...pendingParties]);
+    }, [synced, pending.data]);
 
     const groupCounts = useMemo(() => {
         const all = ledgersData || [];
@@ -199,6 +205,14 @@ export default function LedgersPage() {
         });
     }, [groupFilteredLedgers, searchTerm, sortBy]);
 
+    useEffect(() => {
+        if (!searchTerm.trim() || filteredLedgers.length !== 1) return;
+        const party = filteredLedgers[0];
+        if (party.is_pending_create) return;
+        const timer = window.setTimeout(() =>
+            warmLedger(queryClient, supabase, user?.id, selectedCompany?.id, party), 250);
+        return () => window.clearTimeout(timer);
+    }, [filteredLedgers, searchTerm, queryClient, selectedCompany?.id, user?.id]);
     const partyList = useProgressiveList(filteredLedgers, JSON.stringify(['parties', selectedCompany?.id, selectedFy, selectedGroup, searchTerm, sortBy]));
     const loading = ledgersLoading && ledgersData === undefined;
 
@@ -222,53 +236,53 @@ export default function LedgersPage() {
     }, [groupFilteredLedgers]);
 
     // Load vouchers for the parties currently visible, scoped to the selected FY.
+    useEffect(() => {
+        const timer = window.setTimeout(() => void import('./LedgerDetailPage').catch(() => {}), 300);
+        return () => window.clearTimeout(timer);
+    }, []);
+    const haveFullYear = useRef(false);
     const requestedPartyNames = useRef(new Set<string>());
     const transactionScope = useRef('');
-    const scope = `${selectedCompany?.id || ''}:${selectedFy}`;
-    if (transactionScope.current !== scope) {
-        transactionScope.current = scope;
-        requestedPartyNames.current = new Set();
-    }
+    const scope = JSON.stringify([user?.id,selectedCompany?.id,selectedFy]);
+    const dashboardKey = ['dashboard-fy-v4',selectedCompany?.id,selectedFy,user?.id];
     useEffect(() => {
-        const cached = queryClient.getQueriesData<any[]>({ queryKey: ['party-recent', selectedCompany?.id, selectedFy] });
-        setPartyTransactions(Object.fromEntries(cached.filter(([, data]) => data).map(([key, data]) => [String(key[3]), data])));
+        transactionScope.current = scope;
+        requestedPartyNames.current.clear();
+        const state = queryClient.getQueryState<any>(dashboardKey);
+        const fresh = state && !state.isInvalidated && Date.now() - state.dataUpdatedAt < 60000;
+        const rows = fresh ? state.data?.recentVouchers : null;
+        haveFullYear.current = !!rows;
+        setPartyTransactions(recentByParty(rows || []));
+        return () => { transactionScope.current = ''; };
     }, [scope, queryClient]);
 
     const fetchRecentTransactions = async (visibleLedgers: any[]) => {
+        const seen = requestedPartyNames.current;
+        if (!selectedCompany?.id || haveFullYear.current) return;
         const names = [...new Set(visibleLedgers.map(l => String(l.name || '').trim()).filter(Boolean))]
-            .filter(name => !requestedPartyNames.current.has(name));
-        if (!selectedCompany?.id || !names.length) return;
-        names.forEach(name => requestedPartyNames.current.add(name));
-        const requestScope = scope;
-        const results = await Promise.all(names.map(async name => {
+            .filter(name => !seen.has(name));
+        names.forEach(name => seen.add(name));
+        for (let i = 0; i < names.length && transactionScope.current === scope; i += 12) {
+            const batch = names.slice(i,i+12);
             try {
-                const data = await queryClient.fetchQuery({
-                    queryKey: ['party-recent', selectedCompany.id, selectedFy, name],
-                    staleTime: 3 * 60 * 1000,
+                const grouped = await queryClient.fetchQuery({
+                    queryKey: ['party-recent',selectedCompany.id,selectedFy,user?.id,batch],
+                    staleTime: 60000,
                     queryFn: async () => {
-                        const { data, error } = await supabase.from('vouchers').select('*')
-                            .eq('company_id', selectedCompany.id).eq('party_name', name)
-                            .gte('voucher_date', fyDates.from).lte('voucher_date', fyDates.to)
-                            .order('voucher_date', { ascending: false }).limit(8);
+                        const {data,error} = await readAllPages(() => supabase.from('vouchers')
+                            .select('id,party_name,voucher_number,voucher_type,voucher_date,total_amount,grand_total')
+                            .eq('company_id',selectedCompany.id).in('party_name',batch)
+                            .or('is_deleted.eq.false,is_deleted.is.null')
+                            .gte('voucher_date',fyDates.from).lte('voucher_date',fyDates.to)
+                            .order('voucher_date',{ascending:false}).order('id',{ascending:false}));
                         if (error) throw error;
-                        return (data || []).filter((voucher: any) => voucher.is_deleted !== true);
-                    }
+                        return recentByParty(data);
+                    },
                 });
-                return { name, data, error: null };
-            } catch (error) { return { name, data: [], error }; }
-        }));
-        if (transactionScope.current !== requestScope) return;
-        const grouped: Record<string, any[]> = {};
-        results.forEach(result => {
-            if (result.error) requestedPartyNames.current.delete(result.name);
-            else grouped[result.name] = result.data;
-        });
-        setPartyTransactions(prev => ({ ...prev, ...grouped }));
+                if (transactionScope.current === scope) setPartyTransactions(prev => ({...prev,...grouped}));
+            } catch { batch.forEach(name => seen.delete(name)); }
+        }
     };
-    useEffect(() => {
-        fetchRecentTransactions(filteredLedgers.slice(0, 20));
-    }, [scope, filteredLedgers]);
-
     useEffect(() => {
         const handleDeleted = (event: Event) => {
             const detail = (event as CustomEvent).detail;
@@ -313,15 +327,14 @@ export default function LedgersPage() {
     };
 
     useEffect(() => {
-        const container = mobilePartyListRef.current;
-        if (!container || !filteredLedgers.length) return;
+        if (!filteredLedgers.length || haveFullYear.current) return;
         const observer = new IntersectionObserver(entries => {
             const visible = entries.filter(entry => entry.isIntersecting)
                 .map(entry => filteredLedgers[Number((entry.target as HTMLElement).dataset.partyIndex)])
                 .filter(Boolean);
             if (visible.length) fetchRecentTransactions(visible);
         }, { rootMargin: '300px 0px' });
-        container.querySelectorAll('[data-party-index]').forEach(row => observer.observe(row));
+        document.querySelectorAll('[data-party-index]').forEach(row => observer.observe(row));
         return () => observer.disconnect();
     }, [filteredLedgers, scope, loading, partyList.count]);
 
@@ -523,6 +536,7 @@ export default function LedgersPage() {
                 </section>
 
                 {/* Parties Ledger Feed / Cards */}
+                {pending.isError && <button onClick={() => pending.refetch()}>Pending parties unavailable · Retry</button>}
                 {loading ? (
                     <div role="status" aria-label="Loading party ledger balances" className="space-y-2 py-3">{[0, 1, 2, 3, 4].map(i => <div key={i} className="animate-pulse rounded-xl bg-[var(--surface)] border border-[var(--outline-variant)] p-4"><div className="flex justify-between"><div className="h-4 w-32 rounded bg-[var(--surface-variant)]"/><div className="h-4 w-16 rounded bg-[var(--surface-variant)]"/></div><div className="mt-3 h-3 w-24 rounded bg-[var(--surface-variant)]"/></div>)}</div>
                 ) : filteredLedgers.length === 0 ? (
@@ -550,12 +564,13 @@ export default function LedgersPage() {
                                 const transactions = partyTransactions[ledger.name] || [];
 
                                 return (
-                                    <motion.div
-                                        key={ledger.id || i}
-                                        initial={{ opacity: 0, y: 3 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        transition={{ delay: Math.min(i * 0.008, 0.15) }}
+                                    <div key={ledger.id || i} data-party-index={i} onMouseEnter={() => prepareParty(ledger)} onMouseLeave={cancelHover}
                                         className="party-table-row group bg-[#0f172a]/80 hover:bg-[#142038] border border-[#1b2848] hover:border-cyan-500/40 rounded-xl transition-all cursor-pointer shadow-sm"
+                                        onPointerDown={event => {
+                                            if (!ledger.is_pending_create && !(event.target as HTMLElement).closest('button,a')) {
+                                                warmLedger(queryClient, supabase, user?.id, selectedCompany?.id, ledger);
+                                            }
+                                        }}
                                         onClick={() => {
                                             if (ledger.is_pending_create) {
                                                 toast(ledger.pending_status === 'failed'
@@ -656,21 +671,26 @@ export default function LedgersPage() {
                                                 </div>
                                             </div>
                                         )}
-                                    </motion.div>
+                                    </div>
                                 );
                             })}
                         </div>
 
                         {/* Mobile rows share the page's vertical scroll. */}
-                        <div className="md:hidden party-list-group" ref={mobilePartyListRef}>
+                        <div className="md:hidden party-list-group">
                             {partyList.visible.map((ledger: any, index: number) => {
                                         const bal = formatCurrency(ledger.current_balance);
                                         const transactions = partyTransactions[ledger.name] || [];
 
                                         return (
-                                            <div key={ledger.id || index} data-party-index={index} className="party-list-row">
+                                            <div key={ledger.id || index} data-party-index={index} onPointerEnter={e => { if (e.pointerType === "mouse") prepareParty(ledger); }} onPointerLeave={cancelHover} className="party-list-row">
                                                 <div
                                                     className={`party-list-card ${bal.isSettled ? 'party-settled' : (ledger.current_balance || 0) >= 0 ? 'party-debit' : 'party-credit'} p-3.5 rounded-2xl bg-[#0f172a] border border-[#1b2848] hover:border-cyan-500/40 transition-all shadow-sm active:scale-[0.99] cursor-pointer`}
+                                                    onPointerDown={event => {
+                                                        if (!ledger.is_pending_create && !(event.target as HTMLElement).closest('button,a')) {
+                                                            warmLedger(queryClient, supabase, user?.id, selectedCompany?.id, ledger);
+                                                        }
+                                                    }}
                                                     onClick={() => {
                                                         if (ledger.is_pending_create) {
                                                             toast(ledger.pending_status === 'failed'
