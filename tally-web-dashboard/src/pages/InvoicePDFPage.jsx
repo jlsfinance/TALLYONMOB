@@ -23,7 +23,8 @@ import { shareVoucherOnWhatsApp, formatFullWhatsAppMessage } from '../lib/whatsa
 import { Capacitor } from '@capacitor/core';
 import toast from 'react-hot-toast';
 import { removeMirroredStockEntries } from '../lib/invoiceStockEntries';
-import { masterNameKey, resolveHsn, summaryHsn } from '../lib/invoiceMasterFields.mjs';
+import { gstDisabled, invoiceLineGst, invoiceGstSummary } from '../lib/invoiceLineGst.mjs';
+import { masterNameKey, resolveHsn } from '../lib/invoiceMasterFields.mjs';
 import { invoiceAdjustments } from '../lib/invoiceAdjustments.mjs';
 import {
     ArrowLeft, Edit, Trash2, MoreVertical, Pencil, MessageCircle, Share2, Download, Printer, Share, Settings2, X, Check
@@ -385,16 +386,12 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 // Robust item detection: voucher_stock_entries -> raw_data -> inventory_entries
                 let inventoryItems = stockEntries || [];
 
-                if (inventoryItems.length === 0) {
-                    const parsedRawData = (() => {
-                        if (!voucherData.raw_data) return {};
-                        if (typeof voucherData.raw_data === 'object') return voucherData.raw_data;
-                        if (typeof voucherData.raw_data === 'string') {
-                            try { return JSON.parse(voucherData.raw_data); } catch (_) { return {}; }
-                        }
-                        return {};
-                    })();
+                let parsedRawData = voucherData.raw_data ?? {};
+                if (typeof parsedRawData === 'string') {
+                    try { parsedRawData = JSON.parse(parsedRawData) ?? {}; } catch { parsedRawData = {}; }
+                }
 
+                if (inventoryItems.length === 0) {
                     inventoryItems =
                         parsedRawData.inventory_entries ||
                         parsedRawData.inventoryEntries ||
@@ -449,84 +446,12 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 );
 
                 const stockLookup = await invoiceStockLookup(supabase, voucherData.company_id, inventoryItems);
-                // Enrich items with GST info and handle various field name conventions
+                const taxOff = gstDisabled(voucherData) || gstDisabled(parsedRawData);
                 const enrichedItems = inventoryItems.map((item) => {
                     const itemName = invoiceItemName(item) || 'Item';
                     const master = stockLookup[itemName] || stockLookup[masterNameKey(itemName)] || {};
 
-                    // --- GST RATE DETECTION ---
-                    // tax_rate from voucher_stock_entries = Tally's RATEOFTAXCALCULATION
-                    // CRITICAL: This is the PER-COMPONENT rate (e.g., 2.5% CGST, not 5% total)
-                    // For intra-state (CGST+SGST): multiply by 2 to get total GST rate
-                    // For inter-state (IGST): use as-is (it's already the total rate)
-                    let rawTaxRate = Number(item.tax_rate || 0);
-                    let gstRate = 0;
-
-                    if (rawTaxRate > 0) {
-                        // Tally's RATEOFTAXCALCULATION is the TOTAL rate (5/12/18/28).
-                        // It is per-component (2.5/9/14) only when the total isn't a standard rate.
-                        const r = Math.round(rawTaxRate * 100) / 100;
-                        const d = Math.round(rawTaxRate * 2 * 100) / 100;
-                        const stdRates = [0.25, 1, 1.5, 3, 5, 6, 12, 18, 28];
-                        if (stdRates.includes(r)) gstRate = r;
-                        else if (stdRates.includes(d)) gstRate = d;
-                        else gstRate = r;
-                    }
-
-                    // Fallback: check other direct field names
-                    if (gstRate === 0) {
-                        const directGst = Number(item.gst_rate || item.GSTRate || item.tax_percent || 0);
-                        if (directGst > 0) gstRate = directGst;
-                    }
-                    // Fallback: master stock item gst_rate
-                    if (gstRate === 0) gstRate = Number(master.gst_rate || 0);
-
-                    // Fallback: Scan nested tax_entries for rates (Common in Tally JSON/raw_data)
-                    if (gstRate === 0 && item.tax_entries) {
-                        const taxEntries = Array.isArray(item.tax_entries) ? item.tax_entries : [item.tax_entries];
-                        taxEntries.forEach(te => {
-                            const rate = Number(te.rate ?? te.Rate ?? te.rate_percent ?? te.RatePercent ?? 0);
-                            if (rate > 0) {
-                                const name = (te.ledger_name || te.LedgerName || '').toUpperCase();
-                                if (name.includes('CGST') || name.includes('SGST') || name.includes('UTGST')) {
-                                    gstRate = Math.max(gstRate, rate * 2);
-                                } else {
-                                    gstRate = Math.max(gstRate, rate);
-                                }
-                            }
-                        });
-                    }
-
-                    // Last resort: Derive GST rate from voucher_ledger_entries by parsing % from name
-                    if (gstRate === 0 && ledgerEntries && ledgerEntries.length > 0) {
-                        let totalGstFromLedgers = 0;
-                        ledgerEntries.forEach(entry => {
-                            const name = (entry.ledger_name || '').toUpperCase();
-                            const amt = Math.abs(Number(entry.amount) || 0);
-                            const rateMatch = name.match(/(\d+\.?\d*)\s*%/);
-                            if (rateMatch) {
-                                const parsedRate = Number(rateMatch[1]);
-                                if (name.includes('CGST') || name.includes('SGST') || name.includes('UTGST')) {
-                                    gstRate = Math.max(gstRate, parsedRate * 2);
-                                } else if (name.includes('IGST')) {
-                                    gstRate = Math.max(gstRate, parsedRate);
-                                }
-                            }
-                            if (name.includes('CGST') || name.includes('SGST') || name.includes('UTGST') || name.includes('IGST')) {
-                                totalGstFromLedgers += amt;
-                            }
-                        });
-                        // Ratio fallback: if still 0 and single item
-                        if (gstRate === 0 && totalGstFromLedgers > 0 && inventoryItems.length === 1) {
-                            const itemAmt = Math.abs(Number(item.amount || 0));
-                            if (itemAmt > 0) {
-                                const derivedRate = (totalGstFromLedgers / itemAmt) * 100;
-                                const stdRates = [5, 12, 18, 28];
-                                const nearest = stdRates.reduce((a, b) => Math.abs(b - derivedRate) < Math.abs(a - derivedRate) ? b : a);
-                                if (Math.abs(nearest - derivedRate) < 2) gstRate = nearest;
-                            }
-                        }
-                    }
+                    const gstRate = taxOff ? 0 : invoiceLineGst(item, hasInterStateLedgers);
 
                     // --- QUANTITY, RATE, AMOUNT ---
                     const quantity = Number(item.quantity ?? item.billed_qty ?? item.Quantity ?? 0);
@@ -580,36 +505,6 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                         taxable_value: taxable
                     };
                 });
-
-                // Rate reconciliation: Tally's actual tax total is ground truth. A bad master
-                // stock gst_rate fallback can inflate item rates; if the item-wise sum then
-                // misses the real tax, pick the single standard rate that best matches it.
-                const actualGst = (() => {
-                    let g = (Number(voucherData.cgst_amount) || 0) + (Number(voucherData.sgst_amount) || 0) + (Number(voucherData.igst_amount) || 0);
-                    if (g > 0) return g;
-                    // Voucher row khali ho to GST ledger entries se (Tally ground truth)
-                    let lg = 0;
-                    (ledgerEntries || []).forEach(e => {
-                        const n = (e.ledger_name || '').toUpperCase();
-                        if (n.includes('CGST') || n.includes('SGST') || n.includes('UTGST') || n.includes('IGST')) lg += Math.abs(Number(e.amount) || 0);
-                    });
-                    return lg;
-                })();
-                if (actualGst > 0 && enrichedItems.length > 0) {
-                    const itemTaxSum = enrichedItems.reduce((s, it) => s + (Number(it.taxable_value) || 0) * (Number(it.gst_rate) || 0) / 100, 0);
-                    if (itemTaxSum > 0 && Math.abs(itemTaxSum - actualGst) / actualGst > 0.02) {
-                        const totTaxable = enrichedItems.reduce((s, it) => s + (Number(it.taxable_value) || 0), 0);
-                        const stdRates = [0.25, 1, 1.5, 3, 5, 12, 18, 28];
-                        let best = null;
-                        stdRates.forEach(r => {
-                            const err = Math.abs(totTaxable * r / 100 - actualGst);
-                            if (!best || err < best.err) best = { r, err };
-                        });
-                        if (best && best.err / actualGst < 0.02) {
-                            enrichedItems.forEach(it => { it.gst_rate = best.r; });
-                        }
-                    }
-                }
 
                 if (isActive() && !cached) setItems(enrichedItems);
                 return {ledgerEntries, enrichedItems, hasIntraStateLedgers, hasInterStateLedgers};
@@ -687,33 +582,10 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 }
             }
 
-            // If GST totals are absent, calculate them from item values or voucher totals.
+            // Only explicit line tax can supply missing totals. Charges and rounding are not GST.
             if (cgstAmount === 0 && sgstAmount === 0 && igstAmount === 0) {
-                totalGST = 0;
-                let hasGSTRates = false;
-
-                enrichedItems.forEach(item => {
-                    const itemAmount = absNumber(item.amount);
-                    const gstRate = toNumber(item.gst_rate);
-                    if (gstRate > 0 && itemAmount > 0) {
-                        hasGSTRates = true;
-                        totalGST += (itemAmount * gstRate) / 100;
-                    }
-                });
-
-                if (!hasGSTRates || totalGST === 0) {
-                    const grandTotal = absNumber(voucherData.grand_total);
-                    const taxableValue = absNumber(voucherData.taxable_value || voucherData.taxable_amount);
-                    const totalAmount = absNumber(voucherData.total_amount);
-
-                    if (grandTotal > taxableValue && taxableValue > 0) {
-                        totalGST = grandTotal - taxableValue;
-                    } else if (grandTotal > totalAmount && totalAmount > 0) {
-                        totalGST = grandTotal - totalAmount;
-                    }
-                }
-
-                totalGST = round2(totalGST);
+                totalGST = round2(enrichedItems.reduce((sum, item) =>
+                    sum + absNumber(item.amount) * item.gst_rate / 100, 0));
 
                 if (totalGST > 0) {
                     if (resolvedIsInterState) {
@@ -801,7 +673,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
         if (!items || !invoice) return {};
 
         const hasHSN = items.some(i => resolveHsn(i.hsn_code));
-        const hasGST = items.some(i => Number(i.gst_rate) > 0) || Number(invoice?.cgst_amount) > 0 || Number(invoice?.igst_amount) > 0;
+        const hasGST = !hidden.includes('gst') && items.some(i => Number(i.gst_rate) > 0);
         const hasCess = items.some(i => Number(i.cess_rate ?? i.raw_data?.cess_rate ?? 0) > 0) || Number(invoice?.cess_amount) > 0;
         const hasDiscount = items.some(i => absNumber(i.discount_percent) > 0 || absNumber(i.discount) > 0);
         const hasUnit = items.some(i => i.unit && i.unit.trim() !== '');
@@ -816,103 +688,10 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
         const hasBankDetails = !!(companyInfo?.bank_name || companyInfo?.bank_account);
 
         return { hasHSN, hasGST, hasCess, hasDiscount, hasUnit, hasRate, hasQty, isIGST, hasCGST, hasSGST, hasRoundOff, hasBankDetails };
-    }, [items, invoice, companyInfo]);
+    }, [items, invoice, companyInfo, hidden]);
 
-    // HSN Summary - RECONCILED to the actual posted tax.
-    // Source of truth for tax = the CGST/SGST/IGST posted on the invoice ledgers
-    // (the invoice totals), NOT the per-item master rate. The sync currently stores
-    // tax_rate=0 on every line, so per-item rates fall back to the stock-item master,
-    // which can disagree with the rate actually billed (e.g. footwear master=12% but
-    // the invoice was billed 5% flat). When item rates are missing OR their implied
-    // tax diverges from the posted tax, we distribute the ACTUAL posted tax
-    // proportionally so the HSN table always reconciles to the top CGST/SGST boxes
-    // and the grand total.
-    const hsnSummary = useMemo(() => {
-        const summary = {};
-        let totalTaxable = 0;
-
-        // First pass: taxable amounts grouped by HSN
-        items.forEach(item => {
-            const hsn = summaryHsn(item.hsn_code);
-            const gstRate = item.gst_rate || 0;
-            const key = `${hsn}_${gstRate}`;
-            if (!summary[key]) {
-                summary[key] = { hsn, gst_rate: gstRate, taxable: 0, cgst: 0, sgst: 0, igst: 0, total: 0 };
-            }
-            const taxable = item.amount || 0;
-            summary[key].taxable += taxable;
-            totalTaxable += taxable;
-        });
-
-        const rows = Object.values(summary);
-        const isIGST = !!columnVisibility.isIGST;
-
-        // Posted tax = the invoice's ACTUAL tax (ledger-derived, same source as the top boxes)
-        const invoiceCGST = absNumber(invoice?.cgst_amount) || 0;
-        const invoiceSGST = absNumber(invoice?.sgst_amount) || 0;
-        const invoiceIGST = absNumber(invoice?.igst_amount) || 0;
-        const postedTotal = invoiceCGST + invoiceSGST + invoiceIGST;
-
-        // Tax implied by per-item master rates (only trustworthy when the sync
-        // captured real line rates; currently always 0 -> itemRateTax stays 0).
-        let itemRateTax = 0;
-        rows.forEach(row => {
-            if (row.gst_rate > 0) {
-                if (isIGST) {
-                    row.igst = (row.taxable * row.gst_rate) / 100;
-                } else {
-                    row.cgst = (row.taxable * row.gst_rate) / 200;
-                    row.sgst = row.cgst;
-                }
-                itemRateTax += row.cgst + row.sgst + row.igst;
-            }
-        });
-
-        // Reconcile: if item rates are missing OR their tax doesn't match what was
-        // actually billed (beyond a ₹1 tolerance), fall back to the posted tax.
-        const TOLERANCE = 1;
-        const needsReconcile = postedTotal > 0 &&
-            (itemRateTax === 0 || Math.abs(itemRateTax - postedTotal) > TOLERANCE);
-
-        if (needsReconcile) {
-            // Distribute the ACTUAL posted tax proportionally, with a residual
-            // adjustment on the largest row so HSN total == posted tax EXACTLY.
-            const distribute = (posted) => {
-                const alloc = {};
-                let sum = 0;
-                rows.forEach(r => {
-                    const part = totalTaxable > 0 ? r.taxable / totalTaxable : 0;
-                    alloc[r.hsn] = round2(posted * part);
-                    sum += alloc[r.hsn];
-                });
-                const residual = round2(posted - sum);
-                if (residual !== 0 && rows.length) {
-                    const biggest = [...rows].sort((a, b) => b.taxable - a.taxable)[0];
-                    alloc[biggest.hsn] = round2(alloc[biggest.hsn] + residual);
-                }
-                return alloc;
-            };
-            const cgstBy = distribute(invoiceCGST);
-            const sgstBy = distribute(invoiceSGST);
-            const igstBy = distribute(invoiceIGST);
-            rows.forEach(row => {
-                row.cgst = cgstBy[row.hsn];
-                row.sgst = sgstBy[row.hsn];
-                row.igst = igstBy[row.hsn];
-                // Effective flat rate that reconciles to the invoice's actual tax
-                const itemGST = row.cgst + row.sgst + row.igst;
-                row.gst_rate = row.taxable > 0 ? round2((itemGST / row.taxable) * 100) : 0;
-                row.total = round2(row.taxable + row.cgst + row.sgst + row.igst);
-            });
-        } else {
-            // Item rates reconcile with posted tax (or no posted tax) -> keep them.
-            rows.forEach(row => {
-                row.total = round2(row.taxable + row.cgst + row.sgst + row.igst);
-            });
-        }
-
-        return rows;
-    }, [items, invoice, columnVisibility.isIGST]);
+    const hsnSummary = useMemo(() => columnVisibility.hasGST
+        ? invoiceGstSummary(items, invoice) : [], [items, invoice, columnVisibility.hasGST]);
 
     const formatCurrency = (amount) => {
         return new Intl.NumberFormat('en-IN', {
@@ -1517,8 +1296,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                                     {/* Table Body - Rows */}
                                     <div className="flex-grow text-[8px] md:text-[10px] relative">
                                         {items.map((item, idx) => {
-                                            const hsnData = hsnSummary.find(h => h.hsn === summaryHsn(item.hsn_code));
-                                            const displayGstRate = item.gst_rate > 0 ? item.gst_rate : (hsnData?.gst_rate || 0);
+                                            const displayGstRate = Number(item.gst_rate) || 0;
                                             const subText = formatItemSubLine(item);
                                             const itemCessRate = Number(item.cess_rate ?? item.raw_data?.cess_rate ?? 0);
 
@@ -1720,7 +1498,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                                 )}
 
                                 {/* HSN/SAC Summary (If GST) */}
-                                {columnVisibility.hasGST && (
+                                {hsnSummary.length > 0 && (
                                     <div className="border-b-2 border-black p-1 md:p-2">
                                         <p className="text-[7px] md:text-[10px] font-bold underline mb-1">Tax Analysis:</p>
                                         <div className="overflow-x-auto">

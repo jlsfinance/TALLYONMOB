@@ -3,7 +3,6 @@ import { autoTable } from 'jspdf-autotable';
 import {extractVoucherExtendedDetails, buildInvoiceMetaPairs, formatItemSubLine, formatShortDate} from './tallyDetails.mjs';
 import {printFields,visibleReferences} from './invoicePreferences.mjs';
 import {getInvoiceTheme} from './invoiceThemes.mjs';
-import {summaryHsn} from './invoiceMasterFields.mjs';
 import {numberToWords} from './amountInWords.mjs';
 
 // The original Classic renderer is shared by normal and customised exports.
@@ -332,14 +331,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
     tableColumns.push({ header: 'Amount', dataKey: 'amount' });
 
     const tableBody = items.map((item, index) => {
-        // Logic to find valid GST Rate: Item Rate > Master Rate > HSN Summary Rate
-        let displayGst = 0;
-        if (Number(item.gst_rate) > 0) {
-            displayGst = Number(item.gst_rate);
-        } else {
-            const hsnMatch = hsnSummary.find(h => h.hsn === summaryHsn(item.hsn_code));
-            if (hsnMatch && hsnMatch.gst_rate > 0) displayGst = hsnMatch.gst_rate;
-        }
+        const displayGst = Number(item.gst_rate) || 0;
         const subLine = formatItemSubLine(item,hidden);
         const descLines = [show('name') && (item.stock_item_name || item.item_name || item.name || 'Item'), subLine].filter(Boolean).join('\n');
         const cessVal = Number(item.cess_rate ?? item.raw_data?.cess_rate ?? 0);

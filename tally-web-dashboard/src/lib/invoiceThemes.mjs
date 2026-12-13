@@ -191,7 +191,6 @@ export function buildThemeDocumentData({
     visibility = {},
     ext,
     themeId,
-    hsnSummary = [],
 }) {
     const docKind = classifyVoucherDocument(invoice, items);
     const parties = buildPartiesModel(invoice, company, ext, docKind);
@@ -227,16 +226,12 @@ export function buildThemeDocumentData({
     if (showCess) columns.push({ key: 'cess', title: 'Cess %', align: 'right' });
     columns.push({ key: 'amount', title: 'Amount', align: 'right' });
 
-    const hsnRateByCode = new Map(
-        (hsnSummary || []).map((row) => [String(row.hsn || ''), Number(row.gst_rate || 0)])
-    );
-
     let totalQty = 0;
     let totalSaved = 0;
     const rows = items.map((item, idx) => {
         const meta = extractItemMeta(item);
         const hsn = item.hsn_code && item.hsn_code !== '-' ? String(item.hsn_code) : '';
-        const itemGst = Number(item.gst_rate) > 0 ? Number(item.gst_rate) : (hsnRateByCode.get(hsn) || 0);
+        const itemGst = visibility.hasGST ? Number(item.gst_rate) || 0 : 0;
         const discPct = Number(item.discount_percent || item.discount || 0);
         const qtyNum = Number(item.quantity || 0);
         const rateNum = Number(item.rate || 0);
