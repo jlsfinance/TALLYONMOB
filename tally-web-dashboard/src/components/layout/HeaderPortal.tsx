@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 interface HeaderPortalProps {
     children: React.ReactNode;
-    type: 'title' | 'actions' | 'search' | 'filters' | 'details';
+    type: 'title' | 'actions' | 'search' | 'filters';
     /** Skip the mobile header slot (pages that already render their own mobile header). */
     desktopOnly?: boolean;
 }
@@ -13,9 +13,15 @@ export const HeaderPortal: React.FC<HeaderPortalProps> = ({ children, type, desk
     const [mobileTarget, setMobileTarget] = useState<HTMLElement | null>(null);
 
     useEffect(() => {
-        const slot = `header-${type}`;
-        const el = type === 'details' ? null : document.getElementById(slot);
-        const mobileEl = desktopOnly ? null : document.getElementById(`${slot}-mobile`);
+        const desktopId = type === 'title' ? 'header-title' :
+            type === 'actions' ? 'header-actions' :
+                type === 'search' ? 'header-search' : 'header-filters';
+        const mobileId = type === 'title' ? 'header-title-mobile' :
+            type === 'search' ? 'header-search-mobile' :
+                type === 'filters' ? 'header-filters-mobile' : 'header-actions-mobile';
+
+        const el = document.getElementById(desktopId);
+        const mobileEl = desktopOnly ? null : document.getElementById(mobileId);
         setTarget(el);
         setMobileTarget(mobileEl);
 
@@ -58,7 +64,7 @@ export const HeaderPortal: React.FC<HeaderPortalProps> = ({ children, type, desk
             }
         }
         return () => { hiddenElements.forEach(({ element, previous }) => { element.style.display = previous; }); };
-    }, [type, desktopOnly]);
+    }, [type]);
 
     if (!target && !mobileTarget) return null;
 

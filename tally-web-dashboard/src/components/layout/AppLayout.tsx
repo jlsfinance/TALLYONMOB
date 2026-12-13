@@ -648,7 +648,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 </SafeLink>
                             </div>
                         </div>
-                        {location.pathname.startsWith('/invoice/') && <div id="header-details-mobile" />}
                     </header>
                 )}
 
