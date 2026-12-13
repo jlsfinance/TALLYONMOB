@@ -1,7 +1,10 @@
 import { useRef } from 'react';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { PageSearch } from '@/components/shared/PageSearch';
-import { loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { historyQuery, ledgerCache } from '@/lib/ledgerQueries';
+import { useProgressiveList } from '@/hooks/useProgressiveList';
+import { loadLedgerItems, reconcileLedgerPeriod, loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
 import { extractPartyDetails } from '@/lib/tallyDetails.mjs';
 import { cleanPhoneNumber } from '@/lib/whatsappInvoice';
 import { ReminderDialog } from '@/components/reminders/ReminderDialog';
@@ -74,8 +77,8 @@ function LedgerDetail() {
     const [exporting, setExporting] = useState(false);
 
     // Items and Notes Data
-    const [itemsSold, setItemsSold] = useState<PartyTransactedItem[]>([]);
-    const [itemsPurchased, setItemsPurchased] = useState<PartyTransactedItem[]>([]);
+    const queryClient = useQueryClient();
+    const [loadedPeriod, setLoadedPeriod] = useState('');
     const [itemsViewType, setItemsViewType] = useState<'sold' | 'purchased'>('sold');
     const [itemsDetailScreen, setItemsDetailScreen] = useState<'sold' | 'purchased' | null>(null);
     const [voucherSummary, setVoucherSummary] = useState<Record<string, number>>({});
@@ -103,6 +106,7 @@ function LedgerDetail() {
     const periodTo = customDateRange.to || fyDates.to;
     const partyDetails = useMemo(() => extractPartyDetails(ledger), [ledger]);
 
+    const periodKey = JSON.stringify([periodFrom, periodTo]);
     // 1. Fetch Ledger & Transactions
     const ledgerRequest = useRef(0);
     const [calculationNote,setCalculationNote] = useState('');
@@ -112,43 +116,51 @@ function LedgerDetail() {
         setLoading(true);
 
         try {
-            // Ledger Master - supports both UUID and Party Name
-            const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');
-            let ledgerData: any = null;
+            const ledgerData = await queryClient.fetchQuery({
+                ...ledgerCache,
+                queryKey: ['ledger-master', user?.id, selectedCompany.id, id],
+                queryFn: async () => {
+                    // Ledger Master - supports both UUID and Party Name
+                    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');
+                    let ledgerData: any = null;
 
-            if (isUUID) {
-                const { data } = await supabase
-                    .from('ledgers')
-                    .select('*')
-                    .eq('id', id)
-                    .eq('company_id', selectedCompany.id)
-                    .eq('is_deleted', false)
-                    .maybeSingle();
-                ledgerData = data;
-            }
+                    if (isUUID) {
+                        const { data, error } = await supabase
+                            .from('ledgers')
+                            .select('*')
+                            .eq('id', id)
+                            .eq('company_id', selectedCompany.id)
+                            .eq('is_deleted', false)
+                            .maybeSingle();
+                        if (error) throw error;
+                        ledgerData = data;
+                    }
 
-            if (!ledgerData && !isUUID) {
-                const decodedName = decodeURIComponent(id).trim();
-                const { data, error } = await supabase.from('ledgers').select('*')
-                    .eq('company_id', selectedCompany.id).eq('is_deleted', false)
-                    .ilike('name', decodedName.replace(/[\\%_]/g, '\\$&')).maybeSingle();
-                if (error) throw error;
-                ledgerData = data;
-            }
-            if (!ledgerData && isUUID) throw new Error('Ledger not found for this company');
+                    if (!ledgerData && !isUUID) {
+                        const decodedName = decodeURIComponent(id).trim();
+                        const { data, error } = await supabase.from('ledgers').select('*')
+                            .eq('company_id', selectedCompany.id).eq('is_deleted', false)
+                            .ilike('name', decodedName.replace(/[\\%_]/g, '\\$&')).maybeSingle();
+                        if (error) throw error;
+                        ledgerData = data;
+                    }
+                    if (!ledgerData && isUUID) throw new Error('Ledger not found for this company');
 
-            const targetPartyName = ledgerData?.name || decodeURIComponent(id || '').trim();
+                    const targetPartyName = ledgerData?.name || decodeURIComponent(id || '').trim();
 
-            if (!ledgerData) {
-                ledgerData = {
-                    id: id,
-                    name: targetPartyName,
-                    company_id: selectedCompany.id,
-                    parent_group: 'Sundry Debtors',
-                    opening_balance: null,
-                    closing_balance: null
-                };
-            }
+                    if (!ledgerData) {
+                        ledgerData = {
+                            id: id,
+                            name: targetPartyName,
+                            company_id: selectedCompany.id,
+                            parent_group: 'Sundry Debtors',
+                            opening_balance: null,
+                            closing_balance: null
+                        };
+                    }
+                    return ledgerData;
+                },
+            });
             if (request !== ledgerRequest.current) return;
             setLedger(ledgerData);
             const parsedDetails = extractPartyDetails(ledgerData);
@@ -165,7 +177,8 @@ function LedgerDetail() {
                 setNotes((prev) => (prev ? prev : syncedNotes));
             }
 
-            const statement = await loadLedgerPeriod(supabase, selectedCompany.id, targetPartyName,
+            const history = await queryClient.fetchQuery(historyQuery(supabase, user?.id, selectedCompany.id, ledgerData.name));
+            const statement = reconcileLedgerPeriod(history.vouchers, history.entries,
                 ledgerData.opening_balance, periodFrom, periodTo, ledgerData.current_balance ?? ledgerData.closing_balance, ledgerData.synced_at);
             if (request !== ledgerRequest.current) return;
             const gap = statement.reconciliationGap;
@@ -176,6 +189,7 @@ function LedgerDetail() {
                     ? 'Difference at end of synced history: ' + formatCurrency(Math.abs(gap)) : '',
             ].filter(Boolean).join(' '));
             const allVouchers = [...statement.transactions].reverse();
+            setLoadedPeriod(periodKey);
             setTransactions(allVouchers);
             setOpeningBalance(statement.opening);
             setOpeningVerified(statement.openingVerified);
@@ -197,9 +211,6 @@ function LedgerDetail() {
                 summaryMap[v.voucher_type] = (summaryMap[v.voucher_type] || 0) + amt;
             });
             setVoucherSummary(summaryMap);
-
-            // Load Items sold/purchased in background
-            loadItemsSummary(allVouchers);
         } catch (err: any) {
             if (request !== ledgerRequest.current) return;
             setLedger(null);
@@ -208,7 +219,7 @@ function LedgerDetail() {
         } finally {
             if (request === ledgerRequest.current) setLoading(false);
         }
-    }, [id, selectedCompany?.id, periodFrom, periodTo]);
+    }, [id, user?.id, selectedCompany?.id, periodFrom, periodTo, periodKey, queryClient]);
 
     useEffect(() => {
         loadLedgerDetails();
@@ -229,152 +240,119 @@ function LedgerDetail() {
         return { qty: Math.abs(Number(rawQty) || 0), unit: rawUnit || 'PAIR' };
     };
 
-    // Load Items Summary (Sold & Purchased)
-    const loadItemsSummary = async (voucherRows: any[]) => {
-        if (!selectedCompany?.id || voucherRows.length === 0) return;
+    const itemQuery = useQuery({
+        ...ledgerCache,
+        queryKey: ['ledger-items', user?.id, selectedCompany?.id, id, periodKey],
+        enabled: !!ledger && !loading && loadedPeriod === periodKey && (activeTab === 'items' || !!itemsDetailScreen),
+        queryFn: async () => {
+            const { stockEntries, rawById } = await loadLedgerItems(supabase, selectedCompany.id, transactions);
+            const voucherRows = transactions.map(v => ({ ...v, raw_data: rawById.get(v.id) }));
+            const entriesByVoucher = new Map<string, any[]>();
+            stockEntries.forEach(e => {
+                const key = String(e.voucher_id);
+                if (!entriesByVoucher.has(key)) entriesByVoucher.set(key, []);
+                entriesByVoucher.get(key)!.push(e);
+            });
 
-        const voucherMap = new Map<string, any>();
-        const lookupIds: string[] = [];
+            const soldMap: Record<string, PartyTransactedItem> = {};
+            const purchasedMap: Record<string, PartyTransactedItem> = {};
 
-        voucherRows.forEach(v => {
-            if (v.id) {
-                voucherMap.set(String(v.id), v);
-                lookupIds.push(String(v.id));
-            }
-            if (v.voucher_id) {
-                voucherMap.set(String(v.voucher_id), v);
-                lookupIds.push(String(v.voucher_id));
-            }
-        });
+            voucherRows.forEach(v => {
+                const vType = String(v.voucher_type || '').toLowerCase();
+                const isSales = vType.includes('sale') || vType.includes('delivery');
+                const isPurchase = vType.includes('purchase') || vType.includes('receipt note');
 
-        let stockEntries: any[] = [];
-        try {
-            if (lookupIds.length > 0) {
-                const uniqueLookupIds = Array.from(new Set(lookupIds));
-                const chunks: string[][] = [];
-                for (let i = 0; i < uniqueLookupIds.length; i += 50) {
-                    chunks.push(uniqueLookupIds.slice(i, i + 50));
+                if (!isSales && !isPurchase) return;
+
+                const targetMap = isPurchase ? purchasedMap : soldMap;
+                const vDate = v.voucher_date || '';
+                const vNum = v.voucher_number || v.id;
+
+                let rawItems = entriesByVoucher.get(String(v.id)) || entriesByVoucher.get(String(v.voucher_id)) || [];
+
+                if (rawItems.length === 0) {
+                    if (Array.isArray(v.items) && v.items.length > 0) {
+                        rawItems = v.items;
+                    } else if (Array.isArray(v.inventory_entries) && v.inventory_entries.length > 0) {
+                        rawItems = v.inventory_entries;
+                    } else if (v.raw_data) {
+                        try {
+                            const parsed = typeof v.raw_data === 'string' ? JSON.parse(v.raw_data) : v.raw_data;
+                            rawItems = parsed.inventory_entries || parsed.items || parsed.inventoryEntries || parsed.stock_entries || [];
+                        } catch (_) { }
+                    }
                 }
 
-                const results = await Promise.all(
-                    chunks.map(chunk =>
-                        supabase
-                            .from('voucher_stock_entries')
-                            .select('*')
-                            .eq('company_id', selectedCompany.id)
-                            .in('voucher_id', chunk)
-                    )
-                );
+                (rawItems || []).forEach((item: any) => {
+                    const rawName = item.stock_item_name || item.item_name || item.name || item.StockItemName || 'Item';
+                    const name = String(rawName).trim();
+                    if (!name) return;
 
-                results.forEach(res => {
-                    if (res.data) stockEntries.push(...res.data);
+                    const { qty, unit } = parseQtyAndUnit(
+                        item.quantity ?? item.Quantity ?? item.actual_qty ?? item.billed_qty ?? item.qty,
+                        item.unit || item.Unit || item.uom
+                    );
+
+                    const rawRate = Number(item.rate ?? item.Rate ?? item.unit_price ?? 0);
+                    const rawAmount = Math.abs(Number(item.amount ?? item.Amount ?? (qty * rawRate)));
+                    const calculatedRate = rawRate > 0 ? rawRate : (qty > 0 ? rawAmount / qty : 0);
+
+                    if (!targetMap[name]) {
+                        targetMap[name] = {
+                            name,
+                            totalQty: 0,
+                            totalAmount: 0,
+                            unit: unit || 'PAIR',
+                            lastDate: vDate,
+                            lastRate: calculatedRate,
+                            avgRate: 0,
+                            entries: []
+                        };
+                    }
+
+                    const existing = targetMap[name];
+                    existing.totalQty += qty;
+                    existing.totalAmount += rawAmount;
+                    if (unit && (!existing.unit || existing.unit === 'units' || existing.unit === 'PAIR')) {
+                        existing.unit = unit;
+                    }
+
+                    if (!existing.lastDate || (vDate && new Date(vDate) > new Date(existing.lastDate))) {
+                        existing.lastDate = vDate;
+                        existing.lastRate = calculatedRate;
+                    }
+
+                    existing.entries.push({
+                        voucherId: v.id,
+                        voucherNumber: String(vNum),
+                        voucherType: v.voucher_type,
+                        date: vDate,
+                        qty,
+                        rate: calculatedRate,
+                        unit: unit || existing.unit,
+                        amount: rawAmount
+                    });
                 });
-            }
-        } catch (e) {
-            console.warn('voucher_stock_entries fetch error:', e);
-        }
+            });
 
-        const entriesByVoucher = new Map<string, any[]>();
-        stockEntries.forEach(e => {
-            const key = String(e.voucher_id);
-            if (!entriesByVoucher.has(key)) entriesByVoucher.set(key, []);
-            entriesByVoucher.get(key)!.push(e);
-        });
-
-        const soldMap: Record<string, PartyTransactedItem> = {};
-        const purchasedMap: Record<string, PartyTransactedItem> = {};
-
-        voucherRows.forEach(v => {
-            const vType = String(v.voucher_type || '').toLowerCase();
-            const isSales = vType.includes('sale') || vType.includes('delivery');
-            const isPurchase = vType.includes('purchase') || vType.includes('receipt note');
-
-            if (!isSales && !isPurchase) return;
-
-            const targetMap = isPurchase ? purchasedMap : soldMap;
-            const vDate = v.voucher_date || '';
-            const vNum = v.voucher_number || v.id;
-
-            let rawItems = entriesByVoucher.get(String(v.id)) || entriesByVoucher.get(String(v.voucher_id)) || [];
-
-            if (rawItems.length === 0) {
-                if (Array.isArray(v.items) && v.items.length > 0) {
-                    rawItems = v.items;
-                } else if (Array.isArray(v.inventory_entries) && v.inventory_entries.length > 0) {
-                    rawItems = v.inventory_entries;
-                } else if (v.raw_data) {
-                    try {
-                        const parsed = typeof v.raw_data === 'string' ? JSON.parse(v.raw_data) : v.raw_data;
-                        rawItems = parsed.inventory_entries || parsed.items || parsed.inventoryEntries || parsed.stock_entries || [];
-                    } catch (_) { }
-                }
-            }
-
-            (rawItems || []).forEach((item: any) => {
-                const rawName = item.stock_item_name || item.item_name || item.name || item.StockItemName || 'Item';
-                const name = String(rawName).trim();
-                if (!name) return;
-
-                const { qty, unit } = parseQtyAndUnit(
-                    item.quantity ?? item.Quantity ?? item.actual_qty ?? item.billed_qty ?? item.qty,
-                    item.unit || item.Unit || item.uom
-                );
-
-                const rawRate = Number(item.rate ?? item.Rate ?? item.unit_price ?? 0);
-                const rawAmount = Math.abs(Number(item.amount ?? item.Amount ?? (qty * rawRate)));
-                const calculatedRate = rawRate > 0 ? rawRate : (qty > 0 ? rawAmount / qty : 0);
-
-                if (!targetMap[name]) {
-                    targetMap[name] = {
-                        name,
-                        totalQty: 0,
-                        totalAmount: 0,
-                        unit: unit || 'PAIR',
-                        lastDate: vDate,
-                        lastRate: calculatedRate,
-                        avgRate: 0,
-                        entries: []
+            const finalizeItems = (map: Record<string, PartyTransactedItem>): PartyTransactedItem[] => {
+                return Object.values(map).map(item => {
+                    const avgRate = item.totalQty > 0 ? (item.totalAmount / item.totalQty) : item.lastRate;
+                    return {
+                        ...item,
+                        avgRate
                     };
-                }
-
-                const existing = targetMap[name];
-                existing.totalQty += qty;
-                existing.totalAmount += rawAmount;
-                if (unit && (!existing.unit || existing.unit === 'units' || existing.unit === 'PAIR')) {
-                    existing.unit = unit;
-                }
-
-                if (!existing.lastDate || (vDate && new Date(vDate) > new Date(existing.lastDate))) {
-                    existing.lastDate = vDate;
-                    existing.lastRate = calculatedRate;
-                }
-
-                existing.entries.push({
-                    voucherId: v.id,
-                    voucherNumber: String(vNum),
-                    voucherType: v.voucher_type,
-                    date: vDate,
-                    qty,
-                    rate: calculatedRate,
-                    unit: unit || existing.unit,
-                    amount: rawAmount
                 });
-            });
-        });
+            };
 
-        const finalizeItems = (map: Record<string, PartyTransactedItem>): PartyTransactedItem[] => {
-            return Object.values(map).map(item => {
-                const avgRate = item.totalQty > 0 ? (item.totalAmount / item.totalQty) : item.lastRate;
-                return {
-                    ...item,
-                    avgRate
-                };
-            });
-        };
-
-        setItemsSold(finalizeItems(soldMap));
-        setItemsPurchased(finalizeItems(purchasedMap));
-    };
+            return { sold: finalizeItems(soldMap), purchased: finalizeItems(purchasedMap) };
+        },
+    });
+    const itemsSold = itemQuery.data?.sold ?? [];
+    const itemsPurchased = itemQuery.data?.purchased ?? [];
+    const itemState = itemQuery.isError
+        ? <button className="p-5" onClick={() => itemQuery.refetch()}>Could not load items. Retry</button>
+        : itemQuery.isLoading ? <PageSkeleton /> : null;
 
     // Calculate Closing Balance & Statistics
     const {
@@ -536,6 +514,7 @@ function LedgerDetail() {
                 setPhoneError(result.error);
                 return;
             }
+            queryClient.removeQueries({ queryKey: ['ledger-master', user?.id, selectedCompany.id] });
             setLedger((prev: any) => prev ? { ...prev, phone: result.phone } : prev);
             setShowPhoneModal(false);
             if (result.queueError) {
@@ -617,7 +596,7 @@ function LedgerDetail() {
         const tid = v.id || v.voucher_id;
         if (tid) {
             navigate(`/invoice/${encodeURIComponent(tid)}`, {
-                state: { voucher: v, from: `/ledgers/${id}` }
+                state: { voucher: { ...v, company_id: selectedCompany.id }, from: `/ledgers/${id}` }
             });
         }
     };
@@ -626,6 +605,20 @@ function LedgerDetail() {
         <LedgerPhoneSyncStatus update={phoneUpdates.getStatus(ledger)}
             onRetry={update => phoneUpdates.retryPhone(ledger.id, update)} />
     );
+
+    const list = useProgressiveList(filteredTransactions, JSON.stringify([
+        'ledger', user?.id, selectedCompany?.id, id, periodKey, typeFilter, searchQuery,
+    ]));
+    const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 768px)').matches);
+    useEffect(() => {
+        const media = window.matchMedia('(min-width: 768px)');
+        const update = () => setDesktop(media.matches);
+        media.addEventListener('change', update);
+        return () => media.removeEventListener('change', update);
+    }, []);
+    const moreRows = list.hasMore && <div ref={list.sentinelRef} className="text-center">
+        <button onClick={list.loadMore} className="p-3">Show more ({list.visible.length} / {filteredTransactions.length})</button>
+    </div>;
 
     if (loading) {
         return (
@@ -645,6 +638,7 @@ function LedgerDetail() {
     }
 
     if (itemsDetailScreen) {
+        if (itemState) return <><button className="p-4" onClick={() => setItemsDetailScreen(null)}>Back to ledger</button>{itemState}</>;
         return (
             <PartyItemsBreakdownView
                 partyName={ledger.name}
@@ -929,7 +923,7 @@ function LedgerDetail() {
 
                         {/* Transaction Cards List */}
                         <div className="ledger-detail-list pb-6">
-                            {filteredTransactions.map(v => {
+                            {!desktop && list.visible.map(v => {
                                 const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
                                 const isReceipt = v.voucher_type === 'Receipt';
                                 const isPurchase = v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice';
@@ -984,6 +978,7 @@ function LedgerDetail() {
                                     </div>
                                 );
                             })}
+                            {!desktop && moreRows}
                         </div>
                     </div>
                 )}
@@ -991,7 +986,7 @@ function LedgerDetail() {
                 {/* Tab: ITEMS */}
                 {activeTab === 'items' && (
                     <div className="mx-4 mt-3 rounded-2xl overflow-hidden border border-[#1E2B38] bg-[#0B1118]">
-                        <PartyItemsBreakdownView
+                        {itemState || <PartyItemsBreakdownView
                             partyName={ledger.name}
                             initialType={itemsSold.length === 0 && itemsPurchased.length > 0 ? 'purchased' : itemsViewType}
                             itemsSold={itemsSold}
@@ -1000,7 +995,7 @@ function LedgerDetail() {
                             isStandalone={false}
                             onBack={() => setActiveTab('ledger')}
                             navigate={navigate}
-                        />
+                        />}
                     </div>
                 )}
 
@@ -1465,7 +1460,7 @@ function LedgerDetail() {
 
                         {/* 5. Desktop Transactions Rows (Cards) */}
                         <div className="space-y-2.5">
-                            {filteredTransactions.map(v => {
+                            {desktop && list.visible.map(v => {
                                 const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
                                 const isReceipt = v.voucher_type === 'Receipt';
                                 const isPurchase = v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice';
@@ -1525,6 +1520,7 @@ function LedgerDetail() {
                                     </div>
                                 );
                             })}
+                            {desktop && moreRows}
                         </div>
                     </div>
                 )}
@@ -1532,7 +1528,7 @@ function LedgerDetail() {
                 {/* Tab 2: ITEMS (Desktop) */}
                 {activeTab === 'items' && (
                     <div className="rounded-2xl overflow-hidden border border-[#1E2B38] bg-[#0B1118]">
-                        <PartyItemsBreakdownView
+                        {itemState || <PartyItemsBreakdownView
                             partyName={ledger.name}
                             initialType={itemsSold.length === 0 && itemsPurchased.length > 0 ? 'purchased' : itemsViewType}
                             itemsSold={itemsSold}
@@ -1541,7 +1537,7 @@ function LedgerDetail() {
                             isStandalone={false}
                             onBack={() => setActiveTab('ledger')}
                             navigate={navigate}
-                        />
+                        />}
                     </div>
                 )}
 

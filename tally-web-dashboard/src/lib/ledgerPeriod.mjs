@@ -48,9 +48,41 @@ export function calculateLedgerPeriod(vouchers, entries, masterOpening, from, to
 }
 
 export async function loadLedgerPeriod(db, companyId, ledgerName, masterOpening, from, to, masterClosing = null, syncedAt = null) {
+  const { vouchers, entries } = await loadLedgerHistory(db, companyId, ledgerName);
+  return reconcileLedgerPeriod(vouchers, entries, masterOpening, from, to, masterClosing, syncedAt);
+}
+
+// Keep REST URLs short and cap concurrent requests even for large bank accounts.
+async function readBatches(ids, read) {
+  const rows = [];
+  for (let offset = 0; offset < ids.length; offset += 225) {
+    const requests = [];
+    for (let i = offset; i < Math.min(offset + 225, ids.length); i += 75) {
+      requests.push(read(ids.slice(i, i + 75)));
+    }
+    for (const { data, error } of await Promise.all(requests)) {
+      if (error) throw error;
+      rows.push(...(data ?? []));
+    }
+  }
+  return rows;
+}
+
+export async function loadLedgerItems(db, companyId, vouchers) {
+  const ids = [...new Set(vouchers.filter(v => /sale|delivery|purchase|receipt note/i.test(v.voucher_type)).map(v => v.id))];
+  const stockEntries = await readBatches(ids, chunk => readAllPages(() =>
+    db.from('voucher_stock_entries').select('voucher_id,stock_item_name,quantity,unit,rate,amount')
+      .eq('company_id', companyId).eq('is_deleted', false).in('voucher_id', chunk).order('id')));
+  const covered = new Set(stockEntries.map(row => row.voucher_id));
+  const fallback = await readBatches(ids.filter(id => !covered.has(id)), chunk =>
+    db.from('vouchers').select('id,raw_data').eq('company_id', companyId).eq('is_deleted', false).in('id', chunk));
+  return { stockEntries, rawById: new Map(fallback.map(row => [row.id, row.raw_data])) };
+}
+
+export async function loadLedgerHistory(db, companyId, ledgerName) {
   // Escape LIKE metacharacters while matching the full ledger name case-insensitively.
   const exactName = ledgerName.replace(/[\\%_]/g, '\\$&');
-  const vouchersQuery = () => db.from('vouchers').select('*').eq('company_id', companyId)
+  const vouchersQuery = () => db.from('vouchers').select('id,voucher_date,voucher_number,voucher_type,total_amount,grand_total,is_cancelled,is_optional,party_name').eq('company_id', companyId)
     .eq('is_deleted', false).order('id');
   const [entries, primary] = await Promise.all([
     readAllPages(() => db.from('voucher_ledger_entries').select('id,voucher_id,amount,is_debit')
@@ -60,14 +92,11 @@ export async function loadLedgerPeriod(db, companyId, ledgerName, masterOpening,
   if (entries.error || primary.error) throw entries.error || primary.error;
   const vouchers = new Map(primary.data.map(row => [row.id, row]));
   const linked = [...new Set(entries.data.map(row => row.voucher_id))].filter(id => id && !vouchers.has(id));
-  for (let start = 0; start < linked.length; start += 100) {
-    const { data, error } = await vouchersQuery().in('id', linked.slice(start, start + 100));
-    if (error) throw error;
-    for (const row of data ?? []) vouchers.set(row.id, row);
-  }
+  const additional = await readBatches(linked, chunk => vouchersQuery().in('id', chunk));
+  for (const row of additional) vouchers.set(row.id, row);
   const ordered = [...vouchers.values()].sort((a, b) =>
     a.voucher_date.localeCompare(b.voucher_date) || a.id.localeCompare(b.id));
-  return reconcileLedgerPeriod(ordered, entries.data, masterOpening, from, to, masterClosing, syncedAt);
+  return { vouchers: ordered, entries: entries.data };
 }
 
 // Fiscal-year estimates stay provisional unless movements reconcile to Tally.

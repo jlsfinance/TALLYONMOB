@@ -1,3 +1,4 @@
+import { historyQuery } from '@/lib/ledgerQueries';
 import { PageSearch } from '@/components/shared/PageSearch';
 import {masterNameKey} from '../lib/invoiceMasterFields.mjs';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
@@ -32,7 +33,7 @@ function formatCompact(amount: number) {
 }
 
 export default function LedgersPage() {
-    const { selectedCompany, can } = useAuth() as any;
+    const { selectedCompany, can, user } = useAuth() as any;
     const canExportReport = typeof can === 'function' ? can('Reports:Export') : true;
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -41,6 +42,12 @@ export default function LedgersPage() {
     const [sortBy, setSortBy] = useState<SortOption>('name-asc');
     const { selectedFY: selectedFy, fyDates } = useFY();
     const queryClient = useQueryClient();
+    const openLedger = (ledger: { id: string; name: string }) => {
+        if (selectedCompany?.id && ledger.name) {
+            void queryClient.prefetchQuery(historyQuery(supabase, user?.id, selectedCompany.id, ledger.name));
+        }
+        navigate(`/ledgers/${ledger.id}`);
+    };
     const mobilePartyListRef = useRef<HTMLDivElement>(null);
     const [partyTransactions, setPartyTransactions] = useState<Record<string, any[]>>({});
     const [showSearch, setShowSearch] = useState(false);
@@ -556,7 +563,7 @@ export default function LedgersPage() {
                                                     : 'Party is queued for Tally sync.');
                                                 return;
                                             }
-                                            navigate(`/ledgers/${ledger.id}`);
+                                            openLedger(ledger);
                                         }}
                                     >
                                         <div className="grid grid-cols-[1fr_130px_140px_110px_90px] gap-3 px-4 py-3 items-center">
@@ -671,7 +678,7 @@ export default function LedgersPage() {
                                                                 : 'Party is queued for Tally sync.');
                                                             return;
                                                         }
-                                                        navigate(`/ledgers/${ledger.id}`);
+                                                        openLedger(ledger);
                                                     }}
                                                 >
                                                     {/* Top Row: Name and Balance */}
