@@ -911,24 +911,37 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             <HeaderPortal type="title">
                 <div className="invoice-header-title flex items-center gap-1.5 min-w-0">
                     <button type="button" className="invoice-preview-back" aria-label="Back" onClick={() => navigate(backTarget)}><ArrowLeft size={18} /></button>
-                    <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-nowrap">
-                        <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none whitespace-nowrap">{kind.isAccountingVoucher ? vchDocTitle : 'Invoice'} #{invoice?.invoice_number}</h1>
-                        <div className="hidden md:flex items-center gap-1.5 shrink-0">
-                            <TallyPushBadge narration={invoice?.narration} />
-                            <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
+                    <div className="invoice-header-identity min-w-0">
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-nowrap">
+                                <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none whitespace-nowrap">{kind.isAccountingVoucher ? vchDocTitle : 'Invoice'} #{invoice?.invoice_number}</h1>
+                                <div className="hidden md:flex items-center gap-1.5 shrink-0">
+                                    <TallyPushBadge narration={invoice?.narration} />
+                                    <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                <p className="hidden md:block text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest">{invoice?.voucher_type} - {formatDate(invoice?.invoice_date)}</p>
+                                <div className="flex md:hidden items-center gap-1.5">
+                                    <TallyPushBadge narration={invoice?.narration} />
+                                    <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
+                                </div>
+                            </div>
                         </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                        <p className="hidden md:block text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest">{invoice?.voucher_type} - {formatDate(invoice?.invoice_date)}</p>
-                        <div className="flex md:hidden items-center gap-1.5">
-                            <TallyPushBadge narration={invoice?.narration} />
-                            <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
-                        </div>
-                    </div>
+                        <strong className="invoice-header-total md:hidden">{formatCurrency(invoice.net_amount)}</strong>
                     </div>
                 </div>
             </HeaderPortal>
+
+            {isMobile && <HeaderPortal type="details">
+                <div className="invoice-header-details">
+                    <div className="invoice-header-party">
+                        <h2 title={invoice.party_ledger_name || 'Cash'}>{invoice.party_ledger_name || 'Cash'}</h2>
+                        {partyPhone}
+                    </div>
+                    <span className="invoice-header-date">{invoice.voucher_type || 'Invoice'} · {formatDate(invoice.invoice_date)}</span>
+                </div>
+            </HeaderPortal>}
 
             <HeaderPortal type="actions">
                 <div className="invoice-header-actions flex items-center gap-1 md:gap-2">
@@ -1005,16 +1018,6 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             )}
 
             {!isMobile && partyPhone}
-            <header className="invoice-preview-details md:hidden print:hidden" aria-label="Invoice details">
-                <div className="invoice-preview-party">
-                    <h2>{invoice.party_ledger_name || 'Cash'}</h2>
-                    {isMobile && partyPhone}
-                </div>
-                <div className="invoice-preview-amount">
-                    <strong>{formatCurrency(invoice.net_amount)}</strong>
-                    <span>{invoice.voucher_type || 'Invoice'} · {formatDate(invoice.invoice_date)}</span>
-                </div>
-            </header>
             {/* Universal Document Preview (Scales for Mobile) */}
             <div className="invoice-preview-document w-full flex justify-center items-start overflow-x-auto pt-2">
                 <div className="relative w-full">
