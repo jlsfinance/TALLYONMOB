@@ -1,17 +1,16 @@
-import { useRef } from 'react';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { historyQuery, ledgerCache, masterQuery } from '@/lib/ledgerQueries';
+import { cachedLedgerPeriod, historyQuery, ledgerCache, LedgerNotFound, masterQuery, openedLedgerCacheTime } from '@/lib/ledgerQueries';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
-import { adjacentLedgerYear, loadLedgerItems, reconcileLedgerPeriod, loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
+import { adjacentLedgerYear, loadLedgerItems, loadLedgerPeriod } from '@/lib/ledgerPeriod.mjs';
 import { extractPartyDetails } from '@/lib/tallyDetails.mjs';
 import { cleanPhoneNumber } from '@/lib/whatsappInvoice';
 import { ReminderDialog } from '@/components/reminders/ReminderDialog';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
 import './LedgerDetailPage.css';
 import { PartyItemsBreakdownView, PartyTransactedItem } from '@/components/ledger/PartyItemsBreakdownView';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFY } from '@/contexts/FYContext';
@@ -50,19 +49,23 @@ function LedgerDetail() {
 
     // Core Data State
     const queryClient = useQueryClient();
-    const [ledger, setLedger] = useState<any>(() =>
+    const [directoryParty] = useState(() =>
         queryClient.getQueryData<any[]>(['ledgers', selectedCompany?.id, 'directory', user?.id])
-            ?.find(row => row.id === id) ?? null);
-    const [loadError, setLoadError] = useState(false);
-    const [masterReady, setMasterReady] = useState(false);
-    const [transactions, setTransactions] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+            ?.find(row => row.id === id));
+    const enabled = !!(user?.id && selectedCompany?.id && id);
+    const masterOptions = masterQuery(supabase, user?.id, selectedCompany?.id, id || '');
+    const master = useQuery({ ...masterOptions, cacheTime: openedLedgerCacheTime, enabled });
+    const removed = master.error instanceof LedgerNotFound;
+    const masterReady = !!master.data && !removed;
+    const ledger = removed ? null : master.data ?? directoryParty;
+    const history = useQuery({
+        ...historyQuery(supabase, user?.id, selectedCompany?.id, ledger?.name ?? ''),
+        cacheTime: openedLedgerCacheTime,
+        enabled: enabled && !!ledger?.name,
+    });
     const [activeTab, setActiveTab] = useState<'ledger' | 'items' | 'summary' | 'notes'>('ledger');
     const [searchQuery, setSearchQuery] = useState('');
     const [typeFilter, setTypeFilter] = useState<'all' | 'sales' | 'receipts' | 'purchases' | 'payments'>('all');
-    const [openingBalance, setOpeningBalance] = useState(0);
-    const [openingVerified, setOpeningVerified] = useState(false);
-    const [balanceIssue, setBalanceIssue] = useState<string | null>(null);
 
     const phone = typeof ledger?.phone === 'string' ? ledger.phone.trim() : '';
     const dialablePhone = phone.replace(/[().\s-]/g, '');
@@ -82,9 +85,7 @@ function LedgerDetail() {
     const [exporting, setExporting] = useState(false);
 
     // Items and Notes Data
-    const [loadedPeriod, setLoadedPeriod] = useState('');
     const [itemsDetailScreen, setItemsDetailScreen] = useState<'sold' | 'purchased' | null>(null);
-    const [voucherSummary, setVoucherSummary] = useState<Record<string, number>>({});
     const [notes, setNotes] = useState<string>('');
     const [noteInput, setNoteInput] = useState('');
 
@@ -110,87 +111,76 @@ function LedgerDetail() {
     const partyDetails = useMemo(() => extractPartyDetails(ledger), [ledger]);
 
     const periodKey = JSON.stringify([periodFrom, periodTo]);
-    const ready = !loading && !loadError && loadedPeriod === periodKey;
-    const balanceVerified = ready && openingVerified && !balanceIssue;
+    // Read the last complete statement during the first render, including on Back.
+    // Do not combine a newly refreshed master with a still-pending voucher history.
+    const refreshing = master.isFetching || history.isFetching;
+    const failed = master.isError || history.isError;
+    const last = useRef<{period: string; name: string; statement: ReturnType<typeof cachedLedgerPeriod>} | null>(null);
+    const previous = last.current;
+    const samePeriod = previous?.period === periodKey && previous.name === master.data?.name;
+    const holdPrevious = samePeriod && (refreshing || failed);
+    const statement = !masterReady ? null : holdPrevious ? previous.statement
+        : history.data ? cachedLedgerPeriod(history.data, master.data, periodFrom, periodTo) : null;
+    useEffect(() => {
+        if (statement && !holdPrevious) {
+            last.current = {period: periodKey, name: master.data.name, statement};
+        }
+    }, [statement, holdPrevious, periodKey, master.data]);
+
+    const ready = !!statement;
+    const loadError = failed && !ready;
+    const loading = !ready && !loadError;
+    const canUseBalance = ready && !failed && !refreshing;
+    const openingBalance = statement?.opening ?? 0;
+    const openingVerified = !!statement?.openingVerified;
+    const transactions = useMemo<any[]>(() => statement ? [...statement.transactions].reverse() : [], [statement]);
+    const {voucherSummary, salesCount, receiptsCount, purchasesCount, paymentsCount} = useMemo(() => {
+        const amounts: Record<string, number> = {};
+        let salesCount = 0, receiptsCount = 0, purchasesCount = 0, paymentsCount = 0;
+        for (const v of transactions) {
+            amounts[v.voucher_type] = (amounts[v.voucher_type] || 0) + Math.max(v.ledgerDebit, v.ledgerCredit);
+            if (v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice') salesCount++;
+            if (v.voucher_type === 'Receipt') receiptsCount++;
+            if (v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice') purchasesCount++;
+            if (v.voucher_type === 'Payment') paymentsCount++;
+        }
+        return {voucherSummary: amounts, salesCount, receiptsCount, purchasesCount, paymentsCount};
+    }, [transactions]);
+    const gap = statement?.reconciliationGap;
+    const calculationNote = statement ? [
+        ledger.opening_balance == null ? 'Opening missing. Calculation starts at zero.' : '',
+        'fiscalAnchor' in statement ? 'Opening based on FY starting ' + statement.fiscalAnchor + '.' : '',
+        statement.historyComplete && gap != null && gap !== 0 && ledger.opening_balance != null
+            ? 'Difference at end of synced history: ' + formatCurrency(Math.abs(gap)) : '',
+    ].filter(Boolean).join(' ') : '';
+    const count = statement?.unknown.length ?? 0;
+    const balanceIssue = statement?.masterMismatch
+        ? 'The ledger history does not reconcile with Tally. Refresh the master and vouchers together.'
+        : count === 1 ? 'One voucher is missing verified debit or credit entries.'
+        : count > 1 ? `${count} vouchers are missing verified debit or credit entries.`
+        : !openingVerified ? 'Provisional balance from available entries.' : null;
+    const balanceVerified = ready && openingVerified && !balanceIssue && !failed;
     const balancePlaceholder = loadError ? <span>—</span> : (
         <span role="status" aria-label="Calculating balance" className="ledger-amount-skeleton" />
     );
-    // 1. Fetch Ledger & Transactions
-    const ledgerRequest = useRef(0);
-    const [calculationNote,setCalculationNote] = useState('');
-    const loadLedgerDetails = useCallback(async () => {
-        if (!id || !selectedCompany?.id) return;
-        const request = ++ledgerRequest.current;
-        setLoading(true);
-        setLoadError(false);
-
-        try {
-            const ledgerData = await queryClient.fetchQuery(masterQuery(supabase, user?.id, selectedCompany.id, id));
-            if (request !== ledgerRequest.current) return;
-            setLedger(ledgerData);
-            setMasterReady(true);
-            const parsedDetails = extractPartyDetails(ledgerData);
-            try {
-                const storedLimits = JSON.parse(localStorage.getItem('tallylink_credit_limits') || '{}');
-                if (storedLimits[id || ''] === undefined && parsedDetails.creditLimit > 0) {
-                    setCreditLimit(parsedDetails.creditLimit);
-                }
-            } catch {
-                if (parsedDetails.creditLimit > 0) setCreditLimit(parsedDetails.creditLimit);
-            }
-            const syncedNotes = [parsedDetails.description, parsedDetails.notes].filter(Boolean).join('\n');
-            if (syncedNotes) {
-                setNotes((prev) => (prev ? prev : syncedNotes));
-            }
-
-            const history = await queryClient.fetchQuery(historyQuery(supabase, user?.id, selectedCompany.id, ledgerData.name));
-            const statement = reconcileLedgerPeriod(history.vouchers, history.entries,
-                ledgerData.opening_balance, periodFrom, periodTo, ledgerData.current_balance ?? ledgerData.closing_balance, ledgerData.synced_at);
-            if (request !== ledgerRequest.current) return;
-            const gap = statement.reconciliationGap;
-            setCalculationNote([
-                ledgerData.opening_balance == null ? 'Opening missing. Calculation starts at zero.' : '',
-                'fiscalAnchor' in statement ? 'Opening based on FY starting ' + statement.fiscalAnchor + '.' : '',
-                statement.historyComplete && gap != null && gap !== 0 && ledgerData.opening_balance != null
-                    ? 'Difference at end of synced history: ' + formatCurrency(Math.abs(gap)) : '',
-            ].filter(Boolean).join(' '));
-            const allVouchers = [...statement.transactions].reverse();
-            setLoadedPeriod(periodKey);
-            setTransactions(allVouchers);
-            setOpeningBalance(statement.opening);
-            setOpeningVerified(statement.openingVerified);
-            if (statement.masterMismatch) {
-                setBalanceIssue('The ledger history does not reconcile with Tally. Refresh the master and vouchers together.');
-            } else if (statement.unknown.length > 0) {
-                const count = statement.unknown.length;
-                setBalanceIssue(count === 1
-                    ? 'One voucher is missing verified debit or credit entries.'
-                    : `${count} vouchers are missing verified debit or credit entries.`);
-            } else {
-                setBalanceIssue(statement.openingVerified ? null : 'Provisional balance from available entries.');
-            }
-
-            // Voucher type summary counts
-            const summaryMap: Record<string, number> = {};
-            allVouchers.forEach((v: any) => {
-                const amt = Math.max(v.ledgerDebit, v.ledgerCredit);
-                summaryMap[v.voucher_type] = (summaryMap[v.voucher_type] || 0) + amt;
-            });
-            setVoucherSummary(summaryMap);
-        } catch (err: any) {
-            if (request !== ledgerRequest.current) return;
-            setLoadError(true);
-            console.error('Failed to load ledger details:', err);
-            toast.error(err.message || 'Failed to load ledger');
-        } finally {
-            if (request === ledgerRequest.current) setLoading(false);
-        }
-    }, [id, user?.id, selectedCompany?.id, periodFrom, periodTo, periodKey, queryClient]);
+    const loadLedgerDetails = () => {
+        if (master.isError) void master.refetch();
+        if (history.isError && ledger?.name) void history.refetch();
+    };
 
     useEffect(() => {
-        void loadLedgerDetails();
-        return () => { ledgerRequest.current++; };
-    }, [loadLedgerDetails]);
+        if (!masterReady) return;
+        try {
+            const storedLimits = JSON.parse(localStorage.getItem('tallylink_credit_limits') || '{}');
+            if (storedLimits[id || ''] === undefined && partyDetails.creditLimit > 0) {
+                setCreditLimit(partyDetails.creditLimit);
+            }
+        } catch {
+            if (partyDetails.creditLimit > 0) setCreditLimit(partyDetails.creditLimit);
+        }
+        const syncedNotes = [partyDetails.description, partyDetails.notes].filter(Boolean).join('\n');
+        if (syncedNotes) setNotes(prev => prev || syncedNotes);
+    }, [masterReady, partyDetails, id]);
 
     // Helper to parse quantity and unit cleanly (e.g. "30.00 PAIR" -> 30, "PAIR")
     const parseQtyAndUnit = (rawQty: any, rawUnit?: string) => {
@@ -217,7 +207,7 @@ function LedgerDetail() {
     const itemQuery = useQuery({
         ...ledgerCache,
         queryKey: ['ledger-items', user?.id, selectedCompany?.id, id, periodKey],
-        enabled: !!ledger && ready && (itemsOpen || warmPeriod === periodKey),
+        enabled: !!ledger && canUseBalance && (itemsOpen || warmPeriod === periodKey),
         refetchOnWindowFocus: itemsOpen,
         queryFn: async () => {
             const { stockEntries, rawById } = await loadLedgerItems(supabase, selectedCompany.id, transactions);
@@ -326,7 +316,7 @@ function LedgerDetail() {
     const itemsSold = ready ? itemQuery.data?.sold ?? [] : [];
     const itemsPurchased = ready ? itemQuery.data?.purchased ?? [] : [];
     const retry = <button className="p-3 text-sm text-sky-500" onClick={loadLedgerDetails}>
-        Unable to load ledger entries · Retry
+        {ready ? 'Showing saved balances · Refresh failed · Retry' : 'Unable to load ledger entries · Retry'}
     </button>;
     const itemError = loadError ? retry : ready && itemQuery.isError
         ? <button className="p-5" onClick={() => itemQuery.refetch()}>Could not load items. Retry</button>
@@ -337,47 +327,11 @@ function LedgerDetail() {
             adjacentLedgerYear(previous.from || fyDates.from, direction)),
     };
 
-    // Calculate Closing Balance & Statistics
-    const {
-        closingBalance,
-        totalDebits,
-        totalCredits,
-        salesCount,
-        receiptsCount,
-        purchasesCount,
-        paymentsCount
-    } = useMemo(() => {
-        let debits = 0;
-        let credits = 0;
-        let sCount = 0;
-        let rCount = 0;
-        let pCount = 0;
-        let payCount = 0;
+    const closingBalance = statement?.closing ?? 0;
+    const totalDebits = statement?.debitTotal ?? 0;
+    const totalCredits = statement?.creditTotal ?? 0;
 
-        transactions.forEach((v) => {
-            debits += v.ledgerDebit;
-            credits += v.ledgerCredit;
-
-            if (v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice') sCount++;
-            if (v.voucher_type === 'Receipt') rCount++;
-            if (v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice') pCount++;
-            if (v.voucher_type === 'Payment') payCount++;
-        });
-
-        const closing = (Math.round(openingBalance*100) + Math.round(debits*100) - Math.round(credits*100))/100;
-
-        return {
-            closingBalance: closing,
-            totalDebits: debits,
-            totalCredits: credits,
-            salesCount: sCount,
-            receiptsCount: rCount,
-            purchasesCount: pCount,
-            paymentsCount: payCount,
-        };
-    }, [transactions, openingBalance]);
-
-    const balanceBreakdown = loadError ? retry : (
+    const balanceBreakdown = failed ? retry : (
         <details className="ledger-math">
             <summary>Balance calculation · {periodFrom} – {periodTo}</summary>
             {!ready ? <p role="status">Calculating balances…</p> : <>
@@ -443,7 +397,7 @@ function LedgerDetail() {
     };
 
     const handleWhatsApp = () => {
-        if (!balanceVerified) {
+        if (!canUseBalance || !balanceVerified) {
             toast.error('Verify the ledger balance in Tally before sharing it.');
             return;
         }
@@ -510,8 +464,8 @@ function LedgerDetail() {
                 setPhoneError(result.error);
                 return;
             }
-            queryClient.removeQueries({ queryKey: ['ledger-master', user?.id, selectedCompany.id] });
-            setLedger((prev: any) => prev ? { ...prev, phone: result.phone } : prev);
+            await queryClient.cancelQueries({queryKey: masterOptions.queryKey, exact: true});
+            queryClient.setQueryData(masterOptions.queryKey, (prev: any) => prev ? { ...prev, phone: result.phone } : prev);
             setShowPhoneModal(false);
             if (result.queueError) {
                 toast('Phone saved in app. Tally sync could not be queued.', { icon: '⚠️' });
@@ -705,7 +659,7 @@ function LedgerDetail() {
                         {/* WhatsApp Chat Button */}
                         <button
                             onClick={handleWhatsApp}
-                            disabled={!ready || !partyPhone}
+                            disabled={!canUseBalance || !partyPhone}
                             title={partyPhone ? 'WhatsApp' : 'No phone synced from Tally'}
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-md shrink-0 cursor-pointer active:scale-95 transition-transform disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -772,7 +726,7 @@ function LedgerDetail() {
                     </button>
 
                     <button
-                        disabled={!ready} onClick={handleShareLedger}
+                        disabled={!canUseBalance} onClick={handleShareLedger}
                         className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] flex flex-col items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
                     >
                         <div className="w-9 h-9 rounded-full bg-[#1A2634] text-cyan-400 flex items-center justify-center">
@@ -782,7 +736,7 @@ function LedgerDetail() {
                     </button>
 
                     <button
-                        disabled={!ready} onClick={handleSetReminder}
+                        disabled={!canUseBalance} onClick={handleSetReminder}
                         className="p-3 rounded-2xl bg-[#121B24] border border-[#1E2B38] flex flex-col items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
                     >
                         <div className="w-9 h-9 rounded-full bg-[#1A2634] text-amber-400 flex items-center justify-center">
@@ -1251,7 +1205,7 @@ function LedgerDetail() {
                             <span className="hidden xl:inline">CREATE ENTRY</span>
                         </button>
                         <button
-                            disabled={!ready} onClick={handleShareLedger}
+                            disabled={!canUseBalance} onClick={handleShareLedger}
                             title="Share ledger"
                             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--on-surface)] text-[11px] font-bold hover:bg-[var(--surface-container)] transition-all cursor-pointer"
                         >
@@ -1259,7 +1213,7 @@ function LedgerDetail() {
                             <span className="hidden xl:inline">SHARE</span>
                         </button>
                         <button
-                            disabled={!ready} onClick={handleSetReminder}
+                            disabled={!canUseBalance} onClick={handleSetReminder}
                             title="Set reminder"
                             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--on-surface)] text-[11px] font-bold hover:bg-[var(--surface-container)] transition-all cursor-pointer"
                         >
@@ -1700,7 +1654,7 @@ function LedgerDetail() {
                 <div className="p-4 rounded-2xl bg-[#121B24] border border-[#1E2B38] flex items-center justify-between text-xs shadow-xs">
                     <div className="flex items-center gap-2 text-slate-400">
                         <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                        <span>{ready ? 'Synced with TallyPrime 4.1' : loadError ? 'Unable to load entries' : 'Loading entries…'}</span>
+                        <span>{failed ? (ready ? 'Showing saved balances' : 'Unable to load entries') : ready ? 'Synced with TallyPrime 4.1' : 'Loading entries…'}</span>
                     </div>
 
                     <div className="flex items-center gap-6 font-bold">

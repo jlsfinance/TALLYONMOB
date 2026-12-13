@@ -128,8 +128,12 @@ export function invalidateDashboard(companyId: string) {
     queryClient.invalidateQueries({ queryKey: ['purchases', companyId] });
     queryClient.invalidateQueries({ queryKey: ['daybook', companyId] });
     queryClient.invalidateQueries({ queryKey: ['dashboard-fy-v4', companyId] });
+    invalidatePartyBalances(companyId);
+    queryClient.invalidateQueries({ queryKey: ['stockItems', companyId] });
+}
+
+export function invalidatePartyBalances(companyId: string) {
     queryClient.invalidateQueries({ predicate: q => ['ledger-master','ledger-history','ledger-items'].includes(String(q.queryKey[0])) && q.queryKey[2] === companyId });
     queryClient.invalidateQueries({ queryKey: ['party-recent', companyId] });
     queryClient.invalidateQueries({ queryKey: ['ledgers', companyId] });
-    queryClient.invalidateQueries({ queryKey: ['stockItems', companyId] });
 }

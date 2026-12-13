@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {transform} from 'esbuild';
-import {QueryClient} from '@tanstack/react-query';
+import {QueryClient, QueryObserver} from '@tanstack/react-query';
 import {readDashboardPages,recentByParty} from '../src/lib/dashboardReads.mjs';
 
 import {adjacentLedgerYear, readVisibleLedgers, reconcileLedgerPeriod} from '../src/lib/ledgerPeriod.mjs';
@@ -107,4 +107,56 @@ test('items year arrows update the ledger range across the March cutoff',()=>{
     const ids=range=>reconcileLedgerPeriod(vouchers,entries,0,range.from,range.to).transactions.map(v=>v.id);
     assert.deepEqual(ids(previous),['a']);
     assert.deepEqual(ids(next),['b']);
+});
+
+test('Back reuses the calculated ledger until the period, master or history changes',async()=>{
+    const {cachedLedgerPeriod} = await ledgerQueries();
+    const party={id:'1', name:'Sample', opening_balance:100, current_balance:130};
+    const history={
+        vouchers:[{id:'a',voucher_date:'2025-04-15'},{id:'b',voucher_date:'2026-04-15'}],
+        entries:[{voucher_id:'a',amount:10,is_debit:true},{voucher_id:'b',amount:20,is_debit:true}]
+    };
+    const current=(h=history,p=party)=>cachedLedgerPeriod(h,p,'2026-04-01','2027-03-31');
+    const first=current();
+    assert.deepEqual([first.opening,first.closing],[110,130]);
+    assert.equal(current(history,{...party,phone:'new'}),first);
+    const previous=cachedLedgerPeriod(history,party,'2025-04-01','2026-03-31');
+    assert.deepEqual([previous.opening,previous.closing],[100,110]);
+    assert.equal(current().closing,130);
+    assert.equal(current(history,{...party,opening_balance:0}).closing,30);
+    const updated=current({...history,entries:[history.entries[0],{voucher_id:'b',amount:20,is_debit:false}]});
+    assert.equal(updated.closing,90);
+    assert.equal(updated.masterMismatch,true);
+});
+
+test('reopening a party reads both cached inputs immediately with no fresh requests or scope leaks',async()=>{
+    const {historyQuery,masterQuery,openedLedgerCacheTime} = await ledgerQueries();
+    const client=new QueryClient();
+    const party={id:'10000000-3333-2222-1111-123456789012',name:'Sample'};
+    const db={from(){throw Error('Unexpected network request')}};
+    const master=masterQuery(db,'u','c',party.id);
+    const history=historyQuery(db,'u','c',party.name);
+    try {
+        const data={entries:[],vouchers:[]};
+        client.setQueryData(master.queryKey,party);
+        client.setQueryData(history.queryKey,data);
+        for (const [query,expected] of [[master,party],[history,data]]) {
+            const observer=new QueryObserver(client,{...query,cacheTime:openedLedgerCacheTime});
+            const stop=observer.subscribe(()=>{});
+            assert.equal(observer.getCurrentResult().data,expected);
+            assert.equal(observer.getCurrentResult().isFetching,false);
+            stop();
+            await client.invalidateQueries({queryKey:query.queryKey,exact:true});
+            const again=new QueryObserver(client,{...query,cacheTime:openedLedgerCacheTime});
+            const back=again.getCurrentResult();
+            assert.equal(back.isStale,true);
+            assert.equal(back.data,expected);
+            assert.equal(back.isLoading,false);
+            again.destroy();
+        }
+        for(const [u,c] of [['different','c'],['u','other']]) {
+            assert.equal(client.getQueryData(masterQuery(db,u,c,party.id).queryKey),undefined);
+            assert.equal(client.getQueryData(historyQuery(db,u,c,party.name).queryKey),undefined);
+        }
+    } finally {client.clear()}
 });

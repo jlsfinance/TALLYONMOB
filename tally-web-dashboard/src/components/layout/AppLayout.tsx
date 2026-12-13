@@ -11,7 +11,7 @@ import LanguageSelector from './LanguageSelector';
 import VoucherFab from '../VoucherFab';
 import { CommandPalette } from '../ui/CommandPalette';
 import GlobalSearch from '../GlobalSearch';
-import { prefetchVouchers, prefetchLedgers, prefetchStock, prefetchSales, invalidateDashboard } from '@/lib/prefetch';
+import { prefetchVouchers, prefetchLedgers, prefetchStock, prefetchSales, invalidateDashboard, invalidatePartyBalances } from '@/lib/prefetch';
 import { useFY, getFYDates, getFYStartYear } from '@/contexts/FYContext';
 import { queryClient } from '@/lib/queryClient';
 import { useRealtimeSubscription } from '@/hooks/useRealtime';
@@ -152,6 +152,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }
         if (reportRefreshTimer.current) clearTimeout(reportRefreshTimer.current);
         reportRefreshTimer.current = setTimeout(() => {
+            if (payload?.new?.is_deleted !== true) invalidatePartyBalances(companyId);
             void queryClient.invalidateQueries({ predicate: q => (q.queryKey[0] === 'report-view' && q.queryKey[3] === companyId) || (['stock-snapshot-report', 'report-stock-groups', 'report-stock-group-items'].includes(String(q.queryKey[0])) && q.queryKey[2] === companyId) });
         }, 5000);
     });

@@ -1,6 +1,30 @@
-import { loadLedgerHistory, readVisibleLedgers, canBatchLedger } from './ledgerPeriod.mjs';
+import { reconcileLedgerPeriod, loadLedgerHistory, readVisibleLedgers, canBatchLedger } from './ledgerPeriod.mjs';
 
 export const ledgerCache = { staleTime: 30_000, cacheTime: 180_000, retry: false };
+
+// Retain opened ledgers longer than prefetched rows and detailed item lists.
+export const openedLedgerCacheTime = 15 * 60_000;
+
+export class LedgerNotFound extends Error {}
+
+// The history object belongs to one user/company/party query. Keep just its
+// latest calculation and let it expire with the history (including on logout).
+const statements = new WeakMap<object, {
+    key: string;
+    value: ReturnType<typeof reconcileLedgerPeriod>;
+}>();
+
+export function cachedLedgerPeriod(history: Awaited<ReturnType<typeof loadLedgerHistory>>,
+    ledger: any, from: string, to: string) {
+    const closing = ledger.current_balance ?? ledger.closing_balance;
+    const key = JSON.stringify([ledger.id, ledger.name, ledger.opening_balance, closing, ledger.synced_at, from, to]);
+    const cached = statements.get(history);
+    if (cached?.key === key) return cached.value;
+    const value = reconcileLedgerPeriod(history.vouchers, history.entries, ledger.opening_balance,
+        from, to, closing, ledger.synced_at);
+    statements.set(history, {key, value});
+    return value;
+}
 
 export function historyQuery(db: any, userId: string, companyId: string, name: string) {
     return {
@@ -39,7 +63,7 @@ export function masterQuery(supabase: any, userId: string, companyId: string, id
                 if (error) throw error;
                 ledgerData = data;
             }
-            if (!ledgerData && isUUID) throw new Error('Ledger not found for this company');
+            if (!ledgerData && isUUID) throw new LedgerNotFound('Ledger not found for this company');
 
             const targetPartyName = ledgerData?.name || decodeURIComponent(id || '').trim();
 
