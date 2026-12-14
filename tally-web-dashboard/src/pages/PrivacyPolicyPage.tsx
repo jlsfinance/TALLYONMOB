@@ -1,3 +1,4 @@
+import { siteOrigin } from '../config/searchPages.mjs';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Database, FileText, LockKeyhole, Mail, ShieldCheck, Trash2 } from 'lucide-react';
 import SEO from '../components/common/SEO';
@@ -8,7 +9,7 @@ const email = import.meta.env.VITE_SUPPORT_EMAIL || 'lovneetrathi@gmail.com';
 
 export default function PrivacyPolicyPage() {
     return <div className="privacy-page">
-        <SEO title="Privacy Policy | SYNCORA TallyOnMobile" description="Learn how SYNCORA handles account, Tally and business data, and how to request account deletion." canonical="https://tallyonmob.vercel.app/privacy" ogUrl="https://tallyonmob.vercel.app/privacy" />
+        <SEO title="Privacy Policy | SYNCORA TallyOnMobile" description="Learn how SYNCORA handles account, Tally and business data, and how to request account deletion." canonical={siteOrigin + '/privacy'} ogUrl={siteOrigin + '/privacy'} />
         <header className="privacy-header"><Link to="/" className="privacy-brand"><SyncoraBrand theme="light" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={17} /></Link><Link to="/account-deletion" className="privacy-header-link">Delete account <ArrowRight size={15}/></Link></header>
         <main className="privacy-main">
             <div className="privacy-hero"><div><span className="privacy-kicker">YOUR DATA & YOUR CHOICES</span><h1>Privacy at SYNCORA</h1><p>How SYNCORA TallyOnMobile collects and uses information when you use our mobile app, web dashboard and Tally PC connector.</p><div className="privacy-meta">Last updated: 29 October 2026</div></div><div className="privacy-hero-icon"><ShieldCheck size={38}/></div></div>

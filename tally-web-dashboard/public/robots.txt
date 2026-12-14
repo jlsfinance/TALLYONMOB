@@ -20,4 +20,4 @@ User-agent: Google-Extended
 Allow: /
 Disallow: /api/
 
-Sitemap: https://tallyonmob.vercel.app/sitemap.xml
+Sitemap: https://tallyonmob.com/sitemap.xml

@@ -1,3 +1,4 @@
+import { siteOrigin } from '../config/searchPages.mjs';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Mail, Phone, ExternalLink, Menu, X, ChevronRight, BookOpen, Scale } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -28,7 +29,7 @@ export default function LegalTemplatePage() {
             <SEO
                 title={`${page.title} | SYNCORA Legal Portal`}
                 description={page.executiveSummary}
-                canonical={`https://tallyonmob.vercel.app/legal/${slug}`}
+                canonical={`${siteOrigin}/legal/${slug}`}
                 schema={{
                     "@context": "https://schema.org",
                     "@type": "Article",

@@ -194,7 +194,7 @@ namespace TallySyncApp.Models
         public string WhatsAppPhoneNumberId { get; set; } = string.Empty;
         public bool AutoSendPartyWhatsApp { get; set; } = true;
         public string PartyWhatsAppVoucherTypes { get; set; } = "Sales, Receipt, Credit Note, Payment";
-        public string LicencePurchaseUrl { get; set; } = "https://tallyonmob.vercel.app/subscription";
+        public string LicencePurchaseUrl { get; set; } = "https://tallyonmob.com/subscription";
         public bool StartWithWindows { get; set; } = true;
     }
 

@@ -3,9 +3,9 @@
 > Syncora is an independent mobile and web dashboard for viewing synced TallyPrime and Tally.ERP 9 company data. Install Syncora Connector on the Windows PC running Tally, then review vouchers, party ledgers, Trial Balance, Profit & Loss, Balance Sheet, stock summaries and automated WhatsApp PDFs from Android or any browser.
 
 ## Common tasks
-- [Find a customer or supplier ledger](https://tallyonmob.vercel.app/resources/tally-customer-supplier-ledger-lookup)
-- [Select the correct statement dates](https://tallyonmob.vercel.app/resources/tally-ledger-pdf-date-range)
-- [Check a first sync](https://tallyonmob.vercel.app/resources/first-tallyprime-sync-verification)
+- [Find a customer or supplier ledger](https://tallyonmob.com/resources/tally-customer-supplier-ledger-lookup)
+- [Select the correct statement dates](https://tallyonmob.com/resources/tally-ledger-pdf-date-range)
+- [Check a first sync](https://tallyonmob.com/resources/first-tallyprime-sync-verification)
 
 ## Product
 - View company vouchers, full-range Day Book, party ledgers, FIFO outstandings, Trial Balance, period-accurate P&L and Balance Sheet on mobile or desktop browsers.
@@ -17,25 +17,25 @@
 - Tally, TallyPrime, and Tally.ERP 9 are trademarks of their respective owners. SYNCORA works alongside Tally and does not replace it.
 
 ## Public pages
-- [Overview](https://tallyonmob.vercel.app/): Features, how it works, pricing summary and FAQs.
-- [Product overview](https://tallyonmob.vercel.app/product-overview): What Syncora does, where it runs, and which TallyPrime data users can review.
-- [Pricing](https://tallyonmob.vercel.app/pricing): INR per-account plans (₹159/mo, ₹599/6-mo, ₹999/yr), 90-day trial and FAQs.
-- [TallyPrime setup](https://tallyonmob.vercel.app/guides/tallyprime-setup): Windows connector setup and first sync.
-- [Party ledgers on mobile](https://tallyonmob.vercel.app/guides/tally-ledger-on-mobile): Find party transactions, filter by date and export a ledger PDF.
-- [Tally WhatsApp automation](https://tallyonmob.vercel.app/guides/tally-whatsapp-automation): Auto-send voucher PDFs and 8 PM business summaries on WhatsApp.
-- [Tally reports on mobile](https://tallyonmob.vercel.app/guides/tally-reports-on-mobile): Period-accurate P&L, Balance Sheet, Trial Balance, Day Book and GST summaries.
-- [Tally.ERP 9 on mobile](https://tallyonmob.vercel.app/guides/tally-erp-9-on-mobile): Access legacy Tally.ERP 9 companies from phone and web without upgrading Tally.
-- [Sync troubleshooting](https://tallyonmob.vercel.app/guides/tally-sync-troubleshooting): Fix missing companies, Error Code 6000, Memory Access Violation crashes, and stale data.
-- [For accountants](https://tallyonmob.vercel.app/for-accountants): Client review workflow and how to request a demo.
-- [Resources](https://tallyonmob.vercel.app/resources): Short checklists and guides for reviewing synced Tally data.
-- [Syncora vs LiveKeeping](https://tallyonmob.vercel.app/vs/livekeeping): Comparison table, pricing, trial and data access.
-- [Syncora vs Biz Analyst](https://tallyonmob.vercel.app/vs/bizanalyst): Per-account vs per-device pricing, web browser access and workflows compared.
-- [Support](https://tallyonmob.vercel.app/support): Help with setup and account issues.
-- [Contact](https://tallyonmob.vercel.app/contact): Demo and support requests.
-- [About](https://tallyonmob.vercel.app/about): Information about the product.
-- [Security](https://tallyonmob.vercel.app/security): Account protections and responsible disclosure.
-- [Trust center](https://tallyonmob.vercel.app/trust-center): Privacy, security, billing and support policies.
-- [Privacy](https://tallyonmob.vercel.app/privacy): How account, Tally and business data is handled.
-- [Terms](https://tallyonmob.vercel.app/terms): Terms for the website, mobile app and Windows connector.
-- [Refund policy](https://tallyonmob.vercel.app/refund): Cancellations, refunds and billing disputes.
-- [Account deletion](https://tallyonmob.vercel.app/account-deletion): Request deletion of an account and its data.
+- [Overview](https://tallyonmob.com/): Features, how it works, pricing summary and FAQs.
+- [Product overview](https://tallyonmob.com/product-overview): What Syncora does, where it runs, and which TallyPrime data users can review.
+- [Pricing](https://tallyonmob.com/pricing): INR per-account plans (₹159/mo, ₹599/6-mo, ₹999/yr), 90-day trial and FAQs.
+- [TallyPrime setup](https://tallyonmob.com/guides/tallyprime-setup): Windows connector setup and first sync.
+- [Party ledgers on mobile](https://tallyonmob.com/guides/tally-ledger-on-mobile): Find party transactions, filter by date and export a ledger PDF.
+- [Tally WhatsApp automation](https://tallyonmob.com/guides/tally-whatsapp-automation): Auto-send voucher PDFs and 8 PM business summaries on WhatsApp.
+- [Tally reports on mobile](https://tallyonmob.com/guides/tally-reports-on-mobile): Period-accurate P&L, Balance Sheet, Trial Balance, Day Book and GST summaries.
+- [Tally.ERP 9 on mobile](https://tallyonmob.com/guides/tally-erp-9-on-mobile): Access legacy Tally.ERP 9 companies from phone and web without upgrading Tally.
+- [Sync troubleshooting](https://tallyonmob.com/guides/tally-sync-troubleshooting): Fix missing companies, Error Code 6000, Memory Access Violation crashes, and stale data.
+- [For accountants](https://tallyonmob.com/for-accountants): Client review workflow and how to request a demo.
+- [Resources](https://tallyonmob.com/resources): Short checklists and guides for reviewing synced Tally data.
+- [Syncora vs LiveKeeping](https://tallyonmob.com/vs/livekeeping): Comparison table, pricing, trial and data access.
+- [Syncora vs Biz Analyst](https://tallyonmob.com/vs/bizanalyst): Per-account vs per-device pricing, web browser access and workflows compared.
+- [Support](https://tallyonmob.com/support): Help with setup and account issues.
+- [Contact](https://tallyonmob.com/contact): Demo and support requests.
+- [About](https://tallyonmob.com/about): Information about the product.
+- [Security](https://tallyonmob.com/security): Account protections and responsible disclosure.
+- [Trust center](https://tallyonmob.com/trust-center): Privacy, security, billing and support policies.
+- [Privacy](https://tallyonmob.com/privacy): How account, Tally and business data is handled.
+- [Terms](https://tallyonmob.com/terms): Terms for the website, mobile app and Windows connector.
+- [Refund policy](https://tallyonmob.com/refund): Cancellations, refunds and billing disputes.
+- [Account deletion](https://tallyonmob.com/account-deletion): Request deletion of an account and its data.

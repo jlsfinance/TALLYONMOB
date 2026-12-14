@@ -47,7 +47,7 @@ function Protect-ClientConfig($node) {
 Protect-ClientConfig $config
 $config.SyncSettings.SyncOwnerId = ''
 $config.UpdateSettings.CurrentVersion = $version
-$config.SyncSettings.LicencePurchaseUrl = 'https://tallyonmob.vercel.app/subscription'
+$config.SyncSettings.LicencePurchaseUrl = 'https://tallyonmob.com/subscription'
 $config | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $configPath -Encoding utf8
 
 # Bundle portable node.exe and clean Baileys node_modules into whatsapp-notifier

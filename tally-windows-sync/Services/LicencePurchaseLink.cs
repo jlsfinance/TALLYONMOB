@@ -4,7 +4,7 @@ namespace TallySyncApp.Services;
 
 public static class LicencePurchaseLink
 {
-    public const string ProjectSubscriptionUrl = "https://tallyonmob.vercel.app/subscription";
+    public const string ProjectSubscriptionUrl = "https://tallyonmob.com/subscription";
     public const string LocalSubscriptionUrl = "http://127.0.0.1:3011/subscription";
     public static string Resolve(string? configured, bool isDebug)
     {

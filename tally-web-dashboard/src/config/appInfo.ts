@@ -1,4 +1,5 @@
-const siteUrl = (import.meta.env.VITE_APP_SITE_URL || 'https://tallyonmob.vercel.app').replace(/\/$/, '');
+import { siteOrigin } from './searchPages.mjs';
+const siteUrl = (import.meta.env.VITE_APP_SITE_URL || siteOrigin).replace(/\/$/, '');
 
 export const APP_INFO = {
     name: 'Syncora',

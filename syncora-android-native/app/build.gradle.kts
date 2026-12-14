@@ -24,7 +24,7 @@ android {
             "SUPABASE_ANON_KEY",
             "\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBmcW1xcGJvb213dHhneWZxbnNuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzNjE5OTcsImV4cCI6MjA5NjkzNzk5N30.pgs5CbFK7h9T2YNqtHk5VKQLYgtv_CSKsYNdOaaN7u0\""
         )
-        buildConfigField("String", "APP_SITE_URL", "\"https://tallyonmob.vercel.app\"")
+        buildConfigField("String", "APP_SITE_URL", "\"https://tallyonmob.com\"")
     }
 
     buildTypes {

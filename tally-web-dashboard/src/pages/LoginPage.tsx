@@ -1,3 +1,4 @@
+import { siteOrigin } from '../config/searchPages.mjs';
 import './EntryScreens.css';
 import './LoginVisual.css';
 import { useState } from 'react';
@@ -176,7 +177,7 @@ export default function LoginPage() {
 
     return (
         <main className="entry-screen login-screen syncora-login">
-            <SEO title={isLogin ? 'Sign In | SYNCORA — Free Tally Community & Cloud' : 'Create Account | SYNCORA — Free Tally Community & Cloud'} description="Sign in to SYNCORA TallyOnMobile. Access your Tally data on mobile and web." canonical="https://tallyonmob.vercel.app/login" />
+            <SEO title={isLogin ? 'Sign In | SYNCORA — Free Tally Community & Cloud' : 'Create Account | SYNCORA — Free Tally Community & Cloud'} description="Sign in to SYNCORA TallyOnMobile. Access your Tally data on mobile and web." canonical={siteOrigin + '/login'} />
             <div className="entry-topbar"><div className="entry-brand"><SyncoraBrand theme="auto" subtitle="TALLY ON MOBILE" iconSize={38} wordmarkHeight={17} /></div><button type="button" className="entry-theme" onClick={toggleTheme} aria-label="Toggle theme">{isDark ? <Sun size={18}/> : <Moon size={18}/>}</button></div>
             <div className="login-layout">
                 <section className="login-intro"><span className="entry-eyebrow">YOUR BUSINESS, CONNECTED</span><h1>Your Tally, wherever you work.</h1><p>Access your Tally data, reports and business insights from one place.</p><div className="login-features"><span><CheckCircle2 size={16}/> Real-time Tally sync</span><span><CheckCircle2 size={16}/> Reports and GST insights</span><span><CheckCircle2 size={16}/> Mobile and desktop access</span></div></section>

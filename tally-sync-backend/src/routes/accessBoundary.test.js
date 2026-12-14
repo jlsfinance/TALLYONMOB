@@ -139,8 +139,8 @@ test('keeps signed Razorpay webhooks independent of login', async () => {
 
 test('bounds general JSON requests and returns CORS headers only for allowed origins', async () => {
     await request(app).post('/api/v1/ai/query').send({ query: 'x'.repeat(140000) }).expect(413);
-    const allowed = await request(app).get('/').set('Origin', 'https://tallyonmob.vercel.app');
+    const allowed = await request(app).get('/').set('Origin', 'https://tallyonmob.com');
     const denied = await request(app).get('/').set('Origin', 'https://untrusted.example');
-    expect(allowed.headers['access-control-allow-origin']).toBe('https://tallyonmob.vercel.app');
+    expect(allowed.headers['access-control-allow-origin']).toBe('https://tallyonmob.com');
     expect(denied.headers['access-control-allow-origin']).toBeUndefined();
 });

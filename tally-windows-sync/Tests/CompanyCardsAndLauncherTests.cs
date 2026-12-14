@@ -118,8 +118,8 @@ namespace TallySyncApp.Tests
         public void TallyProcessLauncher_BuildWebDashboardUrl_HandlesReleaseDebugAndCompanyId()
         {
             Assert.Equal(
-                "https://tallyonmob.vercel.app/?companyId=comp%201",
-                TallyProcessLauncher.BuildWebDashboardUrl("https://tallyonmob.vercel.app/subscription", "comp 1", isDebug: false));
+                "https://tallyonmob.com/?companyId=comp%201",
+                TallyProcessLauncher.BuildWebDashboardUrl("https://tallyonmob.com/subscription", "comp 1", isDebug: false));
 
             Assert.Equal(
                 "http://127.0.0.1:3011/",

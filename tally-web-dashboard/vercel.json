@@ -27,6 +27,16 @@
             ]
         }
     ],
+    "redirects": [
+        {"source":"/", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/", "permanent":true},
+        {"source":"/:page(resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/:page", "permanent":true},
+        {"source":"/resources/:path+", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/resources/:path*", "permanent":true},
+        {"source":"/guides/:path+", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/guides/:path*", "permanent":true},
+        {"source":"/vs/:path+", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/vs/:path*", "permanent":true},
+        {"source":"/sitemap.xml", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/sitemap.xml", "permanent":true},
+        {"source":"/robots.txt", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/robots.txt", "permanent":true},
+        {"source":"/llms.txt", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/llms.txt", "permanent":true}
+    ],
     "rewrites": [
         {
             "source": "/api/connector-download",

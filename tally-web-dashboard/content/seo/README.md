@@ -1,6 +1,6 @@
 # Syncora SEO workflow
 
-OpenSEO holds keyword research, crawl audits and Search Console reporting. Use the India / English project for tallyonmob.vercel.app. Compare actual Search Console impressions and clicks after the Google account is linked. Keyword-tool volumes are estimates. Related variants can share a volume.
+OpenSEO holds keyword research, crawl audits and Search Console reporting. Use the India / English project for tallyonmob.com. Compare actual Search Console impressions and clicks after the Google account is linked. Keyword-tool volumes are estimates. Related variants can share a volume.
 
 ## Editorial calendar
 

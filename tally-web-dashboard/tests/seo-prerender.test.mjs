@@ -171,3 +171,23 @@ test('public search bots have access and the AI reference matches product behavi
     assert.equal(page.mainEntity['@id'],app['@id']);
     assert.ok(home.includes(app.installUrl));
 });
+
+test('the public domain is consistent in discovery files, social previews and schema', () => {
+    assert.equal(siteOrigin, 'https://tallyonmob.com');
+    const read = file => readFileSync(resolve(distDir, file), 'utf8');
+    for (const file of ['sitemap.xml', 'robots.txt', 'llms.txt', 'index.html', 'app-shell.html']) {
+        assert.doesNotMatch(read(file), /vercel\.app|__SYNCORA_SITE_ORIGIN__/, file);
+    }
+    assert.deepEqual(read('robots.txt').split(/\r?\n/).filter(line => /^sitemap:/i.test(line)), ['Sitemap: ' + siteOrigin + '/sitemap.xml']);
+    const urls = [...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+    assert.equal(new Set(urls).size, urls.length);
+    for (const url of urls) {
+        assert.equal(new URL(url).origin, siteOrigin);
+        const html = readFileSync(htmlPathFor(url), 'utf8');
+        assert.doesNotMatch(html, /tallyonmob\.vercel\.app|__SYNCORA_SITE_ORIGIN__/, url);
+        assert.ok(html.includes('property="og:url" content="' + url + '"'), url);
+        for (const key of ['og:image', 'twitter:image']) {
+            assert.ok(html.includes('"' + key + '" content="' + siteOrigin + '/syncora-social.png"'), url);
+        }
+    }
+});

@@ -1,3 +1,4 @@
+import { siteOrigin } from '../config/searchPages.mjs';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Mail } from 'lucide-react';
 import SEO from '../components/common/SEO';
@@ -9,7 +10,7 @@ const subject = encodeURIComponent('SYNCORA account deletion request');
 const body = encodeURIComponent('Hello,\n\nI would like to request deletion of my SYNCORA TallyOnMobile account and associated data.\n\nRegistered email: \nCompany name (optional): \n\nPlease let me know the verification steps.');
 
 export default function AccountDeletionPage() {
-    return <div className="privacy-page"><SEO title="Account Deletion | SYNCORA TallyOnMobile" description="Request deletion of your SYNCORA TallyOnMobile account and associated data." canonical="https://tallyonmob.vercel.app/account-deletion" ogUrl="https://tallyonmob.vercel.app/account-deletion"/>
+    return <div className="privacy-page"><SEO title="Account Deletion | SYNCORA TallyOnMobile" description="Request deletion of your SYNCORA TallyOnMobile account and associated data." canonical={siteOrigin + '/account-deletion'} ogUrl={siteOrigin + '/account-deletion'}/>
         <header className="privacy-header"><Link to="/" className="privacy-brand"><SyncoraBrand theme="light" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={17} /></Link><Link to="/privacy" className="privacy-header-link"><ArrowLeft size={15}/> Privacy policy</Link></header>
         <main className="privacy-main"><div className="privacy-hero"><div><span className="privacy-kicker">YOUR ACCOUNT, YOUR CHOICE</span><h1>Request account deletion</h1><p>You can ask us to delete your SYNCORA TallyOnMobile account and associated data by email. You do not need to sign in to make a request.</p><div className="privacy-meta">Last updated: 29 October 2026</div></div><div className="privacy-hero-icon"><Mail size={36}/></div></div>
             <section className="privacy-delete"><div><span className="privacy-kicker">START A REQUEST</span><h2>Email our support team</h2><p>Send your request from your registered email address. Include your company name if useful, and tell us that you want to delete your account and associated data. Never include your password.</p></div><a className="privacy-button" href={`mailto:${email}?subject=${subject}&body=${body}`}><Mail size={17}/> Email deletion request <ArrowRight size={16}/></a></section>

@@ -1,3 +1,4 @@
+import { siteOrigin } from '../config/searchPages.mjs';
 import { supabase } from '@/lib/insforge';
 
 export interface RbacMembership {
@@ -122,7 +123,7 @@ export const rbacService = {
         if (data?.status === 'invited' && data?.invitation_id) {
             const redirectTo = typeof window !== 'undefined'
                 ? `${window.location.origin}/login`
-                : 'https://tallyonmob.vercel.app/login';
+                : siteOrigin + '/login';
             const { data: fnData, error: fnError } = await supabase.functions.invoke('rbac-send-invite', {
                 body: {
                     invitationId: data.invitation_id,
@@ -148,7 +149,7 @@ export const rbacService = {
     async resendInvitation(invitationId: string): Promise<{ success: boolean; email: string; emailSent: boolean }> {
         const redirectTo = typeof window !== 'undefined'
             ? `${window.location.origin}/login`
-            : 'https://tallyonmob.vercel.app/login';
+            : siteOrigin + '/login';
         const { data: fnData, error: fnError } = await supabase.functions.invoke('rbac-send-invite', {
             body: {
                 invitationId,

@@ -51,7 +51,7 @@ async function sendInviteEmailViaAuth(db, { email, fullName, companyId, role, re
             redirectTo.startsWith('http://127.0.0.1')
         )
             ? redirectTo
-            : 'https://tallyonmob.vercel.app/login';
+            : 'https://tallyonmob.com/login';
 
         const { error } = await db.auth.admin.inviteUserByEmail(email, {
             redirectTo: safeRedirect,

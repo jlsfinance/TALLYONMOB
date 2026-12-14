@@ -6,7 +6,7 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const DEFAULT_REDIRECT = 'https://tallyonmob.vercel.app/login';
+const DEFAULT_REDIRECT = 'https://tallyonmob.com/login';
 
 function jsonResponse(payload: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -19,7 +19,8 @@ function jsonResponse(payload: Record<string, unknown>, status = 200) {
 }
 
 const ALLOWED_REDIRECT_ORIGINS = new Set([
-  'https://tallyonmob.vercel.app',
+  'https://tallyonmob.com',
+  'https://tallyonmob.vercel.app', // Keep existing app sessions working during migration.
   'https://syncoraa.com',
   'https://www.syncoraa.com',
 ]);

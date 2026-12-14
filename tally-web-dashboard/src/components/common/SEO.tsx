@@ -56,7 +56,7 @@ export default function SEO({
 
         // Canonical
         {
-            const canonicalHref = canonical || new URL(window.location.pathname, 'https://tallyonmob.vercel.app').href;
+            const canonicalHref = canonical || new URL(window.location.pathname, siteOrigin).href;
             let link: HTMLLinkElement | null = document.querySelector("link[rel='canonical']");
             if (!link) {
                 link = document.createElement('link');

@@ -33,7 +33,7 @@ export function createSubscriptionHandler(getDependencies = dependencies) {
     return async function handler(req, res) {
         res.setHeader('Cache-Control', 'no-store');
         try {
-            const { pathname, searchParams } = new URL(req.url, 'https://tallyonmob.vercel.app');
+            const { pathname, searchParams } = new URL(req.url, 'https://tallyonmob.com');
             const route = searchParams.get('route') || pathname.replace(/^\/api\/v1\/subscriptions\/?/, '');
             const { db, service } = getDependencies();
             if (route === 'availability' && req.method === 'GET') {

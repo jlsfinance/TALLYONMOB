@@ -1,4 +1,4 @@
-export const siteOrigin = 'https://tallyonmob.vercel.app';
+export const siteOrigin = 'https://tallyonmob.com';
 export const socialImage = siteOrigin + '/syncora-social.png';
 
 export const searchPages = {

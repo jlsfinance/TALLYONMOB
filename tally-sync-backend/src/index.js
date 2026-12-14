@@ -9,7 +9,8 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 const allowedOrigins = new Set([
-    'https://tallyonmob.vercel.app',
+    'https://tallyonmob.com',
+    'https://tallyonmob.vercel.app', // Keep existing app sessions working during migration.
     ...(process.env.NODE_ENV !== 'production' ? ['http://localhost:5173', 'http://127.0.0.1:5173'] : []),
     ...[process.env.FRONTEND_URL, ...(process.env.CORS_ALLOWED_ORIGINS || process.env.ALLOWED_ORIGINS || '').split(',')]
         .filter(Boolean).map(origin => origin.trim().replace(/\/$/, '')),

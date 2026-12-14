@@ -59,7 +59,7 @@ class SubscriptionPayments {
         const existing = await this.api('/payment_links?reference_id=' + encodeURIComponent(order.id));
         let link = existing.items?.find(item => item.reference_id === order.id);
         if (!link) {
-            const returnUrl = new URL(this.env.SUBSCRIPTION_RETURN_URL || 'https://tallyonmob.vercel.app/subscription');
+            const returnUrl = new URL(this.env.SUBSCRIPTION_RETURN_URL || 'https://tallyonmob.com/subscription');
             if (returnUrl.protocol !== 'https:' && !(['127.0.0.1','localhost'].includes(returnUrl.hostname) && this.env.NODE_ENV !== 'production')) throw new PaymentError('Payment return URL is not configured');
             returnUrl.searchParams.set('checkout', order.id);
             link = await this.api('/payment_links', {

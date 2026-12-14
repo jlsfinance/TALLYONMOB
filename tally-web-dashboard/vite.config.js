@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'url'
 import path from 'path'
 import tallySyncHandler from './api/tally/sync.js'
-import { searchPages } from './src/config/searchPages.mjs'
+import { searchPages, siteOrigin } from './src/config/searchPages.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -40,6 +40,10 @@ export default defineConfig(({ mode }) => {
         plugins: [
             tallyApiDevPlugin(),
             react(),
+            {
+                name: 'syncora-public-origin',
+                transformIndexHtml: html => html.replaceAll('__SYNCORA_SITE_ORIGIN__', siteOrigin),
+            },
             VitePWA({
                 registerType: 'autoUpdate',
                 injectRegister: null,

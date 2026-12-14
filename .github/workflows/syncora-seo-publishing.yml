@@ -76,7 +76,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
         run: |
           set -euo pipefail
-          origin='https://tallyonmob.vercel.app'
+          origin='https://tallyonmob.com'
           expected="$(cat tally-web-dashboard/dist/seo-content-revision.txt)"
           current="$(curl --silent --show-error --max-time 20 --fail "$origin/seo-content-revision.txt" || true)"
           if [ "$expected" = "$current" ]; then
@@ -90,12 +90,12 @@ jobs:
           staged="$(vercel curl /seo-content-revision.txt --deployment "$deployment" --token "$VERCEL_TOKEN" -- --silent --show-error --fail)"
           test "$staged" = "$expected"
           sitemap="$(vercel curl /sitemap.xml --deployment "$deployment" --token "$VERCEL_TOKEN" -- --silent --show-error --fail)"
-          printf '%s' "$sitemap" | grep -Fq '<loc>https://tallyonmob.vercel.app/resources</loc>'
+          printf '%s' "$sitemap" | grep -Fq '<loc>https://tallyonmob.com/resources</loc>'
           vercel promote "$deployment" --yes --token "$VERCEL_TOKEN"
           for attempt in 1 2 3 4 5; do
             current="$(curl --silent --show-error --fail --max-time 20 "$origin/seo-content-revision.txt" || true)"
             if [ "$current" = "$expected" ]; then
-              echo 'Verified the new SEO revision on tallyonmob.vercel.app.'
+              echo 'Verified the new SEO revision on tallyonmob.com.'
               exit 0
             fi
             sleep 5
