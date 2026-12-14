@@ -158,11 +158,31 @@ function articleShell({ path, title, description, body, isArticle = false, categ
         '<main><h1>' + escapeHtml(title) + '</h1><p class="intro">' + escapeHtml(description) + '</p>' +
         body +
         '<section class="cta-box" aria-label="Try Syncora"><h2>Try Syncora free for 90 days</h2><p>Connect TallyPrime or Tally.ERP 9 to review vouchers, party ledgers and financial reports, and share invoice PDFs via WhatsApp on mobile and web.</p><div class="cta-actions"><a class="cta-primary" href="/login">Start 90-day free trial</a><a class="cta-secondary" href="/api/connector-download">Download Windows Connector</a><a class="cta-secondary" href="/pricing">See plans (₹159/mo)</a></div></section>' +
-        '</main><footer><a href="/">Home</a><a href="/product-overview">Product overview</a><a href="/guides/tally-whatsapp-automation">WhatsApp automation</a><a href="/guides/tally-reports-on-mobile">Tally reports on mobile</a><a href="/vs/livekeeping">Syncora vs LiveKeeping</a><a href="/vs/bizanalyst">Syncora vs Biz Analyst</a><a href="/for-accountants">For CAs</a><a href="/trust-center">Trust center</a></footer></body></html>';
+        '</main><footer><a href="/">Home</a><a href="/product-overview">Product overview</a><a href="/guides/tally-whatsapp-automation">WhatsApp automation</a><a href="/guides/tally-reports-on-mobile">Tally reports on mobile</a><a href="/vs/livekeeping">Syncora vs LiveKeeping</a><a href="/vs/bizanalyst">Syncora vs Biz Analyst</a><a href="/for-accountants">For CAs</a><a href="/about">About Syncora</a><a href="/trust-center">Trust center</a></footer></body></html>';
 }
 
 // Keep approved source articles intact. These labels apply to published pages only.
-const ledgerSnippets = {
+const articleSnippets = {
+    "livekeeping-vs-biz-analyst-vs-syncora": [
+        "LiveKeeping vs Biz Analyst vs Syncora for Tally on Mobile",
+        "Compare Tally mobile apps for checking party balances, sending ledger PDFs, syncing multiple companies and estimating your subscription cost."
+    ],
+    "review-customer-dues-after-sync": [
+        "How to Check a Tally Receipt Before Calling a Customer",
+        "Check the customer ledger, receipt date and latest sync before following up on an overdue Tally invoice. Avoid asking for a payment already recorded."
+    ],
+    "same-tally-voucher-number-different-entries": [
+        "Why Two Tally Vouchers Can Have the Same Number",
+        "Find the right voucher when a Tally number repeats. Compare the company, voucher type, financial year, date and amount before reporting a duplicate."
+    ],
+    "syncora-dashboard-stale-data-check": [
+        "Why Your Syncora Dashboard Shows Old Tally Data",
+        "Check the last completed sync, selected company and reporting period when your Tally dashboard on mobile shows an older sales or stock figure."
+    ],
+    "tally-review-handoff-checklist": [
+        "Tally Review Checklist for Bookkeepers and Accountants",
+        "Hand off a Tally review with the company name, reporting period, last sync time and voucher references so the next reviewer can reproduce your figures."
+    ],
     "tally-customer-supplier-ledger-lookup": [
         "How to Find a Customer or Supplier Ledger in Tally",
         "Find the right party ledger in Tally when names look alike. Check the company, opening balance and a known transaction before sharing a statement."
@@ -181,7 +201,7 @@ const ledgerSnippets = {
     ],
     "compare-tally-ledger-opening-closing-balance": [
         "Tally Ledger Opening and Closing Balances Explained",
-        "Trace a balance difference in a Tally ledger. Compare opening and closing figures for the same dates and review debit and credit entries against the other ledger."
+        "Check your Tally ledger balance using opening balance, debits and credits. See how statement dates change the closing figure and trace a mismatch."
     ],
     "compare-voucher-and-party-ledger": [
         "How to Match a Tally Voucher to a Party Ledger",
@@ -193,6 +213,30 @@ const ledgerSnippets = {
     ]
 };
 
+// Group tasks that a reader is likely to perform together, regardless of publication order.
+const readingLists = [
+    ['tallyprime-company-selection-checklist', 'syncora-company-missing', 'multi-company-tally-review-checklist', 'first-tallyprime-sync-verification'],
+    ['syncora-connector-run-checklist', 'enable-tally-odbc-port-9000', 'tally-memory-access-violation-fix', 'syncora-connector-version-support', 'tally-replace-windows-connector-pc'],
+    ['check-tally-voucher-after-sync', 'check-sync-after-tally-voucher-edit', 'same-tally-voucher-number-different-entries', 'syncora-support-missing-voucher-report'],
+    ['tally-financial-year-voucher-filter', 'verify-tally-day-book-totals', 'check-tally-reports-before-month-end-review', 'tally-sync-as-of-time-accounting-report'],
+    ['syncora-dashboard-stale-data-check', 'tally-sync-running-vs-completed', 'check-syncora-stock-on-phone', 'track-stock-item-name-matches'],
+    ['tally-customer-supplier-ledger-lookup', 'compare-voucher-and-party-ledger', 'tally-credit-note-ledger-check', 'review-customer-dues-after-sync'],
+    ['check-customer-ledger-pdf-before-sending', 'tally-ledger-pdf-date-range', 'compare-tally-ledger-opening-closing-balance', 'customer-ledger-month-end-checklist'],
+    ['livekeeping-vs-biz-analyst-vs-syncora', 'tallyprime-android-web-workflow', 'syncora-accountant-client-review', 'tally-review-handoff-checklist'],
+];
+
+function relatedReading(article, published) {
+    const list = readingLists.find(group => group.includes(article.slug)) ?? [];
+    const peers = list.map(slug => published.get(slug)).filter(item => item && item !== article);
+    if (peers.length < 2) {
+        for (const item of published.values()) {
+            if (item !== article && item.category === article.category && !peers.includes(item)) peers.push(item);
+            if (peers.length >= 2) break;
+        }
+    }
+    return peers.map(item => '<li><a href="/resources/' + item.slug + '">' + escapeHtml(item.title) + '</a></li>').join('');
+}
+
 function productLinks(slug) {
     if (slug === 'tally-customer-supplier-ledger-lookup') {
         return '<section><h2>What if the party appears in Parties but is missing during voucher entry?</h2>' +
@@ -202,7 +246,9 @@ function productLinks(slug) {
     }
     const feature = slug.includes('ledger')
         ? '<a href="/guides/tally-ledger-on-mobile">check party balances and download ledger PDFs</a>'
-        : /setup|sync|odbc|connect/.test(slug)
+        : /voucher|credit-note/.test(slug)
+            ? '<a href="/guides/tally-invoice-pdf-on-mobile">preview and share an invoice PDF</a>'
+            : /setup|sync-|odbc|connect|company-selection|android-web/.test(slug)
             ? '<a href="/guides/tallyprime-setup">connect TallyPrime to your phone</a>'
             : '<a href="/guides/tally-reports-on-mobile">review reports from your phone</a>';
     return '<p>Using <a href="/">Tally on mobile</a>? Learn how to ' + feature +
@@ -211,10 +257,12 @@ function productLinks(slug) {
 
 export function renderResourcePages(articles) {
     articles = articles.map(article => {
-        const snippet = ledgerSnippets[article.slug];
+        const snippet = articleSnippets[article.slug];
         return snippet ? { ...article, title: snippet[0], description: snippet[1] } : article;
     });
+    const published = new Map(articles.map(article => [article.slug, article]));
     const resourceLinks = [
+        '/guides/tally-invoice-pdf-on-mobile',
         '/guides/tallyprime-setup',
         '/guides/tally-ledger-on-mobile',
         '/guides/tally-sync-troubleshooting',
@@ -254,7 +302,7 @@ export function renderResourcePages(articles) {
         category: article.category || 'TallyPrime Guides',
         body: '<article>' + article.sections.map(section =>
             '<section><h2>' + escapeHtml(section.heading) + '</h2><p>' + escapeHtml(section.body) + '</p></section>').join('') +
-            productLinks(article.slug) + '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + '</ul>',
+            productLinks(article.slug) + '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + relatedReading(article, published) + '</ul>',
     }));
     return [hub, ...pages].map(page => ({ path: page.path, html: articleShell(page) }));
 }

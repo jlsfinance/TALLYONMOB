@@ -21,6 +21,7 @@
 - [Product overview](https://tallyonmob.com/product-overview): What Syncora does, where it runs, and which TallyPrime data users can review.
 - [Pricing](https://tallyonmob.com/pricing): INR per-account plans (₹159/mo, ₹599/6-mo, ₹999/yr), 90-day trial and FAQs.
 - [TallyPrime setup](https://tallyonmob.com/guides/tallyprime-setup): Windows connector setup and first sync.
+- [Invoice PDF and WhatsApp](https://tallyonmob.com/guides/tally-invoice-pdf-on-mobile): Choose invoice fields and check the UPI QR before sharing.
 - [Party ledgers on mobile](https://tallyonmob.com/guides/tally-ledger-on-mobile): Find party transactions, filter by date and export a ledger PDF.
 - [Tally WhatsApp automation](https://tallyonmob.com/guides/tally-whatsapp-automation): Auto-send voucher PDFs and 8 PM business summaries on WhatsApp.
 - [Tally reports on mobile](https://tallyonmob.com/guides/tally-reports-on-mobile): Period-accurate P&L, Balance Sheet, Trial Balance, Day Book and GST summaries.

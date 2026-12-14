@@ -26,7 +26,7 @@ test('sitemap and every prerendered public page meet technical SEO invariants', 
     assert.ok(existsSync(sitemapPath), 'dist/sitemap.xml must exist — run npm run build:web first');
     const sitemap = readFileSync(sitemapPath, 'utf8');
     const urlBlocks = [...sitemap.matchAll(/<url><loc>([^<]+)<\/loc><\/url>/g)];
-    assert.ok(urlBlocks.length >= Object.keys(searchPages).length + 34, `Expected >= 55 sitemap URLs, got ${urlBlocks.length}`);
+    assert.ok(urlBlocks.length >= Object.keys(searchPages).length + 34, `Expected >= 56 sitemap URLs, got ${urlBlocks.length}`);
 
     const locs = new Set(urlBlocks.map((m) => m[1]));
     for (const path of Object.keys(searchPages)) {
@@ -48,7 +48,7 @@ test('sitemap and every prerendered public page meet technical SEO invariants', 
         const descMatch = html.match(/<meta\s+name="description"\s+content="([^"]*)"/i);
         assert.ok(descMatch, `Missing meta description on ${loc}`);
         const desc = decodeEntities(descMatch[1]).trim();
-        assert.ok(desc.length >= 50 && desc.length <= 165, `Description length ${desc.length} out of bounds [50..165] on ${loc}`);
+        assert.ok(desc.length >= 50 && desc.length <= 160, `Description length ${desc.length} out of bounds [50..160] on ${loc}`);
 
         const robotsMatch = html.match(/<meta\s+name="robots"\s+content="([^"]*)"/i);
         assert.ok(robotsMatch && robotsMatch[1].includes('index, follow'), `Missing index, follow robots directive on ${loc}`);
@@ -129,7 +129,11 @@ test('resource articles link to product features and the homepage inside the art
         const body = html.split('<article>')[1]?.split('</article>')[0] || '';
         assert.ok(body.includes('href="/"') && body.includes('href="/product-overview"'), url);
         assert.ok(body.includes('href="/guides/'), url);
+        const related = new Set([...html.matchAll(/href="(\/resources\/[a-z0-9-]+)"/g)].map(match => match[1]));
+        related.delete(new URL(url).pathname);
+        assert.ok(related.size >= 2, url);
         const title = html.match(/<title>([^<]+)/)[1];
+        assert.ok(!title.endsWith('…'), title);
         assert.ok(!titles.has(title), title);
         titles.add(title);
     }
@@ -189,5 +193,17 @@ test('the public domain is consistent in discovery files, social previews and sc
         for (const key of ['og:image', 'twitter:image']) {
             assert.ok(html.includes('"' + key + '" content="' + siteOrigin + '/syncora-social.png"'), url);
         }
+    }
+});
+
+test('signed-out landing uses a separate client and links to the invoice guide', () => {
+    const html = readFileSync(resolve(distDir, 'index.html'), 'utf8');
+    assert.doesNotMatch(html, /rel="modulepreload"/);
+    const client = html.match(/import\("\/([^"]*landing-client-[^"]+\.js)"\)/);
+    assert.ok(client && existsSync(resolve(distDir, client[1])));
+    assert.ok(html.includes('href="/guides/tally-invoice-pdf-on-mobile"'));
+    for (const [slug, source] of [['livekeeping', 'www.livekeeping.com'], ['bizanalyst', 'bizanalyst.in']]) {
+        const comparison = readFileSync(resolve(distDir, 'search-pages/vs', slug + '.html'), 'utf8');
+        assert.ok(comparison.includes('href="https://' + source + '/"'));
     }
 });

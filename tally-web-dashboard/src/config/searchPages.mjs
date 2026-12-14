@@ -3,8 +3,8 @@ export const socialImage = siteOrigin + '/syncora-social.png';
 
 export const searchPages = {
   '/': [
-    'Tally on Mobile for TallyPrime & ERP 9 | Syncora',
-    'Use the Syncora Tally mobile app to check sales, stock and party balances, share invoice PDFs on WhatsApp and access TallyPrime on mobile. Try free for 90 days.',
+    "Tally on Mobile for TallyPrime & ERP 9 | Syncora",
+    "Check sales, stock and party balances on Android or web. Share Tally invoice PDFs on WhatsApp with Syncora. Connect your Windows PC and try free for 90 days.",
   ],
   '/product-overview': [
     'Tally Mobile App Features for Android & Web | Syncora',
@@ -14,17 +14,21 @@ export const searchPages = {
     'Fix TallyPrime Sync, Error 6000 & MAV | Syncora Guide',
     'Fix missing TallyPrime companies, Error Code 6000, Memory Access Violation crashes, ODBC port 9000 issues, USB path switches, and stale data.',
   ],
+  '/guides/tally-invoice-pdf-on-mobile': [
+    "How to Share a Tally Invoice PDF on WhatsApp | Syncora",
+    "Open a sales voucher on mobile, choose invoice fields, add a UPI QR code and download or share the PDF on WhatsApp. Learn how to check the recipient.",
+  ],
   '/pricing': [
-    'Syncora Pricing (From ₹159/mo) & 90-Day Free Trial',
-    'Transparent Syncora plans in INR: 90-day free trial, ₹159 monthly, ₹599 for 6 months, and ₹999 yearly per account. Multi-device access included.',
+    "Tally Mobile App Pricing | Syncora Plans & 90-Day Trial",
+    "Compare Syncora plans for Android and web. Pay ₹159 monthly, ₹599 for six months or ₹999 yearly per account, plus GST. Try the app free for 90 days.",
   ],
   '/guides/tallyprime-setup': [
     'How to Set Up TallyPrime on Mobile | Syncora',
     'Access TallyPrime on mobile with Syncora. Set up the Windows connector, enable ODBC on port 9000 and select your company to view synced data on your phone.',
   ],
   '/guides/tally-ledger-on-mobile': [
-    'Tally Ledger on Mobile: Party Balances & PDFs | Syncora',
-    'Check a customer or supplier balance in the Syncora Tally mobile app. Filter ledger entries by financial year, review debits and credits and download a PDF.',
+    "Tally Ledger on Mobile | Check Balances & Share PDFs",
+    "Find a customer or supplier in Syncora, check opening and closing balances for a financial year, and share a Tally ledger PDF with the right date range.",
   ],
   '/guides/tally-whatsapp-automation': [
     'Tally WhatsApp Automation & Auto Bill PDFs | Syncora',
@@ -43,12 +47,12 @@ export const searchPages = {
     'Review client TallyPrime vouchers, Trial Balance, P&L, Balance Sheet and party balances across companies from any phone or browser.',
   ],
   '/vs/livekeeping': [
-    'Syncora vs LiveKeeping Alternative for Tally Mobile',
-    'Compare Syncora and LiveKeeping for TallyPrime & ERP 9 on mobile: INR per-account pricing, 90-day trial, auto WhatsApp bill PDFs, and read-only safety.',
+    "Syncora vs LiveKeeping | Tally Mobile App Comparison",
+    "Compare Syncora and LiveKeeping for Tally on mobile. Check free trials, billing, reports, WhatsApp sharing and what to test with a sample ledger.",
   ],
   '/vs/bizanalyst': [
-    'Syncora vs Biz Analyst Alternative for Tally Mobile',
-    'Compare Syncora and Biz Analyst for TallyPrime & ERP 9 on mobile: per-account vs per-device pricing, web access, WhatsApp PDFs, and 90-day trial.',
+    "Syncora vs Biz Analyst | Tally Mobile App Comparison",
+    "Compare Syncora and Biz Analyst for sales teams. Review account and device pricing, field visits, receipts, payment reminders and trial periods.",
   ],
   '/about': [
     'About Syncora | Tally on Mobile & Web',
@@ -152,38 +156,54 @@ export const pageFaqs = {
   ],
   '/vs/livekeeping': [
     {
-      question: 'When should I choose Syncora over LiveKeeping?',
-      answer: 'Choose Syncora when you want lightweight read-only TallyPrime/ERP 9 visibility on Android and web, period-accurate Trial Balance/P&L/Balance Sheet reports, per-account pricing starting at ₹159/mo, a 90-day free trial, and automatic WhatsApp voucher PDFs without paying for full mobile data-entry suites.',
+      question: "How long can I try each app?",
+      answer: "Syncora offers a 90-day trial. LiveKeeping advertises a 7-day trial. Confirm the included features on the plan you intend to buy.",
     },
     {
-      question: 'Does Syncora protect my original Tally books from accidental edits?',
-      answer: 'Yes. Syncora reads your Tally data over local XML/ODBC (port 9000) in strictly read-only mode unless you explicitly queue approved pushes, keeping your Tally accounting PC as the single source of truth.',
+      question: "How can I compare outstanding balances?",
+      answer: "Choose one example customer and the same cutoff date. Check the opening balance, sales, receipts and credit notes against Tally after both apps finish syncing.",
     },
   ],
   '/vs/bizanalyst': [
     {
-      question: 'How does Syncora pricing differ from Biz Analyst?',
-      answer: 'Biz Analyst prices licenses per user or per device, whereas Syncora bills per account (₹159 monthly, ₹599 for 6 months, ₹999 yearly + 18% GST) and works on both Android and any web browser.',
+      question: "How should I estimate the cost for a team?",
+      answer: "Count people, devices and companies separately. Syncora prices by account. Biz Analyst lists its Business plan by device. Confirm each plan covers the access your team needs.",
     },
     {
-      question: 'Do I lose access when switching phones with Syncora?',
-      answer: 'No. Your synced companies follow your Syncora sign-in on Android and browser, making device changes immediate without transferring local mobile backups.',
+      question: "Can I use Syncora from a computer?",
+      answer: "Yes. Sign in to the web dashboard to review synced companies. The Windows connector still needs access to Tally for fresh data.",
+    },
+  ],
+  '/guides/tally-invoice-pdf-on-mobile': [
+    {
+      question: "Why is the payment QR missing?",
+      answer: "Select the correct company, check the UPI ID in Company Payment Settings and turn on the QR field in invoice preview. Check the resulting PDF before sending it.",
+    },
+    {
+      question: "Does a QR code prove the invoice was paid?",
+      answer: "No. It gives the buyer a way to pay. Confirm the payment in your own records before marking the invoice settled.",
+    },
+  ],
+  '/guides/tally-ledger-on-mobile': [
+    {
+      question: "Why can two ledger PDFs have different closing balances?",
+      answer: "Check the company, exact ledger, end date and last completed sync. A receipt entered after one export can change the closing balance even if the invoice list looks identical.",
     },
   ],
   '/guides/tally-sync-troubleshooting': [
     {
       question: 'How do I fix Error Code 6000 or connection errors in TallyPrime?',
-      answer: 'Ensure TallyPrime is open with the company loaded, enable Tally ODBC Server on port 9000 in F1 Help -> Settings -> Connectivity, allow port 9000 on local Windows Firewall if needed, and click Sync Now in Syncora Connector.',
+      answer: 'Confirm that the selected company opens in TallyPrime. Check the configured port in the connector against the port in Tally connectivity settings. If the company itself fails to open, record the full error and contact Tally support.',
     },
     {
       question: 'What causes Memory Access Violation (MAV) during Tally sync?',
-      answer: 'Corrupted company indexes or real-time antivirus locks on .TSF/.900 files cause MAV crashes. Back up the company folder, run Tally Repair (Ctrl+Alt+R) and Verify Data (Ctrl+Alt+V), exclude the Tally data folder in antivirus, and re-sync.',
+      answer: 'The cause depends on when the error appears. Note whether it happened at startup, while opening a company or during sync. TallyHelp lists several causes including printer drivers and company data issues. Back up your company before any repair.',
     },
   ],
   '/guides/tally-whatsapp-automation': [
     {
       question: 'Which Tally vouchers trigger automatic WhatsApp PDFs in Syncora?',
-      answer: 'Syncora Connector can automatically send formatted invoice and receipt PDFs on WhatsApp whenever Sales, Receipt, Payment, or Credit Note vouchers sync, plus a scheduled 8 PM daily summary.',
+      answer: 'Syncora Connector can automatically send formatted invoice and receipt PDFs on WhatsApp for enabled sales, receipt, payment and credit note entries. Check the owner and party settings separately.',
     },
     {
       question: 'Do I need WhatsApp Business API approval to use Syncora WhatsApp alerts?',

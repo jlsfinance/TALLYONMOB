@@ -47,13 +47,14 @@ const guides: Record<string, GuideEntry> = {
     sections: [
       { title: '1. Check the open company and financial year', text: 'Compare the company loaded in TallyPrime with the active company in Syncora. Verify the financial year and Day Book date range first, because a date filter often hides valid entries.' },
       { title: '2. Fix Error Code 6000 & Tally ODBC Port 9000 connection issues', text: 'If Tally shows Error Code 6000 or Syncora Connector cannot reach Tally over localhost:9000, confirm TallyPrime is running on the same Windows PC with the company open. Open F1 Help -> Settings -> Connectivity and enable Tally ODBC Server on Port 9000 (make sure no conflicting process occupies port 9000).' },
-      { title: '3. Resolve Memory Access Violation (MAV) crashes cleanly', text: 'If TallyPrime throws Memory Access Violation during heavy XML sync or startup, back up the numeric company folder first, press Ctrl+Alt+R (Repair Company Data) or Ctrl+Alt+V (Verify Data), exclude the Tally data directory in real-time antivirus, and re-run Sync Now in Syncora Connector.' },
+      { title: '3. Identify when Memory Access Violation (MAV) appears', text: 'Record the exact action that triggered the error and the TallyPrime release. If the company fails to open without Syncora running, resolve that issue first. Keep a separate backup before repairs and use the TallyHelp instructions for that specific error.' },
       { title: '4. USB pen drive and multi-path company switching', text: 'When accountants open companies from a removable USB pen drive or switched local path, verify you run Syncora Connector+ and keep only the intended company open during sync so vouchers map to the right cloud company ID.' },
       { title: '5. Check the last connector run and compare a voucher', text: 'Check the latest sync status and timestamp in Syncora Connector, then match a single known voucher number, date, and amount between TallyPrime and Syncora to verify incremental sync is current.' },
       { title: '6. Share details with support (without credentials)', text: 'Include the connector version, company name, last successful sync timestamp, and exact error text. Never include passwords, OTPs, or access tokens in screenshots.' },
     ],
     extraLinks: [
       { to: '/resources/enable-tally-odbc-port-9000', label: 'How to enable Tally ODBC Port 9000' },
+      { to: 'https://help.tallysolutions.com/memory-access-violation-errors/', label: 'TallyHelp guidance for MAV errors' },
       { to: '/resources/tally-memory-access-violation-fix', label: 'Fix TallyPrime Memory Access Violation (MAV)' },
     ],
   },
@@ -88,7 +89,7 @@ const guides: Record<string, GuideEntry> = {
       { title: 'Find any customer or supplier party', text: 'Sign in, choose your company, and open Parties or Ledgers. Search by the exact Tally ledger name, mobile number, or GSTIN.' },
       { title: 'Choose an exact date range or financial year', text: 'Select the financial year or custom date range to inspect opening balance, debit/credit vouchers, and closing balance. Check the latest sync time before quoting figures for collection calls.' },
       { title: 'Download or WhatsApp a ledger statement PDF', text: 'Export a crisp PDF statement for any custom period, compare opening and closing totals with Tally, and send directly to the party.' },
-      { title: 'Audit voucher-level details and aging', text: 'Tap any voucher inside a party ledger to inspect invoice line items, GST breakup, HSN codes, and FIFO bill aging.' },
+      { title: 'Trace a balance to its entries', text: 'Open a sale to check the item lines, then match the receipt date and amount against the same ledger. Look for returns or credit notes before chasing a difference.' },
     ],
     extraLinks: [
       { to: '/resources/tally-customer-supplier-ledger-lookup', label: 'Tell similar party names apart' },
@@ -101,8 +102,8 @@ const guides: Record<string, GuideEntry> = {
     title: 'Tally WhatsApp Automation & Auto Bill PDFs',
     description: 'Automatically send Sales invoices, Receipts, Payments, and Credit Notes on WhatsApp from TallyPrime & Tally.ERP 9, plus daily 8 PM owner summaries.',
     sections: [
-      { title: 'Automatic voucher PDFs on every sync', text: 'As soon as a new Sales, Receipt, Payment, or Credit Note voucher is entered in Tally and picked up by Syncora Connector, Syncora generates a formatted voucher PDF (with QR/IRN, GST, and item details) and sends it via WhatsApp.' },
-      { title: 'Daily 8 PM closing business summary', text: 'Owners receive an automated evening WhatsApp digest covering day sales, receipts collected, purchases, payments made, cash/bank snapshot, and key outstandings without opening a laptop.' },
+      { title: 'Choose which PDFs to send', text: 'In the Windows connector, check the WhatsApp connection, enabled voucher types and recipients. An owner copy goes to the linked number. For customer delivery, enable party sending and verify the mobile number on the matching ledger.' },
+      { title: 'Daily 8 PM closing business summary', text: 'When scheduled, owners receive an automated evening WhatsApp digest covering day sales, receipts collected, purchases, payments made, cash/bank snapshot, and key outstandings without opening a laptop.' },
       { title: 'Simple QR pairing inside the Windows Connector', text: 'Pair your business WhatsApp inside the Syncora Connector using the built-in local QR notifier on Windows — party mobile numbers synced from Tally ledger masters are matched automatically.' },
       { title: 'Manual or reminder follow-ups from mobile', text: 'Trigger payment reminders and share customer ledger PDFs directly from your phone dashboard when following up on overdue bills.' },
     ],
@@ -145,7 +146,7 @@ const guides: Record<string, GuideEntry> = {
     sections: [
       { title: 'Review multiple client companies in one account', text: 'Install the Windows connector on each authorized client Tally PC and switch companies from one Syncora account without maintaining separate per-device licenses.' },
       { title: 'Verify period-accurate Trial Balance and financial reports', text: 'Open historical FY Trial Balance, Profit & Loss, Balance Sheet, and multi-month Day Book entries to spot mismatches before tax filings or client meetings.' },
-      { title: 'Read-only assurance for client books', text: 'Syncing stays read-only over local XML/ODBC, ensuring remote staff and partners can review and export PDF statements without accidentally modifying vouchers in Tally.' },
+      { title: 'Check access for each client', text: 'Review the companies assigned to each user and who may submit changes to Tally. Viewing a synced ledger and sending a voucher back through the connector are separate actions.' },
       { title: 'Month-end audit & reconciliation checklist', text: 'Confirm the last sync timestamp, verify Trial Balance debits vs credits, inspect edited vouchers, and download customer/supplier ledger PDFs directly from any browser.' },
     ],
     extraLinks: [
@@ -153,58 +154,145 @@ const guides: Record<string, GuideEntry> = {
       { to: '/pricing', label: 'See CA-friendly per-account pricing' },
     ],
   },
-  '/vs/livekeeping': {
-    title: 'Syncora vs LiveKeeping Alternative for Tally Mobile',
-    description: 'Compare Syncora and LiveKeeping for viewing TallyPrime and Tally.ERP 9 data on mobile and web: per-account pricing, 90-day trial, auto WhatsApp PDFs, and read-only safety.',
-    table: {
-      caption: 'Syncora vs LiveKeeping — Feature & Pricing Comparison',
-      headers: ['Capability', 'Syncora', 'LiveKeeping'],
-      rows: [
-        ['Billing model', 'Per account (₹159/mo, ₹599/6 mo, ₹999/yr + GST)', 'Annual / multi-year tiered plans'],
-        ['Free trial', 'Full 90-day free trial (no card needed)', 'Short evaluation trial'],
-        ['Supported platforms', 'Android app + full Web dashboard + Windows connector', 'Android, iOS & Web'],
-        ['Tally books safety', 'Strictly read-only sync by default (XML/ODBC port 9000)', 'Two-way voucher entry & compliance suite'],
-        ['WhatsApp automation', 'Included: auto bill PDFs + daily 8 PM owner summary', 'Plan-dependent SMS / email / WhatsApp modules'],
-        ['Financial statements', 'Period-accurate Trial Balance, P&L, Balance Sheet & Day Book', 'Reports & dashboards included by tier'],
-        ['Best suited for', 'Owners & CAs wanting fast, affordable mobile/web visibility', 'Teams needing mobile entry creation & GST filing'],
-      ],
-    },
+  '/guides/tally-invoice-pdf-on-mobile': {
+    title: "How to share a Tally invoice PDF on WhatsApp",
+    description: "Use Syncora on Android or the web to send a single invoice, with an optional UPI QR code. Start with a sample bill to check the layout.",
     sections: [
-      { title: 'The short answer', text: 'LiveKeeping (an IndiaMART company) is built as a full mobile data-entry and compliance suite. Syncora focuses on fast, dependable read-only Tally access on Android and browser, period-accurate financial reports, automatic WhatsApp bill PDFs, a full 90-day free trial, and transparent INR per-account pricing starting at ₹159/month.' },
-      { title: 'When Syncora fits better', text: 'If you keep accounting entry inside TallyPrime/ERP 9 on your office PC and want owners, managers, or CAs to inspect vouchers, Trial Balance, P&L, ledgers, and send automatic WhatsApp PDFs across phones and browsers without high annual per-user fees, Syncora is the cleaner alternative.' },
-      { title: 'Where LiveKeeping goes further', text: 'If you specifically need to create new Tally vouchers, generate e-Way bills, or file e-invoices from your phone directly, compare LiveKeeping’s higher-tier plans against your accounting workflow.' },
-      { title: 'Test on your real company first', text: 'Start Syncora’s 90-day trial, install the Windows connector on one Tally PC, and compare a party ledger PDF, Trial Balance, and WhatsApp bill against LiveKeeping side by side before deciding.' },
+      {
+        title: "1. Find the right sales voucher",
+        text: "Select the company and open Sales. Match the party, invoice number, date and total against Tally. Invoice numbers can repeat across financial years. Open the matching invoice and wait for the item rows to appear."
+      },
+      {
+        title: "2. Choose the fields on the PDF",
+        text: "Open the settings icon in invoice preview. Choose the details to display and save your selection. Review the buyer name, quantities, discounts and total. If a value is wrong, check the original entry and the last completed sync before exporting."
+      },
+      {
+        title: "3. Check the UPI QR code",
+        text: "To include a payment QR, set the UPI ID for this company and enable the QR option in invoice settings. Download a sample and scan it to check the displayed payee and amount. You can close the payment screen without paying."
+      },
+      {
+        title: "4. Download or send a copy",
+        text: "Download saves a PDF. Share PDF opens the sharing options available on your device. To use WhatsApp, confirm the party number and check the attachment before sending. On a computer you can also attach the downloaded PDF yourself."
+      },
+      {
+        title: "When a customer needs the full statement",
+        text: "A single invoice shows one sale. For example, an ₹8,000 invoice followed by a ₹3,000 receipt still shows the ₹8,000 sale. For the remaining ₹5,000, share a ledger statement covering both dates, assuming there are no other entries or opening dues."
+      }
     ],
     extraLinks: [
-      { to: '/vs/bizanalyst', label: 'Compare Syncora vs Biz Analyst' },
-      { to: '/guides/tally-whatsapp-automation', label: 'See Syncora WhatsApp automation' },
+      {
+        to: "/resources/check-customer-ledger-pdf-before-sending",
+        label: "Check a statement before sending"
+      }
+    ]
+  },
+  '/vs/livekeeping': {
+    title: "Syncora vs LiveKeeping for Tally on mobile",
+    description: "Compare the reports, trial periods and sharing options that matter when an owner checks Tally away from the office.",
+    table: {
+      caption: "What to compare during a LiveKeeping and Syncora trial",
+      headers: [
+        "Workflow",
+        "Syncora",
+        "LiveKeeping"
+      ],
+      rows: [
+        [
+          "Free trial",
+          "90 days",
+          "7 days"
+        ],
+        [
+          "Billing",
+          "Per account, from ₹159 a month plus GST",
+          "Three plans. Check the reports included in each tier."
+        ],
+        [
+          "Reports",
+          "Day Book, party ledgers, Trial Balance and Profit & Loss",
+          "Advertises over 35 reports and dashboards"
+        ],
+        [
+          "Customer follow-up",
+          "Share an invoice or ledger PDF. Configure WhatsApp automation separately.",
+          "Share ledgers on WhatsApp and send payment reminders"
+        ]
+      ]
+    },
+    sections: [
+      {
+        title: "Try a collection call",
+        text: "Pick a sample account with an opening debit of ₹2,000, a sale of ₹6,000 and a receipt of ₹3,500. With no other entries the closing debit should be ₹4,500. Open the same period on each phone, check the receipt and export the ledger. Can you answer the customer without calling the office?"
+      },
+      {
+        title: "Check which PDF the customer needs",
+        text: "For a sales invoice, test the item rows, discount and payment QR in Syncora. If customers ask for an e-way bill or IRN, inspect the documents available on your LiveKeeping plan and compare a sample with the original. A UPI payment QR serves a different purpose."
+      }
     ],
+    extraLinks: [
+      {
+        to: "https://www.livekeeping.com/",
+        label: "LiveKeeping features and plans · checked 15 Dec 2026"
+      },
+      {
+        to: "/resources/livekeeping-vs-biz-analyst-vs-syncora",
+        label: "Compare all three apps"
+      }
+    ]
   },
   '/vs/bizanalyst': {
-    title: 'Syncora vs Biz Analyst Alternative for Tally Mobile',
-    description: 'Compare Syncora and Biz Analyst for TallyPrime & ERP 9: per-account vs per-device licensing, web browser access, WhatsApp automation, and 90-day trial.',
+    title: "Syncora vs Biz Analyst for Tally on mobile",
+    description: "Estimate the cost of a field team, then compare how a sales visit, receipt and follow-up work on each app.",
     table: {
-      caption: 'Syncora vs Biz Analyst — Key Differences',
-      headers: ['Capability', 'Syncora', 'Biz Analyst'],
-      rows: [
-        ['Pricing structure', 'Per account (₹159/mo, ₹599/6 mo, ₹999/yr + GST)', 'Per user / per device yearly plans'],
-        ['Free trial', 'Full 90-day free trial', 'Standard trial period'],
-        ['Web browser access', 'Full responsive web dashboard on desktop & mobile', 'Primarily mobile-centric experience'],
-        ['Device switching', 'Instant cloud login across devices', 'Device-bound sync copy & login'],
-        ['Auto WhatsApp PDFs', 'Built-in voucher PDFs + 8 PM daily summary', 'Follow-up & order workflows'],
-        ['Best suited for', 'Owners, finance staff & CAs reviewing across mobile & PC', 'Field sales reps needing offline order entry & check-ins'],
+      caption: "What to compare during a Biz Analyst and Syncora trial",
+      headers: [
+        "Workflow",
+        "Syncora",
+        "Biz Analyst"
       ],
+      rows: [
+        [
+          "Free trial",
+          "90 days",
+          "7 days"
+        ],
+        [
+          "Billing",
+          "Per account, from ₹159 a month plus GST",
+          "Business plan priced per device"
+        ],
+        [
+          "Sales visits",
+          "Review synced balances, stock and invoices from Android or web",
+          "Geo-tagged check-ins, sales orders and receipt entry"
+        ],
+        [
+          "Customer follow-up",
+          "Share an invoice or ledger PDF. Configure WhatsApp automation separately.",
+          "Automated invoice sharing and outstanding reminders"
+        ]
+      ]
     },
     sections: [
-      { title: 'The short answer', text: 'Biz Analyst focuses on field sales teams with offline mobile copies, geo-tagged check-ins, and per-device yearly licenses. Syncora is built for owners, teams, and CAs who want cross-device mobile and web browser access priced per account (from ₹159/mo) with a full 90-day free trial.' },
-      { title: 'Per-account vs per-device savings', text: 'Instead of buying extra seats every time an owner changes phones or logs in from a laptop browser, Syncora ties access to your account across Android and web.' },
-      { title: 'Where Biz Analyst goes further', text: 'If your field sales team works without mobile data coverage and needs to punch sales orders offline with location check-ins, Biz Analyst is designed around that workflow.' },
-      { title: 'Verify both side by side', text: 'Connect one Tally company using Syncora’s 90-day trial and check your sales totals, receivables aging, and ledger PDFs side by side before renewing.' },
+      {
+        title: "Price one real team",
+        text: "Suppose two reps each use a phone and the owner uses a phone and a laptop. Ask both providers for a quote covering three people and those four devices. Include taxes, renewal cost and any company limits. Check the permissions available for each rep."
+      },
+      {
+        title: "Follow one visit through to collection",
+        text: "Choose a demo customer with ₹12,000 due. Check the balance, record a sample ₹5,000 receipt in a test company and verify the remaining ₹7,000 after sync. If a manager also needs proof of a visit, test the check-in report in Biz Analyst. For office review, open the same customer on the Syncora web dashboard."
+      }
     ],
     extraLinks: [
-      { to: '/vs/livekeeping', label: 'Compare Syncora vs LiveKeeping' },
-      { to: '/pricing', label: 'View Syncora INR pricing' },
-    ],
+      {
+        to: "https://bizanalyst.in/",
+        label: "Biz Analyst features and plans · checked 15 Dec 2026"
+      },
+      {
+        to: "/resources/livekeeping-vs-biz-analyst-vs-syncora",
+        label: "Compare all three apps"
+      }
+    ]
   },
 };
 

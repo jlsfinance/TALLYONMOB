@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { createServer } from 'vite';
+import { build, createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { buildPageSchema, getSearchPage, searchPages, siteOrigin, socialImage } from '../src/config/searchPages.mjs';
 
@@ -27,6 +27,38 @@ if (!base.includes('<div id="root"></div>')) throw new Error('App root missing f
 const staticGuideBase = base
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<link\b[^>]*(?:rel="(?:modulepreload|manifest)"|href="https:\/\/fonts\.(?:googleapis|gstatic)\.com[^"]*")[^>]*>/gi, '');
+
+// Keep the public homepage interactive without loading the signed-in application's dependencies.
+// This second entry reuses the landing component and its existing stylesheet from the manifest.
+const landingBuild = await build({
+    configFile: false, plugins: [react()], publicDir: false, logLevel:'warn',
+    build: {
+        write: false,
+        rollupOptions: {input: resolve('scripts/landing-client.tsx'), output: {inlineDynamicImports:true}},
+    },
+});
+const landing = landingBuild.output.find(file => file.type === 'chunk' && file.isEntry);
+const appEntry = base.match(/<script type="module"[^>]*src="(\/assets\/[^"]+\.js)"><\/script>/)?.[1];
+if (!landing || !appEntry) throw new Error('Missing public or app entry');
+await writeFile(resolve(dist, landing.fileName), landing.code);
+
+// Workbox can serve index.html for an app deep link. Always boot the normal app on
+// those paths, on auth callbacks, and for existing sessions (including sign-in redirects).
+const landingBase = base
+    .replace(/<link\b[^>]*rel="modulepreload"[^>]*>/gi, '')
+    .replace(/<script type="module"[^>]*src="[^"]+"><\/script>/, () => `<script type="module">
+        let showLanding = false;
+        try {
+            const publicPath = ['/', '/syncora', '/syncora/'].includes(location.pathname);
+            const callback = /[?&#](code|token_hash|error|access_token|refresh_token|companyId|type)=/.test(location.search+location.hash);
+            const session = Object.keys(localStorage).some(key => key.startsWith('sb-') && key.endsWith('-auth-token'));
+            const native = window.Capacitor?.isNativePlatform?.();
+            showLanding = publicPath && !callback && !native && !session;
+        } catch {}
+        const app = () => import("${appEntry}");
+        if (showLanding) import("/${landing.fileName}").catch(app);
+        else app();
+    </script>`);
 
 const server = await createServer({
     configFile: false,
@@ -77,7 +109,8 @@ try {
         ];
         const schemaJson = JSON.stringify(buildPageSchema(canonical === siteOrigin + '/' ? '/' : path)).replaceAll('<', '\\u003c');
         head.push(`<script id="public-search-schema" type="application/ld+json">${schemaJson}</script>`);
-        const pageBase = file.endsWith('/SyncoraGuidePage.tsx') ? staticGuideBase : base;
+        const pageBase = file.endsWith('/SyncoraGuidePage.tsx') ? staticGuideBase
+            : file.endsWith('/SyncoraLandingPage.tsx') ? landingBase : base;
         const html = pageBase.replace('</head>', () => `${head.join('\n')}\n</head>`)
             .replace('<div id="root"></div>', () => `<div id="root">${markup}</div>`);
         const output = resolve(dist, path === '/' ? 'index.html' : `search-pages${path}.html`);

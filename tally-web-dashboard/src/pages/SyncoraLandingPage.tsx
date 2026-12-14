@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link as RouterLink, type LinkProps } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, BarChart3, Boxes, Check, ChevronDown, Download, FileText, Menu, MessageCircle, Monitor, Smartphone, Users, X } from 'lucide-react';
 import { APP_INFO } from '../config/appInfo';
 import { homepageFaqs } from '../config/searchPages.mjs';
@@ -9,14 +9,20 @@ import './SyncoraLandingPage.css';
 
 const features = [
     [Users, 'Party ledgers', 'Check who owes you money. Open a customer ledger to see invoices, receipts and the balance due.', '/guides/tally-ledger-on-mobile'],
-    [FileText, 'Invoice PDFs', 'Find a sales voucher, choose the fields to print and share the invoice with a UPI payment QR.', '/product-overview'],
+    [FileText, 'Invoice PDFs', 'Find a sales voucher, choose the fields to print and share the invoice with a UPI payment QR.', '/guides/tally-invoice-pdf-on-mobile'],
     [Boxes, 'Stock on hand', 'Check available quantities and review recent purchases before you confirm an order.', '/guides/tally-reports-on-mobile'],
     [MessageCircle, 'WhatsApp billing', 'Share voucher PDFs with customers and set up reports for the business owner.', '/guides/tally-whatsapp-automation'],
     [BarChart3, 'Financial reports', 'Review your day book, trial balance, profit and loss statement or balance sheet for a selected period.', '/guides/tally-reports-on-mobile'],
     [Monitor, 'Multiple companies', 'Switch between connected Tally companies and review each set of books separately.', '/for-accountants'],
 ] as const;
 
-export default function SyncoraLandingPage() {
+// Standalone public HTML pages use real navigations so guides work without the app router.
+function PublicLink({to, ...props}: LinkProps) {
+    return <RouterLink reloadDocument to={to} {...props} />;
+}
+
+export default function SyncoraLandingPage({ standalone = false } = {}) {
+    const Link = standalone ? PublicLink : RouterLink;
     const [menuOpen, setMenuOpen] = useState(false);
     return <div className="landing" id="top" onKeyDown={e=>{if(e.key==='Escape')setMenuOpen(false)}}>
         <a href="#overview" className="sc-skip">Skip to content</a>

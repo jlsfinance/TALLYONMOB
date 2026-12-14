@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { Link } from 'react-router-dom';
 import { StaticRouter } from 'react-router-dom/server.js';
 import SyncoraLandingPage from '../src/pages/SyncoraLandingPage';
@@ -32,6 +32,7 @@ const pages = {
     '/guides/tally-sync-troubleshooting': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tallyprime-setup': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-ledger-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/guides/tally-invoice-pdf-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-whatsapp-automation': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-reports-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-erp-9-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
@@ -127,6 +128,6 @@ export function renderSearchPage(path: string) {
     const [Page, file] = pages[path as keyof typeof pages];
     return {
         file: `src/pages/${file}.tsx`,
-        markup: renderToStaticMarkup(<StaticRouter location={path}><Page /></StaticRouter>),
+        markup: Page === SyncoraLandingPage ? renderToString(<StaticRouter location={path}><SyncoraLandingPage standalone /></StaticRouter>) : renderToStaticMarkup(<StaticRouter location={path}><Page /></StaticRouter>),
     };
 }

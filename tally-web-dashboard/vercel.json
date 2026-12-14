@@ -28,6 +28,11 @@
         }
     ],
     "redirects": [
+        {"source":"/:page(resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)/","destination":"/:page","permanent":true},
+        {"source":"/:family(guides|resources|vs)/:slug([a-z0-9-]+)/","destination":"/:family/:slug","permanent":true},
+        {"source":"/index.html","destination":"/","permanent":true},
+        {"source":"/search-pages/:page(resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion).html","destination":"/:page","permanent":true},
+        {"source":"/search-pages/:family(guides|resources|vs)/:slug([a-z0-9-]+).html","destination":"/:family/:slug","permanent":true},
         {"source":"/", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/", "permanent":true},
         {"source":"/:page(resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/:page", "permanent":true},
         {"source":"/resources/:path+", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/resources/:path*", "permanent":true},
@@ -59,7 +64,7 @@
             "destination": "/search-pages/:page.html"
         },
         {
-            "source": "/guides/:page(tallyprime-setup|tally-ledger-on-mobile|tally-sync-troubleshooting|tally-whatsapp-automation|tally-reports-on-mobile|tally-erp-9-on-mobile)",
+            "source": "/guides/:page(tally-invoice-pdf-on-mobile|tallyprime-setup|tally-ledger-on-mobile|tally-sync-troubleshooting|tally-whatsapp-automation|tally-reports-on-mobile|tally-erp-9-on-mobile)",
             "destination": "/search-pages/guides/:page.html"
         },
         {
@@ -75,7 +80,7 @@
             "destination": "/search-pages/resources/:slug.html"
         },
         {
-            "source": "/(.*)",
+            "source": "/((?!guides/|resources/|vs/|search-pages/).*)",
             "destination": "/app-shell.html"
         }
     ]
