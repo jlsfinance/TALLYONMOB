@@ -57,11 +57,57 @@ export const guideViews={
 export function guideExtras(path){
     const hi=path.endsWith('-hindi')
     const view=guideViews[path]
-    return view?demoPanel(view,hi)+(hi||path.endsWith('tallyprime-setup')?media(view,hi):''):''
+    if (!view) return ''
+    const more = hi ? '<p>'+link('/hindi/pricing','Syncora के प्लान और कीमतें')+' · '+link('/hindi/ledger-pdf','पार्टी का लेजर PDF डाउनलोड करें')+'</p>' : ''
+    return demoPanel(view,hi)+more+(hi||path.endsWith('tallyprime-setup')?media(view,hi):'')
 }
-function related(name, rows, index){
-    const links=[rows[(index+1)%rows.length], rows[(index+rows.length-1)%rows.length]]
+// Keep recommendations stable when editors reorder the catalogue.
+const relatedTopics = {
+    tools: {
+        'gst-calculator': ['amount-to-words','tally-voucher-formats'],
+        'tally-invoice-generator': ['gst-calculator','upi-qr-code-generator'],
+        'ledger-statement-generator': ['outstanding-interest-calculator','payment-reminder-generator'],
+        'outstanding-interest-calculator': ['ledger-statement-generator','payment-reminder-generator'],
+        'payment-reminder-generator': ['outstanding-interest-calculator','upi-qr-code-generator'],
+        'upi-qr-code-generator': ['tally-invoice-generator','payment-reminder-generator'],
+        'tally-shortcut-keys': ['tally-voucher-formats','tally-invoice-generator'],
+        'tally-voucher-formats': ['tally-shortcut-keys','amount-to-words'],
+        'amount-to-words': ['tally-invoice-generator','gst-calculator']
+    },
+    hindi: {
+        'whatsapp-bill': ['ledger-pdf','party-balance'],
+        'party-balance': ['ledger-pdf','mobile-voucher-entry'],
+        'mobile-voucher-entry': ['whatsapp-bill','party-balance'],
+        'ledger-pdf': ['party-balance','whatsapp-bill'],
+        'remote-access': ['pricing','mobile-voucher-entry'],
+        pricing: ['remote-access','mobile-voucher-entry']
+    },
+    solutions: {
+        wholesalers: ['distributors','retailers'],
+        distributors: ['wholesalers','manufacturers'],
+        retailers: ['wholesalers','distributors'],
+        manufacturers: ['distributors','wholesalers']
+    }
+}
+
+function related(name, rows, slug){
+    // There are only three feature pages, so show both other features.
+    const links = name === 'features' ? rows.filter(([key]) => key !== slug)
+        : relatedTopics[name][slug].map(key => rows.find(([id]) => id === key))
     return '<h2>'+(name==='hindi'?'आगे पढ़ें':'Related '+name)+'</h2>'+cards(list(name,links))
+}
+
+const workflowLinks = {
+    '/features/mobile-voucher-entry': ['/tools/tally-shortcut-keys','Tally keyboard shortcuts for voucher entry'],
+    '/features/tally-on-web': ['/security','Check security before connecting a company'],
+    '/features/payment-reminders': ['/tools/outstanding-interest-calculator','Calculate interest on overdue invoices'],
+    '/solutions/wholesalers': ['/tools/ledger-statement-generator','Prepare a customer statement'],
+    '/solutions/distributors': ['/features/payment-reminders','Follow up on overdue invoices'],
+    '/solutions/retailers': ['/tools/upi-qr-code-generator','Make a UPI QR code for a sale'],
+    '/solutions/manufacturers': ['/tools/gst-calculator','Check the GST on an invoice'],
+    '/hindi/mobile-voucher-entry': ['/hindi/pricing','मोबाइल ऐप के प्लान और कीमत देखें'],
+    '/hindi/party-balance': ['/hindi/remote-access','ऑफिस से बाहर टैली कैसे देखें'],
+    '/hindi/ledger-pdf': ['/hindi/remote-access','फोन पर टैली खोलने का तरीका']
 }
 
 export function publicExtras(){
@@ -79,17 +125,18 @@ export function publicExtras(){
         page('/hindi','मोबाइल पर टैली सीखें | Syncora हिंदी गाइड','अपने फोन से टैली की रिपोर्ट देखें, पार्टी का हिसाब मिलाएँ और WhatsApp पर बिल भेजें। यहाँ हर काम को उदाहरण और बिना लॉगिन डेमो के साथ सीखें।',
             cards([existing('/guides/tally-mobile-hindi'),...list('hindi',hindi)]))
     ]
-    for(const [index,[slug,title,desc,example,next]] of tools.entries()){
+    for(const [slug,title,desc,example,next] of tools){
         const doc=['tally-invoice-generator','ledger-statement-generator','tally-voucher-formats'].includes(slug)
         pages.push(page('/tools/'+slug,title,desc,work(slug==='tally-shortcut-keys'?shortcuts:'Loading the local tool…')+
             '<p class="note">Works on this device. No entries are uploaded or saved.'+(doc?' Update the preview, then choose Print / Save PDF and select Save as PDF in your print dialog.':'')+'</p>'+
-            '<section class="box"><h2>How to use it</h2><p>'+esc(example)+'</p><div class="actions">'+link(next,'Related workflow →')+link('/tools','All accounting tools')+'</div></section>'+related('tools',tools,index),'tools','/tools'))
+            '<section class="box"><h2>How to use it</h2><p>'+esc(example)+'</p><div class="actions">'+link(next,'Related workflow →')+link('/tools','All accounting tools')+'</div></section>'+related('tools',tools,slug),'tools','/tools'))
     }
     for(const [name,rows] of Object.entries({hindi,solutions,features})){
         const hi=name==='hindi'
-        for(const [index,[slug,title,desc,view,steps,example,next]] of rows.entries()){
+        for(const [slug,title,desc,view,steps,example,next] of rows){
+            const workflow = workflowLinks['/'+name+'/'+slug]
             pages.push(page('/'+name+'/'+slug,title,desc,'<section class="box"><h2>'+(hi?'कहाँ से शुरू करें':'What to check first')+'</h2><p>'+esc(steps)+'</p><h2>'+(hi?'एक उदाहरण':'Worked example')+'</h2><p>'+esc(example)+'</p><div class="actions">'+
-                link(next,hi?'संबंधित जानकारी खोलें':'Continue to the related guide or tool')+'</div></section>'+demoPanel(view,hi)+media(view,hi)+related(name,rows,index),'','/'+name))
+                link(next,hi?'संबंधित जानकारी खोलें':'Continue to the related guide or tool')+(workflow ? link(...workflow) : '')+'</div></section>'+demoPanel(view,hi)+media(view,hi)+related(name,rows,slug),'','/'+name))
         }
     }
     return pages

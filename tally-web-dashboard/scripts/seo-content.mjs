@@ -225,6 +225,26 @@ const readingLists = [
     ['livekeeping-vs-biz-analyst-vs-syncora', 'tallyprime-android-web-workflow', 'syncora-accountant-client-review', 'tally-review-handoff-checklist'],
 ];
 
+const articleActions = {
+    'check-customer-ledger-pdf-before-sending': ['/tools/ledger-statement-generator','Prepare a sample statement and check the closing balance'],
+    'tally-ledger-pdf-date-range': ['/tools/ledger-statement-generator','Try a ledger PDF with your own date range'],
+    'customer-ledger-month-end-checklist': ['/tools/outstanding-interest-calculator','Calculate interest for an overdue balance'],
+    'review-customer-dues-after-sync': ['/tools/payment-reminder-generator','Draft a payment reminder for a customer'],
+    'tally-customer-supplier-ledger-lookup': ['/features/mobile-voucher-entry','Enter a voucher for the selected party'],
+    'same-tally-voucher-number-different-entries': ['/tools/tally-voucher-formats','Compare the fields in different voucher types'],
+    'verify-tally-day-book-totals': ['/tools/tally-shortcut-keys','Find keyboard shortcuts for checking vouchers in Tally'],
+    'syncora-accountant-client-review': ['/security','Review access and security before connecting client data'],
+    'tally-replace-windows-connector-pc': ['/security','Review company access when moving to a new PC'],
+    'tallyprime-android-web-workflow': ['/features/tally-on-web','Open Tally reports in a browser'],
+    'syncora-connector-run-checklist': ['/download','Download the Windows Connector'],
+    'syncora-connector-version-support': ['/download','Get the current Windows Connector']
+}
+
+function articleAction(slug) {
+    const action = articleActions[slug];
+    return action ? '<li><a href="' + action[0] + '">' + escapeHtml(action[1]) + '</a></li>' : '';
+}
+
 function relatedReading(article, published) {
     const list = readingLists.find(group => group.includes(article.slug)) ?? [];
     const peers = list.map(slug => published.get(slug)).filter(item => item && item !== article);
@@ -320,7 +340,7 @@ export function renderResourcePages(articles) {
         category: article.category || 'TallyPrime Guides',
         body: '<article>' + comparisonSummary(article.slug) + article.sections.map(section =>
             '<section><h2>' + escapeHtml(section.heading) + '</h2><p>' + escapeHtml(section.body) + '</p></section>').join('') +
-            productLinks(article.slug) + '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + relatedReading(article, published) + '</ul>',
+            productLinks(article.slug) + '</article><h2>Related guides</h2><ul>' + articleAction(article.slug) + article.relatedPaths.map(link).join('') + relatedReading(article, published) + '</ul>',
     }));
     return [hub, ...pages].map(page => ({ path: page.path, html: articleShell(page) }));
 }
