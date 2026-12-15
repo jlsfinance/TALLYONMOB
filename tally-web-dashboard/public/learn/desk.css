@@ -77,3 +77,10 @@ footer{border-top:1px solid var(--line);padding:22px 0 48px}
  .table{overflow:visible}tr{break-inside:avoid}thead{display:table-header-group}
  @page{margin:15mm}
 }
+.review-grid{margin:24px 0}
+.review-grid article:not([hidden]){display:flex;flex-direction:column;margin:0;gap:14px}
+.review-grid h2:first-child{margin:0 0 12px;font-size:21px}
+.review-grid small{font-weight:700;color:var(--link)}
+.review-grid p{color:var(--sub)}
+.review-grid a{margin-top:auto}
+#find-review .actions{justify-content:space-between}

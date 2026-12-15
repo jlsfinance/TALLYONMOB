@@ -103,7 +103,7 @@ export default defineConfig(({ mode }) => {
                     ],
                     navigateFallback: 'index.html',
                     navigateFallbackDenylist: [
-                        /^\/(?:tools|solutions|features|hindi|download|live-demo)(?:\/|\?|$)/,
+                        /^\/(?:tools|solutions|features|hindi|download|reviews|live-demo)(?:\/|\?|$)/,
                         /^\/resources(?:\/|$)/,
                         /^\/api\//, /^\/auth\//,
                         ...[...Object.keys(searchPages).filter(path => path !== '/'), '/syncora']

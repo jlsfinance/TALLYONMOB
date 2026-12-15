@@ -1,30 +1,22 @@
-import { useRef, useState, type FormEvent } from 'react';
+import reviews from '../config/reviews.json';
+import { pickReviews } from '../config/reviewRotation.mjs';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, BookOpen, MessageCircle, X } from 'lucide-react';
 import { APP_INFO } from '../config/appInfo';
 import { publishedReviews, publishedStories } from '../config/customerVoices';
 
 type Kind = 'review' | 'story';
 
-const toolReviews = [
-    {
-        label: 'Ledger statement',
-        title: 'Is an overpayment easy to spot?',
-        text: 'Yes. In a mobile browser test, a ₹6,500 receipt against a ₹5,000 debit left ₹1,500 Cr. Showing the credit beside the receipt and again at the bottom makes it easy to see where the balance changed sides.',
-        result: 'Useful for a quick statement. Save the PDF before leaving because the tool does not keep your entries.',
-        link: '/tools/ledger-statement-generator',
-        action: 'Try the ledger tool',
-    },
-    {
-        label: 'Invoice generator',
-        title: 'Can you check the tax at a glance?',
-        text: 'At ₹400 each, three units came to ₹1,200. The preview showed ₹60 GST at 5% alongside the item and ₹1,260 in total. The amount in words matched the figure.',
-        result: 'The separate tax column makes the maths easy to check. You still need to verify the invoice details before issuing it.',
-        link: '/tools/tally-invoice-generator',
-        action: 'Try the invoice tool',
-    },
-];
-
 export default function SyncoraCustomerVoices() {
+    const [toolReviews, setToolReviews] = useState([reviews[1], reviews[21], reviews[40], reviews[60]]);
+    const rotated = useRef(false);
+    useEffect(() => {
+        if (rotated.current) return;
+        rotated.current = true;
+        let storage: Storage | undefined;
+        try { storage = window.localStorage; } catch { /* blocked storage */ }
+        setToolReviews(pickReviews(reviews, storage));
+    }, []);
     const dialog = useRef<HTMLDialogElement>(null);
     const [kind, setKind] = useState<Kind>('review');
     const [draft, setDraft] = useState('');
@@ -67,7 +59,7 @@ export default function SyncoraCustomerVoices() {
     }
     return <section className="sc-voices landing-container sc-section" id="reviews" aria-labelledby="reviews-title">
         <div className="sc-intro">
-            <div><small>Hands-on reviews · Tested by OpenAI Codex</small><h2 id="reviews-title">Syncora tools on mobile</h2></div>
+            <div><small>Feature reviews · By OpenAI Codex</small><h2 id="reviews-title">Tally on mobile with Syncora</h2></div>
             <button className="sc-feedback-btn" type="button" onClick={() => open('review')}><MessageCircle size={17}/> Write a review</button>
         </div>
         {publishedReviews.length > 0 && <div className="sc-voice-grid">{publishedReviews.map(review =>
@@ -82,11 +74,12 @@ export default function SyncoraCustomerVoices() {
                     <p>{entry.before}</p><p>{entry.workflow}</p><p className="sc-outcome">{entry.result}</p>
                 </article>)}
             {toolReviews.map(entry =>
-                <article key={entry.link}><small>{entry.label} · Tool review</small><h3>{entry.title}</h3>
-                    <p>{entry.text}</p><p className="sc-outcome">{entry.result}</p>
-                    <a href={entry.link}>{entry.action} <ArrowRight size={16}/></a>
+                <article key={entry.title} lang={/[\u0900-\u097F]/.test(entry.title) ? "hi" : "en"}><small>{entry.label}</small><h3>{entry.title}</h3>
+                    <p>{entry.text}</p>
+                    <a href={entry.link}>{entry.link.startsWith('/tools/') ? 'Try the tool' : 'Explore this feature'} <ArrowRight size={16}/></a>
                 </article>)}
         </div>
+        <a className="sc-all-reviews" href="/reviews">View all 100 reviews <ArrowRight size={17}/></a>
         <div className="sc-story-invite">
             <div><h3>Share your business story</h3><p>What did you do before Syncora? Tell us what changed and what could work better.</p></div>
             <button type="button" className="sc-feedback-btn" onClick={() => open('story')}><BookOpen size={17}/> Share your story</button>

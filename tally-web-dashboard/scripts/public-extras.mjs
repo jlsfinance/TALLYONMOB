@@ -1,3 +1,4 @@
+import {reviewsContent} from './reviews.mjs'
 import { tools, hindi, features, solutions } from './public-catalog.mjs'
 import {siteOrigin, socialImage, searchPages} from '../src/config/searchPages.mjs'
 import {escapeHtml as esc} from './seo-content.mjs'
@@ -7,7 +8,7 @@ const link = (url,label,kind='')=>'<a class="'+kind+'" href="'+url+'">'+esc(labe
 const nav = '<header><nav><a class="brand" href="/"><img src="/app_icon.svg" width="34" height="34" alt="">SYNCORA</a>'+
     link('/tools','Free tools')+link('/hindi','हिंदी')+link('/live-demo','Demo')+link('/pricing','Pricing','optional')+link('/login','Start free','btn optional')+'</nav></header>'
 const footer = '<footer><strong>Syncora · Tally on mobile and web</strong><p>Published by Syncora, an independent product for TallyPrime and Tally.ERP 9 users.</p><nav>'+
-    link('/about','About')+link('/support','Support')+link('/privacy','Privacy')+link('/resources','Resources')+link('/download','Download')+link('/solutions','Businesses')+'</nav></footer>'
+    link('/about','About')+link('/support','Support')+link('/privacy','Privacy')+link('/resources','Resources')+link('/reviews','Reviews')+link('/download','Download')+link('/solutions','Businesses')+'</nav></footer>'
 
 function page(path,title,description,content,script='',parent=''){
     const hi=path.startsWith('/hindi'), lang=hi?'hi-IN':'en-IN'
@@ -65,6 +66,7 @@ function related(name, rows, index){
 
 export function publicExtras(){
     const pages=[
+        page('/reviews','Tally on Mobile | 100 Syncora Feature Reviews','Explore Syncora for TallyPrime and Tally.ERP 9 with 100 practical reviews of party ledgers, invoice PDFs, stock, GST, WhatsApp reminders and sync.',reviewsContent()+'<script type="module" src="/learn/reviews.js"></script>'),
         page('/live-demo','Tally Mobile App Demo | Try Syncora Without Login','Explore 4,128 sample vouchers and 204 parties across four financial years. Open ledgers, view stock, check reports and print an invoice without signing in.',
             work('Opening read-only demo…')+'<div class="more">'+media('dashboard')+'<p>This training company uses anonymous labels, sample document references and illustrative balances. No changes are sent to Tally. For statement dates, choose a financial year in the ledger.</p></div>','demo'),
         page('/download','Syncora Download | Android & Windows Connector','Get Syncora for Android, download the Windows Connector for your Tally computer or sign in to the web dashboard. Follow the setup steps for your company.',

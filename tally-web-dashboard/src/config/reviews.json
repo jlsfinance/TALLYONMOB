@@ -1,0 +1,602 @@
+[
+  {
+    "label": "Party ledger",
+    "title": "How much does a party owe today?",
+    "text": "Closing balance is the quickest starting point. A credit beside the figure changes the conversation from collection to checking an advance.",
+    "link": "/guides/tally-ledger-on-mobile"
+  },
+  {
+    "label": "Party ledger",
+    "title": "Can you trace a payment larger than the balance?",
+    "text": "The ledger tool showed ₹1,500 Cr after a ₹6,500 receipt against ₹5,000 Dr. The running balance makes the change of side easy to spot.",
+    "link": "/tools/ledger-statement-generator"
+  },
+  {
+    "label": "Party ledger",
+    "title": "Why does April start with a balance?",
+    "text": "A financial year view keeps earlier activity in the opening figure. Compare it with the previous March closing before questioning April sales.",
+    "link": "/resources/compare-tally-ledger-opening-closing-balance"
+  },
+  {
+    "label": "Party ledger",
+    "title": "Are two similar party names easy to distinguish?",
+    "text": "Name search is a useful first cut. A familiar invoice and the company name are stronger evidence when two branches trade under similar names.",
+    "link": "/resources/tally-customer-supplier-ledger-lookup"
+  },
+  {
+    "label": "Party ledger",
+    "title": "Does the statement separate purchases from payments?",
+    "text": "Debit and credit columns help trace movement. The voucher type explains whether a line records a purchase, a payment or a correction.",
+    "link": "/guides/tally-ledger-on-mobile"
+  },
+  {
+    "label": "Party ledger",
+    "title": "What does a zero closing balance hide?",
+    "text": "A settled party can have substantial turnover. The dated rows are more informative than the closing figure when reviewing repeat orders.",
+    "link": "/guides/tally-ledger-on-mobile"
+  },
+  {
+    "label": "Party ledger",
+    "title": "Can a credit note explain a lower balance?",
+    "text": "A return reduces the amount outstanding without a bank deposit. Checking the note beside the original sale explains a gap that a receipt search misses.",
+    "link": "/resources/tally-credit-note-ledger-check"
+  },
+  {
+    "label": "Party ledger",
+    "title": "Can you compare a ledger with a voucher?",
+    "text": "The ledger shows one party’s movement. Opening the document gives the item detail needed to answer a quantity dispute.",
+    "link": "/resources/compare-voucher-and-party-ledger"
+  },
+  {
+    "label": "Party ledger",
+    "title": "पार्टी का पुराना हिसाब कहाँ देखें?",
+    "text": "लेजर की तारीख बदलते समय पहले बिल और अंतिम रसीद की तारीख मिलाएँ। इससे पता चलता है कि कौन सी एंट्री चुनी हुई अवधि से बाहर है।",
+    "link": "/hindi/party-balance"
+  },
+  {
+    "label": "Party ledger",
+    "title": "Does the ledger tool sort backdated entries?",
+    "text": "The statement generator orders rows by date before calculating the running balance. For two entries on one day, check the row order yourself.",
+    "link": "/tools/ledger-statement-generator"
+  },
+  {
+    "label": "Collections",
+    "title": "Is the closing amount ready to send as a reminder?",
+    "text": "A single balance can include bills due next month. Checking due dates first keeps the request limited to money already due.",
+    "link": "/features/payment-reminders"
+  },
+  {
+    "label": "Collections",
+    "title": "How should a partial payment appear?",
+    "text": "For ₹10,000 due with ₹3,000 already allocated, the useful number is ₹7,000. The reminder tool takes that remaining amount directly.",
+    "link": "/tools/payment-reminder-generator"
+  },
+  {
+    "label": "Collections",
+    "title": "Can you ask for a payment reference politely?",
+    "text": "The English draft asks for a reference if the buyer has already paid. That gives the recipient a clear reply even when the books are behind.",
+    "link": "/tools/payment-reminder-generator"
+  },
+  {
+    "label": "Collections",
+    "title": "हिंदी में बकाया कैसे याद दिलाएँ?",
+    "text": "हिंदी संदेश में बिल नंबर, रकम और तारीख साथ आते हैं। भुगतान हो चुका हो तो ग्राहक से रसीद माँगने की लाइन भी मिलती है।",
+    "link": "/tools/payment-reminder-generator"
+  },
+  {
+    "label": "Collections",
+    "title": "Can one reminder cover several invoices?",
+    "text": "The short draft works well for one reference. For several disputed bills, a dated statement gives the buyer a better breakdown.",
+    "link": "/guides/tally-outstanding-on-mobile"
+  },
+  {
+    "label": "Collections",
+    "title": "What if a receipt just arrived?",
+    "text": "The last completed sync is worth checking before a collection call. A new receipt on the office PC can make a previously correct reminder outdated.",
+    "link": "/resources/review-customer-dues-after-sync"
+  },
+  {
+    "label": "Collections",
+    "title": "Does a customer advance belong on the call list?",
+    "text": "A credit may represent money received before dispatch. Review the matching order before including that party in a collection round.",
+    "link": "/features/payment-reminders"
+  },
+  {
+    "label": "Collections",
+    "title": "Can you review the message before WhatsApp opens?",
+    "text": "The browser tool prepares editable inputs and a copyable draft. Choosing the recipient is a separate step, useful when a party has several contacts.",
+    "link": "/tools/payment-reminder-generator"
+  },
+  {
+    "label": "Collections",
+    "title": "Which number should receive a statement?",
+    "text": "A saved number speeds repeat sharing. Confirm who handles accounts when a buyer uses separate numbers for ordering and payments.",
+    "link": "/guides/tally-whatsapp-automation"
+  },
+  {
+    "label": "Collections",
+    "title": "How do you review overdue interest?",
+    "text": "The calculator uses a 365-day basis and simple interest. A changing principal needs separate periods because the form accepts one principal at a time.",
+    "link": "/tools/outstanding-interest-calculator"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "Can you resend an old Tally invoice?",
+    "text": "Reopening the original bill preserves its reference. Match the party and date first so a request for another copy never becomes a second sale.",
+    "link": "/guides/tally-invoice-pdf-on-mobile"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "How readable is GST on a phone?",
+    "text": "Three units at ₹400 with 5% GST produced ₹60 tax and ₹1,260 total in the invoice preview. The line and footer made the arithmetic easy to compare.",
+    "link": "/tools/tally-invoice-generator"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "Does a mixed-rate bill show GST by item?",
+    "text": "The free generator gives each row its own rate. A zero-rate line can sit beside a taxed line without borrowing the neighbour’s percentage.",
+    "link": "/tools/tally-invoice-generator"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "How do prices including tax appear?",
+    "text": "Selecting inclusive prices separates the taxable value from the entered total. The choice covers the invoice, so convert mixed price bases before entering items.",
+    "link": "/tools/tally-invoice-generator"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "Can a fabric seller enter fractional quantities?",
+    "text": "The quantity field accepts three decimal places. That helps with cut lengths, while the money columns still display rupees and paise.",
+    "link": "/tools/tally-invoice-generator"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "Does changing an item leave a stale PDF preview?",
+    "text": "Editing an input clears the generated preview. The extra update step reduces the chance of printing the earlier quantity.",
+    "link": "/tools/tally-invoice-generator"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "What does Save PDF actually open?",
+    "text": "The browser generator uses the device print dialog. Check the page breaks there, especially when a long item name wraps onto another line.",
+    "link": "/tools/tally-invoice-generator"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "बिल भेजने से पहले क्या मिलाएँ?",
+    "text": "बिल का नंबर और तारीख ठीक हों तब भी ग्राहक का नाम और अंतिम रकम देख लें। शेयर करते समय सही WhatsApp चैट चुनना अलग कदम है।",
+    "link": "/hindi/whatsapp-bill"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "How much history fits in a ledger PDF?",
+    "text": "A narrow date range makes a disputed receipt easier to locate. Include its related sale or the opening balance will need an explanation.",
+    "link": "/resources/tally-ledger-pdf-date-range"
+  },
+  {
+    "label": "Invoices & PDFs",
+    "title": "Is a PDF ready to forward to a customer?",
+    "text": "The clearest check is to open the saved file once. The first page identifies the party and the last page should carry the expected closing amount.",
+    "link": "/resources/check-customer-ledger-pdf-before-sending"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "Which screen helps with a cash receipt?",
+    "text": "A receipt format puts the receiving ledger and the party on opposite sides. The narration field is useful for recording the bill reference.",
+    "link": "/tools/tally-voucher-formats"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "Can a supplier payment be reviewed before printing?",
+    "text": "The payment preview places the two ledger names beside their amounts. Confirm the bank selected for the payment before keeping the copy.",
+    "link": "/tools/tally-voucher-formats"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "Does the voucher template catch identical ledgers?",
+    "text": "The form rejects matching debit and credit names even when the capitalisation differs. Two different names still need an accounting check.",
+    "link": "/tools/tally-voucher-formats"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "Is the journal format enough for a split entry?",
+    "text": "The free format offers one debit and one credit. It suits a simple adjustment, while a split across three accounts needs a fuller entry screen.",
+    "link": "/tools/tally-voucher-formats"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "Can you distinguish a contra transfer from an expense?",
+    "text": "The Contra heading makes an internal cash or bank movement easier to identify in print. Both account names are visible together.",
+    "link": "/tools/tally-voucher-formats"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "What if two vouchers share a number?",
+    "text": "The number alone is a weak lookup key across years. Type, date and party together help distinguish a purchase from a sale with the same reference.",
+    "link": "/resources/same-tally-voucher-number-different-entries"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "How do you confirm a mobile entry reached Tally?",
+    "text": "Look up the exact entry in the office company after sync. Matching the reference and amount is more useful than a generic connected indicator.",
+    "link": "/resources/check-tally-voucher-after-sync"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "मोबाइल से एंट्री दो बार होने से कैसे बचें?",
+    "text": "सेव के बाद जवाब देर से मिले तो पहले उसी तारीख और रकम की एंट्री खोजें। फिर कनेक्टर की स्थिति देखें। दोबारा सेव करना आखिरी कदम रखें।",
+    "link": "/hindi/mobile-voucher-entry"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "What changes after a voucher edit?",
+    "text": "A corrected quantity can change the total and the party movement. Compare the revised document and the ledger after the next completed sync.",
+    "link": "/resources/check-sync-after-tally-voucher-edit"
+  },
+  {
+    "label": "Voucher entry",
+    "title": "Does printing the free voucher post it to Tally?",
+    "text": "The generator builds a printable document locally. Check the connected entry workflow separately when the aim is to update the books.",
+    "link": "/tools/tally-voucher-formats"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "Can you promise stock from a mobile quantity?",
+    "text": "The closing figure helps answer an initial enquiry. Confirm recent dispatches and reserved quantities before promising a delivery date.",
+    "link": "/guides/tally-stock-on-mobile"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "What happens with similarly named sizes?",
+    "text": "A common product prefix can hide a size difference. Compare the complete item name and unit before reading out availability.",
+    "link": "/resources/track-stock-item-name-matches"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "Are pairs and cartons comparable?",
+    "text": "A quantity makes sense only in its own unit. A footwear order in pairs needs the pack size before it can be compared with cartons.",
+    "link": "/guides/tally-stock-on-mobile"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "Is stock value a selling price?",
+    "text": "Book value helps review inventory investment. Quoting a customer requires a selling rate, which can differ substantially from the stock valuation.",
+    "link": "/guides/tally-stock-on-mobile"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "Why did a sale leave the old quantity visible?",
+    "text": "A sale entered after the last refresh can explain the difference. Compare one item and one recent sale after the connector finishes.",
+    "link": "/resources/check-syncora-stock-on-phone"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "Can you trace a return against a product?",
+    "text": "The credit note explains the commercial adjustment. Check its item rows separately before assuming that physical stock also came back.",
+    "link": "/resources/tally-credit-note-ledger-check"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "Which view helps a distributor on a sales call?",
+    "text": "Stock answers the supply question and the ledger answers the credit question. Keeping those decisions separate is especially useful for repeat orders.",
+    "link": "/solutions/distributors"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "Can a wholesaler verify an earlier order rate?",
+    "text": "An earlier invoice gives the actual quantity and price agreed for that order. Compare the pack size and discount before using it for a fresh quote.",
+    "link": "/solutions/wholesalers"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "How useful is a stock snapshot in production?",
+    "text": "A closing snapshot is a useful starting list for materials. It takes a separate check of consumption and open work orders to estimate the next batch.",
+    "link": "/solutions/manufacturers"
+  },
+  {
+    "label": "Stock & sales",
+    "title": "Can a retailer find the right bill for an exchange?",
+    "text": "A date and amount narrow the sale quickly. The item line settles which size was originally billed when the customer bought several variants.",
+    "link": "/solutions/retailers"
+  },
+  {
+    "label": "Reports",
+    "title": "Why can dashboard sales differ from profit and loss?",
+    "text": "The public dashboard includes tax in sales while its profit view separates it. Comparing the two totals directly would overstate the apparent gap.",
+    "link": "/guides/tally-reports-on-mobile"
+  },
+  {
+    "label": "Reports",
+    "title": "Is the Day Book useful for checking one busy day?",
+    "text": "One date and one voucher type make a manageable first comparison. Count the documents before investigating a difference in their combined value.",
+    "link": "/resources/verify-tally-day-book-totals"
+  },
+  {
+    "label": "Reports",
+    "title": "Can you review purchases without counting supplier payments?",
+    "text": "Purchase vouchers measure buying activity. Payments can settle older purchases, so the payment total answers a different question.",
+    "link": "/guides/tally-reports-on-mobile"
+  },
+  {
+    "label": "Reports",
+    "title": "Does a financial year filter include 31 March?",
+    "text": "A useful boundary check is a voucher on 31 March and another on 1 April. Comparing the two years separately catches an accidental carryover.",
+    "link": "/resources/tally-financial-year-voucher-filter"
+  },
+  {
+    "label": "Reports",
+    "title": "How should an accountant compare two reports?",
+    "text": "Use one completed sync for both reports. An entry arriving between downloads can create a temporary mismatch even with identical dates.",
+    "link": "/resources/tally-sync-as-of-time-accounting-report"
+  },
+  {
+    "label": "Reports",
+    "title": "What does the public profit view leave out?",
+    "text": "The walkthrough expenses purchases and excludes its separate stock snapshot. It illustrates the layout but cannot establish a trading margin for a real company.",
+    "link": "/guides/tally-reports-on-mobile"
+  },
+  {
+    "label": "Reports",
+    "title": "What can you learn from the balance sheet layout?",
+    "text": "The two sides make bank, cash and debtors easy to locate across from liabilities. Equal totals alone cannot reveal a ledger placed in the wrong group.",
+    "link": "/guides/tally-reports-on-mobile"
+  },
+  {
+    "label": "Reports",
+    "title": "Is active party count the same as total parties?",
+    "text": "The public dashboard counts parties appearing in the selected activity. A ledger with no entries in that period can be absent from the figure.",
+    "link": "/guides/tally-reports-on-mobile"
+  },
+  {
+    "label": "Reports",
+    "title": "How can a team review month-end differences?",
+    "text": "Checking one high-value sale, a return and the related receipt links the report totals to actual documents. This makes a useful handoff to the accounts team.",
+    "link": "/resources/check-tally-reports-before-month-end-review"
+  },
+  {
+    "label": "Reports",
+    "title": "रिपोर्ट में पुरानी बिक्री क्यों दिखती है?",
+    "text": "डैशबोर्ड की अवधि और आखिरी सफल सिंक का समय साथ देखें। सही महीना चुनने पर भी बाद में डाला गया बिल अगले सिंक तक छूट सकता है।",
+    "link": "/resources/syncora-dashboard-stale-data-check"
+  },
+  {
+    "label": "Tally sync",
+    "title": "Is the first TallyPrime connection complete?",
+    "text": "One recent voucher and one known party balance give two independent checks. Seeing a company name alone confirms very little about the imported history.",
+    "link": "/resources/first-tallyprime-sync-verification"
+  },
+  {
+    "label": "Tally sync",
+    "title": "Does a running connector mean figures are current?",
+    "text": "Running describes the process. The last completed update gives a better indication of which office entries the phone can already show.",
+    "link": "/resources/tally-sync-running-vs-completed"
+  },
+  {
+    "label": "Tally sync",
+    "title": "Why is a company missing from the selector?",
+    "text": "Start with the company open in Tally and the account linked in the connector. That narrows the issue before anyone attempts another import.",
+    "link": "/resources/syncora-company-missing"
+  },
+  {
+    "label": "Tally sync",
+    "title": "Where does the Tally port setting matter?",
+    "text": "The local connection depends on Tally and the connector using the same configured port. The setup guide makes the Windows end easier to check.",
+    "link": "/resources/enable-tally-odbc-port-9000"
+  },
+  {
+    "label": "Tally sync",
+    "title": "What should you verify on a replacement PC?",
+    "text": "Record the company and last matched voucher before switching. A known reference gives the new connector a clear first comparison.",
+    "link": "/resources/tally-replace-windows-connector-pc"
+  },
+  {
+    "label": "Tally sync",
+    "title": "What information helps support find a missing voucher?",
+    "text": "A short report with the type, date, reference and last sync time gives support a precise starting point without a full ledger export.",
+    "link": "/resources/syncora-support-missing-voucher-report"
+  },
+  {
+    "label": "Tally sync",
+    "title": "When does connector version matter?",
+    "text": "Including the installed version with a reproducible symptom makes it easier to compare behaviour across office PCs.",
+    "link": "/resources/syncora-connector-version-support"
+  },
+  {
+    "label": "Tally sync",
+    "title": "Can the office close Tally after reviewing a report?",
+    "text": "A synced view can describe the last update. Fresh changes depend on the office connection being available for another run.",
+    "link": "/resources/syncora-connector-run-checklist"
+  },
+  {
+    "label": "Tally sync",
+    "title": "How do you check Tally.ERP 9 on a phone?",
+    "text": "Start with one familiar ledger from the older company. Matching its opening figure is particularly useful when years of balances predate the current period.",
+    "link": "/guides/tally-erp-9-on-mobile"
+  },
+  {
+    "label": "Tally sync",
+    "title": "कनेक्टर चल रहा है फिर भी नया बिल क्यों नहीं आया?",
+    "text": "कंपनी का नाम और बिल की तारीख पहले मिलाएँ। फिर देखें कि बिल सेव होने के बाद कोई सिंक पूरा हुआ है या अभी चल रहा है।",
+    "link": "/guides/tally-mobile-hindi"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "Can you access Tally data away from the office?",
+    "text": "A synced browser view is convenient for looking up balances on another computer. It shows selected business data while the Windows installation stays at the office.",
+    "link": "/features/tally-on-web"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "Do Android and web show the same company?",
+    "text": "Matching a familiar invoice on both screens is a quick check of account, company and date selection. Compare the sync time before reporting a discrepancy.",
+    "link": "/resources/tallyprime-android-web-workflow"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "Which screen works better for long reports?",
+    "text": "A wide browser window gives long ledger names and amounts more space. A phone is convenient for checking a single bill while speaking to a buyer.",
+    "link": "/features/tally-on-web"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "Can a CA review more than one client?",
+    "text": "Company selection is the critical step between clients. A known opening balance provides a useful cross-check before sharing a report.",
+    "link": "/for-accountants"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "How do similar company names affect remote review?",
+    "text": "The company label is easy to skim past. Verifying one distinct voucher reference helps separate two businesses with nearly identical trading names.",
+    "link": "/resources/tallyprime-company-selection-checklist"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "How should a team hand off a report?",
+    "text": "Company, period and the time of the last sync make a shared figure reproducible. Adding one voucher reference helps a colleague investigate it later.",
+    "link": "/resources/tally-review-handoff-checklist"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "Is mobile access a replacement for the office PC?",
+    "text": "The phone handles quick checks well. Initial connection and ongoing sync still depend on a Windows setup, an important consideration for a new shop.",
+    "link": "/guides/tallyprime-setup"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "Can a business owner test the workflow before connecting?",
+    "text": "The public walkthrough lets a visitor open a party and move from a voucher to its document. It shows the navigation without using private company records.",
+    "link": "/live-demo"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "फोन पर टैली देखने के लिए पूरी स्क्रीन चाहिए?",
+    "text": "सिर्फ बकाया देखना हो तो कंपनी चुनकर पार्टी का लेजर खोलना आसान है। ऑफिस का पूरा डेस्कटॉप छोटी स्क्रीन पर संभालने की ज़रूरत नहीं पड़ती।",
+    "link": "/hindi/remote-access"
+  },
+  {
+    "label": "Mobile & web",
+    "title": "How do you compare Tally mobile apps fairly?",
+    "text": "Repeat the same three jobs in each product. Find a bill, check a closing balance and share a statement. That reveals more about daily use than a feature count.",
+    "link": "/resources/livekeeping-vs-biz-analyst-vs-syncora"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "How do you check GST already included in a price?",
+    "text": "With ₹1,180 inclusive at 18%, the calculator separates ₹1,000 taxable value and ₹180 GST. The mode selector is the key control here.",
+    "link": "/tools/gst-calculator"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "Can you estimate the total from a base price?",
+    "text": "₹800 entered before 12% tax gives ₹896. Seeing the ₹96 difference separately helps explain a quote to a buyer.",
+    "link": "/tools/gst-calculator"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "What happens at a zero rate?",
+    "text": "A zero percentage leaves the entered amount unchanged. The calculator checks the arithmetic while product classification remains a separate decision.",
+    "link": "/tools/gst-calculator"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "Does rounding happen on individual invoice lines?",
+    "text": "The invoice tool rounds each line to paise before adding totals. Several small lines can therefore differ slightly from taxing one combined figure.",
+    "link": "/tools/tally-invoice-generator"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "Can you check a Tally total in Indian number words?",
+    "text": "The converter uses lakh and crore, making a long figure easier to compare with the wording on an Indian invoice.",
+    "link": "/tools/amount-to-words"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "Does the converter preserve a single paisa?",
+    "text": "₹1.01 uses singular wording for both units. This small distinction is useful when a printed amount differs from a rounded total.",
+    "link": "/tools/amount-to-words"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "Can you copy an amount in words without retyping?",
+    "text": "Copy result takes the generated text directly. It is convenient for a separate document, though a later amount change requires a fresh copy.",
+    "link": "/tools/amount-to-words"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "Is the interest rate monthly or yearly?",
+    "text": "The field explicitly asks for an annual percentage. The separate day count makes a short overdue period easier to review than a rounded month estimate.",
+    "link": "/tools/outstanding-interest-calculator"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "Can you separate principal from interest?",
+    "text": "The output gives the charge and the combined amount separately. That makes the cost of a delay visible without adding the principal twice.",
+    "link": "/tools/outstanding-interest-calculator"
+  },
+  {
+    "label": "GST & amounts",
+    "title": "जीएसटी जोड़ना है या निकालना है?",
+    "text": "अगर दुकानदार ने टैक्स सहित कीमत बताई है तो Including GST चुनें। नीचे मूल रकम और टैक्स अलग दिखते हैं, जिससे एक ही टैक्स दो बार जुड़ने से बचता है।",
+    "link": "/tools/gst-calculator"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "Can a QR carry an exact invoice amount?",
+    "text": "The QR form includes the amount alongside the payee and UPI ID. Check the remaining balance first if the buyer has already paid a deposit.",
+    "link": "/tools/upi-qr-code-generator"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "Does the QR tool verify the recipient?",
+    "text": "The form checks the shape of the ID. It cannot confirm who owns the account, so the name displayed in the payment app still matters.",
+    "link": "/tools/upi-qr-code-generator"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "Can a QR be reused after the bill changes?",
+    "text": "Changing an input clears the previous on-screen code. An earlier PNG already shared with a customer still contains the old amount.",
+    "link": "/tools/upi-qr-code-generator"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "Is the payment QR easy to place in another document?",
+    "text": "PNG download is useful for a separate invoice layout. Keep the white border intact and check readability at the final printed size.",
+    "link": "/tools/upi-qr-code-generator"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "What does a generated QR prove?",
+    "text": "The code prepares a payment request. For collection review, match the actual bank receipt before marking a bill settled.",
+    "link": "/guides/tally-outstanding-on-mobile"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "Can WhatsApp sharing replace a ledger statement?",
+    "text": "A short message works for a single due amount. A statement is better when the discussion covers multiple payments and returns.",
+    "link": "/guides/tally-whatsapp-automation"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "Which export helps an accountant verify a receipt?",
+    "text": "A receipt copy identifies one transaction. The statement gives the opening figure and the movements around it, which helps explain the remaining balance.",
+    "link": "/resources/customer-ledger-month-end-checklist"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "How can you keep two clients’ PDFs apart?",
+    "text": "Including company, party and period in the saved filename makes the final attachment easier to check before sending.",
+    "link": "/resources/multi-company-tally-review-checklist"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "क्या बिना सेव किए लेजर भेजना ठीक है?",
+    "text": "पहले PDF खोलकर हेडिंग और अंतिम बैलेंस देख लें। पुराने डाउनलोड में उसी पार्टी की पिछले महीने की फ़ाइल भी हो सकती है।",
+    "link": "/hindi/ledger-pdf"
+  },
+  {
+    "label": "Sharing & payments",
+    "title": "What should a client see in a review summary?",
+    "text": "A short note with the report date, the figure in question and the next action makes the attached PDF easier to use than a folder of unexplained exports.",
+    "link": "/resources/syncora-accountant-client-review"
+  }
+]

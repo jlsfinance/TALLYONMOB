@@ -28,13 +28,13 @@
         }
     ],
     "redirects": [
-        {"source":"/:page(tools|solutions|features|hindi|download|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)/","destination":"/:page","permanent":true},
+        {"source":"/:page(tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)/","destination":"/:page","permanent":true},
         {"source":"/:family(guides|resources|vs|tools|features|hindi|solutions)/:slug([a-z0-9-]+)/","destination":"/:family/:slug","permanent":true},
         {"source":"/index.html","destination":"/","permanent":true},
-        {"source":"/search-pages/:page(tools|solutions|features|hindi|download|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion).html","destination":"/:page","permanent":true},
+        {"source":"/search-pages/:page(tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion).html","destination":"/:page","permanent":true},
         {"source":"/search-pages/:family(guides|resources|vs|tools|features|hindi|solutions)/:slug([a-z0-9-]+).html","destination":"/:family/:slug","permanent":true},
         {"source":"/", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/", "permanent":true},
-        {"source":"/:page(tools|solutions|features|hindi|download|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/:page", "permanent":true},
+        {"source":"/:page(tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/:page", "permanent":true},
         {"source":"/:family(tools|solutions|features|hindi)/:slug([a-z0-9-]+)", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/:family/:slug", "permanent":true},
         {"source":"/resources/:path+", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/resources/:path*", "permanent":true},
         {"source":"/guides/:path+", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/guides/:path*", "permanent":true},
@@ -61,7 +61,7 @@
             "destination": "/index.html"
         },
         {
-            "source": "/:page(tools|solutions|features|hindi|download|live-demo|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)",
+            "source": "/:page(tools|solutions|features|hindi|download|reviews|live-demo|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)",
             "destination": "/search-pages/:page.html"
         },
         {
