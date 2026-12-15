@@ -233,6 +233,7 @@ test('the homepage and its alias offer customer feedback without unattributed ra
         assert.ok(html.includes('Write a review') && html.includes('Share your story'));
         const schema = JSON.parse(html.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)[1]);
         assert.doesNotMatch(JSON.stringify(schema), /"aggregateRating"|"reviewRating"/);
+        assert.ok(html.includes('Tested by OpenAI Codex') && html.includes('₹1,500 Cr') && html.includes('₹1,260'));
         const consent = html.match(/<input[^>]*name="permission"[^>]*>/)?.[0];
         assert.ok(consent && !consent.includes('checked') && !consent.includes('required'));
     }

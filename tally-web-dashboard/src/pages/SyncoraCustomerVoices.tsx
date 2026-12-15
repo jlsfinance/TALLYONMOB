@@ -5,22 +5,22 @@ import { publishedReviews, publishedStories } from '../config/customerVoices';
 
 type Kind = 'review' | 'story';
 
-const workflows = [
+const toolReviews = [
     {
-        label: 'For wholesalers',
-        title: 'A customer says the bill is paid. What do you check?',
-        text: 'Open the party ledger and check the last sync. Match the receipt date and amount, then look for returns or credit notes. If the customer needs the full picture, share the statement for that period.',
-        result: 'The customer can see the sale and the payment together on one statement.',
-        link: '/guides/tally-outstanding-on-mobile',
-        action: 'Check a customer balance',
+        label: 'Ledger statement',
+        title: 'Is an overpayment easy to spot?',
+        text: 'Yes. In a mobile browser test, a ₹6,500 receipt against a ₹5,000 debit left ₹1,500 Cr. Showing the credit beside the receipt and again at the bottom makes it easy to see where the balance changed sides.',
+        result: 'Useful for a quick statement. Save the PDF before leaving because the tool does not keep your entries.',
+        link: '/tools/ledger-statement-generator',
+        action: 'Try the ledger tool',
     },
     {
-        label: 'For retailers',
-        title: 'A buyer needs another copy of last month’s bill.',
-        text: 'Find the original sale by date, customer and amount. Open the invoice, check the items and confirm the WhatsApp number before sharing the PDF.',
-        result: 'The buyer gets a copy of the original invoice. There’s no second sale to reconcile.',
-        link: '/guides/tally-invoice-pdf-on-mobile',
-        action: 'Share an invoice PDF',
+        label: 'Invoice generator',
+        title: 'Can you check the tax at a glance?',
+        text: 'At ₹400 each, three units came to ₹1,200. The preview showed ₹60 GST at 5% alongside the item and ₹1,260 in total. The amount in words matched the figure.',
+        result: 'The separate tax column makes the maths easy to check. You still need to verify the invoice details before issuing it.',
+        link: '/tools/tally-invoice-generator',
+        action: 'Try the invoice tool',
     },
 ];
 
@@ -67,7 +67,7 @@ export default function SyncoraCustomerVoices() {
     }
     return <section className="sc-voices landing-container sc-section" id="reviews" aria-labelledby="reviews-title">
         <div className="sc-intro">
-            <div><small>Customer reviews</small><h2 id="reviews-title">How does Syncora fit your day?</h2></div>
+            <div><small>Hands-on reviews · Tested by OpenAI Codex</small><h2 id="reviews-title">Syncora tools on mobile</h2></div>
             <button className="sc-feedback-btn" type="button" onClick={() => open('review')}><MessageCircle size={17}/> Write a review</button>
         </div>
         {publishedReviews.length > 0 && <div className="sc-voice-grid">{publishedReviews.map(review =>
@@ -77,11 +77,12 @@ export default function SyncoraCustomerVoices() {
                 <figcaption>{review.byline || 'Anonymous'}</figcaption>
             </figure>)}</div>}
         <div className="sc-voice-grid">
-            {publishedStories.length ? publishedStories.map(entry =>
+            {publishedStories.map(entry =>
                 <article key={entry.id}><small>Customer story · {entry.byline || 'Anonymous'}</small><h3>{entry.title}</h3>
                     <p>{entry.before}</p><p>{entry.workflow}</p><p className="sc-outcome">{entry.result}</p>
-                </article>) : workflows.map(entry =>
-                <article key={entry.link}><small>{entry.label} · Workflow guide</small><h3>{entry.title}</h3>
+                </article>)}
+            {toolReviews.map(entry =>
+                <article key={entry.link}><small>{entry.label} · Tool review</small><h3>{entry.title}</h3>
                     <p>{entry.text}</p><p className="sc-outcome">{entry.result}</p>
                     <a href={entry.link}>{entry.action} <ArrowRight size={16}/></a>
                 </article>)}
