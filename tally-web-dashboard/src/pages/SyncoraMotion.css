@@ -44,10 +44,6 @@
     font-size:12px;font-weight:750;margin-bottom:14px;
 }
 .sc-setup li h3 {font-size:clamp(21px,1.75vw,26px)}
-/* Keep the floating receipt clear of the adjacent trial and download actions. */
-@media (min-width:781px) and (max-width:1120px) {
-    .sc-stage .sc-receipt {left:10%}
-}
 @media (min-width:961px) and (min-height:680px) {
     .sc-setup-story {position:sticky;top:clamp(94px,calc(50vh - 210px),250px)}
 }
@@ -84,33 +80,6 @@
             animation:sc-progress linear both;animation-timeline:scroll(root block);
         }
         @keyframes sc-progress {from{transform:scaleX(0)}to{transform:scaleX(1)}}
-        .sc-stage {view-timeline:--stage block}
-        .sc-phone,.sc-coin,.sc-receipt,.sc-bars,.sc-ring-outer {
-            animation:var(--motion) linear both;
-            animation-timeline:--stage;animation-range:cover 5% cover 95%;
-        }
-        .sc-phone {--motion:sc-device}
-        .sc-coin {--motion:sc-currency}
-        .sc-receipt {--motion:sc-payment}
-        .sc-bars {--motion:sc-volume}
-        .sc-ring-outer {--motion:sc-orbit}
-        @keyframes sc-device {
-            from {rotate:-8deg;translate:0 3%;scale:.92}
-            48% {rotate:0deg;translate:0;scale:1}
-            to {rotate:-13deg;translate:0 7%;scale:.94}
-        }
-        @keyframes sc-currency {
-            from {translate:10% 65%;rotate:-28deg}
-            48% {translate:0;rotate:0deg}
-            to {translate:-25% -85%;rotate:44deg}
-        }
-        @keyframes sc-payment {
-            from {translate:-5% 48%;rotate:-7deg}
-            48% {translate:0;rotate:0deg}
-            to {translate:6% -88%;rotate:9deg}
-        }
-        @keyframes sc-volume {from{translate:0 28%;scale:.92}to{translate:0 -23%;scale:1.1}}
-        @keyframes sc-orbit {from{scale:.8}to{scale:1.2}}
         .sc-try>div,.sc-voices .sc-intro,.sc-features>a,.sc-voice-grid>*,.sc-cta .landing-container,
         .sc-intro,#faq>div,.sc-setup li>div {
             animation:sc-arrive ease-out both;animation-timeline:view(block);

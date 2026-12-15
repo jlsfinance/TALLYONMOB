@@ -3,8 +3,8 @@ export const socialImage = siteOrigin + '/syncora-social.png';
 
 export const searchPages = {
   '/': [
-    "Tally on Mobile & Web for TallyPrime | Syncora",
-    "Access TallyPrime and Tally ERP 9 on mobile and web. Track sales, check ledgers, manage stock and share invoices on WhatsApp. Try Syncora free for 90 days.",
+    "Tally on Mobile & Web | TallyPrime Mobile App by Syncora",
+    "Use TallyPrime or Tally.ERP 9 on Android and web. Check dues, track stock and share invoices on WhatsApp. Watch the Hindi demo or try Syncora free for 90 days.",
   ],
   '/guides/tally-outstanding-on-mobile': [
     "Tally Outstanding on Mobile | Customer Dues & Receipts",
@@ -120,6 +120,10 @@ export const homepageFaqs = [
   {
     question: 'Can I check Tally balances when the office PC is off?',
     answer: 'With internet access you can view the last data synced to Syncora. For fresh figures, turn on the accounting PC, open the company in Tally and run the connector. Check the last successful sync before quoting a balance.',
+  },
+  {
+    question: 'Can I convert a bank statement or invoice PDF into Tally entries?',
+    answer: 'Open TaxOne (Syncora AI+) to upload your PDF or invoice photo. Review dates, ledger names and amounts against the original document before importing the entries into Tally. Opening TaxOne from here does not upload your company data.',
   },
   {
     question: 'Can I add a UPI QR code to a Tally sales invoice?',

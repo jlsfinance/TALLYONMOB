@@ -40,8 +40,6 @@
     @supports (animation-timeline:scroll()) {
         .landing .landing-nav {animation:sc-compact linear both;animation-timeline:scroll(root);animation-range:0px 210px}
         @keyframes sc-compact {to{height:60px}}
-        .landing .sc-model {animation:sc-pan linear both;animation-timeline:--stage;animation-range:cover 46% cover 90%}
-        @keyframes sc-pan {from{rotate:y 0deg}to{rotate:y -24deg}}
     }
     @media(hover:hover) and (pointer:fine){
         .landing .sc-features a:hover {transform:perspective(850px) translateY(-5px) rotateX(3deg) rotateY(-3deg);box-shadow:0 18px 40px #174baf25}

@@ -59,10 +59,8 @@
     .landing :is(button,.landing-button):active {scale:.98}
 }
 .landing[data-dark=true] {--ink:#f0f6ff;--blue:#8ecaff;--body:#bfd0e6;--edge:#2b4363;--card:#10253e;--panel:#0c1c32;--glass:#08152de8;color-scheme:dark;background:#08152a}
-.landing[data-dark=true] .sc-hero {background:radial-gradient(ellipse at 76% 50%,#254e87,transparent 56%),#0b1931}
 .landing[data-dark=true] .sc-copy h1 span {background-image:linear-gradient(110deg,#78aeff,#64ffdd)}
 .landing[data-dark=true] .landing-logo small {color:#d9e9ff}
-.landing[data-dark=true] .sc-note svg {color:#55ffde}
 .landing[data-dark=true] .sc-setup p {color:#c3d0e7}
 @media(max-width:760px) {
     body:has(.sc-mobile-actions) .syncora-consent {padding-bottom:calc(70px + env(safe-area-inset-bottom))}
