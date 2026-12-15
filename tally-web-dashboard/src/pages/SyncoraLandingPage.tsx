@@ -1,4 +1,4 @@
-import { signupPath, demoInquiry } from '../config/publicSales.mjs';
+import { signupPath } from '../config/publicSales.mjs';
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router-dom';
 import { Moon, Sun, ArrowRight, ArrowUpRight, BarChart3, Boxes, Check, ChevronDown, Download, FileText, Menu, MessageCircle, Monitor, Smartphone, Users, X } from 'lucide-react';
@@ -13,6 +13,8 @@ import './SyncoraLandingPage.css';
 import './SyncoraMotion.css';
 import { ProductTour, PlanComparison, PartnerInvite, MobileActions } from './SyncoraProductTour';
 import './SyncoraTour.css';
+import { WorkflowCheck, DemoBooking } from './SyncoraDiscovery';
+import './SyncoraGrowth.css';
 
 const features = [
     [Users, 'Party ledgers', 'Check who owes you money. Open a customer ledger to see invoices, receipts and the balance due.', '/guides/tally-ledger-on-mobile'],
@@ -61,14 +63,14 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
                             <Link to={signupPath} className="landing-button sc-secondary">Start 90-day trial <ArrowRight size={17}/></Link>
                         </div>
                         <div className="sc-note"><Check size={16}/> No card required <i/><a href="/download">Setup guide &amp; Android app</a></div>
-                        <div className="sc-shortcuts"><a className="sc-local sc-demo-link" href="/live-demo">Explore live demo</a><a className="sc-local" href="#tour">Watch Hindi demo</a><a className="sc-local" href="#try">Quick examples</a><a className="sc-local" lang="hi" href="/hindi">हिंदी में सीखें</a><a className="sc-local" href={demoInquiry} data-inquiry="demo" target="_blank" rel="noopener noreferrer"><MessageCircle size={16}/> Book a demo on WhatsApp</a></div>
+                        <div className="sc-shortcuts"><a className="sc-local sc-demo-link" href="/live-demo">Explore live demo</a><a className="sc-local" href="#tour">Watch Hindi demo</a><a className="sc-local" href="#try">Try a sale</a><a className="sc-local" lang="hi" href="/hindi">हिंदी में सीखें</a><a className="sc-local" href="#book-demo"><MessageCircle size={16}/> Book a demo on WhatsApp</a></div>
                     </div>
                     <SyncoraShowcase/>
                 </div>
             </section>
             <ProductTour/>
             <SyncoraWalkthrough/>
-            <nav className="landing-container sc-tools" aria-label="Popular tools"><a href="/tools">Free tools <ArrowRight size={16}/></a><a href="/tools/gst-calculator">GST calculator</a><a href="/tools/tally-invoice-generator">Invoice generator</a><a href="/tools/ledger-statement-generator">Ledger PDF</a><a href="/tools/upi-qr-code-generator">UPI QR generator</a></nav>
+            <nav className="landing-container sc-tools" aria-label="Popular tools"><a href="/tools">Free tools <ArrowRight size={16}/></a><a href="/tools/discount-calculator">Discount calculator</a><a href="/tools/gst-calculator">GST calculator</a><a href="/tools/tally-invoice-generator">Invoice generator</a><a href="/tools/ledger-statement-generator">Ledger PDF</a><a href="/tools/upi-qr-code-generator">UPI QR generator</a></nav>
             <section id="features" className="landing-container sc-section">
                 <div className="sc-intro"><div><small>Inside Syncora</small><h2>Your working day, in one app.</h2></div><Link to="/product-overview">Explore all features <ArrowRight size={17}/></Link></div>
                 <div className="sc-features">{features.map(([Icon,title,body,path])=>
@@ -90,7 +92,9 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
                     </ol>
                 </div>
             </section>
+            <WorkflowCheck/>
             <PlanComparison/>
+            <DemoBooking/>
             <PartnerInvite/>
             <SyncoraCustomerVoices/>
             <section id="faq" className="landing-container sc-section sc-columns">

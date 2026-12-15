@@ -137,6 +137,7 @@ const DocumentScannerPage = lazyPage('DocumentScannerPage', () => import('./page
 const UserAnalyticsPage = lazyPage('UserAnalyticsPage', () => import('./pages/UserAnalyticsPage'));
 const ContactUsPage = lazyPage('ContactUsPage', () => import('./pages/ContactUsPage'));
 const AboutUsPage = lazyPage('AboutUsPage', () => import('./pages/AboutUsPage'));
+const PartnerPortal = lazyPage('PartnerPortal', () => import('./pages/PartnerPortal'));
 const PricingPage = lazyPage('PricingPage', () => import('./pages/PricingPage'));
 const TeamManagementPage = lazyPage('TeamManagementPage', () => import('./pages/TeamManagementPage'));
 const BackupRestorePage = lazyPage('BackupRestorePage', () => import('./pages/BackupRestorePage'));
@@ -406,6 +407,7 @@ function AppContent() {
                 <Route path="/trust-center" element={<TrustCenterPage />} />
                 <Route path="/contact" element={<ContactUsPage />} />
                 <Route path="/about" element={<AboutUsPage />} />
+                <Route path="/partners" element={<PartnerPortal />} />
                 <Route path="/pricing" element={<PricingPage />} />
                 <Route path="/legal/:slug" element={<LegalTemplatePage />} />
 

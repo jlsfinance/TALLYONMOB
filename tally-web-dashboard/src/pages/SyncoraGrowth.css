@@ -1,0 +1,51 @@
+.landing .sc-action,.landing .sc-example a.sc-action {display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;background:#174fd9;color:white;font-size:15px;font-weight:650;border-radius:14px;width:100%;padding:10px 12px}
+.landing .sc-action:is([aria-disabled=true],:disabled) {cursor:default;background:#546985}
+.landing .sc-try .sc-hint {font-size:14px;margin-top:10px}
+.sc-order-steps {display:flex;gap:5px;justify-content:space-between;margin:17px 0}
+.sc-order-steps li {font-weight:650;font-size:13px;padding:10px 0;border-bottom:3px solid var(--edge);flex:1}
+.sc-order-steps li[aria-current] {border-color:var(--blue);color:var(--blue)}
+.sc-order-steps li[data-past=true] {border-color:#10b593}
+.sc-trade-invoice,.sc-message {padding:16px;border-radius:15px;background:var(--panel);margin-block:12px}
+.sc-trade-invoice .sc-pair {margin-block:6px;flex-wrap:wrap}
+.sc-trade strong,.sc-paid {display:flex;align-items:center;gap:7px}
+.sc-try .sc-trade p {margin:6px 0;font-size:14px}
+.sc-paid {padding-bottom:16px}
+.sc-contrast,.sc-book {display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px}
+.sc-contrast>div {padding:clamp(22px,3vw,40px);border:1px solid var(--edge);border-radius:23px;background:var(--panel)}
+.sc-contrast>div+div {background:linear-gradient(135deg,#0c2855,#164ed2);color:white}
+.sc-contrast>div+div :is(small,a) {color:#a3ffec}
+.sc-contrast h3 {font-size:clamp(21px,2vw,29px);line-height:1.25}
+.sc-contrast a {margin-top:16px}
+.sc-check details {padding:18px 0;border-bottom:1px solid var(--edge)}
+.sc-check summary {font-weight:650}
+.sc-check details a {color:var(--blue)}
+.sc-book {align-items:center;padding:clamp(22px,4vw,52px);border:1px solid var(--edge);border-radius:24px;background:var(--panel);margin:0 auto 55px}
+.sc-book h2 {font-size:clamp(28px,3vw,42px)}
+.sc-book p {margin:12px 0 0;color:var(--body);max-width:410px}
+.sc-book-fields {display:grid;grid-template-columns:1.3fr 1fr;gap:12px}
+.sc-book-fields label {display:grid;gap:6px;font-size:14px;font-weight:600;min-width:0}
+.sc-book-fields :is(input,select) {background:var(--card);color:var(--ink);border:1px solid var(--edge);border-radius:12px;min-height:46px;padding:8px;font:inherit;min-width:0;max-width:100%}
+.sc-book-fields :is(a,span) {grid-column:1/-1}
+@media(max-width:800px){
+    .sc-contrast,.sc-book {grid-template-columns:1fr}
+    .sc-trade.sc-example {font-size:14px}
+}
+@media(max-width:410px){
+    .sc-book-fields {grid-template-columns:1fr}
+    .sc-order-steps li {font-size:11px}
+}
+@media(prefers-reduced-motion:no-preference){
+    @keyframes sc-bill-in {from{transform:translateY(8px);opacity:.4}}
+    .sc-trade-invoice,.sc-message,.sc-contrast {animation:sc-bill-in .28s ease-out}
+    @supports (animation-timeline:scroll()) {
+        .landing .landing-nav {animation:sc-compact linear both;animation-timeline:scroll(root);animation-range:0px 210px}
+        @keyframes sc-compact {to{height:60px}}
+        .landing .sc-model {animation:sc-pan linear both;animation-timeline:--stage;animation-range:cover 46% cover 90%}
+        @keyframes sc-pan {from{rotate:y 0deg}to{rotate:y -24deg}}
+    }
+    @media(hover:hover) and (pointer:fine){
+        .landing .sc-features a:hover {transform:perspective(850px) translateY(-5px) rotateX(3deg) rotateY(-3deg);box-shadow:0 18px 40px #174baf25}
+        .landing .sc-features a:nth-child(even):hover {transform:perspective(850px) translateY(-5px) rotateX(3deg) rotateY(3deg)}
+    }
+    @view-transition {navigation:auto}
+}

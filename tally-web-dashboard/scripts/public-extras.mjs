@@ -65,7 +65,8 @@ export function guideExtras(path){
 // Keep recommendations stable when editors reorder the catalogue.
 const relatedTopics = {
     tools: {
-        'gst-calculator': ['amount-to-words','tally-voucher-formats'],
+        'discount-calculator': ['gst-calculator','tally-invoice-generator'],
+        'gst-calculator': ['amount-to-words','tally-voucher-formats','discount-calculator'],
         'tally-invoice-generator': ['gst-calculator','upi-qr-code-generator'],
         'ledger-statement-generator': ['outstanding-interest-calculator','payment-reminder-generator'],
         'outstanding-interest-calculator': ['ledger-statement-generator','payment-reminder-generator'],

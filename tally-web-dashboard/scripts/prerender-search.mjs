@@ -8,7 +8,7 @@ import { buildPageSchema, getSearchPage, searchPages, siteOrigin, socialImage } 
 
 import { digest, loadApprovedArticles, renderResourcePages } from './seo-content.mjs';
 
-const dist = resolve('dist');
+const dist = resolve(process.env.SYNCORA_PREVIEW_BUILD === '1' ? '.local-preview/next' : 'dist');
 const manifestPath = resolve(dist, 'seo-client-manifest.json');
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 const template = await readFile(resolve(dist, 'index.html'), 'utf8');
@@ -41,6 +41,16 @@ await build({
         minify: 'esbuild',
     },
 });
+// Hydrate only the contact form. Its existing dynamic database import stays
+// behind Submit so visitors never have to boot the entire dashboard.
+const contactBuild = await build({
+    configFile:false, publicDir:false, plugins:[react()],logLevel:'warn',
+    resolve:{alias:{'@':resolve('src')}},
+    build:{outDir:dist,emptyOutDir:false,rollupOptions:{input:resolve('scripts/contact-client.tsx'),
+        output:{entryFileNames:'assets/contact-[hash].js',chunkFileNames:'assets/contact-[name]-[hash].js'}}},
+});
+const contact = contactBuild.output.find(file => file.type === 'chunk' && file.isEntry);
+const contactBase = staticGuideBase.replace('</head>', `<script type="module" src="/${contact.fileName}"></script></head>`);
 const landingBuild = await build({
     configFile: false, plugins: [react()], publicDir: false, logLevel:'warn',
     build: {
@@ -83,6 +93,14 @@ const landingBase = base
         else app();
     </script>`);
 
+// Anonymous pricing requests need only the HTML. Keep all plan selection,
+ // callback and authenticated traffic on the existing application path.
+const ratesBase = staticGuideBase.replace('</head>', `<link rel="stylesheet" href="/learn/rates.css">
+<script type="module">
+    let app = !!location.search || !!location.hash || !!window.Capacitor?.isNativePlatform?.();
+    try {app ||= Object.keys(localStorage).some(key=>key.startsWith('sb-') && key.endsWith('-auth-token'))} catch {app=true}
+    if(app) import("${appEntry}");
+</script></head>`);
 const server = await createServer({
     configFile: false,
     mode: 'production',
@@ -136,7 +154,7 @@ try {
         if (path === '/') schema['@graph'].push(videoSchema());
         const schemaJson = JSON.stringify(schema).replaceAll('<', '\\u003c');
         head.push(`<script id="public-search-schema" type="application/ld+json">${schemaJson}</script>`);
-        const pageBase = (file.endsWith('/SyncoraGuidePage.tsx') || ['/privacy','/about'].includes(path)) ? staticGuideBase
+        const pageBase = path === '/contact' ? contactBase : path === '/pricing' ? ratesBase : (file.endsWith('/SyncoraGuidePage.tsx') || ['/privacy','/about'].includes(path)) ? staticGuideBase
             : file.endsWith('/SyncoraLandingPage.tsx') ? landingBase : base.replace(externalFonts, '');
         const html = pageBase.replace(/<html lang="[^"]+"/, hindi ? '<html lang="hi-IN"' : '<html lang="en-IN"').replace('</head>', () => `${head.join('\n')}\n</head>`)
             .replace('<div id="root"></div>', () => `<div id="root">${markup}</div>`);

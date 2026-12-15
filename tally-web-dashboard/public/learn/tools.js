@@ -15,6 +15,7 @@ const reference=field('ref','Reference','INV-104')
 const entry=select('kind','Voucher type',['Receipt','Payment','Sales','Purchase','Journal','Contra'])
 const note=field('note','Narration','Payment against invoice')
 const presets={
+    'discount-calculator':amount+num('rate','Discount (%)',10,100),
     'gst-calculator':amount+num('rate','GST rate (%)',18,100)+select('mode','Amount entered',['Excluding GST','Including GST']),
     'amount-to-words':amount,
     'outstanding-interest-calculator':amount+num('rate','Annual interest (%)',12,1000)+num('days','Days outstanding',30,36500,1),
@@ -109,6 +110,9 @@ if(tool==='tally-shortcut-keys'){
                 img.alt='Payment QR for '+v.id
                 code.append(img)
                 output.textContent=v.payee+' · '+v.id+' · '+currency(p)+'\nVerify the recipient in your UPI app before sharing. This tool cannot validate an account.'
+            }else if(tool==='discount-calculator'){
+                const saved=Math.round(p*Math.round(Number(v.rate)*100)/10000)
+                output.textContent='Discount   '+currency(saved)+'\nSale price   '+currency(p-saved)
             }else if(tool==='gst-calculator'){
                 const result=tax(p,+v.rate,v.mode==='Including GST')
                 output.textContent='Taxable amount   '+currency(result.taxable)+'\nGST   '+currency(result.gst)+'\nTotal   '+currency(result.total)

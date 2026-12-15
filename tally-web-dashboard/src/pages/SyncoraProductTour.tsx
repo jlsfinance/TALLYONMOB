@@ -70,7 +70,7 @@ export function PlanComparison(){
 export function PartnerInvite(){
     return <section className="landing-container sc-partners" id="partners">
         <div><h2>Work with Syncora</h2><p>For CAs and Tally distributors helping clients get started. Request a walkthrough and discuss onboarding and support.</p></div>
-        <div>{['CA','distributor'].map(role=><a key={role} data-inquiry="partner" target="_blank" rel="noopener noreferrer" href={inquiryUrl('I am a '+role+'. Can we discuss a partner demo and client onboarding?')}>{role==='CA'?'CA':'Distributor'} enquiry <ArrowUpRight size={16}/></a>)}</div>
+        <div><a href="/partners">Referral portal <ArrowUpRight size={16}/></a>{['CA','distributor'].map(role=><a key={role} data-inquiry="partner" target="_blank" rel="noopener noreferrer" href={inquiryUrl('I am a '+role+'. Can we discuss a partner demo and client onboarding?')}>{role==='CA'?'CA':'Distributor'} enquiry <ArrowUpRight size={16}/></a>)}</div>
     </section>;
 }
 export function MobileActions(){

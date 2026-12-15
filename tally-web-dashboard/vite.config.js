@@ -9,10 +9,14 @@ import { searchPages, siteOrigin } from './src/config/searchPages.mjs'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
     const env = loadEnv(mode, process.cwd(), '')
     const rawJlsApiBaseUrl = String(env.JLS_API_BASE_URL || env.VITE_JLS_API_BASE_URL || '').trim()
     const rawSupabaseUrl = String(env.VITE_SUPABASE_URL || '').trim()
+    // Missing public auth settings otherwise leave the SPA blank before React can render.
+    if (command === 'build' && (!rawSupabaseUrl || !env.VITE_SUPABASE_ANON_KEY?.trim())) {
+        throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY. Configure both public values before building the dashboard.')
+    }
     const server = {
         port: 3000,
         proxy: { '/api/v1/subscriptions': { target: 'http://127.0.0.1:5000', changeOrigin: true } },
@@ -105,7 +109,7 @@ export default defineConfig(({ mode }) => {
                     navigateFallbackDenylist: [
                         /^\/(?:tools|solutions|features|hindi|download|reviews|live-demo)(?:\/|\?|$)/,
                         /^\/resources(?:\/|$)/,
-                        /^\/api\//, /^\/auth\//,
+                        /^\/api\//, /^\/auth\//, /^\/(?:login|partners)(?:\/|\?|$)/,
                         ...[...Object.keys(searchPages).filter(path => path !== '/'), '/syncora']
                             .map(path => new RegExp('^' + path + '/?(?:\\?|$)')),
                     ]

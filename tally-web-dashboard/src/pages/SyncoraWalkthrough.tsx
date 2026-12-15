@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ArrowRight, Boxes, FileText, Users } from 'lucide-react';
+import SyncoraOrder from './SyncoraOrder';
+import { ArrowRight, Boxes, FileText, Users, ShoppingBag } from 'lucide-react';
 
 const examples = [
     { name: 'Collections', icon: Users, subject: 'Mehta Textiles', caption: 'Party ledger', field: 'Receipt amount', unit: '₹', initial: 12000,
@@ -11,10 +12,10 @@ const examples = [
 ] as const;
 
 export default function SyncoraWalkthrough() {
-    const [active, setActive] = useState(0);
+    const [active, setActive] = useState(-1);
     const [input, setInput] = useState(String(examples[0].initial));
     const [details, setDetails] = useState(true);
-    const example = examples[active];
+    const example = examples[Math.max(0,active)];
     const invoice = active === 2;
     const stock = active === 1;
     const amount = Number(input);
@@ -34,15 +35,17 @@ export default function SyncoraWalkthrough() {
         <div>
             <small>Interactive demo</small>
             <h2 id="try-title">Try a day at <br/>Nova Traders.</h2>
-            <p>Change a receipt, check an order or preview an invoice. Explore sample data here without signing in or connecting Tally.</p>
+            <p>Create a sale, record a receipt and check the stock and balance. Try it with sample data without signing in or connecting Tally.</p>
+            <p className="sc-hint">For a separate ledger example, open Collections. A ₹12,000 receipt leaves ₹26,400 to collect.</p>
             <div className="sc-examples" role="group" aria-label="Choose an example">
+                <button type="button" aria-current={active===-1?'true':undefined} onClick={()=>setActive(-1)}><ShoppingBag size={18}/>Sale to payment</button>
                 {examples.map(({ name, icon: Icon }, index) => (
                     <button key={name} type="button" aria-current={index === active ? 'true' : undefined}
                         onClick={() => select(index)}><Icon size={18}/>{name}</button>
                 ))}
             </div>
         </div>
-        <div className="sc-example">
+        {active===-1 ? <SyncoraOrder/> : <div className="sc-example">
             <div className="sc-pair sc-subject">
                 <div><span>{example.caption}</span><h3>{example.subject}</h3></div>
                 <button type="button" onClick={() => select(active)}>Reset</button>
@@ -60,6 +63,6 @@ export default function SyncoraWalkthrough() {
                 {valid ? <>{result}<strong>{format(Math.abs(balance))}</strong></> : 'Enter a whole number from 0 to 99,99,999.'}
             </div>
             <a href={example.path}>{example.guide} <ArrowRight size={16}/></a>
-        </div>
+        </div>}
     </section>;
 }

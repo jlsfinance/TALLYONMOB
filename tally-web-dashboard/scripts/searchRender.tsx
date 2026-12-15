@@ -54,13 +54,14 @@ const pricingTiers = [
 function PricingPreview() {
     const pricingFaqs = pageFaqs['/pricing'] || [];
     return (
-        <main className="subscription-page">
+        <main className="subscription-page public-rates">
             <div className="subscription-wrap">
                 <header className="subscription-nav">
                     <Link to="/">Syncora home</Link> · <Link to="/product-overview">Overview</Link> · <Link to="/vs/livekeeping">Compare vs LiveKeeping</Link> · <Link to="/vs/bizanalyst">Compare vs Biz Analyst</Link>
                 </header>
                 <h1>Tally mobile app pricing for Syncora</h1>
                 <PublicPricingIntro />
+                <a className="sc-rate-link" href="/pricing?plans=1">View live plans and checkout →</a>
 
                 <section>
                     <h2>Plans and INR Pricing</h2>
@@ -127,6 +128,6 @@ export function renderSearchPage(path: string) {
     const [Page, file] = pages[path as keyof typeof pages];
     return {
         file: `src/pages/${file}.tsx`,
-        markup: Page === SyncoraLandingPage ? renderToString(<StaticRouter location={path}><SyncoraLandingPage standalone /></StaticRouter>) : renderToStaticMarkup(<StaticRouter location={path}><Page /></StaticRouter>),
+        markup: Page === ContactUsPage ? renderToString(<StaticRouter location={path}><ContactUsPage/></StaticRouter>) : Page === SyncoraLandingPage ? renderToString(<StaticRouter location={path}><SyncoraLandingPage standalone /></StaticRouter>) : renderToStaticMarkup(<StaticRouter location={path}><Page /></StaticRouter>),
     };
 }
