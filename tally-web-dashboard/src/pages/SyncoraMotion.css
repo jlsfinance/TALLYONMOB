@@ -1,0 +1,156 @@
+/* The setup illustration stays in view as each step comes into focus. */
+.landing .sc-setup {
+    position:relative; isolation:isolate;
+    background:radial-gradient(ellipse at 23% 52%,#123d76 0,transparent 56%),linear-gradient(120deg,#081631,#0a2149);
+}
+.sc-setup::before {
+    content:""; position:absolute; inset:0; z-index:-1;
+    background:radial-gradient(#b0deff32 .85px,transparent 1px) 0 0/20px 20px;
+    mask-image:linear-gradient(90deg,#000,transparent 65%);
+}
+.sc-setup .sc-columns {align-items:start; grid-template-columns:43% 50%; gap:7%}
+.sc-setup-story h2 {margin-bottom:0; letter-spacing:-.045em}
+.sc-sync-art {width:100%;max-width:480px;margin:20px 0 22px;overflow:visible}
+.sc-setup-links {display:flex;flex-wrap:wrap;gap:10px 24px}
+.sc-setup-links a {display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;min-height:40px}
+.sc-setup-links a:hover {text-decoration:underline;text-underline-offset:5px}
+.sc-setup ol {
+    --step-gap:clamp(30px,7vh,80px);
+    /* Half of one row keeps the rail between the first and last icon centers. */
+    --rail-inset:calc((100% - 2 * var(--step-gap)) / 6);
+    display:grid;grid-auto-rows:1fr;gap:var(--step-gap);position:relative;counter-reset:step;
+}
+.sc-setup ol::before,.sc-setup ol::after {
+    content:"";position:absolute;inset-block:var(--rail-inset);left:24px;width:2px;
+    background:#7eacfa3d;transform-origin:top;
+}
+.sc-setup ol::after {background:linear-gradient(#418aff,#5af1cb);box-shadow:0 0 14px #488eff80}
+.sc-setup ol li,.sc-setup ol li+li {
+    position:relative;z-index:1;gap:22px;border:0;margin:0;padding:0;align-items:center;
+    counter-increment:step;
+}
+
+.sc-setup ol li>svg {
+    border-radius:50%;background:#142f5a;border:1px solid #5786cd;
+    color:#a3dcff;box-shadow:0 0 0 6px #0c2348;
+}
+.sc-setup li>div {
+    flex:1;align-self:stretch; border:1px solid #becfff38;border-radius:22px;
+    background:linear-gradient(118deg,#93c3ff18,#bcd7ff07);
+    padding:clamp(22px,2.4vw,36px);
+}
+.sc-setup li>div::before {
+    content:"0" counter(step);display:block;color:#73e9d3;letter-spacing:.14em;
+    font-size:12px;font-weight:750;margin-bottom:14px;
+}
+.sc-setup li h3 {font-size:clamp(21px,1.75vw,26px)}
+/* Keep the floating receipt clear of the adjacent trial and download actions. */
+@media (min-width:781px) and (max-width:1120px) {
+    .sc-stage .sc-receipt {left:10%}
+}
+@media (min-width:961px) and (min-height:680px) {
+    .sc-setup-story {position:sticky;top:clamp(94px,calc(50vh - 210px),250px)}
+}
+@media (max-width:960px) {
+    .sc-setup .sc-columns {grid-template-columns:1fr;gap:34px;max-width:620px}
+    .sc-setup-story {text-align:center}
+    .sc-sync-art {margin:14px auto 10px;max-width:380px}
+    .sc-setup-links {justify-content:center}
+    .sc-setup ol {--step-gap:22px}
+}
+@media (max-width:560px) {
+    .sc-setup ol li,.sc-setup ol li+li {gap:14px}
+    .sc-setup ol li>svg {width:38px;height:38px;padding:9px;box-shadow:0 0 0 3px #0c2348}
+    .sc-setup ol::before,.sc-setup ol::after {left:18px}
+    .sc-setup li>div {padding:18px;border-radius:18px}
+    .sc-setup li h3 {font-size:19px}
+    .sc-setup li p {font-size:15px}
+    .sc-setup-links {gap:2px 15px}
+    .sc-setup-links a {font-size:14px}
+}
+@media (prefers-reduced-motion:no-preference) {
+    html:has(.landing) {scroll-behavior:smooth}
+    .landing .sc-chart path[stroke-width="3"] {stroke-dasharray:320;animation:sc-chart-line .85s ease-out}
+    @keyframes sc-chart-line {from{stroke-dashoffset:320}to{stroke-dashoffset:0}}
+}
+
+/* Native timelines follow reverse scroll and do not require a JS scroll handler.
+   Without timeline support the same content renders in its final, readable state. */
+@supports (animation-timeline:view()) and (animation-range:entry 0% cover 40%) {
+    @media screen and (prefers-reduced-motion:no-preference) {
+        .landing-header::after {
+            content:"";position:absolute;inset:auto 0 -1px;height:3px;transform-origin:left;
+            background:linear-gradient(90deg,#164fe7,#378dff 52%,#15cfb6);
+            animation:sc-progress linear both;animation-timeline:scroll(root block);
+        }
+        @keyframes sc-progress {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+        .sc-stage {view-timeline:--stage block}
+        .sc-phone,.sc-coin,.sc-receipt,.sc-bars,.sc-ring-outer {
+            animation:var(--motion) linear both;
+            animation-timeline:--stage;animation-range:cover 5% cover 95%;
+        }
+        .sc-phone {--motion:sc-device}
+        .sc-coin {--motion:sc-currency}
+        .sc-receipt {--motion:sc-payment}
+        .sc-bars {--motion:sc-volume}
+        .sc-ring-outer {--motion:sc-orbit}
+        @keyframes sc-device {
+            from {rotate:-8deg;translate:0 3%;scale:.92}
+            48% {rotate:0deg;translate:0;scale:1}
+            to {rotate:-13deg;translate:0 7%;scale:.94}
+        }
+        @keyframes sc-currency {
+            from {translate:10% 65%;rotate:-28deg}
+            48% {translate:0;rotate:0deg}
+            to {translate:-25% -85%;rotate:44deg}
+        }
+        @keyframes sc-payment {
+            from {translate:-5% 48%;rotate:-7deg}
+            48% {translate:0;rotate:0deg}
+            to {translate:6% -88%;rotate:9deg}
+        }
+        @keyframes sc-volume {from{translate:0 28%;scale:.92}to{translate:0 -23%;scale:1.1}}
+        @keyframes sc-orbit {from{scale:.8}to{scale:1.2}}
+        .sc-try>div,.sc-voices .sc-intro,.sc-features>a,.sc-voice-grid>*,.sc-cta .landing-container,
+        .sc-intro,#faq>div,.sc-setup li>div {
+            animation:sc-arrive ease-out both;animation-timeline:view(block);
+            animation-range:entry 0% cover 32%;
+        }
+        @keyframes sc-arrive {
+            from {translate:0 38px;opacity:.28}
+            to {translate:0;opacity:1}
+        }
+        .sc-try .sc-example {animation-name:sc-paper;transform-origin:bottom center}
+        @keyframes sc-paper {
+            from {transform:perspective(950px) rotateX(9deg) translateY(36px);opacity:.45}
+            to {transform:perspective(950px) rotateX(0deg) translateY(0);opacity:1}
+        }
+        .sc-setup {view-timeline:--setup block}
+        .sc-signal,.sc-hub,.sc-synced {
+            animation:sc-connect linear both;animation-timeline:--setup;animation-range:cover 16% cover 55%;
+        }
+        .sc-hub,.sc-synced {transform-box:fill-box;transform-origin:center;animation-name:sc-light;animation-range:cover 27% cover 38%}
+        .sc-synced {animation-range:cover 46% cover 56%}
+        @keyframes sc-connect {from{stroke-dashoffset:300}to{stroke-dashoffset:0}}
+        @keyframes sc-light {from{opacity:.3;scale:.74}80%{scale:1.08}to{opacity:1;scale:1}}
+        .sc-setup ol {view-timeline:--steps block}
+        .sc-setup ol::after {
+            animation:sc-route linear both;animation-timeline:--steps;animation-range:cover 29% cover 68%;
+        }
+        @keyframes sc-route {from{transform:scaleY(0)}to{transform:scaleY(1)}}
+        .sc-setup ol li>svg {
+            animation:sc-step linear both;animation-timeline:view();animation-range:cover 24% cover 46%;
+        }
+        @keyframes sc-step {45%{color:#e5ffff}46%{color:#092148}to{background:#61edd5;color:#092148;border-color:#affff7;box-shadow:0 0 0 6px #12395a,0 0 30px #4ae3ff55}}
+        @media (min-width:961px) {
+            .sc-features>a:nth-child(3n+2),.sc-voice-grid>:nth-child(even) {animation-range:entry 4% cover 36%}
+            .sc-features>a:nth-child(3n) {animation-range:entry 8% cover 40%}
+        }
+        @media (max-width:960px) {
+            .sc-signal {animation-range:cover 10% cover 31%}
+            .sc-hub {animation-range:cover 15% cover 23%}
+            .sc-synced {animation-range:cover 25% cover 32%}
+        }
+        .landing :is(a,div):focus-within {animation-name:none}
+    }
+}

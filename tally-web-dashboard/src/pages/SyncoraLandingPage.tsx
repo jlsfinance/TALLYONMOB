@@ -8,7 +8,9 @@ import SyncoraBrand from '../components/common/SyncoraBrand';
 import SyncoraShowcase from './SyncoraShowcase';
 import SyncoraCustomerVoices from './SyncoraCustomerVoices';
 import SyncoraWalkthrough from './SyncoraWalkthrough';
+import SyncPath from './SyncPath';
 import './SyncoraLandingPage.css';
+import './SyncoraMotion.css';
 
 const features = [
     [Users, 'Party ledgers', 'Check who owes you money. Open a customer ledger to see invoices, receipts and the balance due.', '/guides/tally-ledger-on-mobile'],
@@ -64,8 +66,13 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
             </section>
             <section id="how-it-works" className="sc-setup">
                 <div className="landing-container sc-section sc-columns">
-                    <div><small>How it works</small><h2>From your Tally PC<br/>to your phone.</h2>
-                        <Link to="/guides/tallyprime-setup">Read the setup guide <ArrowRight size={17}/></Link><div style={{marginTop:16}}><a href="/download#tour">Watch the setup tour</a></div></div>
+                    <div className="sc-setup-story"><small>How it works</small><h2>From your Tally PC<br/>to your phone.</h2>
+                        <SyncPath/>
+                        <div className="sc-setup-links">
+                            <Link to="/guides/tallyprime-setup">Read the setup guide <ArrowRight size={16}/></Link>
+                            <a href="/download#tour">Watch the setup tour</a>
+                        </div>
+                    </div>
                     <ol>
                         <li><Monitor/><div><h3>Install the Windows connector</h3><p><a href={APP_INFO.pcDownloadUrl}>Download Syncora</a> on the PC running TallyPrime or Tally.ERP 9.</p></div></li>
                         <li><Check/><div><h3>Connect your company</h3><p>Open your company in Tally, sign in to the connector and complete the first sync.</p></div></li>
