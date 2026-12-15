@@ -1,7 +1,8 @@
 import { siteOrigin } from '../config/searchPages.mjs';
 import './EntryScreens.css';
 import './LoginVisual.css';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { trackVerifiedSignup } from '../lib/signupAnalytics';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../contexts/AuthContext';
@@ -21,6 +22,7 @@ export default function LoginPage() {
     const [password, setPassword] = useState('');
     const [fullName, setFullName] = useState('');
     const [loading, setLoading] = useState(false);
+    const newRegistration = useRef(false);
     const [otpSent, setOtpSent] = useState(false);
     const [otpCode, setOtpCode] = useState('');
     const [twoFactorRequired, setTwoFactorRequired] = useState(false);
@@ -49,11 +51,14 @@ export default function LoginPage() {
             }
 
             if (otpSent) {
-                const { error } = await verifyOtp(email, otpCode, 'signup');
+                const { data, error } = await verifyOtp(email, otpCode, 'signup');
                 if (error) throw error;
+                if (newRegistration.current && data?.session?.user && !Capacitor.isNativePlatform()) trackVerifiedSignup();
+                newRegistration.current = false;
                 toast.success('Account verified!');
                 finishLogin();
             } else if (isLogin) {
+                newRegistration.current = false;
                 const result = await signIn(email, password);
                 if (result.data?.two_factor_required) {
                     setTwoFactorRequired(true);
@@ -79,6 +84,7 @@ export default function LoginPage() {
                 toast.success('Welcome back!');
                 finishLogin();
             } else {
+                newRegistration.current = false;
                 const { data, error } = await signUp(email, password, fullName);
                 if (error) {
                     if (error.message?.toLowerCase().includes('already exists') || error.message?.toLowerCase().includes('already registered')) {
@@ -100,9 +106,11 @@ export default function LoginPage() {
 
                 // If autoconfirm is enabled on Supabase, the session is returned directly
                 if (data?.session) {
+                    if (data.session.user && !Capacitor.isNativePlatform()) trackVerifiedSignup();
                     toast.success('Account created and signed in successfully!');
                     finishLogin();
                 } else {
+                    newRegistration.current = true;
                     setOtpSent(true);
                     toast('If you already have an account, sign in. Otherwise check your email for a verification code.');
                 }

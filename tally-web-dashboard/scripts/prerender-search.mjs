@@ -142,14 +142,19 @@ try {
     }
     const resources = [...renderResourcePages(await loadApprovedArticles()), ...publicExtras()];
     for (const { path, html } of resources) outputs.push([resolve(dist, 'search-pages' + path + '.html'), html]);
+    const publicPaths = [...Object.keys(searchPages), ...resources.map(page => page.path)];
+    const measurement = (await readFile(resolve('scripts/measure.js'), 'utf8'))
+        .replace('__PUBLIC_PATHS__', JSON.stringify(publicPaths));
+    await writeFile(resolve(dist, 'learn/measure.html'), '<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Syncora analytics</title></head><body><script>'+measurement+'</script></body></html>');
+    const consent = await readFile(resolve('scripts/consent.js'), 'utf8');
     const events = await readFile(resolve('scripts/public-events.js'), 'utf8');
     for (const [output, html] of outputs) {
         await mkdir(dirname(output), { recursive: true });
-        const tracked = html.replace('</body>', () => '<script>'+events+'</script></body>');
+        const tracked = html.replace('</body>', () => '<script>'+events+'</script><script>'+consent+'</script></body>');
         await writeFile(output, tracked);
     }
     await writeFile(resolve(dist, 'app-shell.html'), base.replace('</head>', `<title>Syncora</title>${robots}</head>`));
-    const publicPaths = [...Object.keys(searchPages), ...resources.map(page => page.path)];
+
     // A build is not a content edit. Omit optional lastmod until per-page revision dates are available.
     if (new Set(publicPaths).size !== publicPaths.length) throw new Error('Duplicate canonical page');
     const locations = publicPaths.map(path => `  <url><loc>${escape(new URL(path, siteOrigin).href)}</loc></url>`);
