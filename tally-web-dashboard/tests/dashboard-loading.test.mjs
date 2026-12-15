@@ -14,6 +14,7 @@ const bundle = await build({
         builder.onResolve({filter:/^(?:@\/|\.\.\/|@tanstack\/react-query|react-hot-toast|react-router-dom)/},
             args=>({path:args.path,namespace:'fixture'}));
         builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`
+            export const APP_INFO={siteUrl:'https://tallyonmob.com',pcDownloadUrl:'https://tallyonmob.com/api/connector-download'};
             export const useAuth=()=>({selectedCompany:{id:'company',name:'Test'},user:{id:'user'}});
             export const useTheme=()=>({isDark:globalThis.dark});
             export const useCompanyPayments=()=>({});
@@ -41,6 +42,7 @@ for (const dark of [false,true]) {
     test('dashboard retains mobile and desktop controls and hides unknown figures in '+(dark?'dark':'light')+' mode',()=>{
         const html=render({isLoading:true},dark);
         assert.doesNotMatch(html,/g-home-skeleton|g-home-skel-block|₹0|No transactions|No overdue debtors|Stock levels are healthy/);
+        assert.ok(html.includes('Download Connector') && html.includes('https://tallyonmob.com/api/connector-download'));
         const [mobile,desktop]=html.split('dashboard-desktop-controls');
         assert.ok(mobile.includes('Quick actions') && mobile.includes('Recent activity'));
         assert.match(mobile,/Total sales[\s\S]*?g-home-tile-value--hero"><span aria-hidden="true" class="dashboard-value-placeholder"/);

@@ -270,3 +270,11 @@ body:has(.sc-voice-dialog[open]) {overflow:hidden}
 .sc-voices .sc-voice-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
 .sc-all-reviews {display:flex;align-items:center;gap:8px;width:fit-content;margin:0 auto 26px;font-weight:650;color:var(--blue)}
 @media(max-width:720px){.sc-voices .sc-voice-grid{grid-template-columns:1fr}}
+
+.landing .sc-actions a.sc-get-connector {min-height:68px;padding:12px 20px;gap:14px;text-align:left;font-size:18px;line-height:1.25;letter-spacing:-.02em}
+.sc-get-connector small {display:block;margin-top:3px;font-size:12px;font-weight:500;letter-spacing:0;color:#edf5ff}
+.sc-note a {color:var(--blue);font-weight:620}
+.sc-shortcuts {flex-wrap:wrap}
+@media(max-width:1100px){.landing-nav-actions>a.landing-button:first-child{display:none}}
+@media(max-width:960px){.landing .sc-actions a.sc-get-connector{width:100%}}
+@media(max-width:760px){.sc-actions{max-width:430px;margin-inline:auto}.sc-actions a.sc-secondary{width:100%}.sc-note{flex-wrap:wrap}}

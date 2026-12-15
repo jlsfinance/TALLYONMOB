@@ -18,13 +18,15 @@ import {
     IndianRupee, ArrowUpRight, ArrowDownLeft, X, CheckCircle2,
     Calendar, Filter, ShieldCheck, ArrowRight, Check, Activity,
     SlidersHorizontal, Layers, ExternalLink, Sparkles, Box, Share2,
-    MoreVertical, FileCheck, Zap
+    MoreVertical, FileCheck, Zap, Download
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useFY, formatFYRange } from '@/contexts/FYContext';
 import { supabase, pendingTransactionApi } from '@/lib/insforge';
 import { shareVoucherOnWhatsApp } from '@/lib/whatsappInvoice';
+import { APP_INFO } from '../config/appInfo';
+import { Capacitor } from '@capacitor/core';
 import './LiveKeepingsDashboard.css';
 import './BusinessOverview.css';
 
@@ -317,6 +319,15 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
 
     return (
         <div className={`dashboard-app ${isDark ? 'dashboard-dark' : 'dashboard-light'} text-slate-100 max-w-7xl mx-auto`}>
+            {!Capacitor.isNativePlatform() && (
+                <aside className="dashboard-connector" aria-label="Windows Connector">
+                    <a className="dashboard-connector-link" href={APP_INFO.pcDownloadUrl}>
+                        <Download size={22} aria-hidden="true"/> Download Connector
+                    </a>
+                    <span>Install on the Windows PC running Tally.</span>
+                    <a className="dashboard-connector-help" href={APP_INFO.siteUrl + '/download'} target="_blank" rel="noopener noreferrer">Setup guide <ArrowRight size={15}/></a>
+                </aside>
+            )}
             {waiting && <span className="sr-only" role="status">Loading dashboard figures</span>}
             {syncAgeDays !== null && syncAgeDays >= 3 && dismissedSyncWarning !== warningKey && (
                 <div className="dashboard-sync-warning" role="status">

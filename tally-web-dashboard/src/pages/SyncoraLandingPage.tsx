@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, BarChart3, Boxes, Check, ChevronDown, FileText, Menu, MessageCircle, Monitor, Smartphone, Users, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BarChart3, Boxes, Check, ChevronDown, Download, FileText, Menu, MessageCircle, Monitor, Smartphone, Users, X } from 'lucide-react';
 import { APP_INFO } from '../config/appInfo';
 import { homepageFaqs } from '../config/searchPages.mjs';
 import SyncoraBrand from '../components/common/SyncoraBrand';
@@ -31,7 +31,7 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
         <header className="landing-header"><nav className="landing-nav" aria-label="Main navigation">
             <a href="#top" className="landing-logo"><SyncoraBrand theme="light" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={17} /></a>
             <div className="landing-nav-links"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="/live-demo">Demo</a><a href="/tools">Free tools</a><Link to="/pricing">Pricing</Link><Link to="/support">Support</Link></div>
-            <div className="landing-nav-actions"><a href={APP_INFO.pcDownloadUrl} className="landing-login">Download</a><Link to="/login" className="landing-login">Sign in</Link><Link to="/login" className="landing-button landing-button--small">Start free <ArrowRight size={15}/></Link></div>
+            <div className="landing-nav-actions"><a href={APP_INFO.pcDownloadUrl} className="landing-button landing-button--small"><Download size={17}/> Download Connector</a><Link to="/login" className="landing-login">Sign in</Link><Link to="/login" className="landing-login">Start free</Link></div>
             <button type="button" className="landing-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20}/> : <Menu size={20}/>}</button>
         </nav>{menuOpen && <div className="landing-mobile-menu"><a href="#features" onClick={() => setMenuOpen(false)}>Features</a><a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a><a href="#reviews" onClick={() => setMenuOpen(false)}>Reviews &amp; stories</a><a href="#faq" onClick={() => setMenuOpen(false)}>FAQs</a><Link to="/pricing" onClick={() => setMenuOpen(false)}>Pricing</Link><Link to="/guides/tallyprime-setup" onClick={() => setMenuOpen(false)}>Guides</Link><a href="/resources" onClick={() => setMenuOpen(false)}>Resources</a><a href="/live-demo">Live demo</a><a href="/tools">Free tools</a><a href="/hindi">हिंदी</a><Link to="/vs/livekeeping" onClick={() => setMenuOpen(false)}>Compare</Link><Link to="/support">Support</Link><a href={APP_INFO.pcDownloadUrl}>Download for Windows</a><Link to="/login">Sign in / Get started <ArrowRight size={15}/></Link></div>}</header>
         <main id="overview">
@@ -42,11 +42,14 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
                         <h1 id="sc-title">Tally on mobile <span>and web.</span></h1>
                         <p>Your Tally business, wherever you are. Check sales, stock and party balances in Syncora. Share TallyPrime invoices on WhatsApp from Android or your browser.</p>
                         <div className="sc-actions">
-                            <Link to="/login" className="landing-button">Start 90-day trial <ArrowRight size={18}/></Link>
-                            <a className="landing-button sc-secondary" href="/live-demo">Explore live demo <ArrowRight size={16}/></a>
+                            <a className="landing-button sc-get-connector" href={APP_INFO.pcDownloadUrl}>
+                                <Download size={24} aria-hidden="true"/>
+                                <span>Download Connector<small>For the Windows PC running Tally</small></span>
+                            </a>
+                            <Link to="/login" className="landing-button sc-secondary">Start 90-day trial <ArrowRight size={17}/></Link>
                         </div>
-                        <div className="sc-note"><Check size={16}/> Free for 90 days <i/><Check size={16}/> No card required</div>
-                        <div className="sc-shortcuts"><a className="sc-local" lang="hi" href="/hindi">हिंदी में सीखें</a><a className="sc-local" href="#try">Quick examples</a><a className="sc-local" href="/download">Download</a></div>
+                        <div className="sc-note"><Check size={16}/> No card required <i/><a href="/download">Setup guide &amp; Android app</a></div>
+                        <div className="sc-shortcuts"><a className="sc-local" href="/live-demo">Explore live demo</a><a className="sc-local" lang="hi" href="/hindi">हिंदी में सीखें</a><a className="sc-local" href="#try">Quick examples</a></div>
                     </div>
                     <SyncoraShowcase/>
                 </div>

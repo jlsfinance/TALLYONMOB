@@ -50,4 +50,5 @@
 - [Hindi guides](https://tallyonmob.com/hindi)
 - [Feature guides](https://tallyonmob.com/features)
 - [Industry examples](https://tallyonmob.com/solutions)
+- [Feature reviews](https://tallyonmob.com/reviews) - Editorial product walkthroughs and limitations, separate from customer feedback.
 - [Connector and Android](https://tallyonmob.com/download)
