@@ -157,7 +157,7 @@ function articleShell({ path, title, description, body, isArticle = false, categ
         '</style></head><body><header><nav aria-label="Resource navigation"><a href="/" class="brand-link" aria-label="Syncora home"><img src="/app_icon.svg" alt="" width="26" height="26" style="border-radius:7px"><img src="/syncora-wordmark.svg" alt="Syncora" height="17"></a><a href="/resources">Resources</a><a href="/guides/tallyprime-setup">Setup</a><a href="/pricing">Pricing</a><a href="/vs/livekeeping">Compare</a><a href="/support">Support</a><a href="/login" class="nav-cta">Start free trial</a></nav></header>' +
         '<main><h1>' + escapeHtml(title) + '</h1><p class="intro">' + escapeHtml(description) + '</p>' +
         body +
-        '<section class="cta-box" aria-label="Try Syncora"><h2>Try Syncora free for 90 days</h2><p>Connect TallyPrime or Tally.ERP 9 to review vouchers, party ledgers and financial reports, and share invoice PDFs via WhatsApp on mobile and web.</p><div class="cta-actions"><a class="cta-primary" href="/login">Start 90-day free trial</a><a class="cta-secondary" href="/api/connector-download">Download Windows Connector</a><a class="cta-secondary" href="/pricing">See plans (₹159/mo)</a></div></section>' +
+        '<section class="cta-box" aria-label="Try Syncora"><h2>Try Syncora free for 90 days</h2><p>Connect TallyPrime or Tally.ERP 9 to review vouchers, party ledgers and financial reports, and share invoice PDFs via WhatsApp on mobile and web.</p><div class="cta-actions"><a class="cta-primary" href="/login">Start 90-day free trial</a><a class="cta-secondary" href="/#try">Try the sample company</a><a class="cta-secondary" href="/api/connector-download">Download Windows Connector</a><a class="cta-secondary" href="/pricing">See plans (₹159/mo)</a></div></section>' +
         '</main><footer><a href="/">Home</a><a href="/product-overview">Product overview</a><a href="/guides/tally-whatsapp-automation">WhatsApp automation</a><a href="/guides/tally-reports-on-mobile">Tally reports on mobile</a><a href="/vs/livekeeping">Syncora vs LiveKeeping</a><a href="/vs/bizanalyst">Syncora vs Biz Analyst</a><a href="/for-accountants">For CAs</a><a href="/about">About Syncora</a><a href="/trust-center">Trust center</a></footer></body></html>';
 }
 
@@ -244,6 +244,12 @@ function productLinks(slug) {
             '<p>For example, if invoice 104 for INR 8,400 belongs to Sunrise Traders, check the invoice date and amount against the ledger. A receipt for INR 8,400 from Sunrise Trading is a different transaction even though the amount matches.</p>' +
             '<p>Use <a href="/">Tally on mobile</a> to <a href="/guides/tally-ledger-on-mobile">check the statement balance</a>, then <a href="/resources/tally-ledger-pdf-date-range">choose the PDF dates</a>. See the <a href="/product-overview">Syncora app features</a> for other voucher workflows.</p></section>';
     }
+    if (slug.includes('stock')) {
+        return '<p>Before accepting an order, <a href="/guides/tally-stock-on-mobile">check stock quantities and units</a> using <a href="/">Tally on mobile</a>. See the <a href="/product-overview">Syncora feature overview</a>.</p>';
+    }
+    if (slug.includes('dues') || slug.includes('credit-note')) {
+        return '<p>Use <a href="/">Tally on mobile</a> to <a href="/guides/tally-outstanding-on-mobile">reconcile a customer balance</a>. Review the <a href="/product-overview">available Syncora reports</a> before sending a statement.</p>';
+    }
     const feature = slug.includes('ledger')
         ? '<a href="/guides/tally-ledger-on-mobile">check party balances and download ledger PDFs</a>'
         : /voucher|credit-note/.test(slug)
@@ -253,6 +259,15 @@ function productLinks(slug) {
             : '<a href="/guides/tally-reports-on-mobile">review reports from your phone</a>';
     return '<p>Using <a href="/">Tally on mobile</a>? Learn how to ' + feature +
         ' or explore the <a href="/product-overview">Syncora app features</a>.</p>';
+}
+
+function comparisonSummary(slug) {
+    if (slug !== 'livekeeping-vs-biz-analyst-vs-syncora') return '';
+    return '<section class="cta-box"><h2>Which Tally app should you try first?</h2>' +
+        '<ul><li><b>Collections and office review.</b> Try the <a href="/#try">Syncora sample ledger</a> in your browser. Check the effect of a receipt before starting the 90-day trial.</li>' +
+        '<li><b>Reports and invoicing.</b> <a href="https://www.livekeeping.com/">LiveKeeping</a> lists over 35 reports. During its 7-day trial, compare the ledger export and documents available with your plan. <a href="/vs/livekeeping">Review the differences</a>.</li>' +
+        '<li><b>Field visits.</b> <a href="https://bizanalyst.in/">Biz Analyst</a> offers location check-ins and mobile order entry. Test a complete visit during the 7-day trial and <a href="/vs/bizanalyst">compare account and device costs</a>.</li></ul>' +
+        '<p>Published by Syncora. Trial terms checked on 15 December 2026. Verify current terms with each provider. Review access before testing voucher entry, which can change your books.</p></section>';
 }
 
 export function renderResourcePages(articles) {
@@ -265,6 +280,9 @@ export function renderResourcePages(articles) {
         '/guides/tally-invoice-pdf-on-mobile',
         '/guides/tallyprime-setup',
         '/guides/tally-ledger-on-mobile',
+        '/guides/tally-outstanding-on-mobile',
+        '/guides/tally-stock-on-mobile',
+        '/guides/tally-mobile-hindi',
         '/guides/tally-sync-troubleshooting',
         '/guides/tally-whatsapp-automation',
         '/guides/tally-reports-on-mobile',
@@ -300,7 +318,7 @@ export function renderResourcePages(articles) {
         description: article.description,
         isArticle: true,
         category: article.category || 'TallyPrime Guides',
-        body: '<article>' + article.sections.map(section =>
+        body: '<article>' + comparisonSummary(article.slug) + article.sections.map(section =>
             '<section><h2>' + escapeHtml(section.heading) + '</h2><p>' + escapeHtml(section.body) + '</p></section>').join('') +
             productLinks(article.slug) + '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + relatedReading(article, published) + '</ul>',
     }));

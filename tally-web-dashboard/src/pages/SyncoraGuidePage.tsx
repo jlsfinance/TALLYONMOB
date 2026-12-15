@@ -186,6 +186,161 @@ const guides: Record<string, GuideEntry> = {
       }
     ]
   },
+  '/guides/tally-outstanding-on-mobile': {
+    title: "How much does your customer still owe?",
+    description: "A customer may have paid since you shared the last invoice. Check the latest synced ledger before calling about an outstanding balance.",
+    table: {
+      caption: "Mehta Textiles · sample customer ledger",
+      headers: [
+        "Date",
+        "Entry",
+        "Balance due"
+      ],
+      rows: [
+        [
+          "1 Apr",
+          "Opening debit ₹8,400",
+          "₹8,400"
+        ],
+        [
+          "3 Apr",
+          "Sale #104 for ₹30,000",
+          "₹38,400"
+        ],
+        [
+          "8 Apr",
+          "Receipt of ₹12,000",
+          "₹26,400"
+        ],
+        [
+          "9 Apr",
+          "Credit note of ₹1,400",
+          "₹25,000"
+        ]
+      ]
+    },
+    sections: [
+      {
+        title: "Start with the right customer",
+        text: "Open Parties in the selected company. Search for the ledger name and confirm the phone number or location if names are similar. Check the last completed sync and choose the period that includes the receipt."
+      },
+      {
+        title: "Reconcile the running balance",
+        text: "In the example, a statement ending on 8 April shows ₹26,400 due. On 9 April the credit note reduces it to ₹25,000. A report starting on 3 April should still carry the earlier ₹8,400 opening debit."
+      },
+      {
+        title: "Check which invoice the payment covers",
+        text: "Open the receipt to compare its date and reference. A total customer balance can include advances, returns and earlier bills. Confirm bill allocations and agreed due dates in Tally before calling a particular invoice overdue."
+      },
+      {
+        title: "Send the right document",
+        text: "Use Share PDF on the party ledger for a statement covering all entries. To resend only the sale, open invoice #104. Check the recipient and end date before sending either document."
+      }
+    ],
+    extraLinks: [
+      {
+        to: "/#try",
+        label: "Try the interactive demo"
+      },
+      {
+        to: "/resources/review-customer-dues-after-sync",
+        label: "Verify a recent receipt"
+      },
+      {
+        to: "/resources/tally-credit-note-ledger-check",
+        label: "Trace a credit note"
+      }
+    ]
+  },
+  '/guides/tally-stock-on-mobile': {
+    title: "How to check Tally stock before taking an order",
+    description: "A buyer asks for 125 metres of cotton fabric. Before promising delivery, check which item, unit and stock location the buyer needs.",
+    table: {
+      caption: "Cotton fabric · sample quantity check",
+      headers: [
+        "Step",
+        "Movement",
+        "Quantity"
+      ],
+      rows: [
+        [
+          "Opening stock",
+          "Start of day",
+          "260 m"
+        ],
+        [
+          "Purchase #52",
+          "Add 80 m",
+          "340 m"
+        ],
+        [
+          "Proposed order",
+          "Subtract 125 m",
+          "215 m left"
+        ]
+      ]
+    },
+    sections: [
+      {
+        title: "Find the exact stock item",
+        text: "Open Stock in the correct company and search for the item name. Compare the size, grade and unit. A roll and a metre are different units. Confirm any conversion in Tally before adding quantities."
+      },
+      {
+        title: "Check the latest movement",
+        text: "Compare the last successful sync with the time of the latest purchase or sale. If purchase #52 has not synced yet, the phone may still show 260 metres. Verify the voucher and company in Tally before relying on the new figure."
+      },
+      {
+        title: "Account for existing commitments",
+        text: "If 60 metres of the 340 are already promised, only 280 metres are free for another customer. After a new 125 metre order you would have 155 metres uncommitted. Check reservations separately."
+      },
+      {
+        title: "Confirm the dispatch location",
+        text: "Total stock across the company may include material stored elsewhere. Confirm what is available in the dispatch godown and check any batch requirements before agreeing to deliver."
+      }
+    ],
+    extraLinks: [
+      {
+        to: "/#try",
+        label: "Try the interactive demo"
+      },
+      {
+        to: "/resources/check-syncora-stock-on-phone",
+        label: "Review a stock quantity"
+      },
+      {
+        to: "/resources/track-stock-item-name-matches",
+        label: "Compare similar item names"
+      }
+    ]
+  },
+  '/guides/tally-mobile-hindi': {
+    title: "मोबाइल पर Tally का डेटा कैसे देखें?",
+    description: "दुकान से बाहर हैं और ग्राहक ने पिछला हिसाब माँगा है? Syncora में आप फोन से पार्टी का लेजर देख सकते हैं और बिल की PDF भेज सकते हैं। Tally आपके Windows कंप्यूटर पर चलता रहता है।",
+    sections: [
+      {
+        title: "पहली बार कंपनी कैसे जोड़ें",
+        text: "जिस कंप्यूटर पर Tally चलता है, वहाँ अपनी कंपनी खोलें। Syncora का Windows Connector इंस्टॉल करें और साइन इन करें। सही कंपनी चुनकर पहला सिंक पूरा होने दें। फिर उसी खाते से Android ऐप या ब्राउज़र में साइन इन करके कंपनी चुनें।"
+      },
+      {
+        title: "ग्राहक का बकाया कैसे जाँचें",
+        text: "Parties में ग्राहक का नाम खोजें। मिलते-जुलते नाम हों तो मोबाइल नंबर भी जाँचें। तारीख चुनकर पहले का बकाया, बिक्री और रिसीट देखें। मान लीजिए पहले ₹8,400 बाकी थे, फिर ₹30,000 की बिक्री हुई और ₹12,000 मिले। कोई और एंट्री नहीं है तो अब ₹26,400 लेने हैं।"
+      },
+      {
+        title: "बिल या पूरा हिसाब कैसे भेजें",
+        text: "एक बिल भेजने के लिए Sales में सही तारीख और बिल नंबर खोलें। PDF में आइटम और रकम जाँचें। WhatsApp पर भेजने से पहले ग्राहक का नंबर मिला लें। पूरे महीने का हिसाब भेजना हो तो पार्टी का लेजर खोलें, तारीखें चुनें और Share PDF दबाएँ।"
+      },
+      {
+        title: "फोन पर पुराना डेटा दिखे तो",
+        text: "पहले देखें कि पिछला सिंक कब पूरा हुआ था। कंप्यूटर पर सही कंपनी खुली है या नहीं, यह जाँचें। नया सिंक पूरा होने पर फोन में वही कंपनी और वित्तीय वर्ष दोबारा देखें।"
+      }
+    ],
+    extraLinks: [
+      {
+        to: "/#try",
+        label: "बिना लॉगिन डेमो देखें"
+      }
+    ]
+  },
   '/vs/livekeeping': {
     title: "Syncora vs LiveKeeping for Tally on mobile",
     description: "Compare the reports, trial periods and sharing options that matter when an owner checks Tally away from the office.",
@@ -300,10 +455,11 @@ export default function SyncoraGuidePage() {
   const path = useLocation().pathname.replace(/\/+$/, '');
   const guide = guides[path];
   if (!guide) return null;
+  const hindi = path === '/guides/tally-mobile-hindi';
   const faqs = pageFaqs[path] || [];
 
   return (
-    <PublicPageLayout badge="Syncora guides" title={guide.title} description={guide.description}
+    <PublicPageLayout badge={hindi ? "Syncora हिंदी" : "Syncora guides"} title={guide.title} description={guide.description}
       canonicalPath={path} icon={BookOpen}>
       <div className="mx-auto max-w-3xl space-y-6">
         {guide.table && (
@@ -341,7 +497,7 @@ export default function SyncoraGuidePage() {
 
         {faqs.length > 0 && (
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-4">
-            <h2 className="text-xl font-bold">Frequently asked questions</h2>
+            <h2 className="text-xl font-bold">{hindi ? 'अक्सर पूछे जाने वाले सवाल' : 'Frequently asked questions'}</h2>
             {faqs.map((faq) => (
               <div key={faq.question} className="border-t border-[var(--border)] pt-3 first:border-0 first:pt-0">
                 <h3 className="text-sm font-semibold text-[var(--on-surface)]">{faq.question}</h3>
@@ -353,12 +509,12 @@ export default function SyncoraGuidePage() {
 
         <section className="rounded-2xl border border-[var(--primary)]/30 bg-[var(--primary)]/5 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold">Start your 90-day free trial</h2>
-            <p className="mt-1 text-sm text-[var(--on-surface-variant)]">Connect TallyPrime or Tally.ERP 9 in under 3 minutes. Plans start at ₹159/month per account.</p>
+            <h2 className="text-lg font-bold">{hindi ? '90 दिन मुफ्त आज़माएँ' : 'Start your 90-day free trial'}</h2>
+            <p className="mt-1 text-sm text-[var(--on-surface-variant)]">{hindi ? 'इसके बाद प्लान ₹159 प्रति माह प्रति खाते से शुरू होते हैं। GST अलग से लगेगा।' : 'Connect TallyPrime or Tally.ERP 9. Plans start at ₹159 a month per account plus GST.'}</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link to="/login" className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white">
-              Get started <ArrowRight size={15} />
+              {hindi ? 'शुरू करें' : 'Get started'} <ArrowRight size={15} />
             </Link>
             <a href={APP_INFO.pcDownloadUrl} className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold">
               <Download size={15} /> Windows Connector
@@ -370,6 +526,7 @@ export default function SyncoraGuidePage() {
           {guide.extraLinks?.map((item) => (
             <a key={item.to} href={item.to}>{item.label}</a>
           ))}
+          {!guide.extraLinks?.some(item => item.to === "/#try") && <a href="/#try">Try the interactive demo</a>}
           {Object.entries(guides).filter(([url]) => url !== path).map(([url, page]) => <Link key={url} to={url}>{page.title}</Link>)}
           <a href="/resources">All TallyPrime resources</a>
           <Link to="/pricing">Plans and trial</Link>

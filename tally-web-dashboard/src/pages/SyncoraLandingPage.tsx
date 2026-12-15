@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, BarChart3, Boxes, Check, ChevronDown, Download, FileText, Menu, MessageCircle, Monitor, Smartphone, Users, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, BarChart3, Boxes, Check, ChevronDown, FileText, Menu, MessageCircle, Monitor, Smartphone, Users, X } from 'lucide-react';
 import { APP_INFO } from '../config/appInfo';
 import { homepageFaqs } from '../config/searchPages.mjs';
 import SyncoraBrand from '../components/common/SyncoraBrand';
 import SyncoraShowcase from './SyncoraShowcase';
+import SyncoraWalkthrough from './SyncoraWalkthrough';
 import './SyncoraLandingPage.css';
 
 const features = [
     [Users, 'Party ledgers', 'Check who owes you money. Open a customer ledger to see invoices, receipts and the balance due.', '/guides/tally-ledger-on-mobile'],
     [FileText, 'Invoice PDFs', 'Find a sales voucher, choose the fields to print and share the invoice with a UPI payment QR.', '/guides/tally-invoice-pdf-on-mobile'],
-    [Boxes, 'Stock on hand', 'Check available quantities and review recent purchases before you confirm an order.', '/guides/tally-reports-on-mobile'],
+    [Boxes, 'Stock on hand', 'Check available quantities and review recent purchases before you confirm an order.', '/guides/tally-stock-on-mobile'],
     [MessageCircle, 'WhatsApp billing', 'Share voucher PDFs with customers and set up reports for the business owner.', '/guides/tally-whatsapp-automation'],
     [BarChart3, 'Financial reports', 'Review your day book, trial balance, profit and loss statement or balance sheet for a selected period.', '/guides/tally-reports-on-mobile'],
     [Monitor, 'Multiple companies', 'Switch between connected Tally companies and review each set of books separately.', '/for-accountants'],
@@ -28,26 +29,28 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
         <a href="#overview" className="sc-skip">Skip to content</a>
         <header className="landing-header"><nav className="landing-nav" aria-label="Main navigation">
             <a href="#top" className="landing-logo"><SyncoraBrand theme="light" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={17} /></a>
-            <div className="landing-nav-links"><a href="#features">Features</a><a href="#how-it-works">How it works</a><Link to="/guides/tallyprime-setup">Guides</Link><a href="/resources">Resources</a><Link to="/pricing">Pricing</Link><Link to="/support">Support</Link></div>
+            <div className="landing-nav-links"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="#try">Demo</a><a href="/resources">Resources</a><Link to="/pricing">Pricing</Link><Link to="/support">Support</Link></div>
             <div className="landing-nav-actions"><a href={APP_INFO.pcDownloadUrl} className="landing-login">Download</a><Link to="/login" className="landing-login">Sign in</Link><Link to="/login" className="landing-button landing-button--small">Start free <ArrowRight size={15}/></Link></div>
             <button type="button" className="landing-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20}/> : <Menu size={20}/>}</button>
-        </nav>{menuOpen && <div className="landing-mobile-menu"><a href="#features" onClick={() => setMenuOpen(false)}>Features</a><a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a><a href="#faq" onClick={() => setMenuOpen(false)}>FAQs</a><Link to="/pricing" onClick={() => setMenuOpen(false)}>Pricing</Link><Link to="/guides/tallyprime-setup" onClick={() => setMenuOpen(false)}>Guides</Link><a href="/resources" onClick={() => setMenuOpen(false)}>Resources</a><Link to="/vs/livekeeping" onClick={() => setMenuOpen(false)}>Compare</Link><Link to="/support">Support</Link><a href={APP_INFO.pcDownloadUrl}>Download for Windows</a><Link to="/login">Sign in / Get started <ArrowRight size={15}/></Link></div>}</header>
+        </nav>{menuOpen && <div className="landing-mobile-menu"><a href="#features" onClick={() => setMenuOpen(false)}>Features</a><a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a><a href="#faq" onClick={() => setMenuOpen(false)}>FAQs</a><Link to="/pricing" onClick={() => setMenuOpen(false)}>Pricing</Link><Link to="/guides/tallyprime-setup" onClick={() => setMenuOpen(false)}>Guides</Link><a href="/resources" onClick={() => setMenuOpen(false)}>Resources</a><a href="#try" onClick={() => setMenuOpen(false)}>Try the demo</a><Link to="/vs/livekeeping" onClick={() => setMenuOpen(false)}>Compare</Link><Link to="/support">Support</Link><a href={APP_INFO.pcDownloadUrl}>Download for Windows</a><Link to="/login">Sign in / Get started <ArrowRight size={15}/></Link></div>}</header>
         <main id="overview">
             <section className="sc-hero" aria-labelledby="sc-title">
                 <div className="landing-container sc-grid">
                     <div className="sc-copy">
                         <div className="sc-label"><span/> For TallyPrime &amp; Tally.ERP 9</div>
                         <h1 id="sc-title">Tally on mobile <span>and web.</span></h1>
-                        <p>Check sales, track stock and collect payments from your phone. Open party ledgers and share invoices with the Syncora Tally mobile app.</p>
+                        <p>Check a customer balance, see stock before taking an order and share a Tally invoice on WhatsApp. Use Syncora on Android or in your browser.</p>
                         <div className="sc-actions">
                             <Link to="/login" className="landing-button">Start free trial <ArrowRight size={18}/></Link>
-                            <a className="landing-button sc-secondary" href={APP_INFO.pcDownloadUrl}><Download size={17}/> Get Windows app</a>
+                            <a className="landing-button sc-secondary" href="#try"><BarChart3 size={17}/> Try the demo</a>
                         </div>
                         <div className="sc-note"><Check size={16}/> Free for 90 days <i/><Check size={16}/> No card required</div>
+                        <Link className="sc-local" lang="hi" to="/guides/tally-mobile-hindi">हिंदी में सेटअप देखें <ArrowRight size={15}/></Link>
                     </div>
                     <SyncoraShowcase/>
                 </div>
             </section>
+            <SyncoraWalkthrough/>
             <section id="features" className="landing-container sc-section">
                 <div className="sc-intro"><div><small>Inside Syncora</small><h2>Your working day, in one app.</h2></div><Link to="/product-overview">Explore all features <ArrowRight size={17}/></Link></div>
                 <div className="sc-features">{features.map(([Icon,title,body,path])=>
@@ -71,10 +74,10 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
                 </details>)}</div>
             </section>
             <section className="sc-cta"><div className="landing-container">
-                <div><h2>Try Syncora free for 90 days.</h2><Link to="/pricing">See plans and pricing <ArrowRight size={16}/></Link></div>
+                <div><h2>Try Syncora free for 90 days.</h2><p>₹159 for 30 days or ₹999 a year per account, plus GST.</p><Link to="/pricing">See plans and pricing <ArrowRight size={16}/></Link></div>
                 <Link to="/login" className="landing-button">Start free trial <ArrowUpRight size={18}/></Link>
             </div></section>
         </main>
-        <footer className="landing-footer"><div className="landing-container"><div className="landing-footer-top"><div><a href="#top" className="landing-logo"><SyncoraBrand theme="dark" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={17} /></a><p>TallyPrime and Tally.ERP 9 on Android and web.</p></div><div className="landing-footer-links"><div><strong>Explore</strong><a href="/resources">TallyPrime resources</a><Link to="/vs/livekeeping">Syncora vs LiveKeeping</Link><Link to="/vs/bizanalyst">Syncora vs Biz Analyst</Link><Link to="/product-overview">What is Syncora?</Link><Link to="/pricing">Pricing (90-day trial)</Link><Link to="/guides/tallyprime-setup">TallyPrime setup</Link><Link to="/guides/tally-ledger-on-mobile">Party ledger guide</Link><Link to="/guides/tally-whatsapp-automation">WhatsApp automation</Link><Link to="/guides/tally-reports-on-mobile">Tally reports on mobile</Link><Link to="/guides/tally-erp-9-on-mobile">Tally.ERP 9 on mobile</Link><Link to="/for-accountants">For accountants</Link></div><div><strong>Support</strong><Link to="/guides/tally-sync-troubleshooting">Sync troubleshooting</Link><a href="/resources/enable-tally-odbc-port-9000">ODBC Port 9000 guide</a><a href="/resources/tally-memory-access-violation-fix">MAV error fix</a><Link to="/support">Help &amp; support</Link><Link to="/about">About</Link><Link to="/contact">Contact</Link></div><div><strong>Legal</strong><Link to="/trust-center">Trust center</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/security">Security</Link><Link to="/refund">Refund policy</Link><Link to="/account-deletion">Account deletion</Link></div></div></div><div className="landing-footer-bottom"><span>© {new Date().getFullYear()} SYNCORA. All rights reserved.</span><span>Tally and TallyPrime are trademarks of their respective owners.</span></div></div></footer>
+        <footer className="landing-footer"><div className="landing-container"><div className="landing-footer-top"><div><a href="#top" className="landing-logo"><SyncoraBrand theme="dark" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={17} /></a><p>TallyPrime and Tally.ERP 9 on Android and web.</p></div><div className="landing-footer-links"><div><strong>Explore</strong><a href="/resources">TallyPrime resources</a><a href="/resources/livekeeping-vs-biz-analyst-vs-syncora">Compare Tally mobile apps</a><Link to="/vs/livekeeping">Syncora vs LiveKeeping</Link><Link to="/vs/bizanalyst">Syncora vs Biz Analyst</Link><Link to="/product-overview">What is Syncora?</Link><Link to="/pricing">Pricing (90-day trial)</Link><Link to="/guides/tallyprime-setup">TallyPrime setup</Link><Link to="/guides/tally-ledger-on-mobile">Party ledger guide</Link><Link to="/guides/tally-outstanding-on-mobile">Customer dues</Link><Link to="/guides/tally-stock-on-mobile">Stock guide</Link><Link to="/guides/tally-whatsapp-automation">WhatsApp automation</Link><Link to="/guides/tally-reports-on-mobile">Tally reports on mobile</Link><Link to="/guides/tally-erp-9-on-mobile">Tally.ERP 9 on mobile</Link><Link to="/for-accountants">For accountants</Link></div><div><strong>Support</strong><Link to="/guides/tally-sync-troubleshooting">Sync troubleshooting</Link><a href="/resources/enable-tally-odbc-port-9000">ODBC Port 9000 guide</a><a href="/resources/tally-memory-access-violation-fix">MAV error fix</a><Link to="/support">Help &amp; support</Link><Link to="/about">About</Link><Link to="/contact">Contact</Link></div><div><strong>Legal</strong><Link to="/trust-center">Trust center</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/security">Security</Link><Link to="/refund">Refund policy</Link><Link to="/account-deletion">Account deletion</Link></div></div></div><div className="landing-footer-bottom"><span>© {new Date().getFullYear()} SYNCORA. All rights reserved.</span><span>Tally and TallyPrime are trademarks of their respective owners.</span></div></div></footer>
     </div>;
 }

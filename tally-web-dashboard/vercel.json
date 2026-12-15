@@ -64,7 +64,7 @@
             "destination": "/search-pages/:page.html"
         },
         {
-            "source": "/guides/:page(tally-invoice-pdf-on-mobile|tallyprime-setup|tally-ledger-on-mobile|tally-sync-troubleshooting|tally-whatsapp-automation|tally-reports-on-mobile|tally-erp-9-on-mobile)",
+            "source": "/guides/:page(tally-outstanding-on-mobile|tally-stock-on-mobile|tally-mobile-hindi|tally-invoice-pdf-on-mobile|tallyprime-setup|tally-ledger-on-mobile|tally-sync-troubleshooting|tally-whatsapp-automation|tally-reports-on-mobile|tally-erp-9-on-mobile)",
             "destination": "/search-pages/guides/:page.html"
         },
         {

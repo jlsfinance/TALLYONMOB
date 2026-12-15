@@ -85,6 +85,7 @@ try {
             chunk.imports?.forEach(addStyles);
         };
         addStyles(file);
+        const hindi = path === '/guides/tally-mobile-hindi';
         const head = [
             `<title>${escape(title)}</title>`,
             meta('name', 'description', description),
@@ -92,7 +93,7 @@ try {
             `<link rel="canonical" href="${escape(canonical)}" />`,
             meta('property', 'og:type', 'website'),
             meta('property', 'og:site_name', 'Syncora'),
-            meta('property', 'og:locale', 'en_IN'),
+            meta('property', 'og:locale', hindi ? 'hi_IN' : 'en_IN'),
             meta('property', 'og:title', title),
             meta('property', 'og:description', description),
             meta('property', 'og:url', canonical),
@@ -111,7 +112,7 @@ try {
         head.push(`<script id="public-search-schema" type="application/ld+json">${schemaJson}</script>`);
         const pageBase = file.endsWith('/SyncoraGuidePage.tsx') ? staticGuideBase
             : file.endsWith('/SyncoraLandingPage.tsx') ? landingBase : base;
-        const html = pageBase.replace('</head>', () => `${head.join('\n')}\n</head>`)
+        const html = pageBase.replace(/<html lang="[^"]+"/, hindi ? '<html lang="hi-IN"' : '<html lang="en-IN"').replace('</head>', () => `${head.join('\n')}\n</head>`)
             .replace('<div id="root"></div>', () => `<div id="root">${markup}</div>`);
         const output = resolve(dist, path === '/' ? 'index.html' : `search-pages${path}.html`);
         outputs.push([output, html]);

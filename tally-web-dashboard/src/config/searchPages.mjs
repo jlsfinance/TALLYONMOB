@@ -6,6 +6,18 @@ export const searchPages = {
     "Tally on Mobile for TallyPrime & ERP 9 | Syncora",
     "Check sales, stock and party balances on Android or web. Share Tally invoice PDFs on WhatsApp with Syncora. Connect your Windows PC and try free for 90 days.",
   ],
+  '/guides/tally-outstanding-on-mobile': [
+    "Tally Outstanding on Mobile | Customer Dues & Receipts",
+    "Check pending payments in Tally on mobile. Match sales, receipts and credit notes to a party ledger before following up with a customer in Syncora.",
+  ],
+  '/guides/tally-stock-on-mobile': [
+    "Tally Stock on Mobile | Check Item Quantity & Orders",
+    "Check Tally stock on your phone with Syncora. Match the item and unit, review recent movements and estimate how much stock would remain after an order.",
+  ],
+  '/guides/tally-mobile-hindi': [
+    "मोबाइल पर Tally कैसे चलाएँ? | Syncora हिंदी गाइड",
+    "TallyPrime या Tally.ERP 9 का डेटा फोन पर देखें। Windows Connector से कंपनी जोड़ना, पार्टी का बकाया जाँचना और WhatsApp पर बिल की PDF भेजना सीखें।",
+  ],
   '/product-overview': [
     'Tally Mobile App Features for Android & Web | Syncora',
     'Explore the Syncora Tally mobile app. See how to connect your Windows PC, check vouchers and stock, review ledgers and share invoices from Android or the web.',
@@ -140,6 +152,36 @@ export const homepageFaqs = [
 ];
 
 export const pageFaqs = {
+  '/guides/tally-outstanding-on-mobile': [
+    {
+      question: "Why do my invoice amount and customer balance differ?",
+      answer: "The invoice records one sale. The ledger also includes the opening balance, earlier transactions, receipts and adjustments.",
+    },
+    {
+      question: "What if the customer has just paid?",
+      answer: "Confirm the payment in your own records, check the latest sync and look for a matching receipt before sending a reminder.",
+    },
+  ],
+  '/guides/tally-stock-on-mobile': [
+    {
+      question: "Does checking an order in the demo reserve stock?",
+      answer: "No. The sample only subtracts the proposed quantity from the example stock. It does not send an order to Tally.",
+    },
+    {
+      question: "Why might the quantity on my phone be different?",
+      answer: "Compare the exact company, stock item, unit, location and time of the last sync. Check for a recent return, transfer or backdated voucher.",
+    },
+  ],
+  '/guides/tally-mobile-hindi': [
+    {
+      question: "क्या फोन पर TallyPrime इंस्टॉल करना पड़ेगा?",
+      answer: "नहीं। TallyPrime या Tally.ERP 9 कंप्यूटर पर चलता है। फोन पर आप Syncora से सिंक हुआ डेटा देखते हैं।",
+    },
+    {
+      question: "कंप्यूटर बंद हो तो क्या होगा?",
+      answer: "इंटरनेट से पिछली बार सिंक हुआ डेटा देख सकते हैं। नई एंट्री देखने के लिए कंप्यूटर पर Tally और Connector चलाकर सिंक पूरा करना होगा।",
+    },
+  ],
   '/pricing': [
     {
       question: 'What is included in Syncora’s 90-day free trial?',
@@ -331,6 +373,7 @@ export function buildPageSchema(pathname) {
       name: title,
       description,
       isPartOf: { '@id': siteOrigin + '/#website' },
+      inLanguage: canonicalPath === '/guides/tally-mobile-hindi' ? 'hi-IN' : 'en-IN',
       breadcrumb: { '@id': canonical + '#breadcrumb' },
     },
     {

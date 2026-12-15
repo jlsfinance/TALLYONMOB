@@ -26,7 +26,7 @@ test('sitemap and every prerendered public page meet technical SEO invariants', 
     assert.ok(existsSync(sitemapPath), 'dist/sitemap.xml must exist — run npm run build:web first');
     const sitemap = readFileSync(sitemapPath, 'utf8');
     const urlBlocks = [...sitemap.matchAll(/<url><loc>([^<]+)<\/loc><\/url>/g)];
-    assert.ok(urlBlocks.length >= Object.keys(searchPages).length + 34, `Expected >= 56 sitemap URLs, got ${urlBlocks.length}`);
+    assert.ok(urlBlocks.length >= Object.keys(searchPages).length + 34, `Expected >= 59 sitemap URLs, got ${urlBlocks.length}`);
 
     const locs = new Set(urlBlocks.map((m) => m[1]));
     for (const path of Object.keys(searchPages)) {
@@ -206,4 +206,22 @@ test('signed-out landing uses a separate client and links to the invoice guide',
         const comparison = readFileSync(resolve(distDir, 'search-pages/vs', slug + '.html'), 'utf8');
         assert.ok(comparison.includes('href="https://' + source + '/"'));
     }
+});
+
+test('the demo and customer guides work from the public HTML', () => {
+    const home = readFileSync(resolve(distDir, 'index.html'), 'utf8');
+    assert.ok(home.includes('id="try"') && home.includes('href="#try"'));
+    assert.ok(home.includes('26,400'));
+    for (const slug of ['tally-stock-on-mobile', 'tally-outstanding-on-mobile', 'tally-mobile-hindi']) {
+        const guide = readFileSync(resolve(distDir, 'search-pages/guides', slug + '.html'), 'utf8');
+        assert.ok(home.includes('href="/guides/' + slug + '"'));
+        assert.ok(guide.includes('href="/#try"') && guide.includes('FAQPage'));
+        if (slug.endsWith('hindi')) {
+            assert.ok(guide.includes('lang="hi-IN"') && guide.includes('content="hi_IN"'));
+            assert.ok(guide.includes('"inLanguage":"hi-IN"'));
+        }
+    }
+    const comparison = readFileSync(resolve(distDir, 'search-pages/resources/livekeeping-vs-biz-analyst-vs-syncora.html'), 'utf8');
+    assert.ok(comparison.includes('href="https://www.livekeeping.com/"'));
+    assert.ok(comparison.includes('href="https://bizanalyst.in/"'));
 });

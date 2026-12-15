@@ -32,6 +32,9 @@ const pages = {
     '/guides/tally-sync-troubleshooting': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tallyprime-setup': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-ledger-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/guides/tally-outstanding-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/guides/tally-stock-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/guides/tally-mobile-hindi': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-invoice-pdf-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-whatsapp-automation': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-reports-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
@@ -93,10 +96,10 @@ function PricingPreview() {
                 </section>
                 <section>
                     <h2>Per-account pricing vs per-phone pricing</h2>
-                    <p>Prices are billed per Syncora account, not per handset: an owner, accountant, and manager can sign in to the same account from Android or any modern browser without buying separate per-device licenses.</p>
+                    <p>Prices apply per account. For one account, twelve separate 30-day plans cost ₹1,908 for 360 days. One annual plan costs ₹999. Both prices exclude GST. Confirm team permissions and account requirements before choosing a plan.</p>
                 </section>
                 <section>
-                    <h2>Read-only safety for Tally books</h2>
+                    <h2>Which actions can change Tally?</h2>
                     <p>One account connects the TallyPrime or Tally.ERP 9 companies you sync from the Windows connector over port 9000. Reading reports does not change Tally. Sending vouchers or updating a party phone number can write back through the connector.</p>
                 </section>
 
