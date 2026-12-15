@@ -225,3 +225,15 @@ test('the demo and customer guides work from the public HTML', () => {
     assert.ok(comparison.includes('href="https://www.livekeeping.com/"'));
     assert.ok(comparison.includes('href="https://bizanalyst.in/"'));
 });
+
+test('the homepage and its alias offer customer feedback without unattributed ratings', () => {
+    for (const file of ['index.html','search-pages/syncora.html']) {
+        const html = readFileSync(resolve(distDir, file), 'utf8');
+        assert.ok(html.includes('href="#reviews"') && html.includes('id="reviews"'));
+        assert.ok(html.includes('Write a review') && html.includes('Share your story'));
+        const schema = JSON.parse(html.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)[1]);
+        assert.doesNotMatch(JSON.stringify(schema), /"aggregateRating"|"reviewRating"/);
+        const consent = html.match(/<input[^>]*name="permission"[^>]*>/)?.[0];
+        assert.ok(consent && !consent.includes('checked') && !consent.includes('required'));
+    }
+});
