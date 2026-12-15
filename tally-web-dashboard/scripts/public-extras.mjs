@@ -1,3 +1,4 @@
+import {watchUrl} from '../src/config/productDemo.mjs'
 import {signupPath} from '../src/config/publicSales.mjs'
 import {reviewsContent} from './reviews.mjs'
 import { tools, hindi, features, solutions } from './public-catalog.mjs'
@@ -45,8 +46,7 @@ export function demoPanel(view,hi=false){
 }
 function media(view,hi=false){
     return '<details id="tour"><summary>'+(hi?'स्क्रीनशॉट और डेमो वीडियो':'View screenshot and guided tour')+'</summary><figure><img loading="lazy" width="960" height="660" src="/learn/'+view+'.png" alt="Syncora demo · '+view+'"></figure>'+
-        '<video controls playsinline preload="none" width="960" height="660" aria-label="Syncora sample walkthrough" poster="/learn/'+view+'.png"><source src="/learn/tour.mp4" type="video/mp4"></video>'+
-        '<p>'+(hi?'वीडियो में पहले डैशबोर्ड, फिर पार्टी का लेजर, बिक्री बिल और स्टॉक दिखाया गया है। यह नमूना कंपनी है।':'The silent tour explains Windows setup and sign-in, opens the dashboard, checks a party ledger, opens a sales invoice and reviews stock. All data is illustrative.')+'</p></details>'
+        '<p>'+link(watchUrl,hi?'Syncora का पूरा हिंदी डेमो देखें (9:08)':'Watch the full Hindi demo on YouTube (9:08)')+' · '+link('/#tour',hi?'अध्याय चुनें':'Choose a chapter')+'</p></details>'
 }
 export const guideViews={
     '/product-overview':'dashboard','/for-accountants':'balance','/guides/tallyprime-setup':'dashboard',
@@ -76,11 +76,13 @@ const relatedTopics = {
         'amount-to-words': ['tally-invoice-generator','gst-calculator']
     },
     hindi: {
+        'stock-check': ['sales-report','remote-access'],
+        'sales-report': ['stock-check','party-balance'],
         'whatsapp-bill': ['ledger-pdf','party-balance'],
         'party-balance': ['ledger-pdf','mobile-voucher-entry'],
         'mobile-voucher-entry': ['whatsapp-bill','party-balance'],
         'ledger-pdf': ['party-balance','whatsapp-bill'],
-        'remote-access': ['pricing','mobile-voucher-entry'],
+        'remote-access': ['pricing','mobile-voucher-entry','stock-check','sales-report'],
         pricing: ['remote-access','mobile-voucher-entry']
     },
     solutions: {

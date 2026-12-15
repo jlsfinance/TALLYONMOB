@@ -287,7 +287,8 @@ function comparisonSummary(slug) {
     return '<section class="cta-box"><h2>Which Tally app should you try first?</h2>' +
         '<ul><li><b>Collections and office review.</b> Try the <a href="/#try">Syncora sample ledger</a> in your browser. Check the effect of a receipt before starting the 90-day trial.</li>' +
         '<li><b>Reports and invoicing.</b> <a href="https://www.livekeeping.com/">LiveKeeping</a> lists over 35 reports. During its 7-day trial, compare the ledger export and documents available with your plan. <a href="/vs/livekeeping">Review the differences</a>.</li>' +
-        '<li><b>Field visits.</b> <a href="https://bizanalyst.in/">Biz Analyst</a> offers location check-ins and mobile order entry. Test a complete visit during the 7-day trial and <a href="/vs/bizanalyst">compare account and device costs</a>.</li></ul>' +
+        '<li><b>Field visits.</b> <a href="https://bizanalyst.in/">Biz Analyst</a> offers location check-ins and mobile order entry. Test a complete visit during the 7-day trial and <a href="/vs/bizanalyst">compare account and device costs</a>.</li>' +
+        '<li><b>Payment follow-ups.</b> <a href="https://credflow.in/">CredFlow</a> describes CredFloat for automated follow-ups and collection tracking with Tally or Busy. Ask how reminders handle a partial receipt or a disputed bill. In <a href="/#tour">Syncora’s Hindi demo</a>, jump to the party ledger at 4:35 to check the balance.</li></ul>' +
         '<p>Published by Syncora. Trial terms checked on 15 December 2026. Verify current terms with each provider. Review access before testing voucher entry, which can change your books.</p></section>';
 }
 

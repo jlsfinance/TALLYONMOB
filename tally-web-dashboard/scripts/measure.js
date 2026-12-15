@@ -3,14 +3,14 @@
 (() => {
     const id = 'G-B5VXQ00RV6'
     if (window === window.parent || location.origin !== 'https://tallyonmob.com' || !/^G-[A-Z0-9]+$/.test(id)) return
-    const allowed = new Set(['page_view','demo_open','embedded_demo_open','trial_cta_click','whatsapp_inquiry_click','connector_download_click','sign_up'])
+    const allowed = new Set(['page_view','demo_open','embedded_demo_open','trial_cta_click','whatsapp_inquiry_click','connector_download_click','sign_up','paid_subscription','video_demo_click'])
     const paths = new Set(__PUBLIC_PATHS__)
     let ready = false
     const gtag = window.gtag = function () { window.dataLayer.push(arguments) }
     window.addEventListener('message', e => {
         if (e.source !== window.parent || e.origin !== location.origin || !allowed.has(e.data?.event)) return
         const name = e.data.event
-        const path = name === 'sign_up' ? '/login' : e.data.path
+        const path = name === 'sign_up' ? '/login' : name === 'paid_subscription' ? '/pricing' : e.data.path
         if (name !== 'sign_up' && !paths.has(path)) return
         try { if (localStorage.getItem('syncora.analytics.v1') !== 'yes') return } catch { return }
         if (!ready) {

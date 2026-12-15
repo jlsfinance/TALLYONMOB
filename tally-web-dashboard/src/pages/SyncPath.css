@@ -1,0 +1,66 @@
+.sc-circuit {position:relative;max-width:480px;margin-inline:auto}
+.sc-circuit .sc-playback {
+    position:absolute;bottom:0;left:50%;transform:translateX(-50%);border-radius:50%;
+    width:34px;height:34px;display:grid;place-items:center;color:#bcdaff;
+    border:1px solid #9cd6ff55;background:#102a50;
+}
+.sc-spark-in,.sc-bolt,.sc-spark-out {opacity:0}
+.sc-charge,.sc-graph {stroke-dasharray:100}
+.sc-wave,.sc-hub,.sc-synced {transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:reduce) {
+    .sc-circuit .sc-playback {display:none}
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+    /* The two wires, charge ring and phone use one clock, independent of scroll speed. */
+    .sc-circuit[data-playing=true] :is(.sc-spark-in,.sc-bolt,.sc-hub,.sc-charge,.sc-wave,.sc-spark-out,.sc-wake,.sc-graph,.sc-synced) {
+        animation:var(--pulse) 5.6s linear infinite;
+    }
+    .sc-spark-in,.sc-bolt {stroke-dasharray:36 104;filter:drop-shadow(0 0 4px #008dff) drop-shadow(0 0 6px #2bdaff)}
+    .sc-spark-in {--pulse:sc-feed}
+    .sc-bolt {--pulse:sc-zap}
+    .sc-hub {--pulse:sc-power}
+    .sc-charge {--pulse:sc-charge-ring}
+    .sc-wave {--pulse:sc-wave}
+    .sc-spark-out {--pulse:sc-send;stroke-dasharray:38 104;filter:drop-shadow(0 0 4px #14ffaa) drop-shadow(0 0 7px #1bf4ec)}
+    .sc-wake {--pulse:sc-wake}
+    .sc-graph {--pulse:sc-draw}
+    .sc-synced {--pulse:sc-confirm}
+    @keyframes sc-feed {
+        0% {stroke-dashoffset:36;opacity:0}
+        4% {opacity:1}
+        23%,100% {stroke-dashoffset:-101;opacity:1}
+    }
+    @keyframes sc-zap {
+        0%,6% {stroke-dashoffset:36;opacity:0}
+        9% {opacity:1}
+        28%,100% {stroke-dashoffset:-101;opacity:1}
+    }
+    @keyframes sc-power {
+        0%,16%,100% {transform:scale(.92);filter:none}
+        41% {transform:scale(1.12);filter:drop-shadow(0 0 10px #32dafa)}
+        50%,86% {transform:scale(1);filter:drop-shadow(0 0 5px #288fff)}
+    }
+    @keyframes sc-charge-ring {
+        0%,15%,100% {stroke-dashoffset:100;opacity:0}
+        18% {opacity:1}
+        41%,88% {stroke-dashoffset:0;opacity:1}
+        97% {stroke-dashoffset:0;opacity:0}
+    }
+    @keyframes sc-wave {
+        0%,40% {opacity:0;transform:scale(.9)}
+        42% {opacity:.95}
+        58%,100% {opacity:0;transform:scale(1.85)}
+    }
+    @keyframes sc-send {
+        0%,40% {opacity:0;stroke-dashoffset:38}
+        44% {opacity:1}
+        61%,100% {stroke-dashoffset:-101;opacity:1}
+    }
+    @keyframes sc-wake {0%,54%,100%{opacity:0}63%,91%{opacity:1}}
+    @keyframes sc-draw {0%,60%{stroke-dashoffset:100}75%,100%{stroke-dashoffset:0}}
+    @keyframes sc-confirm {
+        0%,72%,99%,100%{opacity:0;transform:scale(.55)}
+        78%{opacity:1;transform:scale(1.14)}
+        82%,92%{opacity:1;transform:scale(1)}
+    }
+}

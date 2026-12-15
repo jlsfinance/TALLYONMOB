@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { build, createServer } from 'vite';
 import react from '@vitejs/plugin-react';
+import {videoSchema} from '../src/config/productDemo.mjs';
 import { buildPageSchema, getSearchPage, searchPages, siteOrigin, socialImage } from '../src/config/searchPages.mjs';
 
 import { digest, loadApprovedArticles, renderResourcePages } from './seo-content.mjs';
@@ -131,10 +132,12 @@ try {
             ...[...styles].filter(style => !base.includes(`href="/${style}"`))
                 .map(style => `<link rel="stylesheet" href="/${escape(style)}" />`),
         ];
-        const schemaJson = JSON.stringify(buildPageSchema(canonical === siteOrigin + '/' ? '/' : path)).replaceAll('<', '\\u003c');
+        const schema = buildPageSchema(canonical === siteOrigin + '/' ? '/' : path);
+        if (path === '/') schema['@graph'].push(videoSchema());
+        const schemaJson = JSON.stringify(schema).replaceAll('<', '\\u003c');
         head.push(`<script id="public-search-schema" type="application/ld+json">${schemaJson}</script>`);
-        const pageBase = file.endsWith('/SyncoraGuidePage.tsx') ? staticGuideBase
-            : file.endsWith('/SyncoraLandingPage.tsx') ? landingBase : base;
+        const pageBase = (file.endsWith('/SyncoraGuidePage.tsx') || ['/privacy','/about'].includes(path)) ? staticGuideBase
+            : file.endsWith('/SyncoraLandingPage.tsx') ? landingBase : base.replace(externalFonts, '');
         const html = pageBase.replace(/<html lang="[^"]+"/, hindi ? '<html lang="hi-IN"' : '<html lang="en-IN"').replace('</head>', () => `${head.join('\n')}\n</head>`)
             .replace('<div id="root"></div>', () => `<div id="root">${markup}</div>`);
         const output = resolve(dist, path === '/' ? 'index.html' : `search-pages${path}.html`);

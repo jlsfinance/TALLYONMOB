@@ -1,3 +1,4 @@
+import { trackVerifiedPayment } from '../lib/signupAnalytics';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, XCircle, Clock, ShieldCheck, RefreshCw } from 'lucide-react';
@@ -37,7 +38,7 @@ export default function SubscriptionPaymentResultPage() {
                 if (data.orderId !== orderId || !['paid', 'pending', 'failed', 'cancelled', 'expired'].includes(data.status)) {
                     throw new Error('Could not verify this payment.');
                 }
-                return data as { status: PaymentStatus; orderId: string };
+                return data as { status: PaymentStatus; orderId: string; livePayment?: boolean };
             } finally {
                 window.clearTimeout(timeout);
                 signal?.removeEventListener('abort', abort);
@@ -53,8 +54,13 @@ export default function SubscriptionPaymentResultPage() {
     useEffect(() => {
         if (!user?.id || !status || status === 'pending' || status === 'failed') return;
         const key = 'syncora-pending-checkout:' + user.id;
-        if (window.localStorage.getItem(key) === orderId) window.localStorage.removeItem(key);
-    }, [user?.id, status, orderId]);
+        try {
+            // Consume the checkout marker once. Never report an arbitrary historic receipt.
+            if (window.localStorage.getItem(key) !== orderId) return;
+            window.localStorage.removeItem(key);
+            if (status === 'paid' && result.data?.livePayment === true) trackVerifiedPayment();
+        } catch { /* Storage restrictions must not interrupt the confirmation. */ }
+    }, [user?.id, status, orderId, result.data?.livePayment]);
     useEffect(() => {
         if (!paid) return;
         let disposed = false;

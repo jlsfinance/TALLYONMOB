@@ -6,6 +6,10 @@
     }
     if (location.pathname === '/live-demo' && window.top === window.self) emit('demo_open')
     document.addEventListener('click', event => {
+        if (event.target.closest('button[data-tour]')?.dataset?.tour) {
+            emit('video_demo_click')
+            return
+        }
         const link = event.target.closest('a[href]')
         if (!link) return
         const url = new URL(link.href)

@@ -23,7 +23,7 @@
     <button id="settings">Analytics preferences</button>
     <aside aria-label="Analytics preferences" hidden>
         <strong>Allow analytics cookies?</strong>
-        <p>Google Analytics helps us measure visits, demo use, download and WhatsApp clicks, and email signups. You can change this choice below. <a href="/privacy">Privacy policy</a></p>
+        <p>Google Analytics helps us measure visits, video and demo clicks, downloads, WhatsApp enquiries, signups and confirmed subscriptions. We do not send your payment details. You can change this choice below. <a href="/privacy">Privacy policy</a></p>
         <nav><button id="decline">Decline</button><button id="allow">Allow</button></nav>
     </aside>`
     document.body.append(host)
@@ -73,7 +73,7 @@
     }
     window.addEventListener('storage', e => { if (e.key === key || e.key === null) update(e.newValue) })
     window.addEventListener('syncora:public-action', e => {
-        if (['trial_cta_click','whatsapp_inquiry_click','connector_download_click','embedded_demo_open'].includes(e.detail?.name)) send(e.detail.name)
+        if (['trial_cta_click','whatsapp_inquiry_click','connector_download_click','embedded_demo_open','video_demo_click'].includes(e.detail?.name)) send(e.detail.name)
     })
     update(choice)
 })()

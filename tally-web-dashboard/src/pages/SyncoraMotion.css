@@ -125,14 +125,6 @@
             from {transform:perspective(950px) rotateX(9deg) translateY(36px);opacity:.45}
             to {transform:perspective(950px) rotateX(0deg) translateY(0);opacity:1}
         }
-        .sc-setup {view-timeline:--setup block}
-        .sc-signal,.sc-hub,.sc-synced {
-            animation:sc-connect linear both;animation-timeline:--setup;animation-range:cover 16% cover 55%;
-        }
-        .sc-hub,.sc-synced {transform-box:fill-box;transform-origin:center;animation-name:sc-light;animation-range:cover 27% cover 38%}
-        .sc-synced {animation-range:cover 46% cover 56%}
-        @keyframes sc-connect {from{stroke-dashoffset:300}to{stroke-dashoffset:0}}
-        @keyframes sc-light {from{opacity:.3;scale:.74}80%{scale:1.08}to{opacity:1;scale:1}}
         .sc-setup ol {view-timeline:--steps block}
         .sc-setup ol::after {
             animation:sc-route linear both;animation-timeline:--steps;animation-range:cover 29% cover 68%;
@@ -145,11 +137,6 @@
         @media (min-width:961px) {
             .sc-features>a:nth-child(3n+2),.sc-voice-grid>:nth-child(even) {animation-range:entry 4% cover 36%}
             .sc-features>a:nth-child(3n) {animation-range:entry 8% cover 40%}
-        }
-        @media (max-width:960px) {
-            .sc-signal {animation-range:cover 10% cover 31%}
-            .sc-hub {animation-range:cover 15% cover 23%}
-            .sc-synced {animation-range:cover 25% cover 32%}
         }
         .landing :is(a,div):focus-within {animation-name:none}
     }

@@ -45,6 +45,17 @@ test('GA4 event payload contains no contact, query, receipt or authentication fi
     assert.equal(signup.events().at(-1)[2].method,'email')
     assert.doesNotMatch(JSON.stringify([...ctx.events(),...signup.events()]),/private@|otp=|token=|dashboard/)
 })
+test('video and confirmed subscription events are consent gated and carry no private path',()=>{
+    const yes=setup(), no=setup('no')
+    for(const ctx of [yes,no]){
+        ctx.send('paid_subscription','/subscription/payment-result?checkout=secret')
+        ctx.send('video_demo_click','/')
+    }
+    assert.equal(no.tags.length,0)
+    assert.deepEqual(yes.events().filter(([op])=>op==='event').map(([,name])=>name),['paid_subscription','video_demo_click'])
+    assert.doesNotMatch(JSON.stringify(yes.events()),/secret|checkout|private@/)
+})
+
 test('the app shell has no global marketing tag and the measurement frame is excluded from indexing',()=>{
     assert.match(html,/noindex/)
     assert.doesNotMatch(readFileSync('dist/app-shell.html','utf8'),/googletagmanager|syncora\.analytics\.v1|G-B5VXQ00RV6/)

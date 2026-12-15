@@ -51,7 +51,13 @@ export function createSubscriptionHandler(getDependencies = dependencies) {
             if (!token) return res.status(401).json({ error: 'Please sign in' });
             const { data, error } = await db.auth.getUser(token);
             if (error || !data?.user) return res.status(401).json({ error: 'Please sign in again' });
-            if (checkoutId) return res.status(200).json(await service.reconcile(await service.order(checkoutId, data.user.id)));
+            if (checkoutId) {
+                const result = await service.reconcile(await service.order(checkoutId, data.user.id));
+                if (result.status === 'paid' && /^rzp_live_/i.test(process.env.RAZORPAY_KEY_ID || '')) {
+                    return res.status(200).json({ ...result, livePayment: true });
+                }
+                return res.status(200).json(result);
+            }
             let body;
             try { body = JSON.parse((await rawBody(req)).toString('utf8')); }
             catch (e) { if (e.status) throw e; return res.status(400).json({ error: 'Invalid JSON body' }); }
