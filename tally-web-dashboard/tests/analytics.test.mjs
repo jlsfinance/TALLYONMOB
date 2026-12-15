@@ -7,13 +7,13 @@ const html=readFileSync('dist/learn/measure.html','utf8')
 const code=html.split('<script>')[1].split('</script>')[0]
 const origin='https://tallyonmob.com'
 function setup(choice='yes',host=origin){
-    const parent={}, tags=[]
+    const parent={}, tags=[], locations=[]
     let handle
     const window={parent,addEventListener(type,fn){if(type==='message') handle=fn}}
-    vm.runInNewContext(code,{window, location:{origin:host},localStorage:{getItem:()=>choice},
+    vm.runInNewContext(code,{window, history:{replaceState:(_, __, path)=>locations.push(path)}, location:{origin:host},localStorage:{getItem:()=>choice},
         document:{createElement:()=>({}),head:{append:tag=>tags.push(tag)}}})
     const send=(event,path='/',source=parent)=>handle?.({source,origin,data:{event,path,email:'private@example.com',referrer:'https://host/?otp=1234'}})
-    return {send,tags,events:()=>Array.from(window.dataLayer||[],args=>Array.from(args))}
+    return {send,tags,locations,events:()=>Array.from(window.dataLayer||[],args=>Array.from(args))}
 }
 test('GA4 is opt-in, production only and rejects unknown events and private routes',()=>{
     for(const ctx of [setup('no'),setup(null),setup('yes','http://localhost'),setup('yes','https://test.vercel.app')]){
@@ -30,9 +30,18 @@ test('GA4 event payload contains no contact, query, receipt or authentication fi
     for(const name of events)ctx.send(name,'/download')
     assert.equal(ctx.tags.length,1)
     assert.match(ctx.tags[0].src,/G-B5VXQ00RV6$/)
-    assert.deepEqual(ctx.events().filter(([name])=>name==='event').map(e=>e[1]),events)
+    assert.deepEqual(ctx.events().filter(([name])=>name==='event').map(e=>e[1]),events.slice(1))
+    ctx.send('page_view','/download')
+    const configs=ctx.events().filter(([op])=>op==='config')
+    assert.equal(configs.length,1)
+    assert.equal(configs[0][2].send_page_view,true)
+    assert.deepEqual(ctx.locations,['/download'])
+    assert.equal(ctx.events().filter(([,name])=>name==='page_view').length,0)
+    assert.equal(ctx.events().find(([,name])=>name==='connector_download_click')[2].page_location,origin+'/download')
     const signup=setup()
     signup.send('sign_up','/dashboard?token=123')
+    assert.deepEqual(signup.locations,['/login'])
+    assert.equal(signup.events().find(([op])=>op==='config')[2].send_page_view,false)
     assert.equal(signup.events().at(-1)[2].method,'email')
     assert.doesNotMatch(JSON.stringify([...ctx.events(),...signup.events()]),/private@|otp=|token=|dashboard/)
 })
