@@ -3,8 +3,8 @@ export const socialImage = siteOrigin + '/syncora-social.png';
 
 export const searchPages = {
   '/': [
-    "Tally on Mobile for TallyPrime & ERP 9 | Syncora",
-    "Check sales, stock and party balances on Android or web. Share Tally invoice PDFs on WhatsApp with Syncora. Connect your Windows PC and try free for 90 days.",
+    "Tally on Mobile & Web for TallyPrime | Syncora",
+    "Access TallyPrime and Tally ERP 9 on mobile and web. Track sales, check ledgers, manage stock and share invoices on WhatsApp. Try Syncora free for 90 days.",
   ],
   '/guides/tally-outstanding-on-mobile': [
     "Tally Outstanding on Mobile | Customer Dues & Receipts",

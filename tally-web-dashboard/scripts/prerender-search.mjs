@@ -1,3 +1,4 @@
+import { publicExtras, guideExtras } from './public-extras.mjs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { build, createServer } from 'vite';
@@ -30,6 +31,15 @@ const staticGuideBase = base
 
 // Keep the public homepage interactive without loading the signed-in application's dependencies.
 // This second entry reuses the landing component and its existing stylesheet from the manifest.
+// Bundle the QR encoder only for the opt-in browser tool. No user values cross the network.
+await build({
+    configFile: false, publicDir: false, logLevel: 'warn',
+    build: {
+        outDir: resolve(dist, 'learn'), emptyOutDir: false,
+        lib: {entry: resolve('scripts/public-qr.mjs'), formats: ['es'], fileName: () => 'qr.js'},
+        minify: 'esbuild',
+    },
+});
 const landingBuild = await build({
     configFile: false, plugins: [react()], publicDir: false, logLevel:'warn',
     build: {
@@ -44,7 +54,15 @@ await writeFile(resolve(dist, landing.fileName), landing.code);
 
 // Workbox can serve index.html for an app deep link. Always boot the normal app on
 // those paths, on auth callbacks, and for existing sessions (including sign-in redirects).
+const externalFonts = /<link\b[^>]*href="https:\/\/fonts\.(?:googleapis|gstatic)\.com[^>]*>/gi;
+// Dashboard styles and web fonts are only needed for app sessions and callbacks.
+const appStyles = /<link\b[^>]*rel="stylesheet"[^>]*href="\/assets\/index-[^"]+\.css"[^>]*>/gi;
+const deferred = [...(base.match(externalFonts) ?? []), ...(base.match(appStyles) ?? [])].join('');
 const landingBase = base
+    .replace(externalFonts, '')
+    .replace(appStyles, '')
+    .replace(/<link[^>]*href="\/favicon\.ico"[^>]*>/g, '')
+    .replace('</head>', '<template id="app-styles">'+deferred+'</template></head>')
     .replace(/<link\b[^>]*rel="modulepreload"[^>]*>/gi, '')
     .replace(/<script type="module"[^>]*src="[^"]+"><\/script>/, () => `<script type="module">
         let showLanding = false;
@@ -55,7 +73,11 @@ const landingBase = base
             const native = window.Capacitor?.isNativePlatform?.();
             showLanding = publicPath && !callback && !native && !session;
         } catch {}
-        const app = () => import("${appEntry}");
+        const app = () => {
+            const template = document.querySelector('#app-styles');
+            if (template) document.head.append(template.content.cloneNode(true));
+            return import("${appEntry}");
+        };
         if (showLanding) import("/${landing.fileName}").catch(app);
         else app();
     </script>`);
@@ -73,7 +95,8 @@ try {
     const outputs = [];
     for (const path of [...Object.keys(searchPages), '/syncora']) {
         const { title, description, canonical } = getSearchPage(path);
-        const { file, markup } = renderSearchPage(path);
+        const { file, markup: rendered } = renderSearchPage(path);
+        const markup = rendered.replace('<a href="/live-demo">Open the sample company</a>', original => guideExtras(path) || original);
         const styles = new Set();
         const visited = new Set();
         const addStyles = id => {
@@ -117,15 +140,18 @@ try {
         const output = resolve(dist, path === '/' ? 'index.html' : `search-pages${path}.html`);
         outputs.push([output, html]);
     }
-    const resources = renderResourcePages(await loadApprovedArticles());
+    const resources = [...renderResourcePages(await loadApprovedArticles()), ...publicExtras()];
     for (const { path, html } of resources) outputs.push([resolve(dist, 'search-pages' + path + '.html'), html]);
+    const events = await readFile(resolve('scripts/public-events.js'), 'utf8');
     for (const [output, html] of outputs) {
         await mkdir(dirname(output), { recursive: true });
-        await writeFile(output, html);
+        const tracked = html.replace('</body>', () => '<script>'+events+'</script></body>');
+        await writeFile(output, tracked);
     }
     await writeFile(resolve(dist, 'app-shell.html'), base.replace('</head>', `<title>Syncora</title>${robots}</head>`));
     const publicPaths = [...Object.keys(searchPages), ...resources.map(page => page.path)];
     // A build is not a content edit. Omit optional lastmod until per-page revision dates are available.
+    if (new Set(publicPaths).size !== publicPaths.length) throw new Error('Duplicate canonical page');
     const locations = publicPaths.map(path => `  <url><loc>${escape(new URL(path, siteOrigin).href)}</loc></url>`);
     await writeFile(resolve(dist, 'sitemap.xml'), [
         '<?xml version="1.0" encoding="UTF-8"?>',

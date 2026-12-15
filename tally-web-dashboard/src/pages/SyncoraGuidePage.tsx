@@ -462,6 +462,7 @@ export default function SyncoraGuidePage() {
     <PublicPageLayout badge={hindi ? "Syncora हिंदी" : "Syncora guides"} title={guide.title} description={guide.description}
       canonicalPath={path} icon={BookOpen}>
       <div className="mx-auto max-w-3xl space-y-6">
+        <a href="/live-demo">Open the sample company</a>
         {guide.table && (
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 overflow-x-auto">
             <h2 className="text-xl font-bold mb-3">{guide.table.caption}</h2>

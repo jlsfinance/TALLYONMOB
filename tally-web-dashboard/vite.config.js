@@ -50,6 +50,7 @@ export default defineConfig(({ mode }) => {
                 includeAssets: ['app_icon.svg', 'favicon.ico'],
                 manifest: false,
                 workbox: {
+                    globIgnores: ['learn/**'],
                     globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,woff,ttf}'],
                     importScripts: ['/reminder-push-worker.js'],
                     runtimeCaching: [
@@ -102,6 +103,7 @@ export default defineConfig(({ mode }) => {
                     ],
                     navigateFallback: 'index.html',
                     navigateFallbackDenylist: [
+                        /^\/(?:tools|solutions|features|hindi|download|live-demo)(?:\/|\?|$)/,
                         /^\/resources(?:\/|$)/,
                         /^\/api\//, /^\/auth\//,
                         ...[...Object.keys(searchPages).filter(path => path !== '/'), '/syncora']

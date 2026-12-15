@@ -306,7 +306,7 @@ export function renderResourcePages(articles) {
         description: 'Practical guides for setting up Syncora, fixing TallyPrime sync errors, viewing ledgers & reports on mobile, and automating WhatsApp bills.',
         isArticle: false,
         category: 'Resources',
-        body: '<h2>Start here</h2><ul>' + resourceLinks.map(link).join('') + '</ul>' +
+        body: '<nav><a href="/tools">Free tools</a><a href="/live-demo">Live demo</a><a href="/features">Features</a><a href="/solutions">Business guides</a><a href="/hindi">हिंदी</a></nav><h2>Start here</h2><ul>' + resourceLinks.map(link).join('') + '</ul>' +
             (links.length ? '<div class="topics"><h2>Browse by topic</h2><ul>' + links.join('') + '</ul></div>' : '') +
             sections.map(([label, items]) => '<section aria-labelledby="' + sectionAnchor(label) + '"><h2 id="' +
                 sectionAnchor(label) + '">' + escapeHtml(label) + '</h2><ul>' + items.map(article =>

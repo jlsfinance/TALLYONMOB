@@ -1,3 +1,10 @@
+body:has(.landing){margin:0}
+.landing :where(svg,img){display:block;vertical-align:middle}
+.landing :where(button){background:none;font:inherit;padding:0;border:0;color:inherit}
+.landing :where(ol,ul){margin:0;list-style:none;padding:0}
+.landing .syncora-brand small{display:block;margin-top:4px;font-size:8.5px;font-weight:700;letter-spacing:.14em;opacity:.7}
+.landing .syncora-brand img{object-fit:contain}
+.landing .syncora-brand>span{display:flex;flex-direction:column;align-items:flex-start}
 .landing {--ink:#0c1b39;--blue:#164fe7;--body:#4a5e7a;--edge:#dce5f1;background:white;color:var(--ink);font:16px/1.5 Inter,"Segoe UI",sans-serif;color-scheme:light;overflow:clip;text-align:left}
 .landing * {box-sizing:border-box}
 .landing a {text-decoration:none;color:inherit}
@@ -214,3 +221,10 @@
 }
 
 .landing .sc-cta p {margin:-6px 0 12px;font-size:16px}
+
+.sc-shortcuts,.sc-tools,.sc-tools a{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.sc-tools{padding:26px 0;justify-content:space-between;border-bottom:1px solid var(--edge);font-size:15px;font-weight:600}
+.sc-tools a{gap:6px}
+.sc-tools a:first-child,.sc-tools a:hover{color:var(--blue)}
+@media(max-width:860px){.sc-shortcuts{justify-content:center}.sc-tools{justify-content:center}}
+@media(max-width:480px){.sc-shortcuts{gap:12px}.landing .sc-local{font-size:13px}.sc-actions a svg{display:none}}

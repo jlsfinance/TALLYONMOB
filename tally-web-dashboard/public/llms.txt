@@ -43,3 +43,11 @@
 - [Terms](https://tallyonmob.com/terms): Terms for the website, mobile app and Windows connector.
 - [Refund policy](https://tallyonmob.com/refund): Cancellations, refunds and billing disputes.
 - [Account deletion](https://tallyonmob.com/account-deletion): Request deletion of an account and its data.
+
+## Explore without logging in
+- [Read-only demo](https://tallyonmob.com/live-demo): Anonymous sample company. Figures do not represent customer records.
+- [Accounting tools](https://tallyonmob.com/tools): Local calculators, invoice and ledger templates.
+- [Hindi guides](https://tallyonmob.com/hindi)
+- [Feature guides](https://tallyonmob.com/features)
+- [Industry examples](https://tallyonmob.com/solutions)
+- [Connector and Android](https://tallyonmob.com/download)
