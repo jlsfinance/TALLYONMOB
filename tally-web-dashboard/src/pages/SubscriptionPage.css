@@ -144,3 +144,24 @@
  .subscription-price { margin-top: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .subscription-plans { scroll-behavior: auto; } .subscription-buy { transition: none; } }
+
+.subscription-trial-options, .subscription-setup-links {
+    display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+}
+.subscription-trial-options { margin:16px 0 10px; }
+.subscription-trial-options a {
+    display:inline-flex; align-items:center; justify-content:center; text-align:center;
+    min-height:44px; padding:10px 16px; border:1px solid var(--sub-border);
+    background:var(--sub-surface); border-radius:12px; font-size:14px; font-weight:650;
+    color:var(--sub-text); text-decoration:none;
+}
+.subscription-trial-options a:first-child { background:#076856; color:white; border-color:#076856; }
+.subscription-trial-options a:hover { border-color:var(--sub-accent); }
+.subscription-setup-links { margin-top:12px; gap:6px 16px; font-size:13px; }
+.subscription-setup-links a, .subscription-note a, .subscription-section-heading p a {
+    text-decoration:underline; text-underline-offset:3px;
+}
+@media (max-width:540px) {
+    .subscription-trial-options { display:grid; grid-template-columns:1fr; gap:8px; }
+    .subscription-setup-links a { padding-block:5px; }
+}

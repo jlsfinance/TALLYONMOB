@@ -14,7 +14,6 @@ import TrustCenterPage from '../src/pages/TrustCenterPage';
 import AccountDeletionPage from '../src/pages/AccountDeletionPage';
 import PublicPricingIntro from '../src/components/common/PublicPricingIntro';
 import { pageFaqs } from '../src/config/searchPages.mjs';
-import { APP_INFO } from '../src/config/appInfo';
 
 const pages = {
     '/': [SyncoraLandingPage, 'SyncoraLandingPage'],
@@ -60,11 +59,8 @@ function PricingPreview() {
                 <header className="subscription-nav">
                     <Link to="/">Syncora home</Link> · <Link to="/product-overview">Overview</Link> · <Link to="/vs/livekeeping">Compare vs LiveKeeping</Link> · <Link to="/vs/bizanalyst">Compare vs Biz Analyst</Link>
                 </header>
-                <h1>Syncora Pricing &amp; 90-Day Free Trial</h1>
+                <h1>Tally mobile app pricing for Syncora</h1>
                 <PublicPricingIntro />
-                <p>
-                    <Link to="/login">Start 90-day free trial</Link> · <a href={APP_INFO.pcDownloadUrl}>Download Windows Connector</a>
-                </p>
 
                 <section>
                     <h2>Plans and INR Pricing</h2>

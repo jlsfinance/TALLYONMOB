@@ -3,7 +3,7 @@
 (() => {
     const id = 'G-B5VXQ00RV6'
     if (window === window.parent || location.origin !== 'https://tallyonmob.com' || !/^G-[A-Z0-9]+$/.test(id)) return
-    const allowed = new Set(['page_view','demo_open','embedded_demo_open','trial_cta_click','connector_download_click','sign_up'])
+    const allowed = new Set(['page_view','demo_open','embedded_demo_open','trial_cta_click','whatsapp_inquiry_click','connector_download_click','sign_up'])
     const paths = new Set(__PUBLIC_PATHS__)
     let ready = false
     const gtag = window.gtag = function () { window.dataLayer.push(arguments) }

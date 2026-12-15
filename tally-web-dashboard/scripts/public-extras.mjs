@@ -1,3 +1,4 @@
+import {signupPath} from '../src/config/publicSales.mjs'
 import {reviewsContent} from './reviews.mjs'
 import { tools, hindi, features, solutions } from './public-catalog.mjs'
 import {siteOrigin, socialImage, searchPages} from '../src/config/searchPages.mjs'
@@ -6,7 +7,7 @@ import {escapeHtml as esc} from './seo-content.mjs'
 export const demoPath = '/live-demo'
 const link = (url,label,kind='')=>'<a class="'+kind+'" href="'+url+'">'+esc(label)+'</a>'
 const nav = '<header><nav><a class="brand" href="/"><img src="/app_icon.svg" width="34" height="34" alt="">SYNCORA</a>'+
-    link('/tools','Free tools')+link('/hindi','हिंदी')+link('/live-demo','Demo')+link('/pricing','Pricing','optional')+link('/login','Start free','btn optional')+'</nav></header>'
+    link('/tools','Free tools')+link('/hindi','हिंदी')+link('/live-demo','Demo')+link('/pricing','Pricing','optional')+link(signupPath,'Start free','btn optional')+'</nav></header>'
 const footer = '<footer><strong>Syncora · Tally on mobile and web</strong><p>Published by Syncora, an independent product for TallyPrime and Tally.ERP 9 users.</p><nav>'+
     link('/about','About')+link('/support','Support')+link('/privacy','Privacy')+link('/resources','Resources')+link('/reviews','Reviews')+link('/download','Download')+link('/solutions','Businesses')+'</nav></footer>'
 
@@ -26,7 +27,7 @@ function page(path,title,description,content,script='',parent=''){
         '<meta name="twitter:card" content="summary_large_image">'+Object.entries({image:socialImage,title,description}).map(([k,v])=>'<meta property="og:'+k+'" content="'+esc(v)+'"><meta name="twitter:'+k+'" content="'+esc(v)+'">').join('')+
         '<link rel="icon" href="/app_icon.svg"><link rel="stylesheet" href="/learn/desk.css"><script type="application/ld+json">'+JSON.stringify(schema).replaceAll('<','\\u003c')+'</script>'+
         (script?'<script type="module" src="/learn/'+script+'.js"></script>':'')+'</head><body>'+nav+'<main><div class="intro"><small>'+link('/','Syncora')+(parent?' / '+link(parent,crumb[1][0]):'')+'</small><h1>'+esc(title)+'</h1><p class="lede">'+esc(description)+'</p></div>'+content+
-        '<div class="more box"><h2>'+(hi?'अपनी कंपनी का डेटा फोन पर देखें':'Already using Tally?')+'</h2><p>'+(hi?'Syncora का 90 दिन का ट्रायल शुरू करें।':'Connect TallyPrime or Tally.ERP 9 on Windows. Try Syncora free for 90 days on Android and web.')+'</p><div class="actions">'+link('/login',hi?'मुफ्त शुरू करें':'Start free trial','btn')+link('/pricing',hi?'प्लान देखें':'See pricing')+link('/features','Features')+'</div></div></main>'+footer+'</body></html>'
+        '<div class="more box"><h2>'+(hi?'अपनी कंपनी का डेटा फोन पर देखें':'Already using Tally?')+'</h2><p>'+(hi?'Syncora का 90 दिन का ट्रायल शुरू करें।':'Connect TallyPrime or Tally.ERP 9 on Windows. Try Syncora free for 90 days on Android and web.')+'</p><div class="actions">'+link(signupPath,hi?'मुफ्त शुरू करें':'Start free trial','btn')+link('/pricing',hi?'प्लान देखें':'See pricing')+link('/features','Features')+'</div></div></main>'+footer+'</body></html>'
     return {path,title,description,html}
 }
 function cards(items){

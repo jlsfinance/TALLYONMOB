@@ -22,7 +22,7 @@ const bundle = await build({
             export const useAuth = () => globalThis.fixture().auth;
             export const useLicenseGate = () => ({...globalThis.fixture().gate, refresh: async () => {}});
             export const useSubscriptionCatalog = () => ({data: globalThis.fixture().plans});
-            export const useQuery = () => ({data:{enabled:true},refetch() {}});
+            export const useQuery = () => ({data:globalThis.fixture().availability,refetch() {}});
             export const supabase = {};
         ` }));
     } }],
@@ -30,8 +30,9 @@ const bundle = await build({
 const sandbox = { module: { exports: {} }, require: createRequire(import.meta.url), fixture: () => fixture, window: { localStorage: { getItem: () => null } } };
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
 const Page = sandbox.module.exports.default;
-function render(status = 'active', signedIn = true) {
+function render(status = 'active', signedIn = true, location = '/subscription', availability = {enabled:true}) {
     fixture = {
+        availability,
         auth: { user: signedIn ? { id: 'preview-user' } : null, loading: false },
         gate: { isLoading: false, licenseError: null, license: { status, planName: 'Monthly', planSlug: 'monthly', expiryDate: '2026-12-09T12:00:00Z', daysLeft: 30 } },
         plans: [
@@ -40,7 +41,7 @@ function render(status = 'active', signedIn = true) {
             { id: 'yearly', title: 'Yearly', price: 999, period: '1 year', badge: 'Best value', features: ['Unlimited Vouchers', 'Advanced Reports', 'WhatsApp Invoicing', 'Priority Support'] },
         ],
     };
-    return renderToStaticMarkup(React.createElement(StaticRouter, { location: '/subscription' }, React.createElement(Page)));
+    return renderToStaticMarkup(React.createElement(StaticRouter, { location }, React.createElement(Page)));
 }
 test('current plan is shown above the plan carousel with expiry and remaining days', () => {
     const html = render();
@@ -56,6 +57,20 @@ test('signed-out users are asked to sign in rather than told their plan is missi
 });
 test('an authenticated account without a licence sees no active plan', () => {
     assert.match(render('none'), /No active plan/);
+});
+
+test('a new customer can start a trial or request help when checkout is in test mode', () => {
+    const html = render('none', false, '/pricing?plan=yearly', {enabled:true,testMode:true});
+    assert.match(html, /href="\/login\?mode=signup"/);
+    assert.match(html, /href="\/live-demo"/);
+    assert.match(html, /Ask about this plan on WhatsApp/);
+    assert.match(html, /activate%20the%201%20year/);
+    assert.doesNotMatch(html, /Secure online payment|Buy Now|My subscription/);
+});
+test('active customers keep live checkout and never see a trial CTA', () => {
+    const html = render('active', true, '/pricing?plan=monthly');
+    assert.match(html, /Continue to payment/);
+    assert.doesNotMatch(html, /mode=signup|Ask about this plan/);
 });
 
 if (process.env.SUBSCRIPTION_VISUAL_DIR) {

@@ -1,6 +1,7 @@
 import { ArrowRight, BookOpen, Download } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import PublicPageLayout from '../components/common/PublicPageLayout';
+import { signupPath } from '../config/publicSales.mjs';
 import { APP_INFO } from '../config/appInfo';
 import { pageFaqs } from '../config/searchPages.mjs';
 
@@ -514,7 +515,7 @@ export default function SyncoraGuidePage() {
             <p className="mt-1 text-sm text-[var(--on-surface-variant)]">{hindi ? 'इसके बाद प्लान ₹159 प्रति माह प्रति खाते से शुरू होते हैं। GST अलग से लगेगा।' : 'Connect TallyPrime or Tally.ERP 9. Plans start at ₹159 a month per account plus GST.'}</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Link to="/login" className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white">
+            <Link to={signupPath} className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white">
               {hindi ? 'शुरू करें' : 'Get started'} <ArrowRight size={15} />
             </Link>
             <a href={APP_INFO.pcDownloadUrl} className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm font-semibold">

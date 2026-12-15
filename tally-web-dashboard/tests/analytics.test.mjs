@@ -26,7 +26,7 @@ test('GA4 is opt-in, production only and rejects unknown events and private rout
 })
 test('GA4 event payload contains no contact, query, receipt or authentication fields',()=>{
     const ctx=setup()
-    const events=['page_view','connector_download_click','trial_cta_click','demo_open','embedded_demo_open']
+    const events=['page_view','connector_download_click','trial_cta_click','whatsapp_inquiry_click','demo_open','embedded_demo_open']
     for(const name of events)ctx.send(name,'/download')
     assert.equal(ctx.tags.length,1)
     assert.match(ctx.tags[0].src,/G-B5VXQ00RV6$/)
@@ -49,4 +49,34 @@ test('the app shell has no global marketing tag and the measurement frame is exc
     assert.match(html,/noindex/)
     assert.doesNotMatch(readFileSync('dist/app-shell.html','utf8'),/googletagmanager|syncora\.analytics\.v1|G-B5VXQ00RV6/)
     assert.match(readFileSync('dist/index.html','utf8'),/syncora\.analytics\.v1/)
+})
+
+test('only intentional trial and WhatsApp lead clicks produce anonymous intent events', () => {
+    const events = []
+    const doc = {}
+    vm.runInNewContext(readFileSync('scripts/public-events.js','utf8'),{
+        URL, location:{origin, pathname:'/pricing'},
+        document:{addEventListener:(type,listener)=>doc[type]=listener},
+        window:{dispatchEvent:e=>events.push(e.detail)},
+        CustomEvent:class {constructor(_,init){this.detail=init.detail}}
+    })
+    function click(href,inquiry){
+        doc.click({target:{closest:()=>({href,dataset:{inquiry}})}})
+    }
+    click(origin+'/login')
+    click('https://example.com/?test=secret','demo')
+    click('https://wa.me/123')
+    click(origin+'/login?mode=signup')
+    click('https://wa.me/123?text=secret','pricing')
+    assert.equal(JSON.stringify(events),JSON.stringify([{name:'trial_cta_click'},{name:'whatsapp_inquiry_click'}]))
+})
+test('public trial links open registration, leaving ordinary login separate', () => {
+    const pages = ['index','search-pages/pricing','search-pages/hindi/pricing','search-pages/live-demo',
+        'search-pages/vs/bizanalyst','search-pages/guides/tally-mobile-hindi','search-pages/resources']
+    for (const page of pages) {
+        const html = readFileSync('dist/'+page+'.html','utf8')
+        assert.match(html,/href="\/login\?mode=signup"/,page)
+        assert.doesNotMatch(html,/href="\/login"[^>]*>\s*Start (free|90)/i,page)
+    }
+    assert.match(readFileSync('dist/index.html','utf8'),/href="\/login"[^>]*>Sign in/)
 })

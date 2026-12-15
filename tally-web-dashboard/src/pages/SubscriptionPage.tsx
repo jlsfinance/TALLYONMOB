@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Clock, CreditCard, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useLicenseGate } from '@/contexts/LicenseGateContext';
 import { formatPlanPrice } from '@/config/subscriptionPlans';
@@ -7,17 +7,20 @@ import { useSubscriptionCatalog } from '@/hooks/useSubscriptionCatalog';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/insforge';
 import { useAuth } from '@/contexts/AuthContext';
+import { inquiryUrl, pricingInquiry } from '../config/publicSales.mjs';
 import PublicPricingIntro from '../components/common/PublicPricingIntro';
 import SyncoraBrand from '../components/common/SyncoraBrand';
 import './SubscriptionPage.css';
 
 export default function SubscriptionPage() {
     const navigate = useNavigate();
+    const { pathname } = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
     const { license, isLoading, licenseError, refresh } = useLicenseGate();
     const { user, loading: authLoading } = useAuth() as any;
     const catalog = useSubscriptionCatalog();
     const plans = catalog.data || [];
+    const publicPricing = pathname === '/pricing' && !authLoading && !user?.id;
     const [couponInput, setCouponInput] = useState('');
     const carouselRef = useRef<HTMLElement>(null);
     const [visiblePlan, setVisiblePlan] = useState(0);
@@ -34,6 +37,7 @@ export default function SubscriptionPage() {
         return response.json() as Promise<{enabled:boolean;testMode?:boolean}>;
     },retry:1,refetchInterval:30000 });
     const testRestricted = Boolean(availability.data?.testMode && !license.isAdmin);
+    const offlineCheckout = testRestricted || availability.isError || availability.data?.enabled === false;
     const paymentLabel = availability.isLoading ? 'Checking payments…' : availability.isError ? 'Payment connection failed' : testRestricted ? 'Live payments not enabled' : availability.data?.enabled ? (availability.data.testMode ? 'Continue to test payment' : 'Continue to payment') : 'Payment unavailable';
     const subscriptionRequest=async(path:string,body?:unknown)=>{
         const {data:{session}}=await supabase.auth.getSession();
@@ -110,11 +114,11 @@ export default function SubscriptionPage() {
         <main className="subscription-page">
             <div className="subscription-wrap">
                 <header className="subscription-nav">
-                    <button type="button" onClick={() => navigate('/dashboard')} className="subscription-back"><ArrowLeft size={18} /> Back to app</button>
+                    <button type="button" onClick={() => navigate(publicPricing ? '/' : '/dashboard')} className="subscription-back"><ArrowLeft size={18} /> {publicPricing ? 'Home' : 'Back to app'}</button>
                     <span className="subscription-brand inline-flex items-center gap-2"><SyncoraBrand theme="auto" iconSize={28} wordmarkHeight={14} /><span> / PLANS</span></span>
                 </header>
 
-                <section aria-label="My subscription" className={`subscription-status ${active ? 'has-active-plan' : ''}`}>
+                {publicPricing ? <h1>Tally mobile app pricing for Syncora</h1> : <section aria-label="My subscription" className={`subscription-status ${active ? 'has-active-plan' : ''}`}>
                     <div className="subscription-status-icon"><ShieldCheck size={22} /></div>
                     <div className="subscription-status-copy">
                         <h1>My subscription</h1>
@@ -125,17 +129,17 @@ export default function SubscriptionPage() {
                         {!authLoading && !user?.id && <Link to="/login" className="subscription-sign-in">Sign in →</Link>}
                     </div>
                     <button type="button" onClick={checkStatus} disabled={refreshing || isLoading || !user?.id} aria-label="Refresh subscription" className="subscription-refresh"><RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} /></button>
-                </section>
+                </section>}
                 {refreshError && <p role="alert">{refreshError}</p>}
                 {checkoutError && <p role="status" className="subscription-catalog-message">{checkoutError}</p>}
                 {user?.id && window.localStorage.getItem('syncora-pending-checkout:'+user.id) && <p className="subscription-catalog-message"><Link to={'/subscription/payment-result?checkout='+encodeURIComponent(window.localStorage.getItem('syncora-pending-checkout:'+user.id)!)}>Check your recent payment →</Link></p>}
 
-                <PublicPricingIntro />
+                <PublicPricingIntro showTrial={!authLoading && !user?.id} />
                 {catalog.isLoading && <p role="status" className="subscription-catalog-message">Loading current plans…</p>}
                 {catalog.isError && <p role="alert" className="subscription-catalog-message">Current prices could not be loaded. <button type="button" onClick={() => void catalog.refetch()}>Try again</button></p>}
                 {!catalog.isLoading && !catalog.isError && plans.length === 0 && <p role="status" className="subscription-catalog-message">No plans are available right now. Please check again later.</p>}
                 {!catalog.isLoading && selectedSlug && !selectedPlan && <p role="status" className="subscription-catalog-message">The selected plan is no longer available. Please choose another plan.</p>}
-                <div className="subscription-section-heading"><div><h2>{active ? 'Renew or upgrade' : 'Choose your plan'}</h2><p>One payment. Stay connected.</p></div><span className="subscription-swipe-hint">Swipe to explore <ArrowRight size={14} /></span></div>
+                <div className="subscription-section-heading"><div><h2>{active ? 'Renew or upgrade' : 'Choose your plan'}</h2><p>{offlineCheckout ? 'View a plan to ask about activation.' : 'One payment. Stay connected.'}</p></div><span className="subscription-swipe-hint">Swipe to explore <ArrowRight size={14} /></span></div>
                 <section ref={carouselRef} className="subscription-plans" aria-label="Subscription plans" tabIndex={0} onScroll={() => {
                     const container = carouselRef.current;
                     if (!container) return;
@@ -163,8 +167,8 @@ export default function SubscriptionPage() {
                                 const next = new URLSearchParams(searchParams);
                                 next.set('plan', plan.id);
                                 setSearchParams(next);
-                            }} aria-label={`Buy ${plan.title} plan for ${formatPlanPrice(plan.price)}`}>
-                                Buy Now <ArrowRight size={17} />
+                            }} aria-label={`View ${plan.title} plan for ${formatPlanPrice(plan.price)}`}>
+                                {offlineCheckout || !user?.id ? 'View plan' : 'Buy Now'} <ArrowRight size={17} />
                             </button>
                         </article>
                     ))}
@@ -175,7 +179,8 @@ export default function SubscriptionPage() {
                     <div>{plans.map((plan, index) => <button key={plan.id} type="button" className={visiblePlan === index ? 'is-current' : ''} aria-label={`Show ${plan.title}`} aria-current={visiblePlan === index ? 'true' : undefined} onClick={() => carouselRef.current?.children[index]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' })} />)}</div>
                     <button type="button" aria-label="Next plan" disabled={visiblePlan === plans.length - 1} onClick={() => carouselRef.current?.children[visiblePlan + 1]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' })}><ChevronRight size={18} /></button>
                 </nav>}
-                <aside className="subscription-note"><CreditCard size={18} /><p><strong>{availability.data?.enabled ? 'Secure online payment.' : 'Online payments are being configured.'}</strong> Your subscription activates only after payment is verified.</p></aside>
+                <aside className="subscription-note"><CreditCard size={18} /><p><strong>{offlineCheckout ? 'Online checkout is unavailable.' : availability.isLoading ? 'Checking payment options…' : availability.data?.testMode ? 'Test checkout only.' : 'Secure online payment.'}</strong>{' '}
+                    {offlineCheckout ? <a href={pricingInquiry} target="_blank" rel="noopener noreferrer" data-inquiry="pricing">Ask about plans on WhatsApp</a> : 'Your subscription activates only after payment is verified.'}</p></aside>
                 <footer className="subscription-footer"><span>Need a hand choosing?</span><Link to="/support">Get in touch <ArrowRight size={14} /></Link></footer>
             </div>
 
@@ -209,7 +214,11 @@ export default function SubscriptionPage() {
                     {!availability.isLoading && !availability.isError && !availability.data?.enabled && <p role="status" className="subscription-unavailable">Online payments are not configured yet. Contact support to activate a plan.</p>}
                     {availability.data?.testMode && <p role="status">{testRestricted ? 'Payments are currently being tested. Contact support for activation.' : 'Test mode: no real money will be charged.'}</p>}
                     {checkoutError && <p role="alert">{checkoutError}</p>}
-                    <button type="button" onClick={()=>void beginCheckout()} disabled={!availability.data?.enabled || testRestricted || !validQuote || checkoutBusy || !user?.id} className="subscription-buy"><CreditCard size={17} /> {checkoutBusy ? 'Preparing checkout…' : paymentLabel}</button>
+                    {offlineCheckout ? <a className="subscription-buy" data-inquiry="pricing" target="_blank" rel="noopener noreferrer"
+                        href={inquiryUrl('could you help me activate the ' + selectedPlan.period + ' plan?')}>
+                        Ask about this plan on WhatsApp <ArrowRight size={17} />
+                    </a> : !user?.id && !authLoading ? <Link className="subscription-buy" to="/login">Sign in to continue</Link> :
+                    <button type="button" onClick={()=>void beginCheckout()} disabled={!availability.data?.enabled || testRestricted || !validQuote || checkoutBusy || !user?.id} className="subscription-buy"><CreditCard size={17} /> {checkoutBusy ? 'Preparing checkout…' : paymentLabel}</button>}
                     <button type="button" className="subscription-change" onClick={() => dialogRef.current?.close()}>Compare other plans</button>
                 </div>}
             </dialog>

@@ -31,8 +31,8 @@ export const searchPages = {
     "Open a sales voucher on mobile, choose invoice fields, add a UPI QR code and download or share the PDF on WhatsApp. Learn how to check the recipient.",
   ],
   '/pricing': [
-    "Tally Mobile App Pricing | Syncora Plans & 90-Day Trial",
-    "Compare Syncora plans for Android and web. Pay ₹159 monthly, ₹599 for six months or ₹999 yearly per account, plus GST. Try the app free for 90 days.",
+    "Tally Mobile App Price | ₹159 per Month + GST | Syncora",
+    "Try Syncora free for 90 days. Compare Tally mobile app plans for Android and web at ₹159 monthly, ₹599 for six months or ₹999 yearly per account, plus GST.",
   ],
   '/guides/tallyprime-setup': [
     'How to Set Up TallyPrime on Mobile | Syncora',
