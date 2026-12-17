@@ -16,11 +16,12 @@ Add the following [Actions repository secrets](https://github.com/jlsfinance/TAL
 | VITE_SUPABASE_URL | Production URL (check step calls it APP_URL). Falls back to SUPABASE_URL |
 | VITE_SUPABASE_ANON_KEY | Public anon or publishable key (APP_KEY). Falls back to SUPABASE_ANON_KEY. Never use a service role key |
 
-If using GitHub CLI on the trusted Windows release machine, run these PowerShell commands from the repository root to transfer the two files directly. Keep the files out of Git and chat.
+On the trusted Windows release computer, open PowerShell in the original repository root with the existing upload keystore, service account JSON and `tally-web-dashboard/android/key.properties`. Review the script before use. It creates or replaces the five signing and Play secrets above. It skips Supabase. For escaped passwords use the GitHub settings page instead. Never send credentials in chat or commit them.
 
 ```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path .secrets/syncora-upload.jks).Path)) | gh secret set ANDROID_KEYSTORE_BASE64 --repo jlsfinance/TALLYONMOB
-Get-Content -Raw .secrets/play-service-account.json | gh secret set PLAY_SERVICE_ACCOUNT_JSON --repo jlsfinance/TALLYONMOB
+gh auth status
+.\tally-web-dashboard\android\scripts\setup-play.ps1 -WhatIf
+.\tally-web-dashboard\android\scripts\setup-play.ps1
 ```
 
 ## Release
