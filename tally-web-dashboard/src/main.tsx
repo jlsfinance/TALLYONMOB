@@ -44,6 +44,11 @@ window.addEventListener('unhandledrejection', (event) => {
     event.preventDefault()
 })
 
+if (Capacitor.getPlatform() === 'android') {
+    document.documentElement.classList.add('syncora-android')
+    void import('./styles/android.css')
+}
+
 if (Capacitor.isNativePlatform()) {
     void (async () => {
         try {

@@ -20,6 +20,10 @@ import { useFY, formatFYRange } from '@/contexts/FYContext';
 import { supabase, pendingTransactionApi } from '@/lib/insforge';
 import { shareVoucherOnWhatsApp } from '@/lib/whatsappInvoice';
 import './LiveKeepingsDashboard.css';
+import { Capacitor } from '@capacitor/core';
+import AndroidOverview, { monthlyAmounts } from './AndroidOverview';
+
+const android = Capacitor.getPlatform() === 'android';
 
 function formatCurrency(amount: number) {
     return '₹' + new Intl.NumberFormat('en-IN', {
@@ -240,6 +244,10 @@ export default memo(function LiveKeepingsDashboard() {
             }));
 
             return {
+                ...(android && {
+                    salesTrend: monthlyAmounts(sales),
+                    purchaseTrend: monthlyAmounts(purchases),
+                }),
                 totalSales, totalPurchases, totalReceipts, totalPayments,
                 receivables, payables, todaySales, debitNoteTotal: sumAmounts(debitNotes), creditNoteTotal: sumAmounts(creditNotes), debitNoteCount: debitNotes.length, creditNoteCount: creditNotes.length,
                 salesCount: sales.length, purchaseCount: purchases.length,
@@ -323,7 +331,13 @@ export default memo(function LiveKeepingsDashboard() {
             {/* 📱 MOBILE VIEW (Exact layout as user reference image)   */}
             {/* ======================================================== */}
             <div className="block md:hidden space-y-4 pb-24 px-1 pt-2">
-                {/* 1. FINANCIAL SUMMARY (2x3 Grid = 6 Cards) */}
+                {android ? (
+                    dashboard ? <AndroidOverview key={selectedCompany?.id + selectedFY} data={dashboard} fy={selectedFY} /> :
+                    <div className="ao-status" role="status">
+                        {!selectedCompany?.id ? 'Select a company' : isLoading ? 'Loading financial summary…' :
+                            <button onClick={() => refetch()}>Summary unavailable · Retry</button>}
+                    </div>
+                ) : (
                 <div className="space-y-2">
                     <div className="flex items-center justify-between px-1">
                         <span className="text-xs font-black uppercase tracking-wider text-slate-300">Financial Summary</span>
@@ -428,6 +442,8 @@ export default memo(function LiveKeepingsDashboard() {
                         </div>
                     </div>
                 </div>
+
+                )}
 
                 {/* 3. QUICK OPERATIONS (HORIZONTALLY SLIDING/SWIPING CAROUSEL) */}
                 <div className="quick-operations-section space-y-2">

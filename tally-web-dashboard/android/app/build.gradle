@@ -7,8 +7,8 @@ android {
         applicationId "com.syncoraa.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21
-        versionName "2.2.4"
+        versionCode 22
+        versionName "2.2.5"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -20,7 +20,12 @@ android {
         release {
             def props = new Properties()
             def propsFile = rootProject.file('key.properties')
-            if (propsFile.exists()) {
+            if (System.getenv('SYNCORA_KEYSTORE')) {
+                storeFile file(System.getenv('SYNCORA_KEYSTORE'))
+                storePassword System.getenv('ANDROID_STORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            } else if (propsFile.exists()) {
                 propsFile.withInputStream { props.load(it) }
                 storeFile rootProject.file(props['storeFile'])
                 storePassword props['storePassword']
