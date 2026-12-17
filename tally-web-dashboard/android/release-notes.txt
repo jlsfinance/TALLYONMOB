@@ -1,0 +1,1 @@
+Switch between sales and purchases on the dashboard and slide across the chart to view monthly totals. See amounts to collect and pay at a glance, open profit and loss, and create vouchers from the bottom bar. Updated layouts support light and dark mode.
