@@ -1,0 +1,135 @@
+/* Loaded by the Capacitor Android entry point. Match the dashboard's mobile breakpoint. */
+@media (max-width: 767px) {
+  .syncora-android .app-shell {
+    --primary: #1958cc;
+    --primary-container: #e3edff;
+    --background: #f3f6fb;
+    --on-surface: #152842;
+    --on-surface-variant: #52637c;
+    --border: #dbe4f0;
+    --collect: #007858;
+    --pay: #b4452b;
+    font-variant-numeric: tabular-nums;
+  }
+  .syncora-android.dark .app-shell, .syncora-android .dark .app-shell {
+    --primary: #95baff;
+    --primary-container: #233c60;
+    --background: #091321;
+    --surface: #132136;
+    --border: #293c53;
+    --on-surface: #f1f6ff;
+    --on-surface-variant: #abc0d8;
+    --collect: #67e6be;
+    --pay: #ffae93;
+  }
+  .syncora-android .app-shell .dashboard-mobile-header {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 3px 6px;
+    padding: 5px 14px 10px;
+    background: #102444;
+    border: 0;
+  }
+  .syncora-android .dashboard-mobile-header .dashboard-header-meta {
+    grid-column: 1 / -1;
+    flex-flow: row wrap;
+    justify-content: space-between;
+  }
+  .syncora-android .dashboard-header-meta-row { flex-direction: column; align-items: start; }
+  .syncora-android .dashboard-company-details h2 { font-size: 16px !important; }
+  .syncora-android .dashboard-menu-button { width: 44px; height: 44px; flex-basis: 44px; background: #ffffff10; }
+  .syncora-android .dashboard-fy-selector { height: 44px; background: #1a355b; border-color: #36527a; border-radius: 14px; }
+  .syncora-android .dashboard-fy-selector button { width: 44px; height: 44px; }
+  .syncora-android .dashboard-fy-selector select { font-size: 12px; height: 42px; }
+  .syncora-android .dashboard-app { padding: 8px; }
+  .syncora-android .dashboard-app > .block { padding-bottom: 0; }
+  .ao, .ao-status { color: var(--on-surface); font-size: 13px; font-weight: 600; }
+  .ao-status { text-align: center; padding: 40px 0; }
+  .ao-hero {
+    border-radius: 22px;
+    padding: 14px 16px 13px;
+    color: white;
+    background: radial-gradient(ellipse at top right, #3377ee, transparent 72%), linear-gradient(115deg,#102f77,#164fb6);
+    box-shadow: 0 7px 16px #153d8e22;
+  }
+  .ao-top, .ao-total, .ao summary, .ao details button, .ao-profit {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .ao-top { font-size: 12px; color: #e2ecff; flex-wrap: wrap; }
+  .ao-switch { display: flex; padding: 3px; border-radius: 15px; background: #06194259; }
+  .ao-switch button { min-height: 44px; padding: 0 13px; border-radius: 12px; }
+  .ao-switch button[aria-pressed=true] { color: #123674; background: white; font-weight: 750; }
+  .ao-total { text-align: left; width: 100%; margin: 12px 0 7px; font-size: 12px; color: #dceaff; }
+  .ao strong { display: block; font-weight: 750; letter-spacing: -.035em; overflow-wrap: anywhere; }
+  .ao-total strong { font-size: clamp(25px,7.8vw,36px); line-height: 1.22; color: white; margin-bottom: 3px; }
+  .ao-total svg { flex: none; width: 38px; height: 38px; padding: 8px; background: #ffffff24; border-radius: 50%; }
+  .ao-reading { text-align: right; font-size: 11px; margin-left: auto; }
+  .ao-reading b { display: block; font-size: 14px; color: #80ffe2; }
+  .ao-chart { position: relative; }
+  .ao-chart input { position: absolute; inset: 0 2%; width: 96%; height: 100%; opacity: 0; margin: 0; touch-action: pan-y; }
+  .ao-chart:focus-within { outline: 1px dashed #ffffff99; outline-offset: 3px; }
+  .ao-chart { display: flex; justify-content: space-between; align-items: end; color: #e0eeff; font-size: clamp(9px,2.6vw,12px); }
+  .ao-chart div { display: grid; justify-items: center; gap: 5px; flex: 1; }
+  .ao-chart i { width: 60%; max-width: 22px; border-radius: 4px 4px 1px 1px; background: linear-gradient(#bdeaff,#73b7ff); }
+  .ao-chart .ao-peak { background: #64ffdc; }
+  .ao-dues { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
+  .ao-dues button, .ao details, .ao-profit {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 12px;
+  }
+  .ao-dues button { text-align: left; color: var(--on-surface-variant); font-size: 12px; }
+  .ao-dues span { display: flex; gap: 4px; align-items: center; color: var(--collect); font-weight: 700; }
+  .ao-dues button + button span { color: var(--pay); }
+  .ao-dues strong { color: var(--on-surface); font-size: clamp(17px,4.8vw,23px); margin: 5px 0 1px; }
+  .ao details { padding-block: 0; }
+  .ao summary, .ao details button { width: 100%; min-height: 46px; }
+  .ao summary::-webkit-details-marker { display: none; }
+  .ao details[open] summary svg { transform: rotate(180deg); }
+  .ao details button { border-top: 1px solid var(--border); }
+  .ao details b, .ao-profit svg:last-child { margin-left: auto; }
+  .ao-profit { color: var(--primary); width: 100%; margin-top: 8px; }
+  .ao button:active, .ao summary:active { opacity: .75; }
+  .syncora-android .quick-operations-section { padding: 0; border: none; background: transparent; }
+  .syncora-android .quick-operations-heading > span:first-child { text-transform: none; font-size: 15px; font-weight: 700; }
+  .syncora-android .quick-operations-heading .quick-operations-heading-icon { display: none; }
+  .syncora-android .quick-operations-section .quick-operations { border: none; background: transparent; gap: 8px; padding: 9px 0 0; }
+  .syncora-android .quick-operations-section .quick-operations > button {
+    border: 1px solid var(--border); background: var(--surface); border-radius: 16px; width: 84px;
+  }
+  .syncora-android .quick-operations-section .quick-operations > button:first-child { background: var(--primary-container); }
+  .syncora-android .quick-operations-section .quick-operations > button > span { font-size: 11px; }
+  .syncora-android .dashboard-voucher-actions button { width: 44px; height: 44px; border-radius: 14px; }
+  .syncora-android .dashboard-voucher-row h4 { font-size: 14px; font-weight: 700; }
+  .syncora-android .dashboard-app h3 { color: var(--on-surface); font-size: 16px; }
+  .syncora-android .dashboard-app .rounded-xl > button.flex-1 { min-height: 44px; }
+  .syncora-android .dashboard-app .rounded-xl > button.bg-cyan-500 { color: var(--primary); background: var(--primary-container); }
+  .syncora-android .app-shell .app-bottom-nav { background: var(--surface); padding-bottom: max(5px,env(safe-area-inset-bottom)); }
+  .syncora-android .app-bottom-nav a > div { color: var(--on-surface-variant); }
+  .syncora-android .app-bottom-nav a > div > div { padding: 6px 15px; border-radius: 18px; }
+  .syncora-android .app-bottom-nav a > div > span { font-size: 11px; }
+  .syncora-android .app-bottom-nav a [class~="text-[var(--primary)]"] { color: var(--primary); }
+  .syncora-android .app-bottom-nav a [class~="text-[var(--primary)]"] > div { background: var(--primary-container); }
+}
+
+/* Keep the floating action clear of filters and amounts. Older WebViews
+   without :has retain the original floating position and full-width bar. */
+@media (max-width: 767px) {
+  @supports selector(:has(*)) {
+    .syncora-android .app-shell:has(> .voucher-launcher) .app-bottom-nav > div {
+      padding-inline: 2px 56px;
+    }
+    .syncora-android .app-shell > .voucher-launcher {
+      bottom: calc(8px + max(5px,env(safe-area-inset-bottom)));
+      right: 7px;
+      max-width: calc(100vw - 14px);
+      gap: 14px;
+    }
+    .syncora-android .voucher-launcher > button {
+      width: 44px;
+      height: 44px;
+      border-radius: 15px;
+      background: #1858d6;
+      box-shadow: 0 3px 8px #164fab30;
+    }
+    .syncora-android .app-bottom-nav a > div > div { padding-inline: 11px; }
+  }
+}
