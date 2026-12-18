@@ -85,7 +85,19 @@
             "destination": "/search-pages/:family/:slug.html"
         },
         {
-            "source": "/((?!learn/|tools/|features/|solutions/|hindi/|guides/|resources/|vs/|search-pages/).*)",
+            "source": "/(activity-logs|admin|admin-panel|aging-report|ai-assistant|ai-entry|approval-workflow|audit-log|auth/callback|auth/reset-password|backup-restore|balance-sheet|bank-reconciliation|billing|billing-launch|biometric-login|budget-vs-actual|business-health|business-insights|create-invoice|create-item|create-party|create-voucher|custom-dashboard|dashboard|dashboard-3d|data-backup|day-book|document-scanner|email-invoice|eway-bill|gst-reports|inactive-customers|incremental-sync|inventory-valuation|invoice-scanner|invoice-templates|ledgers|legacy-dashboard|license|login|mapping-master|onboarding|party-mobile-numbers|payment-links|payment-reminders|payroll|petty-cash|portal-links|portal/view|profit-loss|purchases|push-notifications|rbac|recurring-invoices|report-builder|reports|saas-admin|sales|sales-analytics|sales-dashboard|sales-team|select-company|select-mode|settings|stock|subscription|subscription/payment-result|sync-help|sync-history|tally-dashboard|tally-sync|tds-tcs|team-management|trial-balance|upi-payments|user-analytics|vouchers|whatsapp-invoices)",
+            "destination": "/app-shell.html"
+        },
+        {
+            "source": "/legal/(privacy-policy|terms-and-conditions|refund-policy|cookie-policy|security-statement|acceptable-use-policy|data-processing-addendum|service-level-agreement|gst-compliance-statement|billing-and-subscription|intellectual-property-policy|disclaimer-and-liability|indemnification-policy|termination-policy|user-grievance-redressal|sub-processor-list|anti-spam-policy|third-party-disclosures|compliance-with-indian-laws|accessibility-statement|cancellation-policy|licensing-policy|data-deletion-policy|support-policy)",
+            "destination": "/app-shell.html"
+        },
+        {
+            "source": "/(p|invoice|portal/invoice|view-invoice|edit-invoice|ledgers|ledger-statement|vouchers|sales|purchases|stock|reports/view|reports/stock|reports/stock-summary)/([^/]+)",
+            "destination": "/app-shell.html"
+        },
+        {
+            "source": "/clients/([^/]+)/(bank-automation|invoice-import|gst)",
             "destination": "/app-shell.html"
         }
     ]

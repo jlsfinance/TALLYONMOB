@@ -4,7 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'url'
 import path from 'path'
 import tallySyncHandler from './api/tally/sync.js'
-import { searchPages, siteOrigin } from './src/config/searchPages.mjs'
+import routing from './vercel.json'
+import { siteOrigin } from './src/config/searchPages.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -102,13 +103,13 @@ export default defineConfig(({ mode }) => {
                         }
                     ],
                     navigateFallback: 'index.html',
-                    navigateFallbackDenylist: [
-                        /^\/(?:tools|solutions|features|hindi|download|reviews|live-demo)(?:\/|\?|$)/,
-                        /^\/resources(?:\/|$)/,
-                        /^\/api\//, /^\/auth\//,
-                        ...[...Object.keys(searchPages).filter(path => path !== '/'), '/syncora']
-                            .map(path => new RegExp('^' + path + '/?(?:\\?|$)')),
-                    ]
+                    // Match only the same app URLs as Vercel, so the worker cannot mask a 404.
+                    navigateFallbackAllowlist: [
+                        /^\/(?:\?|$)/,
+                        ...routing.rewrites.filter(rule => rule.destination === '/app-shell.html')
+                            .map(({ source }) => new RegExp('^' + source.replaceAll('[^/]', '[^/?]') + '/?(?:\\?|$)', 'i')),
+                    ],
+                    navigateFallbackDenylist: [/^\/auth\//],
                 },
                 devOptions: { enabled: false }
             }),
