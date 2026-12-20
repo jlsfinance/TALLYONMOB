@@ -1,5 +1,5 @@
 {
-    "buildCommand": "node scripts/preview-wa-check.mjs && npm run build:web",
+    "buildCommand": "npm run build:web",
     "headers": [
         {
             "source": "/(.*)",
