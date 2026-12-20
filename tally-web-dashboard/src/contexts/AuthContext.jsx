@@ -223,6 +223,10 @@ export const AuthProvider = ({ children }) => {
 
                     const authUser = session?.user || null;
                     if (authUser) {
+                        const method = authUser.app_metadata?.provider;
+                        if (event === 'SIGNED_IN' && (method === 'google' || method === 'apple')) {
+                            try { localStorage.setItem('syncora.lastMethod', method); } catch {}
+                        }
                         setUser(authUser);
                         void claimPendingInvitations().then(() => loadCompanies());
                     }
@@ -329,7 +333,7 @@ export const AuthProvider = ({ children }) => {
         const { data, error } = await auth.signUp({ email, password, name: fullName });
         if (error) return { data, error };
 
-        const signedUpUser = data?.session?.user || data?.user || null;
+        const signedUpUser = data?.session?.user || null;
         if (signedUpUser) {
             setUser(signedUpUser);
         }

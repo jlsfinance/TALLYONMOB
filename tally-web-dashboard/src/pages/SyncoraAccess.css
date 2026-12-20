@@ -1,0 +1,55 @@
+.access {
+    min-height:100vh;
+    min-height:100svh;
+    display:grid;
+    place-items:center;
+    background:#fff;
+    color:#14171c;
+    color-scheme:light;
+    padding:max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+    font:16px/1.45 system-ui,sans-serif;
+    text-align:center;
+}
+.access-wrap {width:min(100%,390px);min-width:0;overflow-wrap:anywhere}
+.access h1 {font-size:38px;letter-spacing:-.055em;font-weight:650;margin:0}
+.access p {margin:4px 0;color:#495465}
+.access header p {font-size:19px;letter-spacing:-.025em}
+.access-art {margin:24px auto 32px;height:clamp(95px,26svh,265px);overflow:hidden}
+.access-art img {margin:auto;display:block;width:202px;height:397px;object-fit:cover;object-position:top;border:6px solid #22252b;border-radius:30px;box-sizing:border-box}
+.access button,.access a {font:inherit;cursor:pointer;color:#1454ac;background:none;border:0;padding:10px 4px;display:inline-block}
+.access :focus-visible {outline:3px solid #185cc0;outline-offset:2px}
+.access button:disabled {cursor:default;color:#596577}
+.access .access-method,.access .access-submit {
+    width:100%;min-height:54px;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
+    gap:10px;border:1px solid #c4cbd4;border-radius:15px;font-weight:550;letter-spacing:-.015em;
+    padding:12px;margin:10px 0;color:#16191e;
+}
+.access .access-method:disabled {background:#f7f8fa;color:#505967}
+.access .access-method:hover:enabled {background:#f3f6fa}
+.access-method svg {width:23px;height:23px;flex:none}
+.access-method small {font-size:12px;background:#edf3fc;color:#164889;border-radius:8px;padding:3px 6px}
+.access .email {border-color:transparent;color:#1454ac;margin:0}
+.access-expand {display:grid;grid-template-rows:0fr;transition:grid-template-rows .23s ease}
+.access-expand[data-open=true] {grid-template-rows:1fr}
+.access-expand>div {overflow:hidden}
+.access fieldset {min-width:0;border:0;padding:6px;margin:0}
+.access label {display:block;position:relative;margin:8px 0}
+.access input {width:100%;border:1px solid #929daa;background:white;color:#171a1f;border-radius:13px;font:inherit;padding:24px 65px 8px 14px}
+.access label span {position:absolute;top:16px;left:14px;color:#505968;pointer-events:none;transition:all .15s}
+.access input:focus+span,.access input:not(:placeholder-shown)+span {top:5px;font-size:12px}
+.access label button {position:absolute;right:10px;top:6px;font-size:14px}
+.access .access-submit {background:#1454ac;color:white;border:0}
+.access-error {color:#a32321;font-size:15px}
+.access footer,.access fieldset p {font-size:14px;color:#485466}
+.access footer {margin-top:16px}
+.access footer a {color:inherit}
+.access-spin {width:20px;height:20px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:access-turn .85s linear infinite}
+@keyframes access-turn {to {transform:rotate(360deg)}}
+@media (min-width:900px) {
+    .access-wrap {width:min(960px,100%);display:grid;grid-template-columns:1fr minmax(320px,390px);align-items:center;gap:72px}
+    .access header {background:#f5f7fa;padding:52px 16px 0;border-radius:34px}
+    .access-art {height:350px;margin:38px auto 0}
+    .access-art img {width:258px;height:510px}
+}
+@media (max-height:600px) {.access-art {display:none}.access header {margin-bottom:20px}}
+@media (prefers-reduced-motion:reduce) {.access * {transition:none!important;animation:none!important}}
