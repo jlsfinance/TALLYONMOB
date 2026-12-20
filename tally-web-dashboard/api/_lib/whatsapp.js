@@ -118,7 +118,11 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
                 }
                 throw new Error('Provider request failed');
             }
-            return response.json();
+            const payload = await response.json();
+            // WhatsApp endpoints can wrap the documented fields in a data envelope.
+            if (path.startsWith('/api/v1/whatsapp') && payload?.data && typeof payload.data === 'object')
+                return payload.data;
+            return payload;
         }
         async function authenticated(path, body) {
             const result = await call('/oauth2/m2m/token', {

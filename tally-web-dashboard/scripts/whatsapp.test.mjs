@@ -30,7 +30,8 @@ function fixture(overrides = {}) {
                 assert.deepEqual(JSON.parse(init.body), {nonce:'one-use'});
                 used = true;
             }
-            return Response.json(replies[route]);
+            return Response.json(overrides.wrapped && route !== 'token'
+                ? {data:replies[route]} : replies[route]);
         },
         clientFactory:()=>({
             async rpc(name, {p_subject,p_phone,p_user}) {
@@ -159,4 +160,15 @@ test('wrong sender and failed identity lookup never create a session',async()=>{
     assert.equal(links.size,0);
     const failed=fixture({dbFailure:true});
     assert.equal((await failed('status',await failed('start'))).code,503);
+});
+
+test('AuthAction data envelopes support polling and verified sign-in',async()=>{
+    for (const status of ['pending','verified']) {
+        const call = fixture({wrapped:true,status});
+        const tx = await call('start');
+        assert.equal(tx.url,'https://wa.me/123');
+        const result = await call('status',tx);
+        assert.equal(result.status,status);
+        assert.equal(result.tokenHash,status === 'verified' ? 'session-code' : undefined);
+    }
 });
