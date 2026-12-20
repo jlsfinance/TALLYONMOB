@@ -155,6 +155,10 @@
     ],
     "rewrites": [
         {
+            "source": "/api/whatsapp",
+            "destination": "/api/handoff/create?flow=whatsapp"
+        },
+        {
             "source": "/api/connector-download",
             "destination": "/api/tally/sync?connectorDownload=1"
         },

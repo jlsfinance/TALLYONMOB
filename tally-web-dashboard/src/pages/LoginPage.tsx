@@ -1,3 +1,4 @@
+import { contactMobile, mobileHint } from '../lib/contactMobile.mjs';
 import { siteOrigin } from '../config/searchPages.mjs';
 
 import { useEffect, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ export default function LoginPage() {
     const [expanded, expand] = useState(false);
     const [visible, show] = useState(false);
     const [message, report] = useState('');
+    const [mobile, setMobile] = useState('');
     const [offer, setOffer] = useState(false);
     const [busy, setBusy] = useState('');
     const [last] = useState(() => {
@@ -122,7 +124,13 @@ export default function LoginPage() {
                 finishLogin();
             } else {
                 newRegistration.current = false;
-                const { data, error } = await signUp(email, password, '');
+                const number = contactMobile(mobile);
+                if (number === null) {
+                    setOffer(true);
+                    report(mobileHint);
+                    return;
+                }
+                const { data, error } = await signUp(email, password, '', number || undefined);
                 if (error) {
                     if (error.message?.toLowerCase().includes('already exists') || error.message?.toLowerCase().includes('already registered')) {
                         report('User already exists! Please sign in instead.');
@@ -331,7 +339,7 @@ export default function LoginPage() {
                         <fieldset disabled={loading || !!challenge}>
                             {!pending ? <>
                                 <label><input type="email" required autoComplete="email" placeholder=" " value={email}
-                                    onChange={e=>{setEmail(e.target.value);setOffer(false);report('');setResetPasswordSent(false);}}/><span>Email</span></label>
+                                    onChange={e=>{setEmail(e.target.value);setMobile('');setOffer(false);report('');setResetPasswordSent(false);}}/><span>Email</span></label>
                                 <label><input type={visible?'text':'password'} required autoComplete="current-password" placeholder=" " value={password}
                                     onChange={e=>{setPassword(e.target.value);setOffer(false);report('');}}/><span>Password</span>
                                     <button type="button" onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></label>
@@ -344,7 +352,14 @@ export default function LoginPage() {
                                     onChange={e=>(twoFactorRequired?setTwoFactorCode:setOtpCode)(e.target.value)}/><span>Verification code</span></label>
                             </>}
                             <button className="access-submit" type="submit">{loading?<i className="access-spin" aria-label="Loading"/>:pending?'Verify':'Continue'}</button>
-                            {offer && <button type="button" onClick={e=>handleSubmit(e,true)}>Create account with this email</button>}
+                            {offer && <>
+                                <label><input type="tel" inputMode="tel" autoComplete="tel" maxLength={25}
+                                    value={mobile} placeholder=" " onChange={e=>{setMobile(e.target.value);report('');}}/>
+                                    <span>Mobile number (optional)</span>
+                                </label>
+                                <p>For your new profile. Indian numbers use +91.</p>
+                                <button type="button" onClick={e=>handleSubmit(e,true)}>Create account with this email</button>
+                            </>}
                             {otpSent && <button type="button" onClick={handleResendConfirmation}>Resend code</button>}
                             {pending && <button type="button" onClick={()=>{setTwoFactorRequired(false);setOtpSent(false);setOtpCode('');setTwoFactorCode('');report('');}}>Back</button>}
                             <p>You’ll stay signed in on this device.</p>

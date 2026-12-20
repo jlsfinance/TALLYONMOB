@@ -329,8 +329,8 @@ export const AuthProvider = ({ children }) => {
         return { data, error };
     };
 
-    const signUp = async (email, password, fullName) => {
-        const { data, error } = await auth.signUp({ email, password, name: fullName });
+    const signUp = async (email, password, fullName, mobile) => {
+        const { data, error } = await auth.signUp({ email, password, name: fullName, mobile });
         if (error) return { data, error };
 
         const signedUpUser = data?.session?.user || null;

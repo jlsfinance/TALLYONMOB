@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { enforceRateLimit } from './_lib/auth.js';
+import { enforceRateLimit } from './auth.js';
 
 function settings(env) {
     const domain = env.AUTHACTION_DOMAIN?.trim().replace(/^https:\/\//, '').replace(/\/$/, '');

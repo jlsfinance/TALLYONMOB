@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeHandler } from '../api/whatsapp.js';
+import { makeHandler } from '../api/_lib/whatsapp.js';
 
 function fixture(overrides = {}) {
     const env = {

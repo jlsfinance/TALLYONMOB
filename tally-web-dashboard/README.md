@@ -25,3 +25,9 @@ Email and Google use the existing Supabase project. Enable VITE_APPLE_LOGIN only
 7. Sign out, reload and check Last used. Repeat with the same number and check that the same account opens. Also test cancellation, expiry, resend, network interruption, Google and email. Run `node --test scripts/whatsapp.test.mjs` for the mocked broker tests.
 
 WhatsApp creates a distinct Supabase identity per AuthAction tenant and subject. It does not grant access to a pre-existing email account or match ledger phone numbers. Use the original login method for existing company data. The server issues a single-use Supabase token after a verified nonce exchange. No WhatsApp message is sent by the server. The browser integration requires a same-origin HTTPS deployment with cookies. Native Capacitor needs its own secure handoff.
+
+## Mobile contact in Supabase
+
+New email users can enter a mobile number when choosing Create account. All users can add, edit or remove it under [Settings → Profile](https://tallyonmob-git-codex-syncora-gui-629e6a-lyricslelocoms-projects.vercel.app/settings#profile) or [Select Company](https://tallyonmob-git-codex-syncora-gui-629e6a-lyricslelocoms-projects.vercel.app/select-company). Ten-digit Indian mobiles are saved with +91. Leave blank to skip.
+
+In the matching [Supabase project](https://supabase.com/dashboard/projects), open Authentication → Users, choose the test user and inspect raw_user_meta_data.contact_mobile. The app writes Supabase Auth user metadata, so no migration is required. This is a self-reported contact number, separate from the verified authentication phone and the WhatsApp notification preference. Never use it to grant access, match accounts or send messages without consent.
