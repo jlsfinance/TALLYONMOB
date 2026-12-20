@@ -16,6 +16,8 @@ Email and Google use the existing Supabase project. Enable VITE_APPLE_LOGIN only
 
 ## WhatsApp sign-in on Preview
 
+Use the [branch login](https://tallyonmob-git-codex-syncora-gui-629e6a-lyricslelocoms-projects.vercel.app/login) in a browser signed into the Vercel team. The production login at tallyonmob.com stays on the previous release until approval. After changing variables, build a fresh preview. If the WhatsApp button is missing, check the configuration endpoint below in the same browser.
+
 1. Open the [AuthAction dashboard](https://manage.authaction.com/). In the tested tenant, open Connections → WhatsApp → Applications. Enable Syncora. Check the application name because it appears in the prepared message. Copy the tenant host and application ID from Quickstart. See [connection setup](https://docs.authaction.com/whatsapp-login/).
 2. In Applications, select or create a Machine to Machine application. Authorize the AuthAction Management API for the WhatsApp flow. Use its client ID and secret, separate from the Syncora application ID. See [server setup](https://docs.authaction.com/whatsapp-login/02-backend/).
 3. Open [Vercel environment variables](https://vercel.com/lyricslelocoms-projects/tallyonmob/settings/environment-variables). Choose **Preview** and scope the variables to **codex/syncora-guide-preview-ed6cfe1**. Add AUTHACTION_DOMAIN (tenant.region.authaction.com), AUTHACTION_APPLICATION_ID, AUTHACTION_CLIENT_ID and AUTHACTION_CLIENT_SECRET. Keep secrets in Vercel only.
