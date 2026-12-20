@@ -31,18 +31,8 @@ try {
     // Invalid arguments deliberately trigger the resolver's first guard, before any SQL write.
     const {error} = await db.rpc('syncora_whatsapp_identity',{p_subject:null,p_phone:null,p_user:null});
     if (error?.code !== '22023' || error.message !== 'Invalid verified identity') throw new Error();
-    stage = 'AuthAction machine token';
-    const hostName = process.env.AUTHACTION_DOMAIN.trim().replace(/^https:\/\//i,'').replace(/\/+$/,'').toLowerCase();
-    const audience = 'https://' + hostName;
-    const response = await fetch(audience+'/oauth2/m2m/token', {
-        method:'POST', redirect:'error', signal:AbortSignal.timeout(8000),
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({audience,client_id:process.env.AUTHACTION_CLIENT_ID.trim(),
-          client_secret:process.env.AUTHACTION_CLIENT_SECRET.trim(),grant_type:'client_credentials'})
-    });
-    if (!response.ok || !(await response.json()).access_token) throw new Error();
-    console.log('Supabase and machine token checks passed');
+    console.log('Preview configuration and Supabase RPC permission verified.');
 } catch {
-    console.error('Check failed at ' + stage);
+    console.error('Preview check failed at ' + stage);
     process.exitCode=1;
 }

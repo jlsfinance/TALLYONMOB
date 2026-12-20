@@ -110,7 +110,14 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
                 headers:{'Content-Type':'application/json', ...(token && {Authorization:'Bearer ' + token})},
                 body: body && JSON.stringify(body)
             });
-            if (!response.ok) throw new Error('Provider request failed');
+            if (!response.ok) {
+                if (path === '/oauth2/m2m/token') {
+                    stage = 'AuthAction token request failed (HTTP ' + response.status + '). Check the tenant domain, Machine to Machine client ID and secret, and Management API access.';
+                } else if (path.endsWith('/transaction')) {
+                    stage = 'AuthAction WhatsApp request failed (HTTP ' + response.status + '). Check the application ID and enable its WhatsApp connection.';
+                }
+                throw new Error('Provider request failed');
+            }
             return response.json();
         }
         async function authenticated(path, body) {
