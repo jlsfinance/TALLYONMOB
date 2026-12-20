@@ -28,17 +28,6 @@ export default function LoginPage() {
     const [wait, setWait] = useState(0);
     const [challenge, setChallenge] = useState<{expires:number; url:string; handle:string} | null>(null);
     const apple = Capacitor.getPlatform() !== 'android' && import.meta.env.VITE_APPLE_LOGIN === 'true';
-    const [whatsapp, setWhatsApp] = useState(false);
-    useEffect(() => {
-        const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 5000);
-        fetch('/api/whatsapp', {cache:'no-store', signal:controller.signal})
-            .then(res => res.ok ? res.json() : null)
-            .then(data => setWhatsApp(data?.enabled === true))
-            .catch(() => setWhatsApp(false))
-            .finally(() => window.clearTimeout(timeout));
-        return () => { window.clearTimeout(timeout); controller.abort(); };
-    }, []);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
@@ -239,8 +228,13 @@ export default function LoginPage() {
             method: 'POST', cache: 'no-store', credentials: 'same-origin', signal,
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({action, handle:challenge?.handle})
         });
-        if (!response.ok) throw new Error('WhatsApp verification is unavailable. Try Google or email.');
-        return response.json();
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data) {
+            if (response.status === 429) throw new Error('Too many attempts. Please wait before trying WhatsApp again.');
+            if (data?.setup) throw new Error('WhatsApp preview setup: ' + data.setup);
+            throw new Error('WhatsApp could not connect. Retry or use Google or email.');
+        }
+        return data;
     }
 
     async function startWhatsApp() {
@@ -248,8 +242,10 @@ export default function LoginPage() {
         setLoading(true);
         report('');
         setChallenge(null);
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 20000);
         try {
-            const {url, expiresAt, handle} = await broker('start');
+            const {url, expiresAt, handle} = await broker('start', controller.signal);
             const expires = Date.parse(expiresAt);
             if (!handle || new URL(url).origin !== 'https://wa.me' || !(expires > Date.now()))
                 throw new Error('Couldn’t start WhatsApp verification.');
@@ -262,8 +258,13 @@ export default function LoginPage() {
             if (window.matchMedia('(pointer: coarse)').matches && /^\d+$/.test(phone) && text) {
                 window.location.assign('whatsapp://send?' + new URLSearchParams({phone, text}));
             }
-        } catch (error) { fail(error); }
-        finally { setLoading(false); }
+        } catch (error) {
+            if (controller.signal.aborted) report('WhatsApp took too long. Please try again.');
+            else fail(error);
+        } finally {
+            window.clearTimeout(timeout);
+            setLoading(false);
+        }
     }
 
     useEffect(() => {
@@ -320,9 +321,10 @@ export default function LoginPage() {
             </header>
             <section aria-label="Sign in">
                 {!pending && <>
-                    {whatsapp && button('whatsapp','Continue with WhatsApp',
+                    {button('whatsapp','Continue with WhatsApp',
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#25D366" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Z"/><path fill="white" d="M8 6.2c-.5 0-1.9 1.1-1.9 2.9 0 2.6 4.2 8.3 9.2 8.3 1.2 0 2.6-1 2.7-2.5 0-.4-2.9-1.8-3.1-1.7l-1.3 1.5c-1.7-.6-3.4-2-4.1-3.6l1-1.4c.2-.3-.9-3.3-1.2-3.4Z"/></svg>,
                         startWhatsApp)}
+                    {busy === 'whatsapp' && <div className="access-error" role="alert">{message}</div>}
                     {challenge && <div className="access-wait" role="group" aria-label="WhatsApp verification">
                         {wait > 0 ? <><p>Send the message in WhatsApp, then return here. Waiting · {Math.floor(wait / 60)}:{String(wait % 60).padStart(2, '0')}</p>
                         <a href={challenge.url} target="_blank" rel="noreferrer">Open WhatsApp</a></> :
@@ -366,7 +368,7 @@ export default function LoginPage() {
                         </fieldset>
                     </form></div>
                 </div>
-                <div className="access-error" role="alert">{message}</div>
+                {busy !== 'whatsapp' && <div className="access-error" role="alert">{message}</div>}
                 <footer>
                     {!last && <p>90-day free trial · No card needed</p>}
                     <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a>

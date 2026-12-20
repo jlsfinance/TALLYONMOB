@@ -3,17 +3,24 @@ import { createClient } from '@supabase/supabase-js';
 import { enforceRateLimit } from './auth.js';
 
 function settings(env) {
-    const domain = env.AUTHACTION_DOMAIN?.trim().replace(/^https:\/\//, '').replace(/\/$/, '');
+    const domain = env.AUTHACTION_DOMAIN?.trim().replace(/^https:\/\//i, '').replace(/\/+$/, '').toLowerCase();
     const config = {
         origin: domain && 'https://' + domain,
-        app: env.AUTHACTION_APPLICATION_ID,
-        client: env.AUTHACTION_CLIENT_ID,
-        secret: env.AUTHACTION_CLIENT_SECRET,
-        url: env.SUPABASE_URL || env.VITE_SUPABASE_URL,
-        key: env.SUPABASE_SERVICE_ROLE_KEY
+        app: env.AUTHACTION_APPLICATION_ID?.trim(),
+        client: env.AUTHACTION_CLIENT_ID?.trim(),
+        secret: env.AUTHACTION_CLIENT_SECRET?.trim(),
+        url: env.SUPABASE_URL?.trim() || env.VITE_SUPABASE_URL?.trim(),
+        key: env.SUPABASE_SERVICE_ROLE_KEY?.trim()
     };
-    if (!Object.values(config).every(Boolean) || !/^[a-z0-9-]+\.[a-z0-9-]+\.authaction\.com$/i.test(domain)) return null;
-    return config;
+    const missing = Object.entries({
+        AUTHACTION_DOMAIN:domain, AUTHACTION_APPLICATION_ID:config.app,
+        AUTHACTION_CLIENT_ID:config.client, AUTHACTION_CLIENT_SECRET:config.secret,
+        SUPABASE_URL:config.url, SUPABASE_SERVICE_ROLE_KEY:config.key
+    }).filter(([,value]) => !value).map(([key]) => key);
+    if (missing.length) return {issue:'Missing ' + missing.join(', ') + '.'};
+    if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)?\.authaction\.com$/.test(domain))
+        return {issue:'Check AUTHACTION_DOMAIN. Use the tenant host from Quickstart.'};
+    return {config};
 }
 
 // Keep the transaction ID out of URLs and browser JavaScript. A separate
@@ -49,10 +56,12 @@ export function makeHandler({env = process.env, request = fetch, adminFactory = 
     createClient(c.url, c.key, {auth:{persistSession:false, autoRefreshToken:false}}).auth.admin} = {}) {
     return async function handler(req, res) {
         res.setHeader('Cache-Control', 'private, no-store');
-        const config = settings(env);
-        if (req.method === 'GET') return res.json({enabled: !!config});
+        const {config, issue} = settings(env);
+        // Only preview builds report configuration names. Never send values or provider errors.
+        const diagnostic = setup => env.VERCEL_ENV === 'preview' && setup ? {setup} : {};
+        if (req.method === 'GET') return res.json({enabled: !!config, ...diagnostic(issue)});
         if (req.method !== 'POST') return res.status(405).end();
-        if (!config) return res.status(503).json({error:'not_configured'});
+        if (!config) return res.status(503).json({error:'not_configured', ...diagnostic(issue)});
         if (req.headers.origin !== 'https://' + req.headers.host ||
             req.headers['content-type']?.split(';')[0] !== 'application/json')
             return res.status(403).end();
@@ -62,7 +71,11 @@ export function makeHandler({env = process.env, request = fetch, adminFactory = 
         const app = encodeURIComponent(config.app);
         const cookie = (value, age) => res.setHeader('Set-Cookie',
             '__Host-syncora-wa=' + value + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' + age);
+        let stage;
         async function call(path, body, token) {
+            stage = path === '/oauth2/m2m/token' ? 'Check AuthAction machine credentials and Management API access.'
+                : path.endsWith('/transaction') ? 'Check the AuthAction application ID and its WhatsApp connection.'
+                : 'WhatsApp verification did not complete. Start a new request.';
             const response = await request(config.origin + path, {
                 method:body ? 'POST' : 'GET', redirect:'error', signal:AbortSignal.timeout(8000),
                 headers:{'Content-Type':'application/json', ...(token && {Authorization:'Bearer ' + token})},
@@ -100,10 +113,11 @@ export function makeHandler({env = process.env, request = fetch, adminFactory = 
             const user = await authenticated('verify', {nonce:result.nonce});
             if (user.verified !== true || !user.userId || !user.phoneNumber)
                 return res.status(403).json({error:'verification_failed'});
+            stage = 'Check the Supabase project and its server credentials.';
             const tokenHash = await sessionToken(config, user, adminFactory(config));
             return res.json({status:'verified', tokenHash});
         } catch {
-            return res.status(502).json({error:'verification_unavailable'});
+            return res.status(502).json({error:'verification_unavailable', ...diagnostic(stage)});
         }
     };
 }

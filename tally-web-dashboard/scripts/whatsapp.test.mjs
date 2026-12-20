@@ -79,3 +79,20 @@ for (const state of ['pending','expired','blocked','mismatch','new','returning']
         }
     });
 }
+
+test('setup details only name missing settings in preview',async()=>{
+    const env = {VERCEL_ENV:'preview',AUTHACTION_CLIENT_SECRET:'private-secret'};
+    const preview = await fixture({env})('start');
+    assert.equal(preview.code,503);
+    assert.match(preview.setup,/AUTHACTION_DOMAIN/);
+    assert.doesNotMatch(JSON.stringify(preview),/private-secret|AUTHACTION_CLIENT_SECRET/);
+    assert.equal((await fixture({env:{...env,VERCEL_ENV:'production'}})('start')).setup,undefined);
+});
+test('accept tenant hosts with or without a region and reject unrelated hosts',async()=>{
+    const env = {AUTHACTION_CLIENT_ID:'id',AUTHACTION_CLIENT_SECRET:'secret',
+        AUTHACTION_APPLICATION_ID:'app',VITE_SUPABASE_URL:'https://example.invalid',SUPABASE_SERVICE_ROLE_KEY:'key'};
+    for (const [host,enabled] of [['https://tenant.authaction.com/',true],['tenant.us.authaction.com',true],
+        ['tenant.authaction.com.example.org',false],['tenant.authaction.com/path',false]]) {
+        assert.equal((await fixture({env:{...env,AUTHACTION_DOMAIN:host}})()).enabled,enabled);
+    }
+});
