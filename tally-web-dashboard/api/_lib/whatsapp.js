@@ -37,23 +37,46 @@ function readTransaction(cookie, handle, secret) {
     return tx.handle === handle && tx.expires > Date.now() ? tx : null;
 }
 
-async function sessionToken(config, verified, admin) {
-    // Only the provider's stable subject owns this private login alias.
-    // Never match a phone number against a company contact or user-editable profile.
-    const subject = createHash('sha256').update(config.origin + '/' + verified.userId).digest('base64url');
-    const email = 'wa-' + subject.toLowerCase() + '@login.syncora.invalid';
-    const created = await admin.createUser({
-        email, email_confirm: true, app_metadata: { authaction_subject: subject }
+async function resolveIdentity(client, subject, phone, userId = null) {
+    const {data, error} = await client.rpc('syncora_whatsapp_identity', {
+        p_subject:subject, p_phone:phone, p_user:userId
     });
-    if (created.error && !['email_exists', 'user_already_exists'].includes(created.error.code)) throw created.error;
-    const {data, error} = await admin.generateLink({type: 'magiclink', email});
-    if (error || data?.user?.app_metadata?.authaction_subject !== subject || !data.properties?.hashed_token)
-        throw new Error('Account binding failed');
+    if (error) throw error;
+    if (userId && data !== userId) throw new Error('Account binding failed');
+    return data;
+}
+
+async function sessionToken(client, subject, phone) {
+    const admin = client.auth.admin;
+    let id = await resolveIdentity(client, subject, phone);
+    let email;
+    if (id) {
+        const {data, error} = await admin.getUserById(id);
+        if (error || data?.user?.id !== id || !data.user.email_confirmed_at || !data.user.email)
+            throw new Error('Account not available');
+        email = data.user.email;
+    } else {
+        // Only a new WhatsApp identity needs an alias. Existing linked users
+        // keep their original email, password, Google identity and subscription.
+        email = 'wa-' + subject.toLowerCase() + '@login.syncora.invalid';
+        const created = await admin.createUser({
+            email, email_confirm: true, app_metadata: { authaction_subject: subject }
+        });
+        if (created.error && !['email_exists','user_already_exists'].includes(created.error.code))
+            throw created.error;
+    }
+    const {data, error} = await admin.generateLink({type:'magiclink', email});
+    if (error || !data?.user?.id || !data.properties?.hashed_token) throw new Error('Login failed');
+    if (!id) {
+        if (data.user.app_metadata?.authaction_subject !== subject) throw new Error('Alias mismatch');
+        id = await resolveIdentity(client, subject, phone, data.user.id);
+    }
+    if (data.user.id !== id) throw new Error('Account mismatch');
     return data.properties.hashed_token;
 }
 
-export function makeHandler({env = process.env, request = fetch, adminFactory = c =>
-    createClient(c.url, c.key, {auth:{persistSession:false, autoRefreshToken:false}}).auth.admin} = {}) {
+export function makeHandler({env = process.env, request = fetch, clientFactory = c =>
+    createClient(c.url, c.key, {auth:{persistSession:false, autoRefreshToken:false}})} = {}) {
     return async function handler(req, res) {
         res.setHeader('Cache-Control', 'private, no-store');
         const {config, issue} = settings(env);
@@ -65,7 +88,13 @@ export function makeHandler({env = process.env, request = fetch, adminFactory = 
         if (req.headers.origin !== 'https://' + req.headers.host ||
             req.headers['content-type']?.split(';')[0] !== 'application/json')
             return res.status(403).end();
-        const {action, handle} = req.body || {};
+        const {action, handle, purpose = 'login'} = req.body || {};
+        if (!['login','link'].includes(purpose)) return res.status(400).end();
+        const linking = purpose === 'link';
+        const expected = req.body?.phone;
+        if (linking && action === 'start' &&
+            (typeof expected !== 'string' || !/^[+][1-9][0-9]{7,14}$/.test(expected)))
+            return res.status(400).json({error:'invalid_number'});
         if (!['start','status'].includes(action)) return res.status(400).end();
         if (!enforceRateLimit(req, res, {bucket:'wa-' + action, limit:action === 'start' ? 10 : 600})) return;
         const app = encodeURIComponent(config.app);
@@ -93,18 +122,31 @@ export function makeHandler({env = process.env, request = fetch, adminFactory = 
             return call('/api/v1/whatsapp/' + app + '/' + path, body, result.access_token);
         }
         try {
+            const client = clientFactory(config);
+            let actor = null;
+            if (linking) {
+                const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+                if (!token) return res.status(401).end();
+                const {data, error} = await client.auth.getUser(token);
+                if (error || !data?.user?.id || !data.user.email_confirmed_at || data.user.is_anonymous)
+                    return res.status(401).end();
+                actor = data.user.id;
+            }
             if (action === 'start') {
                 const {transactionId, webUrl, expiresAt} = await authenticated('transaction', {});
                 const expires = Math.min(Date.parse(expiresAt), Date.now() + 600000);
                 if (!transactionId || !(expires > Date.now()) || new URL(webUrl).origin !== 'https://wa.me')
                     throw new Error('Invalid provider transaction');
                 const handle = randomBytes(18).toString('hex');
-                const payload = Buffer.from(JSON.stringify({transactionId, handle, expires})).toString('base64url');
+                const payload = Buffer.from(JSON.stringify({
+                    transactionId, handle, expires, purpose, actor,
+                    expected:linking ? signature(expected, config.secret) : null
+                })).toString('base64url');
                 cookie(payload + '.' + signature(payload, config.secret), Math.ceil((expires - Date.now()) / 1000));
                 return res.json({url:webUrl, handle, expiresAt:new Date(expires).toISOString()});
             }
             const tx = readTransaction(req.headers.cookie, handle, config.secret);
-            if (!tx) return res.json({status:'expired'});
+            if (!tx || tx.purpose !== purpose || tx.actor !== actor) return res.json({status:'expired'});
             const result = await call('/api/v1/whatsapp-public/' + app + '/transaction/' +
                 encodeURIComponent(tx.transactionId) + '/status');
             if (result.status === 'pending') return res.json({status:'pending'});
@@ -114,9 +156,22 @@ export function makeHandler({env = process.env, request = fetch, adminFactory = 
             if (user.verified !== true || !user.userId || !user.phoneNumber)
                 return res.status(403).json({error:'verification_failed'});
             stage = 'Check the Supabase project and its server credentials.';
-            const tokenHash = await sessionToken(config, user, adminFactory(config));
+            const phone = user.phoneNumber;
+            if (typeof phone !== 'string' || !/^[+][1-9][0-9]{7,14}$/.test(phone))
+                return res.status(403).json({error:'invalid_number'});
+            const subject = createHash('sha256').update(config.origin + '/' + user.userId).digest('base64url');
+            if (linking) {
+                if (tx.expected !== signature(phone, config.secret))
+                    return res.status(403).json({error:'number_mismatch'});
+                await resolveIdentity(client, subject, phone, actor);
+                return res.json({status:'linked', last4:phone.slice(-4)});
+            }
+            const tokenHash = await sessionToken(client, subject, phone);
             return res.json({status:'verified', tokenHash});
-        } catch {
+        } catch (error) {
+            if (error?.code === '23505') return res.status(409).json({error:'already_linked'});
+            if (['PGRST202','42883'].includes(error?.code))
+                return res.status(503).json({error:'linking_unavailable', ...diagnostic('Apply the WhatsApp linking migration.')});
             return res.status(502).json({error:'verification_unavailable', ...diagnostic(stage)});
         }
     };

@@ -1,3 +1,4 @@
+import LinkWhatsApp from './LinkWhatsApp';
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/insforge';
@@ -12,7 +13,7 @@ export default function ContactProfile({compact = false}: {compact?: boolean}) {
     if (!compact) return editor;
     return <details className="my-4">
         <summary className="cursor-pointer py-3 font-medium text-[var(--primary)]">
-            {number ? 'Edit profile mobile number' : 'Add mobile number (optional)'}
+            {number ? 'Edit mobile number or link WhatsApp' : 'Add mobile number or link WhatsApp'}
         </summary>
         {editor}
     </details>;
@@ -66,5 +67,6 @@ function MobileEditor({userId, initial}: {userId:string; initial:string}) {
             </div>
             <p id="mobile-message" role="status" className="text-sm">{error || notice}</p>
         </form>
+        <LinkWhatsApp userId={userId} initial={saved} key={saved}/>
     </section>;
 }

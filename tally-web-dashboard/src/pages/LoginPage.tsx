@@ -230,6 +230,7 @@ export default function LoginPage() {
         });
         const data = await response.json().catch(() => null);
         if (!response.ok || !data) {
+            if (response.status === 409) throw new Error('This number is linked to another identity. Use your original sign-in method or contact support.');
             if (response.status === 429) throw new Error('Too many attempts. Please wait before trying WhatsApp again.');
             if (data?.setup) throw new Error('WhatsApp preview setup: ' + data.setup);
             throw new Error('WhatsApp could not connect. Retry or use Google or email.');
@@ -321,6 +322,7 @@ export default function LoginPage() {
             </header>
             <section aria-label="Sign in">
                 {!pending && <>
+                    <p style={{fontSize:14}}>First time using WhatsApp here? Link it in Profile if you already have an account.</p>
                     {button('whatsapp','Continue with WhatsApp',
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#25D366" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Z"/><path fill="white" d="M8 6.2c-.5 0-1.9 1.1-1.9 2.9 0 2.6 4.2 8.3 9.2 8.3 1.2 0 2.6-1 2.7-2.5 0-.4-2.9-1.8-3.1-1.7l-1.3 1.5c-1.7-.6-3.4-2-4.1-3.6l1-1.4c.2-.3-.9-3.3-1.2-3.4Z"/></svg>,
                         startWhatsApp)}
