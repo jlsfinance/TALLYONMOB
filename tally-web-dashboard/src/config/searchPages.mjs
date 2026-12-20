@@ -2,17 +2,45 @@ export const siteOrigin = 'https://tallyonmob.com';
 export const socialImage = siteOrigin + '/syncora-social.png';
 
 export const searchPages = {
+  "/guides/tally-voucher-entry-on-mobile": [
+    "Tally Voucher Entry on Mobile — Sales, Purchase & Receipt | Syncora",
+    "To enter a sales voucher in Tally from your mobile, open your company in Syncora, choose Sales, select the party and item, check GST and save. Send the voucher through the Windows connector, then match the amount and party in Tally’s Day Book."
+  ],
+  "/guides/tally-day-book-on-mobile": [
+    "How do I check Tally Day Book on mobile? | Syncora",
+    "Open Day Book in Syncora, choose the synced Tally company and select the voucher date. Filter by voucher type and search for the party. Open the matching entry to check its reference and amount against the invoice or receipt in your hand."
+  ],
+  "/guides/tally-ledger-on-mobile": [
+    "How do I check a party balance in Tally on mobile? | Syncora",
+    "Open Party Ledgers in Syncora, select your Tally company and search for the customer or supplier by ledger name. Choose the period and read the closing balance, including its debit or credit sign. Check the last receipt or payment before quoting a figure."
+  ],
+  "/guides/tally-outstanding-on-mobile": [
+    "How do I see Tally outstanding reports on mobile? | Syncora",
+    "Open the outstanding report in Syncora for your synced Tally company. Choose receivables for amounts customers owe you or payables for amounts due to suppliers. Review the ageing breakdown and check each party’s recent payments before deciding which overdue bills need attention."
+  ],
+  "/guides/tally-payment-reminder": [
+    "How do I send a payment reminder from Tally? | Syncora",
+    "Check receivables in Syncora for the synced Tally company, select the customer and verify the unpaid amount against the latest receipt. Open Payment Reminders, confirm the contact and review the invoice reference, due date and balance before sending the reminder to your customer."
+  ],
+  "/guides/tally-stock-on-mobile": [
+    "How do I check Tally Stock Summary on mobile? | Syncora",
+    "Open Stock Summary in Syncora for the synced Tally company. Find the item by its exact stock name and check the closing quantity and unit. Compare recent purchases and sales with the last completed sync before promising a delivery date to a customer."
+  ],
+  "/guides/tally-gst-report-on-mobile": [
+    "How do I check a Tally GST report on mobile? | Syncora",
+    "Open GST Reports in Syncora for the synced Tally company and choose the tax period you want to review. Compare the tax figures with the corresponding records in Tally. If a total looks wrong, trace the underlying sales and purchase vouchers before filing."
+  ],
+  "/guides/tallyprime-setup": [
+    "How do I use TallyPrime on mobile? | Syncora",
+    "Keep TallyPrime running on your Windows computer with the company open. Enable ODBC on port 9000, sign in to Syncora Connector and choose Sync Now. Sign in to Syncora on your phone with the same account and select the company to review reports."
+  ],
+  "/guides/tally-erp-9-on-mobile": [
+    "How do I use Tally ERP 9 on mobile? | Syncora",
+    "Open your company in Tally ERP 9 on Windows and connect it to Syncora using the Windows connector. Sync the company, then sign in on mobile with the same account. Select the correct financial year and compare a recent ledger entry with ERP 9."
+  ],
   '/': [
     "Tally on Mobile & Web for TallyPrime | Syncora",
     "Access TallyPrime and Tally ERP 9 on mobile and web. Track sales, check ledgers, manage stock and share invoices on WhatsApp. Try Syncora free for 90 days.",
-  ],
-  '/guides/tally-outstanding-on-mobile': [
-    "Tally Outstanding on Mobile | Customer Dues & Receipts",
-    "Check pending payments in Tally on mobile. Match sales, receipts and credit notes to a party ledger before following up with a customer in Syncora.",
-  ],
-  '/guides/tally-stock-on-mobile': [
-    "Tally Stock on Mobile | Check Item Quantity & Orders",
-    "Check Tally stock on your phone with Syncora. Match the item and unit, review recent movements and estimate how much stock would remain after an order.",
   ],
   '/guides/tally-mobile-hindi': [
     "मोबाइल पर Tally कैसे चलाएँ? | Syncora हिंदी गाइड",
@@ -31,16 +59,8 @@ export const searchPages = {
     "Open a sales voucher on mobile, choose invoice fields, add a UPI QR code and download or share the PDF on WhatsApp. Learn how to check the recipient.",
   ],
   '/pricing': [
-    "Tally Mobile App Pricing | Syncora Plans & 90-Day Trial",
-    "Compare Syncora plans for Android and web. Pay ₹159 monthly, ₹599 for six months or ₹999 yearly per account, plus GST. Try the app free for 90 days.",
-  ],
-  '/guides/tallyprime-setup': [
-    'How to Set Up TallyPrime on Mobile | Syncora',
-    'Access TallyPrime on mobile with Syncora. Set up the Windows connector, enable ODBC on port 9000 and select your company to view synced data on your phone.',
-  ],
-  '/guides/tally-ledger-on-mobile': [
-    "Tally Ledger on Mobile | Check Balances & Share PDFs",
-    "Find a customer or supplier in Syncora, check opening and closing balances for a financial year, and share a Tally ledger PDF with the right date range.",
+    "Tally Mobile App Price — ₹159/month, 90-Day Free Trial | Syncora",
+    "Syncora Tally mobile app price: ₹159/month, ₹599/6 months, ₹999/year + GST per account. Start with a 90-day free trial, no card needed. TallyPrime & ERP 9 on mobile and web.",
   ],
   '/guides/tally-whatsapp-automation': [
     'Tally WhatsApp Automation & Auto Bill PDFs | Syncora',
@@ -49,10 +69,6 @@ export const searchPages = {
   '/guides/tally-reports-on-mobile': [
     'Tally P&L, Balance Sheet & Trial Balance on Mobile',
     'Check period-accurate Profit & Loss, Balance Sheet, Trial Balance, full-range Day Book, party aging & GST summaries from TallyPrime on phone or web.',
-  ],
-  '/guides/tally-erp-9-on-mobile': [
-    'Tally ERP 9 on Mobile App & Web Dashboard | Syncora',
-    'Access Tally.ERP 9 vouchers, party ledgers, stock & financial reports on Android and web via read-only Windows sync with a 90-day free trial.',
   ],
   '/for-accountants': [
     'Syncora for CAs & Accountants | Tally on Mobile',
@@ -152,34 +168,76 @@ export const homepageFaqs = [
 ];
 
 export const pageFaqs = {
-  '/guides/tally-outstanding-on-mobile': [
+  "/guides/tally-voucher-entry-on-mobile": [
     {
-      question: "Why do my invoice amount and customer balance differ?",
-      answer: "The invoice records one sale. The ledger also includes the opening balance, earlier transactions, receipts and adjustments.",
+      "question": "Can I post a voucher offline?",
+      "answer": "Posting a mobile voucher to Tally requires a working connection to the Windows connector and the correct company open in Tally. If your phone loses connectivity during submission, check Day Book after reconnecting before you retry. This helps avoid recording the same sale twice."
     },
     {
-      question: "What if the customer has just paid?",
-      answer: "Confirm the payment in your own records, check the latest sync and look for a matching receipt before sending a reminder.",
+      "question": "Does mobile entry work with Tally ERP 9?",
+      "answer": "Syncora supports Tally ERP 9 for viewing synced company data. Before relying on mobile entry, confirm the voucher type and connector setup with support@tallyonmob.com for your particular release. Check a submitted voucher in Tally’s Day Book before treating it as posted."
     },
+    {
+      "question": "How much does voucher entry cost after the trial?",
+      "answer": "Syncora offers a 90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial. Use the trial to check your usual sales and receipt entries against Day Book before choosing a plan."
+    }
   ],
-  '/guides/tally-stock-on-mobile': [
+  "/guides/tally-day-book-on-mobile": [
     {
-      question: "Does checking an order in the demo reserve stock?",
-      answer: "No. The sample only subtracts the proposed quantity from the example stock. It does not send an order to Tally.",
-    },
+      "question": "Why is a transaction missing from Day Book?",
+      "answer": "Syncora Day Book shows transactions available from the last completed sync. Check the voucher date in Tally, clear the type filter and confirm that you selected the same company on mobile. If Tally shows the entry, finish another sync before looking again."
+    }
+  ],
+  "/guides/tally-ledger-on-mobile": [
     {
-      question: "Why might the quantity on my phone be different?",
-      answer: "Compare the exact company, stock item, unit, location and time of the last sync. Check for a recent return, transfer or backdated voucher.",
-    },
+      "question": "Why does a party balance differ from unpaid invoices?",
+      "answer": "A Tally ledger balance includes opening balances, advances, credit notes and payments. An outstanding invoice list depends on how those transactions were allocated to bills. Compare both reports for the same party and date before assuming that an invoice is missing."
+    }
+  ],
+  "/guides/tally-outstanding-on-mobile": [
+    {
+      "question": "Why is a paid bill still outstanding?",
+      "answer": "A payment may appear in the party ledger while the original bill remains open in Tally. Check whether the receipt was allocated to the correct invoice, confirm the report date and finish syncing the company before you send a reminder."
+    }
+  ],
+  "/guides/tally-payment-reminder": [
+    {
+      "question": "Should I remind a customer after a partial payment?",
+      "answer": "Send a payment reminder only for the amount still due after the partial payment has been recorded and allocated in Tally. Sync the company again, check the remaining balance and include the original invoice reference so the customer can identify the bill."
+    }
+  ],
+  "/guides/tally-stock-on-mobile": [
+    {
+      "question": "Why does stock on mobile differ from the shelf count?",
+      "answer": "Syncora reflects stock movements recorded in Tally through the latest completed sync. Goods may have arrived before a purchase entry was made, or a dispatch may still await billing. Check the relevant vouchers and units before changing inventory figures in Tally."
+    }
+  ],
+  "/guides/tally-gst-report-on-mobile": [
+    {
+      "question": "Does reviewing GST figures in Syncora file a return?",
+      "answer": "Opening a GST report in Syncora lets you review synced accounting information. Viewing the figures does not submit a GST return. Reconcile the period with your accountant and use your usual authorised filing process to submit and verify the return."
+    }
+  ],
+  "/guides/tallyprime-setup": [
+    {
+      "question": "Do I need to install TallyPrime on Android?",
+      "answer": "TallyPrime stays on your Windows computer. Install Syncora Connector on that computer and use Syncora on Android or in a browser to access the synced company. Check the last completed sync before using mobile figures to make a payment decision."
+    }
+  ],
+  "/guides/tally-erp-9-on-mobile": [
+    {
+      "question": "Must I upgrade to TallyPrime to see ERP 9 balances?",
+      "answer": "Syncora supports viewing synced Tally ERP 9 data on mobile without moving your books to TallyPrime first. Keep the original company accessible to the Windows connector and check a recent ledger balance in both places to confirm the correct company was synced."
+    }
   ],
   '/guides/tally-mobile-hindi': [
     {
       question: "क्या फोन पर TallyPrime इंस्टॉल करना पड़ेगा?",
-      answer: "नहीं। TallyPrime या Tally.ERP 9 कंप्यूटर पर चलता है। फोन पर आप Syncora से सिंक हुआ डेटा देखते हैं।",
+      answer: "नहीं। TallyPrime या Tally.ERP 9 कंप्यूटर पर चलता है। फोन पर आप Syncora से सिंक हुआ डेटा देखते हैं। कंप्यूटर पर कंपनी खोलें और Windows Connector से सिंक करें। फिर उसी खाते से फोन पर साइन इन करके कंपनी और लेजर चुनें।",
     },
     {
       question: "कंप्यूटर बंद हो तो क्या होगा?",
-      answer: "इंटरनेट से पिछली बार सिंक हुआ डेटा देख सकते हैं। नई एंट्री देखने के लिए कंप्यूटर पर Tally और Connector चलाकर सिंक पूरा करना होगा।",
+      answer: "इंटरनेट से पिछली बार सिंक हुआ डेटा देख सकते हैं। नई एंट्री देखने के लिए कंप्यूटर पर Tally और Connector चलाकर सिंक पूरा करना होगा। भुगतान का संदेश भेजने से पहले आखिरी सिंक का समय और ग्राहक के खाते की रसीद मिलाएँ।",
     },
   ],
   '/pricing': [
@@ -219,53 +277,41 @@ export const pageFaqs = {
   '/guides/tally-invoice-pdf-on-mobile': [
     {
       question: "Why is the payment QR missing?",
-      answer: "Select the correct company, check the UPI ID in Company Payment Settings and turn on the QR field in invoice preview. Check the resulting PDF before sending it.",
+      answer: "Select the correct company, check the UPI ID in Company Payment Settings and turn on the QR field in invoice preview. Check the resulting PDF before sending it. Scan the preview yourself to verify that it identifies the intended recipient before sharing the invoice.",
     },
     {
       question: "Does a QR code prove the invoice was paid?",
-      answer: "No. It gives the buyer a way to pay. Confirm the payment in your own records before marking the invoice settled.",
-    },
-  ],
-  '/guides/tally-ledger-on-mobile': [
-    {
-      question: "Why can two ledger PDFs have different closing balances?",
-      answer: "Check the company, exact ledger, end date and last completed sync. A receipt entered after one export can change the closing balance even if the invoice list looks identical.",
+      answer: "No. It gives the buyer a way to pay. Confirm the payment in your own records before marking the invoice settled. Match the bank credit to the invoice reference and record the receipt in Tally before sending another reminder to the customer.",
     },
   ],
   '/guides/tally-sync-troubleshooting': [
     {
       question: 'How do I fix Error Code 6000 or connection errors in TallyPrime?',
-      answer: 'Confirm that the selected company opens in TallyPrime. Check the configured port in the connector against the port in Tally connectivity settings. If the company itself fails to open, record the full error and contact Tally support.',
+      answer: 'Confirm that the selected company opens in TallyPrime. Check the configured port in the connector against the port in Tally connectivity settings. If the company itself fails to open, record the full error and contact Tally support. Include the release number and the steps that triggered the error.',
     },
     {
       question: 'What causes Memory Access Violation (MAV) during Tally sync?',
-      answer: 'The cause depends on when the error appears. Note whether it happened at startup, while opening a company or during sync. TallyHelp lists several causes including printer drivers and company data issues. Back up your company before any repair.',
+      answer: 'The cause depends on when the error appears. Note whether it happened at startup, while opening a company or during sync. TallyHelp lists several causes including printer drivers and company data issues. Back up your company before any repair. Record the connector version as well.',
     },
   ],
   '/guides/tally-whatsapp-automation': [
     {
       question: 'Which Tally vouchers trigger automatic WhatsApp PDFs in Syncora?',
-      answer: 'Syncora Connector can automatically send formatted invoice and receipt PDFs on WhatsApp for enabled sales, receipt, payment and credit note entries. Check the owner and party settings separately.',
+      answer: 'Syncora Connector can automatically send formatted invoice and receipt PDFs on WhatsApp for enabled sales, receipt, payment and credit note entries. Check the owner and party settings separately. Verify the recipient number before enabling delivery for a party with confidential invoices.',
     },
     {
       question: 'Do I need WhatsApp Business API approval to use Syncora WhatsApp alerts?',
-      answer: 'Syncora supports linking via QR on the Windows Connector’s local helper so you can send party voucher PDFs directly, or configure API credentials in connector settings.',
+      answer: 'Syncora supports linking via QR on the Windows Connector’s local helper so you can send party voucher PDFs directly, or configure API credentials in connector settings. Check the requirements of your chosen provider before using its API to deliver messages.',
     },
   ],
   '/guides/tally-reports-on-mobile': [
     {
       question: 'Are Syncora’s P&L, Balance Sheet, and Trial Balance accurate for past financial years?',
-      answer: 'Yes. Syncora calculates period movement directly from voucher ledger entries anchored by opening balances, so historical financial years like FY 2024-25 reflect that exact period instead of today’s current balance.',
+      answer: 'Yes. Syncora calculates period movement directly from voucher ledger entries anchored by opening balances, so historical financial years like FY 2024-25 reflect that exact period instead of today’s current balance. Compare opening balances and the report dates with Tally before sharing a prior year statement.',
     },
     {
       question: 'Can I filter Day Book across a full date range on mobile?',
-      answer: 'Yes. Syncora Day Book supports single-day and multi-month date ranges, voucher type filters, search, and clean exports from both mobile and web.',
-    },
-  ],
-  '/guides/tally-erp-9-on-mobile': [
-    {
-      question: 'Can I still view Tally.ERP 9 data on mobile without upgrading to TallyPrime?',
-      answer: 'Yes. Syncora Connector reads Tally.ERP 9 over local XML/ODBC port 9000 just like TallyPrime, syncing all companies, party ledgers, stock items, and vouchers to Android and web.',
+      answer: 'Yes. Syncora Day Book supports single-day and multi-month date ranges, voucher type filters, search, and clean exports from both mobile and web. Choose the start and end dates first, then narrow the results to receipts or sales to check a particular transaction.',
     },
   ],
 };
@@ -275,6 +321,7 @@ const organizationNode = {
   '@id': siteOrigin + '/#organization',
   name: 'Syncora',
   url: siteOrigin + '/',
+  email: 'support@tallyonmob.com',
   logo: siteOrigin + '/syncora-mark.svg',
   sameAs: [
     'https://play.google.com/store/apps/details?id=com.syncoraa.app',
@@ -309,10 +356,10 @@ const softwareAppNode = {
     'Party ledgers, receivables/payables aging, stock summary, and USB data path tracking',
   ],
   offers: [
-    { '@type': 'Offer', name: '90-Day Free Trial', price: '0', priceCurrency: 'INR' },
-    { '@type': 'Offer', name: 'Monthly Plan (30 Days)', price: '159', priceCurrency: 'INR' },
-    { '@type': 'Offer', name: '6 Months Plan (180 Days)', price: '599', priceCurrency: 'INR' },
-    { '@type': 'Offer', name: 'Yearly Plan (365 Days)', price: '999', priceCurrency: 'INR' },
+    { '@type': 'Offer', description: '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.', name: '90-Day Free Trial', price: '0', priceCurrency: 'INR' },
+    { '@type': 'Offer', description: '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.', name: 'Monthly Plan (30 Days)', price: '159', priceCurrency: 'INR' },
+    { '@type': 'Offer', description: '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.', name: '6 Months Plan (180 Days)', price: '599', priceCurrency: 'INR' },
+    { '@type': 'Offer', description: '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.', name: 'Yearly Plan (365 Days)', price: '999', priceCurrency: 'INR' },
   ],
   publisher: { '@id': siteOrigin + '/#organization' },
 };
@@ -358,7 +405,7 @@ export function buildPageSchema(pathname) {
   }
 
   const crumbItems = canonicalPath.startsWith('/guides/')
-    ? [['Home', '/'], ['Resources & Guides', '/resources'], [title, canonicalPath]]
+    ? [['Home', '/'], ['Guides', '/guides'], [title, canonicalPath]]
     : canonicalPath.startsWith('/vs/')
       ? [['Home', '/'], ['Product Overview', '/product-overview'], [title, canonicalPath]]
       : [['Home', '/'], [title, canonicalPath]];

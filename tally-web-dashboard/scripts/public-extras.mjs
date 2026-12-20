@@ -1,3 +1,4 @@
+import { guideDirectory } from '../src/config/guideDirectory.mjs'
 import {reviewsContent} from './reviews.mjs'
 import { tools, hindi, features, solutions } from './public-catalog.mjs'
 import {siteOrigin, socialImage, searchPages} from '../src/config/searchPages.mjs'
@@ -27,7 +28,7 @@ function page(path,title,description,content,script='',parent=''){
         '<link rel="icon" href="/app_icon.svg"><link rel="stylesheet" href="/learn/desk.css"><script type="application/ld+json">'+JSON.stringify(schema).replaceAll('<','\\u003c')+'</script>'+
         (script?'<script type="module" src="/learn/'+script+'.js"></script>':'')+'</head><body>'+nav+'<main><div class="intro"><small>'+link('/','Syncora')+(parent?' / '+link(parent,crumb[1][0]):'')+'</small><h1>'+esc(title)+'</h1><p class="lede">'+esc(description)+'</p></div>'+content+
         '<div class="more box"><h2>'+(hi?'अपनी कंपनी का डेटा फोन पर देखें':'Already using Tally?')+'</h2><p>'+(hi?'Syncora का 90 दिन का ट्रायल शुरू करें।':'Connect TallyPrime or Tally.ERP 9 on Windows. Try Syncora free for 90 days on Android and web.')+'</p><div class="actions">'+link('/login',hi?'मुफ्त शुरू करें':'Start free trial','btn')+link('/pricing',hi?'प्लान देखें':'See pricing')+link('/features','Features')+'</div></div></main>'+footer+'</body></html>'
-    return {path,title,description,html}
+    return {path,title,description,html:path==='/features'?html.replace('</main>',guideDirectory+'</main>'):html}
 }
 function cards(items){
     return '<div class="grid">'+items.map(([url,title,desc])=>'<a class="tile" href="'+url+'">'+esc(title)+'<span>'+esc(desc)+'</span><b>Open →</b></a>').join('')+'</div>'
@@ -66,7 +67,9 @@ function related(name, rows, index){
 
 export function publicExtras(){
     const pages=[
-        page('/reviews','Tally on Mobile | 100 Syncora Feature Reviews','Explore Syncora for TallyPrime and Tally.ERP 9 with 100 practical reviews of party ledgers, invoice PDFs, stock, GST, WhatsApp reminders and sync.',reviewsContent()+'<script type="module" src="/learn/reviews.js"></script>'),
+        page('/guides','Tally on Mobile Guides | Syncora','Choose a task to learn how to use TallyPrime and ERP 9 on mobile.',guideDirectory+
+            '<h2>More Tally guides</h2>'+Object.entries(searchPages).filter(([path])=>path.startsWith('/guides/') && !guideDirectory.includes('"'+path+'"')).map(([path,[title]])=>'<p>'+link(path,title)+'</p>').join('')),
+        page('/reviews','Tally on Mobile | Syncora Feature Walkthroughs','Explore Syncora for TallyPrime and Tally.ERP 9 with practical walkthroughs of party ledgers, invoice PDFs, stock, GST, WhatsApp reminders and sync.',reviewsContent()+'<script type="module" src="/learn/reviews.js"></script>'),
         page('/live-demo','Tally Mobile App Demo | Try Syncora Without Login','Explore 4,128 sample vouchers and 204 parties across four financial years. Open ledgers, view stock, check reports and print an invoice without signing in.',
             work('Opening read-only demo…')+'<div class="more">'+media('dashboard')+'<p>This training company uses anonymous labels, sample document references and illustrative balances. No changes are sent to Tally. For statement dates, choose a financial year in the ledger.</p></div>','demo'),
         page('/download','Syncora Download | Android & Windows Connector','Get Syncora for Android, download the Windows Connector for your Tally computer or sign in to the web dashboard. Follow the setup steps for your company.',

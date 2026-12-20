@@ -24,6 +24,230 @@ interface GuideEntry {
 }
 
 const guides: Record<string, GuideEntry> = {
+  "/guides/tally-voucher-entry-on-mobile": {
+    "title": "Tally voucher entry on mobile",
+    "description": "To enter a sales voucher in Tally from your mobile, open your company in Syncora, choose Sales, select the party and item, check GST and save. Send the voucher through the Windows connector, then match the amount and party in Tally’s Day Book.",
+    "sections": [
+      {
+        "title": "Which voucher type should I choose?",
+        "text": "Use Sales when you bill a customer, Purchase for a supplier bill and Receipt when money comes in. Check the types enabled for your company before you begin."
+      },
+      {
+        "title": "How do I enter the details?",
+        "text": "1. Choose the party ledger and voucher date. 2. For an item invoice, select the item and check quantity and rate. 3. Compare GST and the final total with the invoice. For a receipt, check the cash or bank ledger and amount. 4. Save after checking the company name."
+      },
+      {
+        "title": "When does it reach Tally?",
+        "text": "Syncora uses the connector so your accountant can reconcile one set of books in Tally. A mobile save alone does not confirm posting. Keep the company open in Tally and the connector connected while sending."
+      },
+      {
+        "title": "How do I check Day Book?",
+        "text": "Open Day Book in Tally for the voucher date. Compare the type, party, reference and total. If the entry is missing, check the connector before sending again."
+      },
+      {
+        "title": "How do I correct a mistake and check edit history?",
+        "text": "Before posting, correct the details on the entry form. After posting, ask the authorised accountant to correct the original in Tally and sync again. Review Tally’s Edit Log where available and enabled. Keep the original reference for reconciliation."
+      }
+    ],
+    "extraLinks": [
+      {
+        "to": "/guides/tally-day-book-on-mobile",
+        "label": "How do I check Tally Day Book on mobile?"
+      },
+      {
+        "to": "/guides/tally-gst-report-on-mobile",
+        "label": "How do I check a Tally GST report on mobile?"
+      }
+    ]
+  },
+  "/guides/tally-day-book-on-mobile": {
+    "title": "How do I check Tally Day Book on mobile?",
+    "description": "Open Day Book in Syncora, choose the synced Tally company and select the voucher date. Filter by voucher type and search for the party. Open the matching entry to check its reference and amount against the invoice or receipt in your hand.",
+    "sections": [
+      {
+        "title": "Which date should I check?",
+        "text": "Start with the date printed on the voucher. If the accountant entered a backdated sale today, looking only at today’s transactions can hide it."
+      },
+      {
+        "title": "How do I check the daily handover?",
+        "text": "We recommend comparing sales and receipts separately. A credit sale increases billing without adding cash to the till."
+      }
+    ],
+    "extraLinks": [
+      {
+        "to": "/guides/tally-voucher-entry-on-mobile",
+        "label": "Tally voucher entry on mobile"
+      },
+      {
+        "to": "/guides/tally-ledger-on-mobile",
+        "label": "How do I check a party balance in Tally on mobile?"
+      }
+    ]
+  },
+  "/guides/tally-ledger-on-mobile": {
+    "title": "How do I check a party balance in Tally on mobile?",
+    "description": "Open Party Ledgers in Syncora, select your Tally company and search for the customer or supplier by ledger name. Choose the period and read the closing balance, including its debit or credit sign. Check the last receipt or payment before quoting a figure.",
+    "sections": [
+      {
+        "title": "Which balance should I quote?",
+        "text": "Use the closing balance for the agreed date. We recommend reading it with the party’s recent transactions so an advance is visible before you discuss the next payment."
+      }
+    ],
+    "extraLinks": [
+      {
+        "to": "/guides/tally-outstanding-on-mobile",
+        "label": "How do I see Tally outstanding reports on mobile?"
+      },
+      {
+        "to": "/guides/tally-payment-reminder",
+        "label": "How do I send a payment reminder from Tally?"
+      }
+    ]
+  },
+  "/guides/tally-outstanding-on-mobile": {
+    "title": "How do I see Tally outstanding reports on mobile?",
+    "description": "Open the outstanding report in Syncora for your synced Tally company. Choose receivables for amounts customers owe you or payables for amounts due to suppliers. Review the ageing breakdown and check each party’s recent payments before deciding which overdue bills need attention.",
+    "sections": [
+      {
+        "title": "How should I prioritise collections?",
+        "text": "Start with overdue receivables. We suggest checking the oldest unpaid bill before the largest balance because a large current invoice may still be within terms."
+      },
+      {
+        "title": "How do I plan supplier payments?",
+        "text": "Read payables separately. Compare due dates with available funds and confirm any recent bank transfer against the supplier ledger."
+      }
+    ],
+    "extraLinks": [
+      {
+        "to": "/guides/tally-ledger-on-mobile",
+        "label": "How do I check a party balance in Tally on mobile?"
+      },
+      {
+        "to": "/guides/tally-payment-reminder",
+        "label": "How do I send a payment reminder from Tally?"
+      }
+    ]
+  },
+  "/guides/tally-payment-reminder": {
+    "title": "How do I send a payment reminder from Tally?",
+    "description": "Check receivables in Syncora for the synced Tally company, select the customer and verify the unpaid amount against the latest receipt. Open Payment Reminders, confirm the contact and review the invoice reference, due date and balance before sending the reminder to your customer.",
+    "sections": [
+      {
+        "title": "What should the reminder say?",
+        "text": "We recommend naming the invoice and the remaining amount. For example, “Could you confirm the payment date for invoice [reference]? Our records show [balance] due on [date]. Please share the reference if already paid.”"
+      },
+      {
+        "title": "When should I wait?",
+        "text": "If a customer reports a transfer, check the bank entry and bill allocation with your accountant first."
+      }
+    ],
+    "extraLinks": [
+      {
+        "to": "/guides/tally-outstanding-on-mobile",
+        "label": "How do I see Tally outstanding reports on mobile?"
+      },
+      {
+        "to": "/guides/tally-ledger-on-mobile",
+        "label": "How do I check a party balance in Tally on mobile?"
+      }
+    ]
+  },
+  "/guides/tally-stock-on-mobile": {
+    "title": "How do I check Tally Stock Summary on mobile?",
+    "description": "Open Stock Summary in Syncora for the synced Tally company. Find the item by its exact stock name and check the closing quantity and unit. Compare recent purchases and sales with the last completed sync before promising a delivery date to a customer.",
+    "sections": [
+      {
+        "title": "Which quantity can I promise?",
+        "text": "We treat stock in the books as a starting point. Check physical reservations with the warehouse if orders are set aside before dispatch."
+      },
+      {
+        "title": "How should I investigate a mismatch?",
+        "text": "Compare the same item, date and unit in Tally. Check whether the latest inward delivery has a purchase voucher."
+      }
+    ],
+    "extraLinks": [
+      {
+        "to": "/guides/tally-voucher-entry-on-mobile",
+        "label": "Tally voucher entry on mobile"
+      },
+      {
+        "to": "/guides/tally-day-book-on-mobile",
+        "label": "How do I check Tally Day Book on mobile?"
+      }
+    ]
+  },
+  "/guides/tally-gst-report-on-mobile": {
+    "title": "How do I check a Tally GST report on mobile?",
+    "description": "Open GST Reports in Syncora for the synced Tally company and choose the tax period you want to review. Compare the tax figures with the corresponding records in Tally. If a total looks wrong, trace the underlying sales and purchase vouchers before filing.",
+    "sections": [
+      {
+        "title": "What should I compare first?",
+        "text": "Check the registration and period, then compare taxable value separately from GST. A matching invoice total can hide a difference in tax allocation."
+      },
+      {
+        "title": "How should I handle adjustments?",
+        "text": "We recommend checking credit notes and backdated corrections in Tally before signing off on a month. Sync again after corrections."
+      }
+    ],
+    "extraLinks": [
+      {
+        "to": "/guides/tally-voucher-entry-on-mobile",
+        "label": "Tally voucher entry on mobile"
+      },
+      {
+        "to": "/guides/tally-day-book-on-mobile",
+        "label": "How do I check Tally Day Book on mobile?"
+      }
+    ]
+  },
+  "/guides/tallyprime-setup": {
+    "title": "How do I use TallyPrime on mobile?",
+    "description": "Keep TallyPrime running on your Windows computer with the company open. Enable ODBC on port 9000, sign in to Syncora Connector and choose Sync Now. Sign in to Syncora on your phone with the same account and select the company to review reports.",
+    "sections": [
+      {
+        "title": "How do I check the first sync?",
+        "text": "Compare one familiar party ledger and a recent Day Book entry with TallyPrime. We recommend this check before sharing figures with a colleague."
+      },
+      {
+        "title": "What stays on the computer?",
+        "text": "TallyPrime runs on Windows. The phone displays the synced company through Syncora. Keep the connector available for updates."
+      }
+    ],
+    "extraLinks": [
+      {
+        "to": "/guides/tally-ledger-on-mobile",
+        "label": "How do I check a party balance in Tally on mobile?"
+      },
+      {
+        "to": "/guides/tally-day-book-on-mobile",
+        "label": "How do I check Tally Day Book on mobile?"
+      }
+    ]
+  },
+  "/guides/tally-erp-9-on-mobile": {
+    "title": "How do I use Tally ERP 9 on mobile?",
+    "description": "Open your company in Tally ERP 9 on Windows and connect it to Syncora using the Windows connector. Sync the company, then sign in on mobile with the same account. Select the correct financial year and compare a recent ledger entry with ERP 9.",
+    "sections": [
+      {
+        "title": "Which company should I open?",
+        "text": "Older ERP 9 installations can have several copies of the same company. We suggest checking the data path with your accountant before syncing an archived year."
+      },
+      {
+        "title": "How do I verify the figures?",
+        "text": "Compare the last voucher date and closing balance for a familiar supplier. A matching name alone can lead you to an older copy."
+      }
+    ],
+    "extraLinks": [
+      {
+        "to": "/guides/tally-ledger-on-mobile",
+        "label": "How do I check a party balance in Tally on mobile?"
+      },
+      {
+        "to": "/guides/tally-outstanding-on-mobile",
+        "label": "How do I see Tally outstanding reports on mobile?"
+      }
+    ]
+  },
   '/product-overview': {
     title: 'How the Syncora Tally mobile app works',
     description: 'Syncora connects a TallyPrime or Tally.ERP 9 company to a dashboard for Android and the web. It is built for business owners and accountants who need to review Tally data away from the accounting PC.',
@@ -58,46 +282,6 @@ const guides: Record<string, GuideEntry> = {
       { to: '/resources/tally-memory-access-violation-fix', label: 'Fix TallyPrime Memory Access Violation (MAV)' },
     ],
   },
-  '/guides/tallyprime-setup': {
-    title: 'Connect TallyPrime to Syncora',
-    description: 'Set up the Syncora Windows Connector on the computer running TallyPrime, then open your synced company on Android or web.',
-    sections: [
-      { title: '1. Open the company in TallyPrime & enable Port 9000', text: 'On the Windows PC running TallyPrime or Tally.ERP 9, open the company you want to sync and ensure local Tally XML/ODBC access is enabled on Port 9000. Keep Tally open while a sync runs.' },
-      { title: '2. Install & sign in to Syncora Windows Connector', text: 'Download and install Syncora Connector (v3.2.48), sign in with the same Syncora account you use on Android or web, and click Sync Now to sync masters, ledgers, stock items, and vouchers.' },
-      { title: '3. Choose the synced company on Android or browser', text: 'Sign in on mobile or desktop browser, pick your company, and spot-check Day Book, Trial Balance, and a customer ledger against TallyPrime.' },
-      { title: 'Keeping data fresh for owners and CAs', text: 'Keep background sync running or click Sync Now after daily voucher entry. Always check the "last synced" timestamp on your dashboard before sharing a balance.' },
-    ],
-    extraLinks: [
-      { to: '/guides/tally-whatsapp-automation', label: 'Set up automatic WhatsApp bill PDFs' },
-      { to: '/guides/tally-reports-on-mobile', label: 'View P&L, Balance Sheet & Trial Balance on mobile' },
-    ],
-  },
-  '/guides/tally-ledger-on-mobile': {
-    title: 'How to View Tally Party Ledgers on Mobile',
-    description: 'Open Parties in Syncora, select the customer or supplier and choose the statement dates. Check the closing balance against Tally before sharing the ledger PDF.',
-    table: {
-      caption: 'Example of a customer ledger for April',
-      headers: ['Date', 'Entry', 'Amount', 'Customer owes'],
-      rows: [
-        ['1 Apr', 'Opening debit balance', 'INR 5,000', 'INR 5,000'],
-        ['8 Apr', 'Sales invoice', 'INR 12,000 debit', 'INR 17,000'],
-        ['20 Apr', 'Receipt', 'INR 7,000 credit', 'INR 10,000'],
-      ],
-    },
-    sections: [
-      { title: 'Why does the PDF show a different opening balance?', text: 'In the example above, a statement starting on 10 April opens at INR 17,000 because it already includes the 8 April sale. The receipt reduces the balance to INR 10,000. Compare reports with the same start and end dates.' },
-      { title: 'Find any customer or supplier party', text: 'Sign in, choose your company, and open Parties or Ledgers. Search by the exact Tally ledger name, mobile number, or GSTIN.' },
-      { title: 'Choose an exact date range or financial year', text: 'Select the financial year or custom date range to inspect opening balance, debit/credit vouchers, and closing balance. Check the latest sync time before quoting figures for collection calls.' },
-      { title: 'Download or WhatsApp a ledger statement PDF', text: 'Export a crisp PDF statement for any custom period, compare opening and closing totals with Tally, and send directly to the party.' },
-      { title: 'Trace a balance to its entries', text: 'Open a sale to check the item lines, then match the receipt date and amount against the same ledger. Look for returns or credit notes before chasing a difference.' },
-    ],
-    extraLinks: [
-      { to: '/resources/tally-customer-supplier-ledger-lookup', label: 'Tell similar party names apart' },
-      { to: '/resources/tally-ledger-pdf-date-range', label: 'Choose ledger PDF dates' },
-      { to: '/resources/compare-tally-ledger-opening-closing-balance', label: 'Reconcile ledger balances' },
-      { to: '/guides/tally-reports-on-mobile', label: 'Period-accurate P&L, Balance Sheet & Trial Balance' },
-    ],
-  },
   '/guides/tally-whatsapp-automation': {
     title: 'Tally WhatsApp Automation & Auto Bill PDFs',
     description: 'Automatically send Sales invoices, Receipts, Payments, and Credit Notes on WhatsApp from TallyPrime & Tally.ERP 9, plus daily 8 PM owner summaries.',
@@ -124,20 +308,6 @@ const guides: Record<string, GuideEntry> = {
     extraLinks: [
       { to: '/for-accountants', label: 'Syncora workflow for CAs & accountants' },
       { to: '/guides/tally-ledger-on-mobile', label: 'Download party ledger PDFs' },
-    ],
-  },
-  '/guides/tally-erp-9-on-mobile': {
-    title: 'Tally.ERP 9 on Mobile App & Web Dashboard',
-    description: 'Access legacy Tally.ERP 9 companies on Android and browser via lightweight read-only XML/ODBC sync — no forced Tally upgrade needed.',
-    sections: [
-      { title: 'Full Tally.ERP 9 compatibility alongside TallyPrime', text: 'Many businesses still rely on Tally.ERP 9 Release 6.x on office desktops. Syncora Connector speaks standard Tally XML over ODBC port 9000, syncing ERP 9 ledgers, stock, and vouchers reliably.' },
-      { title: 'Upgrade-free mobile & web visibility', text: 'View your ERP 9 Day Book, party balances, GST invoices, and financial reports on Android and any modern web browser without migrating your local accounting license.' },
-      { title: 'USB drive & multi-company ERP 9 support', text: 'Switch between multiple ERP 9 companies or removable drive folders safely while keeping separate cloud company identities cleanly mapped.' },
-      { title: '90-day free trial with INR per-account pricing', text: 'Test your live Tally.ERP 9 company free for 90 days. Ongoing access starts at ₹159/month, ₹599/6 months, or ₹999/year per account.' },
-    ],
-    extraLinks: [
-      { to: '/guides/tallyprime-setup', label: 'Windows connector setup steps' },
-      { to: '/vs/livekeeping', label: 'Compare Syncora vs LiveKeeping' },
     ],
   },
   '/for-accountants': {
@@ -183,133 +353,6 @@ const guides: Record<string, GuideEntry> = {
       {
         to: "/resources/check-customer-ledger-pdf-before-sending",
         label: "Check a statement before sending"
-      }
-    ]
-  },
-  '/guides/tally-outstanding-on-mobile': {
-    title: "How much does your customer still owe?",
-    description: "A customer may have paid since you shared the last invoice. Check the latest synced ledger before calling about an outstanding balance.",
-    table: {
-      caption: "Mehta Textiles · sample customer ledger",
-      headers: [
-        "Date",
-        "Entry",
-        "Balance due"
-      ],
-      rows: [
-        [
-          "1 Apr",
-          "Opening debit ₹8,400",
-          "₹8,400"
-        ],
-        [
-          "3 Apr",
-          "Sale #104 for ₹30,000",
-          "₹38,400"
-        ],
-        [
-          "8 Apr",
-          "Receipt of ₹12,000",
-          "₹26,400"
-        ],
-        [
-          "9 Apr",
-          "Credit note of ₹1,400",
-          "₹25,000"
-        ]
-      ]
-    },
-    sections: [
-      {
-        title: "Start with the right customer",
-        text: "Open Parties in the selected company. Search for the ledger name and confirm the phone number or location if names are similar. Check the last completed sync and choose the period that includes the receipt."
-      },
-      {
-        title: "Reconcile the running balance",
-        text: "In the example, a statement ending on 8 April shows ₹26,400 due. On 9 April the credit note reduces it to ₹25,000. A report starting on 3 April should still carry the earlier ₹8,400 opening debit."
-      },
-      {
-        title: "Check which invoice the payment covers",
-        text: "Open the receipt to compare its date and reference. A total customer balance can include advances, returns and earlier bills. Confirm bill allocations and agreed due dates in Tally before calling a particular invoice overdue."
-      },
-      {
-        title: "Send the right document",
-        text: "Use Share PDF on the party ledger for a statement covering all entries. To resend only the sale, open invoice #104. Check the recipient and end date before sending either document."
-      }
-    ],
-    extraLinks: [
-      {
-        to: "/#try",
-        label: "Try the interactive demo"
-      },
-      {
-        to: "/resources/review-customer-dues-after-sync",
-        label: "Verify a recent receipt"
-      },
-      {
-        to: "/resources/tally-credit-note-ledger-check",
-        label: "Trace a credit note"
-      }
-    ]
-  },
-  '/guides/tally-stock-on-mobile': {
-    title: "How to check Tally stock before taking an order",
-    description: "A buyer asks for 125 metres of cotton fabric. Before promising delivery, check which item, unit and stock location the buyer needs.",
-    table: {
-      caption: "Cotton fabric · sample quantity check",
-      headers: [
-        "Step",
-        "Movement",
-        "Quantity"
-      ],
-      rows: [
-        [
-          "Opening stock",
-          "Start of day",
-          "260 m"
-        ],
-        [
-          "Purchase #52",
-          "Add 80 m",
-          "340 m"
-        ],
-        [
-          "Proposed order",
-          "Subtract 125 m",
-          "215 m left"
-        ]
-      ]
-    },
-    sections: [
-      {
-        title: "Find the exact stock item",
-        text: "Open Stock in the correct company and search for the item name. Compare the size, grade and unit. A roll and a metre are different units. Confirm any conversion in Tally before adding quantities."
-      },
-      {
-        title: "Check the latest movement",
-        text: "Compare the last successful sync with the time of the latest purchase or sale. If purchase #52 has not synced yet, the phone may still show 260 metres. Verify the voucher and company in Tally before relying on the new figure."
-      },
-      {
-        title: "Account for existing commitments",
-        text: "If 60 metres of the 340 are already promised, only 280 metres are free for another customer. After a new 125 metre order you would have 155 metres uncommitted. Check reservations separately."
-      },
-      {
-        title: "Confirm the dispatch location",
-        text: "Total stock across the company may include material stored elsewhere. Confirm what is available in the dispatch godown and check any batch requirements before agreeing to deliver."
-      }
-    ],
-    extraLinks: [
-      {
-        to: "/#try",
-        label: "Try the interactive demo"
-      },
-      {
-        to: "/resources/check-syncora-stock-on-phone",
-        label: "Review a stock quantity"
-      },
-      {
-        to: "/resources/track-stock-item-name-matches",
-        label: "Compare similar item names"
       }
     ]
   },
@@ -462,6 +505,7 @@ export default function SyncoraGuidePage() {
     <PublicPageLayout badge={hindi ? "Syncora हिंदी" : "Syncora guides"} title={guide.title} description={guide.description}
       canonicalPath={path} icon={BookOpen}>
       <div className="mx-auto max-w-3xl space-y-6">
+        {path.startsWith('/guides/') && <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/guides">Guides</a> / {guide.title}</nav>}
         <a href="/live-demo">Open the sample company</a>
         {guide.table && (
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 overflow-x-auto">
@@ -510,8 +554,8 @@ export default function SyncoraGuidePage() {
 
         <section className="rounded-2xl border border-[var(--primary)]/30 bg-[var(--primary)]/5 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold">{hindi ? '90 दिन मुफ्त आज़माएँ' : 'Start your 90-day free trial'}</h2>
-            <p className="mt-1 text-sm text-[var(--on-surface-variant)]">{hindi ? 'इसके बाद प्लान ₹159 प्रति माह प्रति खाते से शुरू होते हैं। GST अलग से लगेगा।' : 'Connect TallyPrime or Tally.ERP 9. Plans start at ₹159 a month per account plus GST.'}</p>
+            <h2 className="text-lg font-bold">{hindi ? '90 दिन मुफ्त आज़माएँ' : 'Start the 90-day free trial'}</h2>
+            <p className="mt-1 text-sm text-[var(--on-surface-variant)]">{hindi ? 'इसके बाद प्लान ₹159 प्रति माह प्रति खाते से शुरू होते हैं। GST अलग से लगेगा।' : '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.'}</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link to="/login" className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white">
@@ -528,7 +572,9 @@ export default function SyncoraGuidePage() {
             <a key={item.to} href={item.to}>{item.label}</a>
           ))}
           {!guide.extraLinks?.some(item => item.to === "/#try") && <a href="/#try">Try the interactive demo</a>}
-          {Object.entries(guides).filter(([url]) => url !== path).map(([url, page]) => <Link key={url} to={url}>{page.title}</Link>)}
+          <a href="/">Syncora home</a>
+          <a href="/features">Explore Syncora features</a>
+          {!guide.extraLinks?.some(item => item.to.startsWith('/guides/')) && Object.entries(guides).filter(([url]) => url !== path && url.startsWith('/guides/')).slice(0, 3).map(([url, page]) => <Link key={url} to={url}>{page.title}</Link>)}
           <a href="/resources">All TallyPrime resources</a>
           <Link to="/pricing">Plans and trial</Link>
           <Link to="/contact">Request a demo or contact support</Link>
