@@ -1,3 +1,4 @@
+import { guideDirectory } from '../src/config/guideDirectory.mjs';
 import { publicExtras, guideExtras } from './public-extras.mjs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -141,7 +142,7 @@ try {
         outputs.push([output, html]);
     }
     const resources = [...renderResourcePages(await loadApprovedArticles()), ...publicExtras()];
-    for (const { path, html } of resources) outputs.push([resolve(dist, 'search-pages' + path + '.html'), html]);
+    for (const { path, html } of resources) outputs.push([resolve(dist, 'search-pages' + path + '.html'), path === '/resources' ? html.replace(/<\/(main|body)>/, match => guideDirectory + match) : html]);
     const publicPaths = [...Object.keys(searchPages), ...resources.map(page => page.path)];
     const measurement = (await readFile(resolve('scripts/measure.js'), 'utf8'))
         .replace('__PUBLIC_PATHS__', JSON.stringify(publicPaths));

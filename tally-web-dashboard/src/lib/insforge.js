@@ -131,12 +131,12 @@ auth.getCurrentSession = async () => {
 };
 
 const originalSignUp = supabase.auth.signUp.bind(supabase.auth);
-auth.signUp = async ({ email, password, name }) => {
+auth.signUp = async ({ email, password, name, mobile }) => {
   const { data, error } = await originalSignUp({
     email,
     password,
     options: {
-      data: { name }
+      data: { name, ...(mobile ? { contact_mobile: mobile } : {}) }
     }
   });
   return { data, error };

@@ -1,3 +1,4 @@
+import AccountVerification from './components/shared/AccountVerification';
 import VoucherFab from './components/VoucherFab';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { lazy, Suspense, useEffect } from 'react';
@@ -204,7 +205,7 @@ function RouteLoader() {
 }
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-    const { user, loading, selectedCompany } = useAuth() as any;
+    const { user, loading, selectedCompany, verifiedId } = useAuth() as any;
     const location = useLocation();
     const fromPartyMobileNumbers = location.pathname === PARTY_MOBILE_NUMBERS_PATH;
     const choosingCompanyForPartyNumbers = location.pathname === '/select-company'
@@ -212,6 +213,8 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
     if (loading) return <RouteLoader />;
     if (!user) return <Navigate to={fromPartyMobileNumbers || choosingCompanyForPartyNumbers ? `/login${PARTY_MOBILE_NUMBERS_NEXT}` : '/login'} replace />;
+
+    if (verifiedId !== user.id) return <AccountVerification key={user.id} id={user.id} />;
 
     if (!selectedCompany &&
         location.pathname !== '/select-company' &&
@@ -226,10 +229,11 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
-    const { user, loading, isSuperAdmin } = useAuth() as any;
+    const { user, loading, isSuperAdmin, verifiedId } = useAuth() as any;
 
     if (loading) return <RouteLoader />;
     if (!user) return <Navigate to="/login" replace />;
+    if (verifiedId !== user.id) return <AccountVerification key={user.id} id={user.id} />;
     if (!isAdminConsoleEnabled() || (!hasAdminAccess(user) && !isSuperAdmin)) {
         return <Navigate to="/" replace />;
     }
@@ -375,7 +379,7 @@ function AppContent() {
                 <Route path="/admin-panel" element={<AdminRoute><AdminPanel /></AdminRoute>} />
                 <Route path="/saas-admin" element={<AdminRoute><AdminPanelPage /></AdminRoute>} />
                 <Route path="/subscription/payment-result" element={<SubscriptionPaymentResultPage />} />
-                <Route path="/subscription" element={<SubscriptionPage />} />
+                <Route path="/subscription" element={<ProtectedRoute><SubscriptionPage /></ProtectedRoute>} />
 
                 <Route path="/select-mode" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/select-company" element={<ProtectedRoute><SelectCompanyPage /></ProtectedRoute>} />
@@ -386,6 +390,10 @@ function AppContent() {
                 <Route path="/product-overview" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-sync-troubleshooting" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tallyprime-setup" element={<SyncoraGuidePage />} />
+                <Route path="/guides/tally-voucher-entry-on-mobile" element={<SyncoraGuidePage />} />
+                <Route path="/guides/tally-day-book-on-mobile" element={<SyncoraGuidePage />} />
+                <Route path="/guides/tally-payment-reminder" element={<SyncoraGuidePage />} />
+                <Route path="/guides/tally-gst-report-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-ledger-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-outstanding-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-stock-on-mobile" element={<SyncoraGuidePage />} />

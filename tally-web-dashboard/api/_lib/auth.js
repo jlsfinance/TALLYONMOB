@@ -18,6 +18,11 @@ export function getSupabaseConfig() {
     return { url, apiKey };
 }
 
+export function verifiedEmail(user) {
+    return !!user?.email_confirmed_at && !user.is_anonymous && !!user.email &&
+        !user.email.toLowerCase().endsWith('@login.syncora.invalid');
+}
+
 export async function requireSupabaseUser(req, res, { fetchImpl = fetch, config = getSupabaseConfig() } = {}) {
     const authHeader = String(req?.headers?.authorization || req?.headers?.Authorization || '');
     const match = authHeader.match(/^Bearer\s+(.+)$/i);
@@ -54,6 +59,20 @@ export async function requireSupabaseUser(req, res, { fetchImpl = fetch, config 
             return null;
         }
 
+        if (!verifiedEmail(user)) {
+            res.status(403).json({error:'Verify your email to continue.'});
+            return null;
+        }
+        const link = await fetchImpl(config.url + '/rest/v1/rpc/my_whatsapp_link', {
+            method:'POST',
+            headers:{apikey:config.apiKey, Authorization:'Bearer ' + token, 'Content-Type':'application/json'},
+            body:'{}', signal:AbortSignal.timeout(8000)
+        });
+        if (!link.ok) throw new Error('Link check failed');
+        if (!/^\d{4}$/.test(await link.json())) {
+            res.status(403).json({error:'Verify WhatsApp to continue.'});
+            return null;
+        }
         return { user, token };
     } catch {
         res.status(503).json({ error: 'Authentication verification unavailable' });
