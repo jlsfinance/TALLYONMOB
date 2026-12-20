@@ -16,6 +16,8 @@ import { getPartyMobileNumbersDestination } from '@/lib/partyMobileNumbersNaviga
 // Row-list design (like the approved mock) with full dark-mode support.
 // Selection, delete and refresh logic unchanged.
 
+import ContactProfile from '@/components/shared/ContactProfile';
+
 export default function SelectCompanyPage() {
     const { companies, selectCompany, deleteCompany, refreshCompanies, appMode, signOut } = useAuth() as AuthContextType;
     const { navigate } = useSafeNavigate();
@@ -140,6 +142,7 @@ export default function SelectCompanyPage() {
 
             {/* List */}
             <div className="mx-auto w-full max-w-3xl px-4 sm:px-6 pb-16">
+                <ContactProfile compact />
                 {/* Section header */}
                 <div className={`flex items-center justify-between py-3.5 border-b ${hairline}`}>
                     <h2 className={`text-base font-bold ${titleC}`}>My Companies</h2>

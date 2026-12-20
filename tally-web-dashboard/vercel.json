@@ -44,6 +44,7 @@
         {"source":"/llms.txt", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/llms.txt", "permanent":true}
     ],
     "rewrites": [
+        {"source":"/api/whatsapp","destination":"/api/handoff/create?flow=whatsapp"},
         {
             "source": "/api/connector-download",
             "destination": "/api/tally/sync?connectorDownload=1"
