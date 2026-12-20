@@ -257,7 +257,8 @@ export default function LoginPage() {
             const phone = link.pathname.slice(1);
             const text = link.searchParams.get('text');
             if (window.matchMedia('(pointer: coarse)').matches && /^\d+$/.test(phone) && text) {
-                window.location.assign('whatsapp://send?' + new URLSearchParams({phone, text}));
+                // Native URI handlers can read form-encoded spaces as literal plus signs.
+                window.location.assign('whatsapp://send?phone=' + phone + '&text=' + encodeURIComponent(text));
             }
         } catch (error) {
             if (controller.signal.aborted) report('WhatsApp took too long. Please try again.');
