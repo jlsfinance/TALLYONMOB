@@ -1,5 +1,5 @@
 {
-    "buildCommand": "node scripts/check-whatsapp-preview.mjs && npm run build:web",
+    "buildCommand": "npm run build:web",
     "headers": [
         {
             "source": "/(.*)",
