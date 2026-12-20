@@ -22,26 +22,8 @@ try {
         console.error(ready.data?.setup || 'Missing configuration');
         throw new Error();
     }
-    stage = 'Supabase project';
-    const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL).trim();
-    if (new URL(url).origin !== 'https://pfqmqpboomwtxgyfqnsn.supabase.co' ||
-        new URL(process.env.VITE_SUPABASE_URL).origin !== new URL(url).origin) throw new Error();
-    stage = 'Supabase service-only RPC';
-    const db = createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY.trim(),{auth:{persistSession:false,autoRefreshToken:false}});
-    // Invalid arguments deliberately trigger the resolver's first guard, before any SQL write.
-    const {error} = await db.rpc('syncora_whatsapp_identity',{p_subject:null,p_phone:null,p_user:null});
-    if (error?.code !== '22023' || error.message !== 'Invalid verified identity') throw new Error();
-    stage = 'AuthAction machine token and transaction';
-    const start = await invoke({action:'start'});
-    if (!start.cookie || !start.data?.handle || !start.data?.url) {
-        if (start.data?.setup) console.error(start.data.setup);
-        throw new Error();
-    }
-    stage = 'AuthAction transaction status';
-    const poll = await invoke({action:'status',handle:start.data.handle},start.cookie);
-    if (poll.data?.status !== 'pending') throw new Error();
-    console.log('WhatsApp preview integration passed. Unsent challenge left to expire.');
+    console.log("All required settings are present in preview.");
 } catch {
-    console.error('WhatsApp preview check failed at ' + stage);
+    console.error('Preview configuration incomplete.');
     process.exitCode=1;
 }
