@@ -49,6 +49,7 @@ export const AuthProvider = ({ children }) => {
     const [permissions, setPermissions] = useState({});
     const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
     const [permissionsLoading, setPermissionsLoading] = useState(false);
+    const [verifiedId, setVerifiedId] = useState(null);
     const [loading, setLoading] = useState(true);
 
     const claimPendingInvitations = useCallback(async () => {
@@ -186,6 +187,7 @@ export const AuthProvider = ({ children }) => {
     });
 
     const resetAuthState = () => {
+        setVerifiedId(null);
         setUser(null);
         setCompanies([]);
         setSelectedCompany(null);
@@ -228,7 +230,6 @@ export const AuthProvider = ({ children }) => {
                             try { localStorage.setItem('syncora.lastMethod', method); } catch {}
                         }
                         setUser(authUser);
-                        void claimPendingInvitations().then(() => loadCompanies());
                     }
                 });
 
@@ -264,8 +265,6 @@ export const AuthProvider = ({ children }) => {
 
             if (sessionUser) {
                 setUser(sessionUser);
-                await claimPendingInvitations();
-                await loadCompanies();
             } else {
                 // No session yet - this is normal for first visit
                 setLoading(false);
@@ -323,8 +322,6 @@ export const AuthProvider = ({ children }) => {
         const signedInUser = data?.session?.user || data?.user || null;
         if (!error && signedInUser) {
             setUser(signedInUser);
-            await claimPendingInvitations();
-            await loadCompanies();
         }
         return { data, error };
     };
@@ -346,8 +343,6 @@ export const AuthProvider = ({ children }) => {
         const verifiedUser = data?.session?.user || data?.user || null;
         if (!error && verifiedUser) {
             setUser(verifiedUser);
-            await claimPendingInvitations();
-            await loadCompanies();
         }
         return { data, error };
     };
@@ -453,6 +448,13 @@ export const AuthProvider = ({ children }) => {
         selectCompany,
         deleteCompany,
         refreshCompanies: loadCompanies,
+        verifiedId,
+        completeVerification: async (id) => {
+            if (id !== user?.id) return;
+            await claimPendingInvitations();
+            await loadCompanies();
+            setVerifiedId(id);
+        },
         verify2FALogin: auth.verify2FALogin,
         setup2FA: auth.setup2FA,
         enable2FA: auth.enable2FA,

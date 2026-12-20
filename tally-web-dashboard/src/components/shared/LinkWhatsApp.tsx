@@ -21,7 +21,7 @@ async function requestLink(userId:string, action:'start'|'status', input:string,
     return body;
 }
 
-export default function LinkWhatsApp({userId, initial}:{userId:string; initial:string}) {
+export default function LinkWhatsApp({userId, initial, onLinked}:{userId:string; initial:string; onLinked?:()=>void}) {
     const [last4, setLast4] = useState<string | null>(null);
     const [checking, setChecking] = useState(true);
     const [attempt, retry] = useState(0);
@@ -98,6 +98,7 @@ export default function LinkWhatsApp({userId, initial}:{userId:string; initial:s
                 setLast4(data.last4);
                 setChallenge(null);
                 setOpen(false);
+                onLinked?.();
             } catch (e) {
                 if (!controller.signal.aborted) stop(e instanceof Error ? e.message : 'Could not verify WhatsApp.');
             }

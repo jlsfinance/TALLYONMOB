@@ -27,17 +27,16 @@ Use the [branch login](https://tallyonmob-git-codex-syncora-gui-629e6a-lyricslel
 7. Existing users must link first using the steps below. To test sign-in, open [login](https://tallyonmob-git-codex-syncora-gui-629e6a-lyricslelocoms-projects.vercel.app/login) in your phone browser. Choose Continue with WhatsApp. If it does not open automatically, tap Open WhatsApp. Send the unchanged message yourself. Return to the same browser tab and wait for the dashboard. Never send codes received from someone else.
 8. Sign out, reload and check Last used. Repeat with the same number and check that the same account opens. Also test cancellation, expiry, resend, network interruption, Google and email. Run `node --test scripts/whatsapp.test.mjs` for the mocked broker tests.
 
-### Link an existing account before signing in with WhatsApp
+### Required email and WhatsApp verification
 
-1. Use your existing email or Google login. Open Settings → Profile or expand the mobile number section on Select Company.
-2. Select Link WhatsApp. Confirm your number and select Verify number, then Open WhatsApp. Send the prepared message from that number. Return to the same tab and check the last four digits.
-3. Sign out. Sign in again with WhatsApp and verify the original user ID, companies, trial and plan. For Google, use the existing linked Google identity or the same verified email under Supabase automatic linking.
-4. A number already attached to another account cannot be reassigned here. Keep using your original login and contact support. No automatic merge is performed. Changing the editable contact field leaves the verified link intact.
+Protected web routes and APIs using `requireSupabaseUser` require a Supabase-confirmed email and the server-side WhatsApp link. Keep email confirmation enabled in Supabase. The same rule applies to existing accounts. This does not change database RLS policies or the standalone native app.
 
-Only a verified identity without a binding can create a new WhatsApp account. A database error stops the login flow. The server issues a single-use Supabase token after a verified nonce exchange. No WhatsApp message is sent by the server. The browser integration requires a same-origin HTTPS deployment with cookies. Native Capacitor needs its own secure handoff.
+- Email or Google first. After signing in, verify WhatsApp on the account screen. Send the exact prepared message, then return to the same tab.
+- WhatsApp first. An unlinked number gets a signed ten-minute proof, never a placeholder email account. Sign in or register with a verified email in that same tab and confirm the displayed number. If the proof expires or the tab changes, verify WhatsApp again after email sign-in.
+- Once linked, either method opens the same account. Conflicting links are rejected. No automatic merging occurs.
 
 ## Mobile contact in Supabase
 
-New email users can enter a mobile number when choosing Create account. All users can add, edit or remove it under [Settings → Profile](https://tallyonmob-git-codex-syncora-gui-629e6a-lyricslelocoms-projects.vercel.app/settings#profile) or [Select Company](https://tallyonmob-git-codex-syncora-gui-629e6a-lyricslelocoms-projects.vercel.app/select-company). Ten-digit Indian mobiles are saved with +91. Leave blank to skip.
+A contact number is separate from the required WhatsApp verification. All users can add, edit or remove it under [Settings → Profile](https://tallyonmob-git-codex-syncora-gui-629e6a-lyricslelocoms-projects.vercel.app/settings#profile) or [Select Company](https://tallyonmob-git-codex-syncora-gui-629e6a-lyricslelocoms-projects.vercel.app/select-company). Ten-digit Indian mobiles are saved with +91. Leave blank to skip.
 
 In the matching [Supabase project](https://supabase.com/dashboard/projects), open Authentication → Users, choose the test user and inspect raw_user_meta_data.contact_mobile. The app writes Supabase Auth user metadata, so no migration is required. This is a self-reported contact number, separate from the verified authentication phone and the WhatsApp notification preference. Never use it to grant access, match accounts or send messages without consent.

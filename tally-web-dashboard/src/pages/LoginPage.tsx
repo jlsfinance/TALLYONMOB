@@ -1,4 +1,4 @@
-import { contactMobile, mobileHint } from '../lib/contactMobile.mjs';
+import { pendingWhatsApp, rememberWhatsApp } from '../components/shared/AccountVerification';
 import { siteOrigin } from '../config/searchPages.mjs';
 
 import { useEffect, useRef, useState } from 'react';
@@ -16,11 +16,10 @@ import SEO from '../components/common/SEO';
 import { getPartyMobileNumbersDestination, PARTY_MOBILE_NUMBERS_OAUTH_KEY } from '@/lib/partyMobileNumbersNavigation';
 
 export default function LoginPage() {
-    const [expanded, expand] = useState(false);
+    const [expanded, expand] = useState(()=>!!pendingWhatsApp());
     const [visible, show] = useState(false);
     const [message, report] = useState('');
-    const [mobile, setMobile] = useState('');
-    const [offer, setOffer] = useState(false);
+    const [proof,setProof] = useState(pendingWhatsApp);
     const [busy, setBusy] = useState('');
     const [last] = useState(() => {
         try { return localStorage.getItem('syncora.lastMethod'); } catch { return null; }
@@ -54,7 +53,6 @@ export default function LoginPage() {
     const fail = (error: any) => {
         const msg = String(error?.message || '');
         if (/invalid login|invalid credentials|wrong password|user not found|account not found/i.test(msg)) {
-            setOffer(true);
             report('Check your email and password. If you’re new, create an account with these details.');
         } else if (!navigator.onLine || /network|fetch|timeout|unexpected|offline/i.test(msg)) {
             report('Couldn’t connect. Check your internet connection and try again.');
@@ -66,7 +64,6 @@ export default function LoginPage() {
         if (loading) return;
         setBusy('email');
         report('');
-        setOffer(false);
         setLoading(true);
         try {
             if (twoFactorRequired) {
@@ -113,13 +110,7 @@ export default function LoginPage() {
                 finishLogin();
             } else {
                 newRegistration.current = false;
-                const number = contactMobile(mobile);
-                if (number === null) {
-                    setOffer(true);
-                    report(mobileHint);
-                    return;
-                }
-                const { data, error } = await signUp(email, password, '', number || undefined);
+                const { data, error } = await signUp(email, password, '');
                 if (error) {
                     if (error.message?.toLowerCase().includes('already exists') || error.message?.toLowerCase().includes('already registered')) {
                         report('User already exists! Please sign in instead.');
@@ -282,8 +273,18 @@ export default function LoginPage() {
         const clock = window.setInterval(tick, 1000);
         async function poll() {
             try {
-                const {tokenHash, status} = await broker('status', signal);
+                const result = await broker('status', signal);
+                const {tokenHash, status} = result;
                 if (signal.aborted) return;
+                if (status === 'email_required') {
+                    rememberWhatsApp(result);
+                    setProof(result);
+                    setChallenge(null);
+                    expand(true);
+                    setBusy('email');
+                    report('');
+                    return;
+                }
                 if (status === 'pending') {
                     timer = window.setTimeout(poll, 2000);
                     return;
@@ -323,7 +324,7 @@ export default function LoginPage() {
             </header>
             <section aria-label="Sign in">
                 {!pending && <>
-                    <p style={{fontSize:14}}>First time using WhatsApp here? Link it in Profile if you already have an account.</p>
+                    <p style={{fontSize:14}}>{proof ? 'WhatsApp verified · •••• ' + proof.last4 + '. Sign in with your email or create an account to finish linking.' : 'New accounts need a verified email and WhatsApp number. Start with either one.'}</p>
                     {button('whatsapp','Continue with WhatsApp',
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#25D366" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Z"/><path fill="white" d="M8 6.2c-.5 0-1.9 1.1-1.9 2.9 0 2.6 4.2 8.3 9.2 8.3 1.2 0 2.6-1 2.7-2.5 0-.4-2.9-1.8-3.1-1.7l-1.3 1.5c-1.7-.6-3.4-2-4.1-3.6l1-1.4c.2-.3-.9-3.3-1.2-3.4Z"/></svg>,
                         startWhatsApp)}
@@ -344,9 +345,9 @@ export default function LoginPage() {
                         <fieldset disabled={loading || !!challenge}>
                             {!pending ? <>
                                 <label><input type="email" required autoComplete="email" placeholder=" " value={email}
-                                    onChange={e=>{setEmail(e.target.value);setMobile('');setOffer(false);report('');setResetPasswordSent(false);}}/><span>Email</span></label>
+                                    onChange={e=>{setEmail(e.target.value);report('');setResetPasswordSent(false);}}/><span>Email</span></label>
                                 <label><input type={visible?'text':'password'} required autoComplete="current-password" placeholder=" " value={password}
-                                    onChange={e=>{setPassword(e.target.value);setOffer(false);report('');}}/><span>Password</span>
+                                    onChange={e=>{setPassword(e.target.value);report('');}}/><span>Password</span>
                                     <button type="button" onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></label>
                                 <button type="button" onClick={handleResetPassword}>Forgot password?</button>
                                 {resetPasswordSent && <p role="status">Check your email for a reset link.</p>}
@@ -357,14 +358,9 @@ export default function LoginPage() {
                                     onChange={e=>(twoFactorRequired?setTwoFactorCode:setOtpCode)(e.target.value)}/><span>Verification code</span></label>
                             </>}
                             <button className="access-submit" type="submit">{loading?<i className="access-spin" aria-label="Loading"/>:pending?'Verify':'Continue'}</button>
-                            {offer && <>
-                                <label><input type="tel" inputMode="tel" autoComplete="tel" maxLength={25}
-                                    value={mobile} placeholder=" " onChange={e=>{setMobile(e.target.value);report('');}}/>
-                                    <span>Mobile number (optional)</span>
-                                </label>
-                                <p>For your new profile. Indian numbers use +91.</p>
-                                <button type="button" onClick={e=>handleSubmit(e,true)}>Create account with this email</button>
-                            </>}
+                            {!pending && <button type="button" onClick={e=>{
+                                if (e.currentTarget.form?.reportValidity()) void handleSubmit(e,true);
+                            }}>Create account with this email</button>}
                             {otpSent && <button type="button" onClick={handleResendConfirmation}>Resend code</button>}
                             {pending && <button type="button" onClick={()=>{setTwoFactorRequired(false);setOtpSent(false);setOtpCode('');setTwoFactorCode('');report('');}}>Back</button>}
                             <p>You’ll stay signed in on this device.</p>

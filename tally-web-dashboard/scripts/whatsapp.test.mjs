@@ -10,7 +10,7 @@ function fixture(overrides = {}) {
         AUTHACTION_CLIENT_ID:'client', AUTHACTION_CLIENT_SECRET:'dummy',
         SUPABASE_URL:'https://example.invalid', SUPABASE_SERVICE_ROLE_KEY:'dummy'
     };
-    let identity, used = false, count = 0;
+    let used = false, count = 0;
     const links = overrides.links || new Map();
     const existing = {id:'original',email:'owner@example.invalid',email_confirmed_at:'2026-01-01'};
     const handler = makeHandler({
@@ -44,22 +44,16 @@ function fixture(overrides = {}) {
             },
             auth:{
                 async getUser(token) {
-                    return {data:{user:token==='invalid'?null:{...existing,id:token}}};
+                    return {data:{user:token==='invalid'?null:{...existing,id:token,email:overrides.alias?'wa-test@login.syncora.invalid':existing.email,email_confirmed_at:overrides.unconfirmed?null:existing.email_confirmed_at}}};
                 },
                 admin:{
                     async getUserById(id) {
                         assert.equal(id,existing.id);
                         return {data:{user:existing}};
                     },
-                    async createUser(user) {
-                        if (overrides.mustPreserve) throw new Error('Existing account recreated');
-                        identity = {...user,id:'new-user'};
-                        return {error:overrides.returning ? {code:'email_exists'} : null};
-                    },
                     async generateLink({email}) {
-                        if (overrides.mustPreserve) assert.equal(email,existing.email);
-                        else assert.equal(identity.email,email);
-                        return {data:{user:overrides.mismatch ? {id:'other'} : identity || existing,properties:{hashed_token:'session-code'}}};
+                        assert.equal(email,existing.email);
+                        return {data:{user:overrides.mismatch ? {id:'other'} : existing,properties:{hashed_token:'session-code'}}};
                     }
                 }
             }
@@ -90,13 +84,14 @@ test('reject foreign origins and mismatched transactions before polling',async()
         assert.equal(res.count,tx.count);
     }
 });
-for (const state of ['pending','expired','blocked','mismatch','new','returning']) {
+for (const state of ['pending','expired','blocked','new']) {
     test('WhatsApp '+state,async()=>{
         const call=fixture({status:['expired','pending'].includes(state)?state:undefined,[state]:true});
         const tx=await call('start');
         const result=await call('status',tx);
-        if (['new','returning'].includes(state)) {
-            assert.equal(result.tokenHash,'session-code');
+        if (state === 'new') {
+            assert.equal(result.status,'email_required');
+            assert.equal(result.tokenHash,undefined);
             assert.equal((await call('status',tx)).tokenHash,undefined);
         } else {
             assert.equal(result.tokenHash,undefined);
@@ -164,11 +159,61 @@ test('wrong sender and failed identity lookup never create a session',async()=>{
 
 test('AuthAction data envelopes support polling and verified sign-in',async()=>{
     for (const status of ['pending','verified']) {
-        const call = fixture({wrapped:true,status});
+        const links = new Map();
+        const seed = fixture({links});
+        await seed('status',await seed('start',{},original,link),original,link);
+        const call = fixture({wrapped:true,status,links});
         const tx = await call('start');
         assert.equal(tx.url,'https://wa.me/123');
         const result = await call('status',tx);
         assert.equal(result.status,status);
         assert.equal(result.tokenHash,status === 'verified' ? 'session-code' : undefined);
+    }
+});
+
+test('WhatsApp first needs a verified email and a matching signup proof',async()=>{
+    const links = new Map();
+    const call = fixture({links});
+    const proof = await call('status',await call('start'));
+    const fields = {purpose:'link',last4:proof.last4};
+    assert.equal(proof.status,'email_required');
+    assert.equal(proof.tokenHash,undefined);
+    assert.equal((await call('finish',proof,{},fields)).code,401);
+    for (const overrides of [{alias:true},{unconfirmed:true}]) {
+        assert.equal((await fixture(overrides)('finish',proof,original,fields)).code,401);
+    }
+    for (const bad of [{...proof,handle:'wrong'},{...proof,cookie:''},{...proof,cookie:proof.cookie.replace('wa=','wa=y')}])
+        assert.equal((await call('finish',bad,original,fields)).status,'expired');
+    assert.equal((await call('finish',proof,original,{...fields,last4:'0321'})).status,'expired');
+    assert.equal(links.size,0);
+    const result = await call('finish',proof,original,fields);
+    assert.equal(result.status,'linked');
+    assert.equal(result.tokenHash,undefined);
+    assert.equal((await call('finish',proof,other,fields)).code,409);
+    const login = fixture({links});
+    assert.equal((await login('status',await login('start'))).tokenHash,'session-code');
+});
+
+test('protected API requires both verified email and server-side WhatsApp link',async()=>{
+    const {requireSupabaseUser} = await import('../api/_lib/auth.js');
+    for (const [emailConfirmed,link,status] of [
+        [false,'1234',403],[true,null,403],[true,'',403],[true,'error',503],[true,'0123',200]
+    ]) {
+        const req={headers:{authorization:'Bearer session'}};
+        const res={code:200,status(n){this.code=n;return this;},json(){}};
+        const result = await requireSupabaseUser(req,res,{
+            config:{url:'https://test.invalid',apiKey:'dummy'},
+            fetchImpl:async(url,opts)=>{
+                assert.equal(opts.headers.Authorization,'Bearer session');
+                if (url.endsWith('/auth/v1/user')) return Response.json({
+                    id:'original',email:'owner@example.com',email_confirmed_at:emailConfirmed?'2026-01-01':null,
+                    user_metadata:{contact_mobile:'+919999999999'}
+                });
+                assert.equal(url,'https://test.invalid/rest/v1/rpc/my_whatsapp_link');
+                return Response.json(link,{status:link==='error'?500:200});
+            }
+        });
+        assert.equal(res.code,status);
+        assert.equal(Boolean(result),status===200);
     }
 });

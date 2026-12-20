@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
-import { enforceRateLimit } from './auth.js';
+import { enforceRateLimit, verifiedEmail } from './auth.js';
 
 function settings(env) {
     const domain = env.AUTHACTION_DOMAIN?.trim().replace(/^https:\/\//i, '').replace(/\/+$/, '').toLowerCase();
@@ -48,29 +48,13 @@ async function resolveIdentity(client, subject, phone, userId = null) {
 
 async function sessionToken(client, subject, phone) {
     const admin = client.auth.admin;
-    let id = await resolveIdentity(client, subject, phone);
-    let email;
-    if (id) {
-        const {data, error} = await admin.getUserById(id);
-        if (error || data?.user?.id !== id || !data.user.email_confirmed_at || !data.user.email)
-            throw new Error('Account not available');
-        email = data.user.email;
-    } else {
-        // Only a new WhatsApp identity needs an alias. Existing linked users
-        // keep their original email, password, Google identity and subscription.
-        email = 'wa-' + subject.toLowerCase() + '@login.syncora.invalid';
-        const created = await admin.createUser({
-            email, email_confirm: true, app_metadata: { authaction_subject: subject }
-        });
-        if (created.error && !['email_exists','user_already_exists'].includes(created.error.code))
-            throw created.error;
-    }
-    const {data, error} = await admin.generateLink({type:'magiclink', email});
-    if (error || !data?.user?.id || !data.properties?.hashed_token) throw new Error('Login failed');
-    if (!id) {
-        if (data.user.app_metadata?.authaction_subject !== subject) throw new Error('Alias mismatch');
-        id = await resolveIdentity(client, subject, phone, data.user.id);
-    }
+    const id = await resolveIdentity(client, subject, phone);
+    if (!id) return null;
+    const {data:account,error:lookupError} = await admin.getUserById(id);
+    if (lookupError || account?.user?.id !== id || !verifiedEmail(account.user))
+        throw new Error('Account not available');
+    const {data, error} = await admin.generateLink({type:'magiclink', email:account.user.email});
+    if (error || !data?.properties?.hashed_token) throw new Error('Login failed');
     if (data.user.id !== id) throw new Error('Account mismatch');
     return data.properties.hashed_token;
 }
@@ -95,8 +79,8 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
         if (linking && action === 'start' &&
             (typeof expected !== 'string' || !/^[+][1-9][0-9]{7,14}$/.test(expected)))
             return res.status(400).json({error:'invalid_number'});
-        if (!['start','status'].includes(action)) return res.status(400).end();
-        if (!enforceRateLimit(req, res, {bucket:'wa-' + action, limit:action === 'start' ? 10 : 600})) return;
+        if (!['start','status'].includes(action) && !(linking && action === 'finish')) return res.status(400).end();
+        if (!enforceRateLimit(req, res, {bucket:'wa-' + action, limit:action === 'status' ? 600 : 10})) return;
         const app = encodeURIComponent(config.app);
         const cookie = (value, age) => res.setHeader('Set-Cookie',
             '__Host-syncora-wa=' + value + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' + age);
@@ -139,7 +123,7 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
                 const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
                 if (!token) return res.status(401).end();
                 const {data, error} = await client.auth.getUser(token);
-                if (error || !data?.user?.id || !data.user.email_confirmed_at || data.user.is_anonymous)
+                if (error || !data?.user?.id || !verifiedEmail(data.user))
                     return res.status(401).end();
                 actor = data.user.id;
             }
@@ -157,6 +141,14 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
                 return res.json({url:webUrl, handle, expiresAt:new Date(expires).toISOString()});
             }
             const tx = readTransaction(req.headers.cookie, handle, config.secret);
+            if (action === 'finish') {
+                // Only accept the server-signed WhatsApp proof from this browser and tab.
+                if (tx?.purpose !== 'signup' || tx.last4 !== req.body.last4)
+                    return res.json({status:'expired'});
+                await resolveIdentity(client, tx.subject, tx.phone, actor);
+                cookie('', 0);
+                return res.json({status:'linked', last4:tx.last4});
+            }
             if (!tx || tx.purpose !== purpose || tx.actor !== actor) return res.json({status:'expired'});
             const result = await call('/api/v1/whatsapp-public/' + app + '/transaction/' +
                 encodeURIComponent(tx.transactionId) + '/status');
@@ -178,6 +170,17 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
                 return res.json({status:'linked', last4:phone.slice(-4)});
             }
             const tokenHash = await sessionToken(client, subject, phone);
+            if (!tokenHash) {
+                // No account or session until the user also authenticates a real email.
+                const handle = randomBytes(18).toString('hex');
+                const last4 = phone.slice(-4);
+                const expires = Date.now() + 600000;
+                const payload = Buffer.from(JSON.stringify({
+                    purpose:'signup', handle, expires, subject, phone, last4
+                })).toString('base64url');
+                cookie(payload + '.' + signature(payload, config.secret), 600);
+                return res.json({status:'email_required', handle, last4, expires});
+            }
             return res.json({status:'verified', tokenHash});
         } catch (error) {
             if (error?.code === '23505') return res.status(409).json({error:'already_linked'});
