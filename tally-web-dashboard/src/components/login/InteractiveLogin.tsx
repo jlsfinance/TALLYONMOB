@@ -14,6 +14,9 @@ type Props = {
     form: ReactNode;
     challenge: {url: string} | null;
     wait: number;
+    check: () => void;
+    checking: boolean;
+    progress: string;
     start: () => void;
     cancel: () => void;
 };
@@ -175,11 +178,14 @@ export default function InteractiveLogin(props: Props) {
                         </button>
                     </>}
                     {challenge && <div className="il-wait">
-                        <p role="status">{wait>0?'WhatsApp khul raha hai…':'Samay khatam ho gaya. Dobara koshish karein.'}</p>
+                        <p role="status">{wait>0?'WhatsApp verification':'Samay khatam ho gaya. Dobara koshish karein.'}</p>
                         {wait>0 ? <>
                             <strong>{Math.floor(wait/60)}:{String(wait%60).padStart(2,'0')}</strong>
-                            <p>WhatsApp par message bhej kar yahan laut aaiye.</p>
-                            <a className="il-hero" href={challenge.url} target="_blank" rel="noreferrer">WhatsApp kholein</a>
+                            <p role="status">{props.progress}</p>
+                            <button className="il-hero" disabled={loading || props.checking} onClick={props.check}>
+                                {loading || props.checking ? 'Check kar rahe hain…' : 'Message bhej diya · Check karein'}
+                            </button>
+                            <a className="il-email" href={challenge.url} target="_blank" rel="noreferrer">WhatsApp phir kholein</a>
                             <p>WhatsApp nahi khula? App install karke phir koshish karein.</p>
                         </> : <button className="il-hero" disabled={loading} onClick={start}>Dobara koshish karein</button>}
                         <button disabled={loading} onClick={()=>{props.cancel();setNotice('Login rok diya. Jab taiyaar hon, dobara shuru karein.');}}>Wapas jaayein</button>

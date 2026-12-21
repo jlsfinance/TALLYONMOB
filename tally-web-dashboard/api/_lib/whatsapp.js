@@ -110,6 +110,8 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
         res.setHeader('Cache-Control', 'private, no-store');
         const {config, issue} = settings(env);
         // Only preview builds report configuration names. Never send values or provider errors.
+        // Never include a phone, message, URL, provider identifiers or credentials.
+        const event = name => { if (env.VERCEL_ENV === 'preview') console.info('WA flow: ' + name); };
         const diagnostic = setup => env.VERCEL_ENV === 'preview' && setup ? {setup} : {};
         if (req.method === 'GET') return res.json({enabled: !!config, ...diagnostic(issue)});
         if (req.method !== 'POST') return res.status(405).end();
@@ -135,7 +137,7 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
                 : path.endsWith('/transaction') ? 'Check the AuthAction application ID and its WhatsApp connection.'
                 : 'WhatsApp verification did not complete. Start a new request.';
             const response = await request(config.origin + path, {
-                method:body ? 'POST' : 'GET', redirect:'error', signal:AbortSignal.timeout(8000),
+                method:body ? 'POST' : 'GET', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(8000),
                 headers:{'Content-Type':'application/json', ...(token && {Authorization:'Bearer ' + token})},
                 body: body && JSON.stringify(body)
             });
@@ -174,7 +176,7 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
                 actor = data.user.id;
             }
             if (action === 'start') {
-                const {transactionId, webUrl, expiresAt} = await authenticated('transaction', {});
+                const {transactionId, webUrl, whatsappUrl, expiresAt} = await authenticated('transaction', {});
                 const expires = Math.min(Date.parse(expiresAt), Date.now() + 600000);
                 if (!transactionId || !(expires > Date.now()) || new URL(webUrl).origin !== 'https://wa.me')
                     throw new Error('Invalid provider transaction');
@@ -184,13 +186,27 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
                     expected:linking ? signature(expected, config.secret) : null
                 })).toString('base64url');
                 cookie(payload + '.' + signature(payload, config.secret), Math.ceil((expires - Date.now()) / 1000));
-                return res.json({url:webUrl, handle, expiresAt:new Date(expires).toISOString()});
+                // Preserve the provider's exact prefilled message for app handoff.
+                const web = new URL(webUrl);
+                const native = whatsappUrl && URL.canParse(whatsappUrl) ? new URL(whatsappUrl) : null;
+                const sameMessage = native?.protocol === 'whatsapp:' && native.host === 'send' &&
+                    /^\/\d+$/.test(web.pathname) && native.searchParams.get('phone') === web.pathname.slice(1) &&
+                    web.searchParams.get('text') && native.searchParams.get('text') === web.searchParams.get('text');
+                event('started');
+                return res.json({url:webUrl, ...(sameMessage ? {appUrl:whatsappUrl} : {}), handle, expiresAt:new Date(expires).toISOString()});
             }
             const tx = readTransaction(req.headers.cookie, handle, config.secret);
-            if (!tx || tx.purpose !== purpose || tx.actor !== actor) return res.json({status:'expired'});
+            if (!tx || tx.purpose !== purpose || tx.actor !== actor) {
+                event('expired or missing browser transaction');
+                return res.json({status:'expired'});
+            }
             const result = await call('/api/v1/whatsapp-public/' + app + '/transaction/' +
                 encodeURIComponent(tx.transactionId) + '/status');
-            if (result.status === 'pending') return res.json({status:'pending'});
+            if (result.status === 'pending') {
+                if (req.body.manual === true) event('provider pending on manual check');
+                return res.json({status:'pending'});
+            }
+            event(result.status === 'verified' && result.nonce ? 'provider confirmed' : 'provider expired');
             cookie('', 0);
             if (result.status !== 'verified' || !result.nonce) return res.json({status:'expired'});
             const user = await authenticated('verify', {nonce:result.nonce});
@@ -207,9 +223,12 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
                 await resolveIdentity(client, subject, phone, actor);
                 return res.json({status:'linked', last4:phone.slice(-4)});
             }
+            event('identity verified');
             const tokenHash = await sessionToken(client, subject, phone);
+            event('session exchange ready');
             return res.json({status:'verified', tokenHash});
         } catch (error) {
+            event(error?.code === '23505' ? 'link conflict' : 'verification request failed');
             if (error?.code === '23505') return res.status(409).json({error:'already_linked'});
             if (['PGRST202','42883'].includes(error?.code))
                 return res.status(503).json({error:'linking_unavailable', ...diagnostic('Apply the WhatsApp linking migration.')});

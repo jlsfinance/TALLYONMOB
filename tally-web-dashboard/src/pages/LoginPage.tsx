@@ -1,3 +1,4 @@
+import { watchWhatsApp, progressText } from '../lib/watchWhatsApp';
 import InteractiveLogin from '../components/login/InteractiveLogin';
 import { siteOrigin } from '../config/searchPages.mjs';
 
@@ -25,6 +26,8 @@ export default function LoginPage() {
     const [last] = useState(() => {
         try { return localStorage.getItem('syncora.lastMethod'); } catch { return null; }
     });
+    const checkWhatsApp = useRef<() => void>();
+    const [progress,setProgress] = useState<keyof typeof progressText>('waiting');
     const [wait, setWait] = useState(0);
     const [challenge, setChallenge] = useState<{expires:number; url:string; handle:string} | null>(null);
     const [email, setEmail] = useState('');
@@ -50,8 +53,8 @@ export default function LoginPage() {
             localStorage.setItem('syncora.lastMethod', method);
             localStorage.setItem('syncora.lastLoginAt', String(Date.now()));
         } catch {}
-        toast.success(interactive ? 'Login ho gaya.' : 'Signed in');
-        navigate(destination || '/dashboard', { replace: true });
+        if (!interactive) toast.success('Signed in');
+        navigate(destination || '/dashboard', { replace: true, state: interactive ? {fromLogin:true} : null });
     };
     const fail = (error: any) => {
         const msg = String(error?.message || '');
@@ -209,10 +212,10 @@ export default function LoginPage() {
 
     // The broker binds the challenge to an HttpOnly cookie. Never accept a phone
     // number, account ID or token supplied by a WhatsApp deep link as identity.
-    async function broker(action: 'start' | 'status', signal?: AbortSignal) {
+    async function broker(action: 'start' | 'status', signal?: AbortSignal, manual = false) {
         const response = await fetch('/api/whatsapp', {
             method: 'POST', cache: 'no-store', credentials: 'same-origin', signal,
-            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({action, handle:challenge?.handle})
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({action, handle:challenge?.handle, manual})
         });
         const data = await response.json().catch(() => null);
         if (!response.ok || !data) {
@@ -232,7 +235,7 @@ export default function LoginPage() {
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 20000);
         try {
-            const {url, expiresAt, handle} = await broker('start', controller.signal);
+            const {url, appUrl, expiresAt, handle} = await broker('start', controller.signal);
             const expires = Date.parse(expiresAt);
             if (!handle || new URL(url).origin !== 'https://wa.me' || !(expires > Date.now()))
                 throw new Error('Couldn’t start WhatsApp verification.');
@@ -244,7 +247,9 @@ export default function LoginPage() {
             const text = link.searchParams.get('text');
             if (window.matchMedia('(pointer: coarse)').matches && /^\d+$/.test(phone) && text) {
                 // Native URI handlers can read form-encoded spaces as literal plus signs.
-                window.location.assign('whatsapp://send?phone=' + phone + '&text=' + encodeURIComponent(text));
+                const native = typeof appUrl === 'string' && appUrl.startsWith('whatsapp://send?') &&
+                    !appUrl.includes('+') ? appUrl : 'whatsapp://send?phone=' + phone + '&text=' + encodeURIComponent(text);
+                window.location.assign(native);
             }
         } catch (error) {
             if (controller.signal.aborted) report(interactive ? 'WhatsApp khul nahi paaya. Dobara koshish karein.' : 'WhatsApp took too long. Please try again.');
@@ -257,37 +262,29 @@ export default function LoginPage() {
 
     useEffect(() => {
         if (!challenge) return;
-        const controller = new AbortController();
-        const signal = controller.signal;
-        let timer: number;
-        const tick = () => {
-            const remaining = Math.max(0, Math.ceil((challenge.expires - Date.now()) / 1000));
-            setWait(remaining);
-            if (!remaining) controller.abort();
+        let live = true;
+        const reject = (error:unknown) => {
+            if (!live) return;
+            setLoading(false);
+            fail(error);
+            setChallenge(null);
         };
-        const clock = window.setInterval(tick, 1000);
-        async function poll() {
-            try {
-                const result = await broker('status', signal);
-                const {tokenHash, status} = result;
-                if (signal.aborted) return;
-                if (status === 'pending') {
-                    timer = window.setTimeout(poll, 2000);
+        const watcher = watchWhatsApp(challenge.expires,(signal,manual)=>broker('status', signal, manual),setWait,
+            async result => {
+                if (result.status === 'expired') { setWait(0); return; }
+                if (result.status !== 'verified' || !result.tokenHash) {
+                    reject(new Error('Verification failed'));
                     return;
                 }
-                if (status !== 'verified' || !tokenHash) throw new Error('Verification expired. Try again.');
-                clearInterval(clock);
                 setLoading(true);
-                const {data, error} = await supabase.auth.verifyOtp({token_hash: tokenHash, type: 'magiclink'});
-                if (error || !data.session) throw error || new Error('Verification failed. Try again.');
-                finishLogin('whatsapp');
-            } catch (error) {
-                setLoading(false);
-                if (!signal.aborted) { fail(error); setChallenge(null); }
-            }
-        }
-        timer = window.setTimeout(poll, 2000);
-        return () => { controller.abort(); clearInterval(clock); clearTimeout(timer); };
+                try {
+                    const {data,error} = await supabase.auth.verifyOtp({token_hash:result.tokenHash,type:'magiclink'});
+                    if (error || !data.session) throw error || new Error('Verification failed');
+                    if (live) finishLogin('whatsapp');
+                } catch (error) { reject(error); }
+            },reject,setProgress);
+        checkWhatsApp.current = watcher.check;
+        return () => { live=false; watcher.stop(); checkWhatsApp.current=undefined; };
     }, [challenge]);
 
     const pending = otpSent || twoFactorRequired;
@@ -325,6 +322,7 @@ export default function LoginPage() {
         <InteractiveLogin last={last} loading={loading} busy={busy} message={message}
             expanded={expanded} pending={pending} form={emailForm} challenge={challenge} wait={wait}
             toggleEmail={()=>{ expand(!expanded); report(''); }}
+            progress={progressText[progress]} checking={progress==='checking'} check={()=>checkWhatsApp.current?.()}
             start={startWhatsApp} cancel={()=>setChallenge(null)} />
     </>;
     function button(id: string, label: string, icon: React.ReactNode, click: () => void) {

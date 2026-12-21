@@ -1,4 +1,5 @@
-import {useEffect, useState} from 'react';
+import { watchWhatsApp, progressText } from '../../lib/watchWhatsApp';
+import {useEffect, useRef, useState} from 'react';
 import {supabase} from '@/lib/insforge';
 import {contactMobile, mobileHint} from '@/lib/contactMobile.mjs';
 
@@ -22,6 +23,8 @@ async function requestLink(userId:string, action:'start'|'status', input:string,
 }
 
 export default function LinkWhatsApp({userId, initial, onLinked}:{userId:string; initial:string; onLinked?:()=>void}) {
+    const checkNow = useRef<() => void>();
+    const [progress,setProgress] = useState<keyof typeof progressText>('waiting');
     const [last4, setLast4] = useState<string | null>(null);
     const [checking, setChecking] = useState(true);
     const [attempt, retry] = useState(0);
@@ -76,35 +79,21 @@ export default function LinkWhatsApp({userId, initial, onLinked}:{userId:string;
     useEffect(()=>{
         if (!challenge) return;
         const {expires,handle} = challenge;
-        const controller = new AbortController();
-        let timer:number;
         function stop(message:string) {
-            controller.abort();
             setChallenge(null);
             setError(message);
         }
-        const clock = window.setInterval(()=>{
-            const seconds = Math.max(0,Math.ceil((expires-Date.now())/1000));
-            setRemaining(seconds);
-            if (!seconds) stop('Verification expired. Start again for a new message.');
-        },1000);
-        async function poll() {
-            try {
-                const data = await requestLink(userId,'status',handle,controller.signal);
-                if (controller.signal.aborted) return;
-                if (data.status === 'pending') { timer=window.setTimeout(poll,2000); return; }
+        const watcher = watchWhatsApp(expires,signal=>requestLink(userId,'status',handle,signal),
+            setRemaining,data=>{
                 if (data.status !== 'linked' || !/^\d{4}$/.test(data.last4))
                     return stop('Verification expired. Start again for a new message.');
                 setLast4(data.last4);
                 setChallenge(null);
                 setOpen(false);
                 onLinked?.();
-            } catch (e) {
-                if (!controller.signal.aborted) stop(e instanceof Error ? e.message : 'Could not verify WhatsApp.');
-            }
-        }
-        timer=window.setTimeout(poll,2000);
-        return ()=>{controller.abort();clearInterval(clock);clearTimeout(timer);};
+            },error=>stop(error instanceof Error ? error.message : 'Could not verify WhatsApp.'),setProgress);
+        checkNow.current=watcher.check;
+        return ()=>{watcher.stop();checkNow.current=undefined;};
     },[challenge,userId]);
 
     const primary = 'inline-block rounded-xl bg-[var(--primary)] px-5 py-3 font-semibold text-white disabled:opacity-60';
@@ -126,6 +115,9 @@ export default function LinkWhatsApp({userId, initial, onLinked}:{userId:string;
                 {challenge ? <>
                     <p className="text-sm">Send the prepared message from this number, then return here. Only send messages you started yourself.</p>
                     <p>Waiting · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</p>
+                    <p role="status">{progressText[progress]}</p>
+                    <button className={primary} type="button" disabled={progress==='checking'}
+                        onClick={()=>checkNow.current?.()}>Message bhej diya · Check karein</button>
                     <a className={primary} href={challenge.url} target="_blank" rel="noreferrer">Open WhatsApp</a>
                 </> : <button type="submit" className={primary} disabled={busy}>{busy?'Starting…':'Verify number'}</button>}
                 <button className="px-4 py-3" type="button" disabled={busy}

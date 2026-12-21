@@ -19,3 +19,13 @@
 }
 .il-verify>section>a,.il-verify>section>button {margin-top:6px}
 .il-verify [role=alert] {color:#ffcebd}
+.il-success>div {margin:auto}
+.il-success h1 {font-size:2rem;line-height:1.2;letter-spacing:-.045em;font-weight:700}
+.il-success p {margin-top:8px;color:#d3dfef}
+.il-confirmed {position:relative;margin:0 auto 40px;display:grid;place-items:center;width:104px;height:104px;border-radius:50%;border:2px solid #ffffff64;background:linear-gradient(145deg,#30d98b,#0b9e64);box-shadow:0 0 0 10px #38e9ac19,0 0 0 22px #38e9ac0e,0 12px 32px #07133544}
+.il-verify section section button[type="button"][class*="bg-"] {width:100%;color:white;background:#10844e}
+@media(prefers-reduced-motion:no-preference){
+    .il-confirmed {animation:il-confirm .52s cubic-bezier(.22,1.25,.36,1) both}
+    .il-confirmed svg {animation:il-confirm .36s cubic-bezier(.22,1.25,.36,1) .16s both}
+}
+@keyframes il-confirm {from{opacity:0;transform:scale(.5)}to{opacity:1;transform:scale(1)}}

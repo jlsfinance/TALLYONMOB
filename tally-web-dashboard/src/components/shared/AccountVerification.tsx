@@ -1,6 +1,6 @@
 import { verifiedEmail, whatsappAccount } from '../../../api/_lib/accountIdentity.js';
 import {useEffect, useState} from 'react';
-import {useNavigate} from 'react-router-dom';
+import {useLocation, useNavigate} from 'react-router-dom';
 import {supabase} from '@/lib/insforge';
 import {useAuth} from '@/contexts/AuthContext';
 import '../login/Verification.css';
@@ -9,7 +9,9 @@ import LinkWhatsApp from './LinkWhatsApp';
 export default function AccountVerification({id}:{id:string}) {
     const {signOut,completeVerification} = useAuth() as {signOut:()=>Promise<void>;completeVerification:(id:string)=>Promise<void>};
     const navigate = useNavigate();
-    const [state,setState] = useState<'checking'|'missing'|'error'|'email'>('checking');
+    const fromLogin = useLocation().state?.fromLogin === true;
+    const [linkedNow,setLinkedNow] = useState(false);
+    const [state,setState] = useState<'checking'|'missing'|'error'|'email'|'success'>('checking');
     const [attempt,retry] = useState(0);
     const [email,setEmail] = useState('');
     const [mobile,setMobile] = useState('');
@@ -32,12 +34,29 @@ export default function AccountVerification({id}:{id:string}) {
             if (!current) return;
             if (link.error) throw link.error;
             if (/^\d{4}$/.test(link.data)) {
+                if (import.meta.env.VITE_INTERACTIVE_LOGIN === 'true' && (fromLogin || linkedNow)) {
+                    setState('success');
+                    await new Promise(resolve=>window.setTimeout(resolve,1350));
+                    if (!current) return;
+                }
                 await completeVerification(id);
             } else setState(whatsappOnly ? 'error' : 'missing');
         }
         check().catch(()=>{if (current) setState('error');});
         return ()=>{current=false;};
-    },[id,attempt]);
+    },[id,attempt,fromLogin,linkedNow]);
+
+    if (state === 'success') return <main className="il-verify il-success">
+        <div role="status" aria-live="polite">
+            <div className="il-confirmed" aria-hidden="true">
+                <svg viewBox="0 0 64 64" width="64" height="64" fill="none">
+                    <path d="M14 33l12 12L51 19" stroke="white" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+            </div>
+            <h1>Login ho gaya!</h1>
+            <p>Aapka account khul raha hai…</p>
+        </div>
+    </main>;
 
     return <main className={import.meta.env.VITE_INTERACTIVE_LOGIN === 'true'
         ? 'il-verify' : 'min-h-screen grid place-items-center bg-[var(--background)] px-5 py-10'}>
@@ -51,7 +70,7 @@ export default function AccountVerification({id}:{id:string}) {
             {state === 'missing' && <>
                 <p className="mt-4 text-sm break-words">Email verified · {email}</p>
                 <p className="mt-2 text-sm">Verify WhatsApp to finish setup. You can then sign in with either method.</p>
-                <LinkWhatsApp userId={id} initial={mobile} onLinked={()=>retry(n=>n+1)}/>
+                <LinkWhatsApp userId={id} initial={mobile} onLinked={()=>{setLinkedNow(true);retry(n=>n+1);}}/>
             </>}
             {state !== 'checking' && <a className="mt-5 block text-sm underline" href="mailto:support@tallyonmob.com">Lost your number or linked the wrong account?</a>}
             {state !== 'checking' && <button className="mt-5 text-sm underline" onClick={async()=>{

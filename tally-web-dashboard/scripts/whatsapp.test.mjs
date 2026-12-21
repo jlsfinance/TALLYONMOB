@@ -237,3 +237,37 @@ test('shared request budget throttles before contacting the provider',async()=>{
     assert.equal(failure.code,503);
     assert.equal(failure.count,0);
 });
+
+test('returning to the tab and tapping check never overlap or replay verification',async()=>{
+    const {build} = await import('esbuild');
+    const {runInNewContext} = await import('node:vm');
+    const out = await build({entryPoints:['src/lib/watchWhatsApp.ts'],format:'cjs',bundle:true,write:false});
+    const window = Object.assign(new EventTarget(), {setTimeout,setInterval});
+    const document = Object.assign(new EventTarget(),{hidden:true});
+    const module = {exports:{}};
+    runInNewContext(out.outputFiles[0].text,
+        {window,document,module,navigator:{onLine:true},AbortController,clearTimeout,clearInterval});
+    const calls=[], results=[];
+    let release;
+    const watcher = module.exports.watchWhatsApp(Date.now()+60000, (_signal,manual)=>{
+        calls.push(manual);
+        return new Promise(resolve=>{release=resolve});
+    },()=>{},r=>results.push(r.status),assert.fail,()=>{});
+    try {
+        document.hidden=false;
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('focus'));
+        watcher.check();
+        assert.deepEqual(calls,[false]);
+        release({status:'pending'});
+        await new Promise(resolve=>setImmediate(resolve));
+        watcher.check();
+        assert.deepEqual(calls,[false,true]);
+        release({status:'verified'});
+        await new Promise(resolve=>setImmediate(resolve));
+        window.dispatchEvent(new Event('pageshow'));
+        watcher.check();
+        assert.deepEqual(calls,[false,true]);
+        assert.deepEqual(results,['verified']);
+    } finally { watcher.stop(); }
+});
