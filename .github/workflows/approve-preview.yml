@@ -1,0 +1,49 @@
+name: Approve reviewed Syncora preview
+on:
+  workflow_dispatch:
+    inputs:
+      deployment:
+        description: Reviewed Vercel preview ID (dpl_...)
+        required: true
+        type: string
+      commit:
+        description: Full reviewed Git commit SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: syncora-seo-production
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref_name == github.event.repository.default_branch && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    environment: Production
+    timeout-minutes: 10
+    steps:
+      - name: Match approved preview to this project and deploy its commit with production settings
+        env:
+          DEPLOYMENT: ${{ inputs.deployment }}
+          REPO_ID: ${{ github.repository_id }}
+          COMMIT: ${{ inputs.commit }}
+          PROJECT: ${{ vars.VERCEL_PROJECT_ID }}
+          TEAM: ${{ vars.VERCEL_ORG_ID }}
+          TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOYMENT" =~ ^dpl_[a-zA-Z0-9]+$ && "$COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$PROJECT" =~ ^prj_[a-zA-Z0-9]+$ && "$TEAM" =~ ^team_[a-zA-Z0-9]+$ && -n "$TOKEN" ]]
+          api="https://api.vercel.com/v13/deployments"
+          auth="Authorization: Bearer $TOKEN"
+          preview="$(curl -fsS -H "$auth" "$api/$DEPLOYMENT?teamId=$TEAM")"
+          jq -e --arg sha "$COMMIT" --arg project "$PROJECT" --arg repo "$REPO_ID" '
+            .projectId == $project and .readyState == "READY" and .target == null and
+            .meta.githubCommitSha == $sha and
+            ((.meta.githubRepoId // .gitSource.repoId | tostring) == $repo)
+          ' <<<"$preview" >/dev/null
+          body="$(jq -cn --arg project "$PROJECT" --arg sha "$COMMIT" --arg repo "$REPO_ID" '
+            {name:"tallyonmob",project:$project,target:"production",
+             gitSource:{type:"github",repoId:($repo|tonumber),ref:$sha}}')"
+          curl -fsS -H "$auth" -H 'Content-Type: application/json' -d "$body" "$api?teamId=$TEAM" |
+            jq -er '.id // error("No deployment ID")'
