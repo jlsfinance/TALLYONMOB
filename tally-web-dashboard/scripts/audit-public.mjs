@@ -53,6 +53,8 @@ for (const p of [...Object.keys(searchPages),'/guides','/resources','/features']
 for (const p of new Set(paths)) {
   const html = await read(p);
   const body = decode(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
+  for (const [,email] of body.matchAll(/href="mailto:([^"?]+)/gi))
+    check(email===supportEmail,'Support address '+p);
   const outgoing = links(body);
   const pageTitle = body.match(/<title>([^<]+)<\/title>/i)?.[1];
   const description = body.match(/name="description" content="([^"]+)"/i)?.[1];

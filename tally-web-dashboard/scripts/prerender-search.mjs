@@ -26,7 +26,9 @@ const base = template
     .replace(/<noscript>[\s\S]*?<\/noscript>/i, '');
 if (!base.includes('<div id="root"></div>')) throw new Error('App root missing from built HTML');
 
+// Static pages never start the native app. Avoid preloading both splash wordmarks.
 const staticGuideBase = base
+    .replace(/<div id="native-boot-splash"[\s\S]*?(?=<div id="root">)/, '')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<link\b[^>]*(?:rel="(?:modulepreload|manifest)"|href="https:\/\/fonts\.(?:googleapis|gstatic)\.com[^"]*")[^>]*>/gi, '');
 

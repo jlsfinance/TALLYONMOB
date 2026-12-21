@@ -1,11 +1,11 @@
-import { siteOrigin } from '../config/searchPages.mjs';
+import { siteOrigin, supportEmail } from '../config/searchPages.mjs';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Mail } from 'lucide-react';
 import SEO from '../components/common/SEO';
 import SyncoraBrand from '../components/common/SyncoraBrand';
 import './PrivacyPages.css';
 
-const email = import.meta.env.VITE_SUPPORT_EMAIL || 'lovneetrathi@gmail.com';
+const email = supportEmail;
 const subject = encodeURIComponent('SYNCORA account deletion request');
 const body = encodeURIComponent('Hello,\n\nI would like to request deletion of my SYNCORA TallyOnMobile account and associated data.\n\nRegistered email: \nCompany name (optional): \n\nPlease let me know the verification steps.');
 

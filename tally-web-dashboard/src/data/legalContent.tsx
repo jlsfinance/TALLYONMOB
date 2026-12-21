@@ -1,3 +1,4 @@
+import { supportEmail } from '../config/searchPages.mjs';
 import React from 'react';
 import { Shield, FileText, RefreshCw, Fingerprint, Lock, UserCheck, CreditCard, LogOut, Scale, Activity, Globe, Info, AlertTriangle, Database, Mail, Share2, Building2, Search } from 'lucide-react';
 
@@ -17,7 +18,7 @@ export interface LegalPage {
 
 // Environment-based contact configuration
 const CONFIG = {
-    supportEmail: import.meta.env?.VITE_SUPPORT_EMAIL || 'lovneetrathi@gmail.com',
+    supportEmail,
     supportPhone: import.meta.env?.VITE_SUPPORT_PHONE || '+91 9413821007',
     dpoName: import.meta.env?.VITE_DPO_NAME || 'Lavneet Rathi'
 };

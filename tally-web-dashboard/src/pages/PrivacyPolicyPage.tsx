@@ -1,11 +1,11 @@
-import { siteOrigin } from '../config/searchPages.mjs';
+import { siteOrigin, supportEmail } from '../config/searchPages.mjs';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Database, FileText, LockKeyhole, Mail, ShieldCheck, Trash2 } from 'lucide-react';
 import SEO from '../components/common/SEO';
 import SyncoraBrand from '../components/common/SyncoraBrand';
 import './PrivacyPages.css';
 
-const email = import.meta.env.VITE_SUPPORT_EMAIL || 'lovneetrathi@gmail.com';
+const email = supportEmail;
 
 export default function PrivacyPolicyPage() {
     return <div className="privacy-page">

@@ -1,4 +1,4 @@
-import { siteOrigin } from '../config/searchPages.mjs';
+import { siteOrigin, supportEmail } from '../config/searchPages.mjs';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Mail, Phone, ExternalLink, Menu, X, ChevronRight, BookOpen, Scale } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -99,7 +99,7 @@ export default function LegalTemplatePage() {
                         <div className="p-6 rounded-3xl bg-gradient-to-br from-indigo-500/10 to-cyan-500/10 border border-white/5">
                             <h4 className="text-white font-bold text-sm mb-2">Legal Support</h4>
                             <p className="text-xs text-slate-500 leading-relaxed mb-4">Dedicated desk for Indian statutory compliance queries.</p>
-                            <a href="mailto:lovneetrathi@gmail.com" className="text-xs font-bold text-cyan-400 hover:text-cyan-300 flex items-center gap-2">
+                            <a href={`mailto:${supportEmail}`} className="text-xs font-bold text-cyan-400 hover:text-cyan-300 flex items-center gap-2">
                                 Contact Officer <ExternalLink size={12} />
                             </a>
                         </div>
@@ -213,7 +213,7 @@ export default function LegalTemplatePage() {
                                                 </div>
                                                 <div>
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Official Correspondent</p>
-                                                    <p className="text-white font-bold">{import.meta.env.VITE_SUPPORT_EMAIL || 'lovneetrathi@gmail.com'}</p>
+                                                    <p className="text-white font-bold">{supportEmail}</p>
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-4 group">

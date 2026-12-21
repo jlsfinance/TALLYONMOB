@@ -43,7 +43,7 @@ export default function SyncoraBrand({
                         <img
                             src="/syncora-wordmark.svg"
                             alt="SYNCORA"
-                            style={{ height: wordmarkHeight, width: 'auto' }}
+                            style={{ height: wordmarkHeight, width: wordmarkHeight * 818 / 196 }}
                             className="object-contain object-left"
                         />
                     )}
@@ -51,7 +51,7 @@ export default function SyncoraBrand({
                         <img
                             src="/syncora-wordmark-light.svg"
                             alt="SYNCORA"
-                            style={{ height: wordmarkHeight, width: 'auto' }}
+                            style={{ height: wordmarkHeight, width: wordmarkHeight * 818 / 196 }}
                             className="object-contain object-left"
                         />
                     )}
@@ -60,13 +60,13 @@ export default function SyncoraBrand({
                             <img
                                 src="/syncora-wordmark.svg"
                                 alt="SYNCORA"
-                                style={{ height: wordmarkHeight, width: 'auto' }}
+                                style={{ height: wordmarkHeight, width: wordmarkHeight * 818 / 196 }}
                                 className="dark:hidden object-contain object-left"
                             />
                             <img
                                 src="/syncora-wordmark-light.svg"
                                 alt="SYNCORA"
-                                style={{ height: wordmarkHeight, width: 'auto' }}
+                                style={{ height: wordmarkHeight, width: wordmarkHeight * 818 / 196 }}
                                 className="hidden dark:block object-contain object-left"
                             />
                         </>
