@@ -222,3 +222,11 @@ Edge Function secrets: `npx supabase@latest secrets list` / `secrets set KEY=val
 ## 11. Contact
 
 Admin: **Lavneet Rathi** · +91 94138 21007 · support@tallyonmobile.com
+
+### Monthly Syncora search review
+
+Export query, landing page, impressions and clicks for the last complete month from Google Search Console for tallyonmob.com. In a private working file, keep queries of eight or more words with impressions and zero clicks. Remove names, phone numbers, account details and other identifiers. Keep raw exports out of Git and delete the working file after review.
+
+Group questions by intent and check which page already ranks. Add a visible FAQ with a self-contained 40–60 word answer if a page covers the task. For a distinct task, create one guide with a direct opening answer, verified steps, limitations and two or three relevant related guides. Update the guide directory, route, rewrite and search metadata together. The build generates the sitemap and JSON-LD. Check support, trial, GST and per-account prices against the same facts in llms.txt and any external listings you manage.
+
+From tally-web-dashboard run `npm run build:web`, then `node scripts/audit-public.mjs https://your-preview-host` with an accessible preview. Check the raw HTML and mobile layout. Obtain explicit approval before publishing.

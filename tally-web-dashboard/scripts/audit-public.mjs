@@ -1,6 +1,6 @@
 // Run after build:web, optionally passing a public deployment URL for HTTP checks.
 import {readFile} from 'node:fs/promises';
-import {searchPages, siteOrigin, pageFaqs} from '../src/config/searchPages.mjs';
+import {searchPages, siteOrigin, pageFaqs, homepageFaqs, pricingLine, supportEmail} from '../src/config/searchPages.mjs';
 import {guideDirectory} from '../src/config/guideDirectory.mjs';
 const host = process.argv[2] && new URL(process.argv[2]);
 const {rewrites} = JSON.parse(await readFile('vercel.json','utf8'));
@@ -24,7 +24,8 @@ async function read(path, expected = 200) {
 const robots = await read('/robots.txt');
 check(robots.includes('Sitemap: '+siteOrigin+'/sitemap.xml') &&
   robots.match(/^Disallow:.+$/gm)?.every(s => s.trim() === 'Disallow: /api/'), 'robots policy');
-await read('/llms.txt');
+const facts = await read('/llms.txt');
+check(facts.includes(pricingLine) && facts.includes(supportEmail),'LLM facts');
 const missing = await read('/guides/definitely-missing-check', 404);
 for (const p of ['/','/pricing','/features','/guides']) check(missing.includes('href="'+p+'"'), 'Missing 404 link '+p);
 await read('/this-path-does-not-exist-8439', 404);
@@ -73,7 +74,7 @@ for (const p of new Set(paths)) {
     const [title, description] = searchPages[p];
     check(body.includes('<title>'+title+'</title>') && body.includes('name="description" content="'+description+'"'), 'Metadata '+p);
   }
-  if (['/','/features','/resources'].includes(p))
+  if (['/','/pricing','/features','/resources'].includes(p))
     for (const target of links(guideDirectory)) check(outgoing.includes(target),p+' missing '+target);
   if (p==='/guides') {
     const schema = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
@@ -81,7 +82,29 @@ for (const p of new Set(paths)) {
     const guides = paths.filter(path=>path.startsWith('/guides/'));
     check(listed.length===guides.length && guides.every(path=>listed.some(item=>item.url===siteOrigin+path)),'Guide directory schema');
   }
+  const words = s => s.trim().split(/\s+/).length;
+  const concise = s => words(s)>=40 && words(s)<=60;
+  const expectedFaq = p==='/' ? homepageFaqs : pageFaqs[p];
+  for (const {question,answer} of expectedFaq || []) {
+    check(body.includes(question) && body.includes(answer) && concise(answer),'FAQ copy '+p+' '+question);
+  }
+  if (p==='/') check(!/100\+?\s+reviews/i.test(body),'Unsupported review count');
+  if (p==='/pricing') {
+    check(pageTitle==='Tally Mobile App Price — ₹159/month, 90-Day Free Trial | Syncora','Pricing title');
+    check(description==='Syncora Tally mobile app price: ₹159/month, ₹599/6 months, ₹999/year + GST per account. Start with a 90-day free trial, no card needed. TallyPrime & ERP 9 on mobile and web.','Pricing description');
+    check(body.includes(pricingLine) && body.includes(supportEmail),'Pricing facts');
+  }
+  if (p==='/guides/tally-voucher-entry-on-mobile')
+    check(pageTitle==='Tally Voucher Entry on Mobile — Sales, Purchase & Receipt | Syncora' && body.includes('<h1>Tally voucher entry on mobile</h1>'),'Voucher metadata');
+  if (p==='/guides/tally-on-mobile-reddit')
+    check(pageTitle==='Tally on Mobile — What Reddit Users Ask, Answered | Syncora' && body.includes('<h1>Tally on mobile: the questions Reddit asks, answered honestly</h1>'),'Reddit metadata');
   if (!p.startsWith('/guides/')) continue;
+  const intro = body.match(/<\/h1>\s*<p[^>]*>([^<]+)/)?.[1] || '';
+  check(concise(intro), 'Intro '+p+' '+words(intro));
+  check(body.includes(pricingLine) && body.includes('Start the 90-day free trial'),'Guide facts '+p);
+  const siblings = new Set(outgoing.filter(u=>u.startsWith('/guides/') && u!==p));
+  check([2,3].includes(siblings.size),'Sibling count '+p+' '+siblings.size);
+  check(!/>\s*click here\s*<\/a>/i.test(body),'Anchor text '+p);
   for (const target of ['/','/features','/pricing','/guides']) check(outgoing.includes(target),p+' missing '+target);
   const nodes = [...html.matchAll(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
     .flatMap(m => JSON.parse(m[1])['@graph'] || []);
@@ -92,6 +115,8 @@ for (const p of new Set(paths)) {
   check(faq?.length===pageFaqs[p]?.length && faq?.every(n=>n['@type']==='Question' &&
     n.acceptedAnswer['@type']==='Answer' && body.includes(n.name) && body.includes(n.acceptedAnswer.text)), 'FAQ '+p);
 }
+const reddit = '/guides/tally-on-mobile-reddit';
+check([2,3].includes(paths.filter(p=>p.startsWith('/guides/') && p!==reddit && graph.get(p).includes(reddit)).length),'Reddit incoming links');
 let seen = new Set(['/']);
 for(let i=0;i<3;i++) seen = new Set([...seen,...[...seen].flatMap(p=>graph.get(p)||[])]);
 for(const path of paths) check(seen.has(path),'Beyond three clicks '+path);

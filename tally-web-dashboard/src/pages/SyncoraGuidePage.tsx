@@ -2,7 +2,7 @@ import { ArrowRight, BookOpen, Download } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import PublicPageLayout from '../components/common/PublicPageLayout';
 import { APP_INFO } from '../config/appInfo';
-import { pageFaqs } from '../config/searchPages.mjs';
+import { pageFaqs, pricingLine } from '../config/searchPages.mjs';
 
 interface GuideSection {
   title: string;
@@ -20,10 +20,24 @@ interface GuideEntry {
   description: string;
   sections: GuideSection[];
   table?: GuideTable;
+  recommendation?: string;
   extraLinks?: Array<{ to: string; label: string }>;
 }
 
 const guides: Record<string, GuideEntry> = {
+  '/guides/tally-on-mobile-reddit': {
+    title: 'Tally on mobile: the questions Reddit asks, answered honestly',
+    description: 'You can check Tally balances, stock and vouchers on a phone using Syncora while Tally runs on Windows. Syncora is an independent companion. These are our answers to common buying questions, paraphrased for this guide. They are not Reddit quotes, reviews or endorsements.',
+    sections: [{
+      title: 'When would we choose remote desktop instead?',
+      text: 'If your accountant needs every desktop menu or a custom Tally add-on, test remote access to the office PC. For a collection call, we would first try a synced ledger. Compare one invoice, one receipt and the closing balance before deciding which workflow fits.',
+    }],
+    extraLinks: [
+      {to:'/guides/tallyprime-setup',label:'Connect TallyPrime on Windows'},
+      {to:'/guides/tally-erp-9-on-mobile',label:'Check Tally.ERP 9 compatibility'},
+      {to:'/guides/tally-voucher-entry-on-mobile',label:'Enter and reconcile a voucher'},
+    ],
+  },
   "/guides/tally-voucher-entry-on-mobile": {
     "title": "Tally voucher entry on mobile",
     "description": "To enter a sales voucher in Tally from your mobile, open your company in Syncora, choose Sales, select the party and item, check GST and save. Send the voucher through the Windows connector, then match the amount and party in Tally’s Day Book.",
@@ -38,7 +52,7 @@ const guides: Record<string, GuideEntry> = {
       },
       {
         "title": "When does it reach Tally?",
-        "text": "Syncora uses the connector so your accountant can reconcile one set of books in Tally. A mobile save alone does not confirm posting. Keep the company open in Tally and the connector connected while sending."
+        "text": "We recommend using the connector instead of keeping a parallel ledger. Your accountant can reconcile one set of books in Tally. A mobile save alone does not confirm posting. Keep the company open in Tally and the connector connected while sending."
       },
       {
         "title": "How do I check Day Book?",
@@ -50,6 +64,7 @@ const guides: Record<string, GuideEntry> = {
       }
     ],
     "extraLinks": [
+      { "to": "/guides/tally-on-mobile-reddit", "label": "Tally on mobile and Reddit buyer questions" },
       {
         "to": "/guides/tally-day-book-on-mobile",
         "label": "How do I check Tally Day Book on mobile?"
@@ -73,6 +88,7 @@ const guides: Record<string, GuideEntry> = {
         "text": "We recommend comparing sales and receipts separately. A credit sale increases billing without adding cash to the till."
       }
     ],
+    "recommendation": "For a shift handover, compare the last sale and last receipt separately. A matching sales total can hide a missing receipt.",
     "extraLinks": [
       {
         "to": "/guides/tally-voucher-entry-on-mobile",
@@ -93,6 +109,7 @@ const guides: Record<string, GuideEntry> = {
         "text": "Use the closing balance for the agreed date. We recommend reading it with the party’s recent transactions so an advance is visible before you discuss the next payment."
       }
     ],
+    "recommendation": "When a customer disputes a balance, share the opening balance and the entries for the disputed period. A screenshot of the final number gives them little to reconcile.",
     "extraLinks": [
       {
         "to": "/guides/tally-outstanding-on-mobile",
@@ -117,6 +134,7 @@ const guides: Record<string, GuideEntry> = {
         "text": "Read payables separately. Compare due dates with available funds and confirm any recent bank transfer against the supplier ledger."
       }
     ],
+    "recommendation": "We would start a collection call with the oldest undisputed invoice. A large total can include bills that are still within credit terms.",
     "extraLinks": [
       {
         "to": "/guides/tally-ledger-on-mobile",
@@ -141,6 +159,7 @@ const guides: Record<string, GuideEntry> = {
         "text": "If a customer reports a transfer, check the bank entry and bill allocation with your accountant first."
       }
     ],
+    "recommendation": "If a customer sends a payment screenshot, pause the reminder and reconcile the bank receipt first. A second request for a paid bill costs more trust than a short delay.",
     "extraLinks": [
       {
         "to": "/guides/tally-outstanding-on-mobile",
@@ -165,6 +184,7 @@ const guides: Record<string, GuideEntry> = {
         "text": "Compare the same item, date and unit in Tally. Check whether the latest inward delivery has a purchase voucher."
       }
     ],
+    "recommendation": "Use synced stock as a starting point for a promise. Confirm reservations and dispatches with the warehouse before agreeing to deliver the last units.",
     "extraLinks": [
       {
         "to": "/guides/tally-voucher-entry-on-mobile",
@@ -189,6 +209,7 @@ const guides: Record<string, GuideEntry> = {
         "text": "We recommend checking credit notes and backdated corrections in Tally before signing off on a month. Sync again after corrections."
       }
     ],
+    "recommendation": "We use mobile GST figures to spot differences. Before filing, compare the source vouchers and portal data with your accountant, especially after a credit note.",
     "extraLinks": [
       {
         "to": "/guides/tally-voucher-entry-on-mobile",
@@ -213,7 +234,9 @@ const guides: Record<string, GuideEntry> = {
         "text": "TallyPrime runs on Windows. The phone displays the synced company through Syncora. Keep the connector available for updates."
       }
     ],
+    "recommendation": "For the first sync, choose one familiar company and reconcile a recent voucher before connecting the others. A successful connection alone cannot tell you whether you selected the right books.",
     "extraLinks": [
+      { "to": "/guides/tally-on-mobile-reddit", "label": "Tally on mobile and Reddit buyer questions" },
       {
         "to": "/guides/tally-ledger-on-mobile",
         "label": "How do I check a party balance in Tally on mobile?"
@@ -237,7 +260,9 @@ const guides: Record<string, GuideEntry> = {
         "text": "Compare the last voucher date and closing balance for a familiar supplier. A matching name alone can lead you to an older copy."
       }
     ],
+    "recommendation": "If your immediate goal is checking balances, try the existing ERP 9 company first. Test write-back separately with a sample voucher before deciding whether you need a migration.",
     "extraLinks": [
+      { "to": "/guides/tally-on-mobile-reddit", "label": "Tally on mobile and Reddit buyer questions" },
       {
         "to": "/guides/tally-ledger-on-mobile",
         "label": "How do I check a party balance in Tally on mobile?"
@@ -266,8 +291,8 @@ const guides: Record<string, GuideEntry> = {
     ],
   },
   '/guides/tally-sync-troubleshooting': {
-    title: 'Troubleshoot TallyPrime Sync, Error 6000 & MAV in Syncora',
-    description: 'Fix missing companies, Error Code 6000 connection failures, Memory Access Violation (MAV) crashes, USB path switches, and stale dashboard figures.',
+    title: "Why is my Tally company missing or out of date on mobile?",
+    description: "Open the correct company in Tally on Windows, confirm the financial year and check the connector’s last successful sync. If a voucher is missing, match its date and reference in Day Book first. We recommend checking the source before reinstalling anything.",
     sections: [
       { title: '1. Check the open company and financial year', text: 'Compare the company loaded in TallyPrime with the active company in Syncora. Verify the financial year and Day Book date range first, because a date filter often hides valid entries.' },
       { title: '2. Fix Error Code 6000 & Tally ODBC Port 9000 connection issues', text: 'If Tally shows Error Code 6000 or Syncora Connector cannot reach Tally over localhost:9000, confirm TallyPrime is running on the same Windows PC with the company open. Open F1 Help -> Settings -> Connectivity and enable Tally ODBC Server on Port 9000 (make sure no conflicting process occupies port 9000).' },
@@ -277,14 +302,16 @@ const guides: Record<string, GuideEntry> = {
       { title: '6. Share details with support (without credentials)', text: 'Include the connector version, company name, last successful sync timestamp, and exact error text. Never include passwords, OTPs, or access tokens in screenshots.' },
     ],
     extraLinks: [
+      { to: '/guides/tallyprime-setup', label: "Set up TallyPrime on mobile" },
+      { to: '/guides/tally-day-book-on-mobile', label: "Match a voucher in Day Book" },
       { to: '/resources/enable-tally-odbc-port-9000', label: 'How to enable Tally ODBC Port 9000' },
       { to: 'https://help.tallysolutions.com/memory-access-violation-errors/', label: 'TallyHelp guidance for MAV errors' },
       { to: '/resources/tally-memory-access-violation-fix', label: 'Fix TallyPrime Memory Access Violation (MAV)' },
     ],
   },
   '/guides/tally-whatsapp-automation': {
-    title: 'Tally WhatsApp Automation & Auto Bill PDFs',
-    description: 'Automatically send Sales invoices, Receipts, Payments, and Credit Notes on WhatsApp from TallyPrime & Tally.ERP 9, plus daily 8 PM owner summaries.',
+    title: "How do I send Tally invoice PDFs automatically on WhatsApp?",
+    description: "Pair WhatsApp in the Syncora Windows connector, choose the voucher types and check the destination numbers. Send a sample invoice to a number you control before enabling automatic delivery. We recommend reviewing individual bills manually when different branches of a customer share a ledger.",
     sections: [
       { title: 'Choose which PDFs to send', text: 'In the Windows connector, check the WhatsApp connection, enabled voucher types and recipients. An owner copy goes to the linked number. For customer delivery, enable party sending and verify the mobile number on the matching ledger.' },
       { title: 'Daily 8 PM closing business summary', text: 'When scheduled, owners receive an automated evening WhatsApp digest covering day sales, receipts collected, purchases, payments made, cash/bank snapshot, and key outstandings without opening a laptop.' },
@@ -292,13 +319,15 @@ const guides: Record<string, GuideEntry> = {
       { title: 'Manual or reminder follow-ups from mobile', text: 'Trigger payment reminders and share customer ledger PDFs directly from your phone dashboard when following up on overdue bills.' },
     ],
     extraLinks: [
+      { to: '/guides/tally-invoice-pdf-on-mobile', label: "Share one invoice manually" },
+      { to: '/guides/tally-payment-reminder', label: "Follow up on unpaid invoices" },
       { to: '/guides/tallyprime-setup', label: 'Install Windows Connector & pair WhatsApp' },
       { to: '/pricing', label: 'View plans (90-day trial included)' },
     ],
   },
   '/guides/tally-reports-on-mobile': {
-    title: 'Tally P&L, Balance Sheet & Trial Balance on Mobile',
-    description: 'Check period-accurate Profit & Loss, Balance Sheet, Trial Balance, full-range Day Book, party aging, and GST summaries from TallyPrime anywhere.',
+    title: "How do I check Tally profit and loss on mobile?",
+    description: "Choose the synced company in Syncora, open Profit and Loss and set the same start and end dates as in Tally. Compare sales, purchases and expenses before relying on net profit. We recommend reconciling one completed period before using a current estimate.",
     sections: [
       { title: 'Period-accurate financial statements for any FY', text: 'Unlike tools that only show today’s closing balance even when you select a past financial year, Syncora computes period movement from voucher ledger entries anchored cleanly to opening balances so FY 2024-25 and mid-year views stay accurate.' },
       { title: 'Complete Trial Balance & Group Drill-Down', text: 'Inspect opening balance, period debit/credit totals, and closing balance across primary groups and individual ledgers — essential for CA reviews, audits, and tax finalization.' },
@@ -306,6 +335,8 @@ const guides: Record<string, GuideEntry> = {
       { title: 'Receivables/Payables aging and GST summaries', text: 'Track FIFO overdue customer bills, supplier payables, stock item valuations, and GST register summaries directly from the dashboard.' },
     ],
     extraLinks: [
+      { to: '/guides/tally-gst-report-on-mobile', label: "Reconcile the GST report" },
+      { to: '/guides/tally-day-book-on-mobile', label: "Match a voucher in Day Book" },
       { to: '/for-accountants', label: 'Syncora workflow for CAs & accountants' },
       { to: '/guides/tally-ledger-on-mobile', label: 'Download party ledger PDFs' },
     ],
@@ -325,8 +356,8 @@ const guides: Record<string, GuideEntry> = {
     ],
   },
   '/guides/tally-invoice-pdf-on-mobile': {
-    title: "How to share a Tally invoice PDF on WhatsApp",
-    description: "Use Syncora on Android or the web to send a single invoice, with an optional UPI QR code. Start with a sample bill to check the layout.",
+    title: "How do I share a Tally invoice PDF on WhatsApp?",
+    description: "Open the sales voucher in Syncora, preview the invoice PDF and check the buyer, tax and amount. Choose the fields to include, then share the PDF through WhatsApp. We recommend sending a ledger statement instead when a customer needs the total across several invoices.",
     sections: [
       {
         title: "1. Find the right sales voucher",
@@ -350,6 +381,8 @@ const guides: Record<string, GuideEntry> = {
       }
     ],
     extraLinks: [
+      { to: '/guides/tally-ledger-on-mobile', label: "Check the closing party balance" },
+      { to: '/guides/tally-whatsapp-automation', label: "Set up automatic invoice delivery" },
       {
         to: "/resources/check-customer-ledger-pdf-before-sending",
         label: "Check a statement before sending"
@@ -358,7 +391,7 @@ const guides: Record<string, GuideEntry> = {
   },
   '/guides/tally-mobile-hindi': {
     title: "मोबाइल पर Tally का डेटा कैसे देखें?",
-    description: "दुकान से बाहर हैं और ग्राहक ने पिछला हिसाब माँगा है? Syncora में आप फोन से पार्टी का लेजर देख सकते हैं और बिल की PDF भेज सकते हैं। Tally आपके Windows कंप्यूटर पर चलता रहता है।",
+    description: "Windows कंप्यूटर पर Tally में अपनी कंपनी खोलें। Syncora Connector में उसी कंपनी को सिंक करें। फोन पर उसी खाते से लॉगिन करके पार्टी का लेजर या स्टॉक देखें। हमारी सलाह है कि ग्राहक को बकाया बताने से पहले आखिरी रसीद और सिंक का समय ज़रूर जाँचें।",
     sections: [
       {
         title: "पहली बार कंपनी कैसे जोड़ें",
@@ -378,6 +411,8 @@ const guides: Record<string, GuideEntry> = {
       }
     ],
     extraLinks: [
+      { to: '/guides/tallyprime-setup', label: "Set up TallyPrime on mobile" },
+      { to: '/guides/tally-ledger-on-mobile', label: "Check the closing party balance" },
       {
         to: "/#try",
         label: "बिना लॉगिन डेमो देखें"
@@ -402,7 +437,7 @@ const guides: Record<string, GuideEntry> = {
         ],
         [
           "Billing",
-          "Per account, from ₹159 a month plus GST",
+          "Per account, see plans below",
           "Three plans. Check the reports included in each tier."
         ],
         [
@@ -456,7 +491,7 @@ const guides: Record<string, GuideEntry> = {
         ],
         [
           "Billing",
-          "Per account, from ₹159 a month plus GST",
+          "Per account, see plans below",
           "Business plan priced per device"
         ],
         [
@@ -536,9 +571,20 @@ export default function SyncoraGuidePage() {
         {guide.sections.map((section) => (
           <section key={section.title} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
             <h2 className="text-xl font-bold">{section.title}</h2>
-            <p className="mt-2 text-sm leading-7 text-[var(--on-surface-variant)]">{section.text}</p>
+            {section.text.startsWith('1. ') ? (
+              <ol className="mt-3 list-decimal pl-5 space-y-2 text-sm leading-7">
+                {section.text.split(/(?:^| )\d+\. /).filter(Boolean).map(step => <li key={step}>{step}</li>)}
+              </ol>
+            ) : <p className="mt-2 text-sm leading-7 text-[var(--on-surface-variant)]">{section.text}</p>}
           </section>
         ))}
+
+        {guide.recommendation && (
+          <section className="border-l-2 border-[var(--primary)] pl-5">
+            <h2 className="font-semibold">Syncora’s recommendation</h2>
+            <p className="mt-2 leading-7">{guide.recommendation}</p>
+          </section>
+        )}
 
         {faqs.length > 0 && (
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-4">
@@ -554,8 +600,8 @@ export default function SyncoraGuidePage() {
 
         <section className="rounded-2xl border border-[var(--primary)]/30 bg-[var(--primary)]/5 p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold">{hindi ? '90 दिन मुफ्त आज़माएँ' : 'Start the 90-day free trial'}</h2>
-            <p className="mt-1 text-sm text-[var(--on-surface-variant)]">{hindi ? 'इसके बाद प्लान ₹159 प्रति माह प्रति खाते से शुरू होते हैं। GST अलग से लगेगा।' : '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.'}</p>
+            <h2 className="text-lg font-bold">Start the 90-day free trial</h2>
+            <p className="mt-1 text-sm text-[var(--on-surface-variant)]">{pricingLine}</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link to="/login" className="inline-flex items-center gap-2 rounded-xl bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white">
@@ -574,7 +620,6 @@ export default function SyncoraGuidePage() {
           {!guide.extraLinks?.some(item => item.to === "/#try") && <a href="/#try">Try the interactive demo</a>}
           <a href="/">Syncora home</a>
           <a href="/features">Explore Syncora features</a>
-          {!guide.extraLinks?.some(item => item.to.startsWith('/guides/')) && Object.entries(guides).filter(([url]) => url !== path && url.startsWith('/guides/')).slice(0, 3).map(([url, page]) => <Link key={url} to={url}>{page.title}</Link>)}
           <a href="/resources">All TallyPrime resources</a>
           <Link to="/pricing">Plans and trial</Link>
           <Link to="/contact">Request a demo or contact support</Link>

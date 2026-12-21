@@ -1,5 +1,6 @@
 ﻿import type { ReactNode } from 'react';
 import { ArrowLeft, ExternalLink, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { getSearchPage } from '../../config/searchPages.mjs';
 import SEO from './SEO';
 import SafeLink from './SafeLink';
 import SyncoraBrand from './SyncoraBrand';
@@ -41,11 +42,14 @@ export default function PublicPageLayout({
     children,
     actions,
 }: PublicPageLayoutProps) {
+    const metadata = getSearchPage(canonicalPath);
+    const links = canonicalPath.startsWith('/guides/')
+        ? quickLinks.filter(link => !link.to.startsWith('/guides/')) : quickLinks;
     return (
         <div className="pf-page">
             <SEO
-                title={`${title} | ${APP_INFO.name}`}
-                description={description}
+                title={metadata?.title || `${title} | ${APP_INFO.name}`}
+                description={metadata?.description || description}
                 canonical={getPublicUrl(canonicalPath)}
             />
 
@@ -117,7 +121,7 @@ export default function PublicPageLayout({
                     {APP_INFO.name} trust pages cover privacy, refunds, support, security posture, and account deletion handling.
                 </p>
                 <nav aria-label="Trust pages">
-                    {quickLinks.map((link) => (
+                    {links.map((link) => (
                         <SafeLink key={`${link.to}-footer`} to={link.to}>
                             {link.label}
                         </SafeLink>

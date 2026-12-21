@@ -76,7 +76,7 @@ function related(name, rows, index){
 export function publicExtras(){
     const pages=[
         page('/guides','Tally on Mobile Guides | Syncora','Connect TallyPrime or Tally.ERP 9 to your phone, find vouchers, check GST and stock reports or follow up on overdue invoices with Syncora.',guideIndex+
-            '<h2>More Tally guides</h2>'+Object.entries(searchPages).filter(([path])=>path.startsWith('/guides/') && !guideDirectory.includes('"'+path+'"')).map(([path,[title]])=>'<p>'+link(path,title)+'</p>').join('')),
+            Object.entries(searchPages).filter(([path])=>path.startsWith('/guides/') && !guideDirectory.includes('"'+path+'"')).map(([path,[title]])=>'<p>'+link(path,title)+'</p>').join('')),
         page('/reviews','Tally on Mobile | Syncora Feature Walkthroughs','Explore Syncora for TallyPrime and Tally.ERP 9 with practical walkthroughs of party ledgers, invoice PDFs, stock, GST, WhatsApp reminders and sync.',reviewsContent()+'<script type="module" src="/learn/reviews.js"></script>'),
         page('/live-demo','Tally Mobile App Demo | Try Syncora Without Login','Explore 4,128 sample vouchers and 204 parties across four financial years. Open ledgers, view stock, check reports and print an invoice without signing in.',
             work('Opening read-only demo…')+'<div class="more">'+media('dashboard')+'<p>This training company uses anonymous labels, sample document references and illustrative balances. No changes are sent to Tally. For statement dates, choose a financial year in the ledger.</p></div>','demo'),

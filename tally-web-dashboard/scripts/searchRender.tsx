@@ -1,3 +1,4 @@
+import PricingQuestions from '../src/components/common/PricingQuestions';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { Link } from 'react-router-dom';
 import { StaticRouter } from 'react-router-dom/server.js';
@@ -13,7 +14,6 @@ import SecurityPage from '../src/pages/SecurityPage';
 import TrustCenterPage from '../src/pages/TrustCenterPage';
 import AccountDeletionPage from '../src/pages/AccountDeletionPage';
 import PublicPricingIntro from '../src/components/common/PublicPricingIntro';
-import { pageFaqs } from '../src/config/searchPages.mjs';
 import { APP_INFO } from '../src/config/appInfo';
 
 const pages = {
@@ -32,6 +32,7 @@ const pages = {
     '/guides/tally-sync-troubleshooting': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tallyprime-setup': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-voucher-entry-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/guides/tally-on-mobile-reddit': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-day-book-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-payment-reminder': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-gst-report-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
@@ -57,7 +58,6 @@ const pricingTiers = [
 ];
 
 function PricingPreview() {
-    const pricingFaqs = pageFaqs['/pricing'] || [];
     return (
         <main className="subscription-page">
             <div className="subscription-wrap">
@@ -107,18 +107,7 @@ function PricingPreview() {
                     <p>One account connects the TallyPrime or Tally.ERP 9 companies you sync from the Windows connector over port 9000. Reading reports does not change Tally. Sending vouchers or updating a party phone number can write back through the connector.</p>
                 </section>
 
-                {pricingFaqs.length > 0 && (
-                    <section>
-                        <h2>Pricing FAQs</h2>
-                        {pricingFaqs.map((faq) => (
-                            <div key={faq.question}>
-                                <h3>{faq.question}</h3>
-                                <p>{faq.answer}</p>
-                            </div>
-                        ))}
-                    </section>
-                )}
-
+                <PricingQuestions />
                 <p>
                     <Link to="/guides/tallyprime-setup">Connect TallyPrime first</Link> ·{' '}
                     <Link to="/guides/tally-whatsapp-automation">WhatsApp automation</Link> ·{' '}

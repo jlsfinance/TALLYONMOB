@@ -1,5 +1,6 @@
+import PricingQuestions from '../components/common/PricingQuestions';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Clock, CreditCard, RefreshCw, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { useLicenseGate } from '@/contexts/LicenseGateContext';
 import { formatPlanPrice } from '@/config/subscriptionPlans';
@@ -12,6 +13,7 @@ import SyncoraBrand from '../components/common/SyncoraBrand';
 import './SubscriptionPage.css';
 
 export default function SubscriptionPage() {
+    const publicPricing = useLocation().pathname === '/pricing';
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const { license, isLoading, licenseError, refresh } = useLicenseGate();
@@ -117,7 +119,7 @@ export default function SubscriptionPage() {
                 <section aria-label="My subscription" className={`subscription-status ${active ? 'has-active-plan' : ''}`}>
                     <div className="subscription-status-icon"><ShieldCheck size={22} /></div>
                     <div className="subscription-status-copy">
-                        <h1>My subscription</h1>
+                        <h1>{publicPricing ? 'Syncora Pricing & 90-Day Free Trial' : 'My subscription'}</h1>
                         <p>{authLoading || isLoading ? 'Checking subscription…' : !user?.id ? 'Sign in to view your plan' : licenseError || (active ? license.planName || (license.status === 'trial' ? 'Trial' : 'Active subscription') : license.status === 'expired' ? 'Your subscription has expired' : license.status === 'blocked' ? 'Account blocked — contact support' : license.status === 'suspended' ? 'Account suspended — contact support' : license.status === 'unknown' ? 'Status unavailable' : license.status === 'revoked' ? 'Subscription revoked' : 'No active plan')}</p>
                         {!authLoading && !isLoading && active && license.expiryDate
                             ? <div className="subscription-status-meta"><span className="subscription-active-pill">{license.status === 'trial' ? 'Trial' : 'Active'}</span><span>Until {new Date(license.expiryDate).toLocaleDateString('en-IN')}</span><span>{Math.max(0, license.daysLeft).toLocaleString('en-IN')} days left</span></div>
@@ -176,6 +178,7 @@ export default function SubscriptionPage() {
                     <button type="button" aria-label="Next plan" disabled={visiblePlan === plans.length - 1} onClick={() => carouselRef.current?.children[visiblePlan + 1]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' })}><ChevronRight size={18} /></button>
                 </nav>}
                 <aside className="subscription-note"><CreditCard size={18} /><p><strong>{availability.data?.enabled ? 'Secure online payment.' : 'Online payments are being configured.'}</strong> Your subscription activates only after payment is verified.</p></aside>
+                {publicPricing && <PricingQuestions />}
                 <footer className="subscription-footer"><span>Need a hand choosing?</span><Link to="/support">Get in touch <ArrowRight size={14} /></Link></footer>
             </div>
 

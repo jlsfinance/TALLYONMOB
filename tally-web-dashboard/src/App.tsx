@@ -392,6 +392,7 @@ function AppContent() {
                 <Route path="/guides/tally-sync-troubleshooting" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tallyprime-setup" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-voucher-entry-on-mobile" element={<SyncoraGuidePage />} />
+                <Route path="/guides/tally-on-mobile-reddit" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-day-book-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-payment-reminder" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-gst-report-on-mobile" element={<SyncoraGuidePage />} />

@@ -1,9 +1,16 @@
 export const siteOrigin = 'https://tallyonmob.com';
 export const socialImage = siteOrigin + '/syncora-social.png';
 
+export const pricingLine = '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.';
+export const supportEmail = 'support@tallyonmob.com';
+
 export const searchPages = {
+  '/guides/tally-on-mobile-reddit': [
+    'Tally on Mobile — What Reddit Users Ask, Answered | Syncora',
+    'Can you run Tally on a phone? Compare mobile access, TallyPrime and ERP 9 compatibility, voucher entry, pricing and data access in Syncora.',
+  ],
   "/guides/tally-voucher-entry-on-mobile": [
-    "Tally Voucher Entry on Mobile | Sales, Purchases & Receipts",
+    "Tally Voucher Entry on Mobile — Sales, Purchase & Receipt | Syncora",
     "Enter sales, purchase and receipt vouchers on your phone. Check GST, sync through the Windows connector and verify the entry in Tally Day Book.",
   ],
   "/guides/tally-day-book-on-mobile": [
@@ -60,7 +67,7 @@ export const searchPages = {
   ],
   '/pricing': [
     "Tally Mobile App Price — ₹159/month, 90-Day Free Trial | Syncora",
-    "Compare Syncora plans for TallyPrime and ERP 9. Try 90 days free, then pay ₹159 for 30 days, ₹599 for 180 days or ₹999 for a year, plus GST.",
+    "Syncora Tally mobile app price: ₹159/month, ₹599/6 months, ₹999/year + GST per account. Start with a 90-day free trial, no card needed. TallyPrime & ERP 9 on mobile and web.",
   ],
   '/guides/tally-whatsapp-automation': [
     'Tally WhatsApp Automation & Auto Bill PDFs | Syncora',
@@ -131,43 +138,50 @@ export function getSearchPage(pathname) {
 export const homepageFaqs = [
   {
     question: 'What is Syncora and how does it work with TallyPrime?',
-    answer: 'Syncora is an independent Tally mobile app and web dashboard. Its Windows connector copies data from your selected TallyPrime or Tally.ERP 9 company to Syncora. You can review sales, stock and party balances on Android or in a browser.',
+    answer: 'Syncora is an independent Tally mobile app and web dashboard. Its Windows connector copies data from your selected TallyPrime or Tally.ERP 9 company to Syncora. You can review sales, stock and party balances on Android or in a browser. The last sync time tells you how current the figures are.',
   },
   {
     question: 'Can I check Tally balances when the office PC is off?',
-    answer: 'With internet access you can view the last data synced to Syncora. For fresh figures, turn on the accounting PC, open the company in Tally and run the connector. Check the last successful sync before quoting a balance.',
+    answer: 'With internet access you can view the last data synced to Syncora. For fresh figures, turn on the accounting PC, open the company in Tally and run the connector. Check the last successful sync before quoting a balance. Compare the latest receipt in Tally before chasing a payment.',
   },
   {
     question: 'Can I add a UPI QR code to a Tally sales invoice?',
-    answer: 'Yes. A billing manager can add the company UPI ID in Company Payment Settings. Open a sales invoice, choose PDF fields and turn on Show UPI QR to include the invoice amount in the code.',
+    answer: 'Yes. A billing manager can add the company UPI ID in Company Payment Settings. Open a sales invoice, choose PDF fields and turn on Show UPI QR to include the invoice amount in the code. Check the payee and total using a sample invoice first.',
   },
   {
     question: 'How do I access Tally on my mobile phone?',
-    answer: 'Install the Syncora Windows connector on your Tally computer, open the company and run the first sync. Sign in with the same account on Android or in a browser to view your dashboard.',
+    answer: 'Install the Syncora Windows connector on your Tally computer, open the company and run the first sync. Sign in with the same account on Android or in a browser to view your dashboard. Compare one recent voucher with the original Day Book entry.',
   },
   {
     question: 'Does Syncora work with both TallyPrime and Tally.ERP 9?',
-    answer: 'Yes. Syncora works alongside both TallyPrime and Tally.ERP 9, including single-user and multi-user setups.',
+    answer: 'Yes. Syncora works alongside both TallyPrime and Tally.ERP 9, including single-user and multi-user setups. Keep the company open on the Windows PC while you sync. Test a familiar party ledger in the installed release before depending on the connection for daily work or mobile entry.',
   },
   {
     question: 'Does viewing a report change my Tally books?',
-    answer: 'No. Viewing synced reports and ledgers does not edit Tally. Separate actions, such as sending a voucher or updating a party phone number, can write back through the Windows connector.',
+    answer: 'No. Viewing synced reports and ledgers does not edit Tally. Separate actions, such as sending a voucher or updating a party phone number, can write back through the Windows connector. Check the company and voucher reference before approving a change to the original books.',
   },
   {
     question: 'Can Syncora send automatic WhatsApp bill PDFs and daily reports?',
-    answer: 'Yes. Configure WhatsApp delivery in the Windows connector to send voucher PDFs to selected recipients and daily business summaries to the owner.',
+    answer: 'Yes. Configure WhatsApp delivery in the Windows connector to send voucher PDFs to selected recipients and daily business summaries to the owner. Start with a test invoice for your own number. Check the company, document type and destination before enabling delivery to customers.',
   },
   {
     question: 'Does Syncora support Tally data stored on a USB pen drive?',
-    answer: 'Yes. Syncora tracks the active company folder open in Tally and handles USB pen drive data paths safely so vouchers stay accurate when folders switch.',
+    answer: 'Yes. Syncora tracks the active company folder open in Tally and handles USB pen drive data paths safely so vouchers stay accurate when folders switch. Check the company name and confirm the latest voucher after changing drives before sending statements or recording new entries.',
   },
   {
     question: 'How much does Syncora cost and is there a free trial?',
-    answer: 'New Syncora accounts receive a full 90-day free trial, with paid plans starting at ₹159 for 30 days, ₹599 for 6 months, and ₹999 per year (plus 18% GST) per account.',
+    answer: `Syncora offers a ${pricingLine} Try the connector with your own company, check a statement and compare a month of Day Book entries before choosing a paid plan.`,
   },
 ];
 
 export const pageFaqs = {
+  '/guides/tally-on-mobile-reddit': [
+    { question: "Is there a genuine Tally mobile app?", answer: `Syncora is an independent companion for Tally. It shows data synced from your company on a Windows computer. If you need the full Tally desktop interface on your phone, evaluate remote desktop access instead. For a quick balance check, start by comparing one ledger on both screens.` },
+    { question: "Does Syncora work with TallyPrime and Tally ERP 9?", answer: `Both TallyPrime and Tally.ERP 9 can supply company data to Syncora through the Windows connector. Open the company, run a sync and check the last successful update. Before relying on voucher entry, test the required voucher type and permissions with your specific Tally release.` },
+    { question: "Can I enter Tally vouchers from my phone?", answer: `You can prepare supported vouchers in Syncora, including sales, purchases and receipts. Check the party, amount and tax before saving. The Windows connector must send the voucher back to the open Tally company. Confirm its reference in Day Book before attempting to submit it again.` },
+    { question: "What does Tally on mobile cost with Syncora?", answer: `Syncora pricing applies to each account. ${pricingLine} Use that time to reconcile a full month of transactions and check access from the devices your team uses.` },
+    { question: "Is my Tally data safe on mobile?", answer: `Syncora copies company data beyond the office PC. Review who can access the account, which companies are connected and who can send entries back. Test with a sample company first. If your policy prohibits external copies, check with your administrator before connecting live books.` },
+  ],
   "/guides/tally-voucher-entry-on-mobile": [
     {
       "question": "Can I post a voucher offline?",
@@ -179,7 +193,7 @@ export const pageFaqs = {
     },
     {
       "question": "How much does voucher entry cost after the trial?",
-      "answer": "Syncora offers a 90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial. Use the trial to check your usual sales and receipt entries against Day Book before choosing a plan."
+      "answer": `Syncora offers a ${pricingLine} Use the trial to check your usual sales and receipt entries against Day Book before choosing a plan.`
     }
   ],
   "/guides/tally-day-book-on-mobile": [
@@ -243,35 +257,35 @@ export const pageFaqs = {
   '/pricing': [
     {
       question: 'What is included in Syncora’s 90-day free trial?',
-      answer: 'Every new account gets 90 days of full access including the Windows connector, Android app, web dashboard, financial statements, party ledgers, and automated WhatsApp alerts with no card required.',
+      answer: `Try the Windows connector, Android app and web dashboard with a sample company. Compare ledgers, stock and outstanding amounts with Tally before sharing real invoices. The trial lasts 90 days without a payment card, so you can check a full month-end process.`,
     },
     {
       question: 'Does Syncora charge per phone or per user?',
-      answer: 'No. Syncora plans (₹159/month, ₹599/6 months, ₹999/year plus 18% GST) are billed per account, so owners, accountants, and staff can access connected companies across web and mobile.',
+      answer: `Syncora bills by account. ${pricingLine} When estimating team costs, count the accounts you need and confirm each person’s company permissions. Never share a sign-in just to reduce the bill.`,
     },
     {
       question: 'Does the 90-day trial auto-charge my card?',
-      answer: 'No. Trials and paid plans do not surprise-charge your card; access simply pauses at expiry until you choose to renew.',
+      answer: `You can start the 90-day Syncora trial without providing a card. At the end of the trial, choose a paid plan if you want continued access. Use the trial to test how a recent Tally entry reaches your phone and how you reconcile it.`,
     },
   ],
   '/vs/livekeeping': [
     {
       question: "How long can I try each app?",
-      answer: "Syncora offers a 90-day trial. LiveKeeping advertises a 7-day trial. Confirm the included features on the plan you intend to buy.",
+      answer: `Syncora offers 90 days to test the connector and mobile dashboard without a payment card. Check the current LiveKeeping trial terms directly before comparing. Use the same accounting period, a familiar party ledger and a recent receipt to evaluate each product.`,
     },
     {
       question: "How can I compare outstanding balances?",
-      answer: "Choose one example customer and the same cutoff date. Check the opening balance, sales, receipts and credit notes against Tally after both apps finish syncing.",
+      answer: `Choose one customer and the same cutoff date in Tally and both mobile apps. Wait for the latest sync. Compare opening balances, sales, receipts and credit notes. If totals differ, check whether a receipt was allocated to a particular invoice or left on account.`,
     },
   ],
   '/vs/bizanalyst': [
     {
       question: "How should I estimate the cost for a team?",
-      answer: "Count people, devices and companies separately. Syncora prices by account. Biz Analyst lists its Business plan by device. Confirm each plan covers the access your team needs.",
+      answer: `Count the accounts, devices and companies you need separately. Syncora charges per account. Check the current Biz Analyst plan for device limits and included features. Compare the total cost for your team over the same period, including taxes and any required add-ons.`,
     },
     {
       question: "Can I use Syncora from a computer?",
-      answer: "Yes. Sign in to the web dashboard to review synced companies. The Windows connector still needs access to Tally for fresh data.",
+      answer: `Sign in to Syncora through a web browser to review synced companies from a computer. The Windows connector still needs access to the open Tally company for new data. Compare the latest successful sync time before using a report for month-end decisions.`,
     },
   ],
   '/guides/tally-invoice-pdf-on-mobile': [
@@ -317,6 +331,7 @@ export const pageFaqs = {
 };
 
 const organizationNode = {
+  email: supportEmail,
   '@type': 'Organization',
   '@id': siteOrigin + '/#organization',
   name: 'Syncora',
@@ -355,10 +370,10 @@ const softwareAppNode = {
     'Party ledgers, receivables/payables aging, stock summary, and USB data path tracking',
   ],
   offers: [
-    { '@type': 'Offer', description: '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.', name: '90-Day Free Trial', price: '0', priceCurrency: 'INR' },
-    { '@type': 'Offer', description: '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.', name: 'Monthly Plan (30 Days)', price: '159', priceCurrency: 'INR' },
-    { '@type': 'Offer', description: '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.', name: '6 Months Plan (180 Days)', price: '599', priceCurrency: 'INR' },
-    { '@type': 'Offer', description: '90-day free trial, then ₹159/month, ₹599/6 months, ₹999/year + 18% GST per account. No card needed for the trial.', name: 'Yearly Plan (365 Days)', price: '999', priceCurrency: 'INR' },
+    { '@type': 'Offer', description: pricingLine, name: '90-Day Free Trial', price: '0', priceCurrency: 'INR' },
+    { '@type': 'Offer', description: pricingLine, name: 'Monthly Plan (30 Days)', price: '159', priceCurrency: 'INR' },
+    { '@type': 'Offer', description: pricingLine, name: '6 Months Plan (180 Days)', price: '599', priceCurrency: 'INR' },
+    { '@type': 'Offer', description: pricingLine, name: 'Yearly Plan (365 Days)', price: '999', priceCurrency: 'INR' },
   ],
   publisher: { '@id': siteOrigin + '/#organization' },
 };
