@@ -1,4 +1,3 @@
-import { pendingWhatsApp, rememberWhatsApp } from '../components/shared/AccountVerification';
 import { siteOrigin } from '../config/searchPages.mjs';
 
 import { useEffect, useRef, useState } from 'react';
@@ -13,20 +12,18 @@ import toast from 'react-hot-toast';
 import { AuthContextType } from '../contexts/types';
 import SEO from '../components/common/SEO';
 
-import { getPartyMobileNumbersDestination, PARTY_MOBILE_NUMBERS_OAUTH_KEY } from '@/lib/partyMobileNumbersNavigation';
+import { getPartyMobileNumbersDestination } from '@/lib/partyMobileNumbersNavigation';
 
 export default function LoginPage() {
-    const [expanded, expand] = useState(()=>!!pendingWhatsApp());
+    const [expanded, expand] = useState(false);
     const [visible, show] = useState(false);
     const [message, report] = useState('');
-    const [proof,setProof] = useState(pendingWhatsApp);
     const [busy, setBusy] = useState('');
     const [last] = useState(() => {
         try { return localStorage.getItem('syncora.lastMethod'); } catch { return null; }
     });
     const [wait, setWait] = useState(0);
     const [challenge, setChallenge] = useState<{expires:number; url:string; handle:string} | null>(null);
-    const apple = Capacitor.getPlatform() !== 'android' && import.meta.env.VITE_APPLE_LOGIN === 'true';
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
@@ -40,7 +37,7 @@ export default function LoginPage() {
     const [tempUserId, setTempUserId] = useState('');
     const [tempEmail, setTempEmail] = useState('');
     const [resetPasswordSent, setResetPasswordSent] = useState(false);
-    const { signIn, signUp, verifyOtp, sendVerificationEmail, signInWithGoogle, resetPasswordForEmail, verify2FALogin } = useAuth() as AuthContextType & { verifyOtp: any; sendVerificationEmail: any; resetPasswordForEmail: any; verify2FALogin: (token: string, userId: string, email: string, code: string) => Promise<{ error?: Error }> };
+    const { signIn, signUp, verifyOtp, sendVerificationEmail, resetPasswordForEmail, verify2FALogin } = useAuth() as AuthContextType & { verifyOtp: any; sendVerificationEmail: any; resetPasswordForEmail: any; verify2FALogin: (token: string, userId: string, email: string, code: string) => Promise<{ error?: Error }> };
 
     const navigate = useNavigate();
     const { search } = useLocation();
@@ -147,27 +144,6 @@ export default function LoginPage() {
         }
     };
 
-    const oauth = async (provider: 'google' | 'apple') => {
-        setBusy(provider);
-        report('');
-        setLoading(true);
-        try {
-            if (destination && !Capacitor.isNativePlatform()) {
-                sessionStorage.setItem(PARTY_MOBILE_NUMBERS_OAUTH_KEY, '1');
-            } else {
-                sessionStorage.removeItem(PARTY_MOBILE_NUMBERS_OAUTH_KEY);
-            }
-            const { error } = provider === 'google' ? await signInWithGoogle()
-                : await supabase.auth.signInWithOAuth({provider, options:{redirectTo: location.origin + '/auth/callback'}});
-            if (Capacitor.isNativePlatform()) setLoading(false);
-            if (error) throw error;
-        } catch (error: any) {
-            sessionStorage.removeItem(PARTY_MOBILE_NUMBERS_OAUTH_KEY);
-            fail(error);
-            setLoading(false);
-        }
-    };
-
     const handleResendConfirmation = async () => {
         setBusy('email');
         report('');
@@ -224,7 +200,7 @@ export default function LoginPage() {
             if (response.status === 409) throw new Error('This number is linked to another identity. Use your original sign-in method or contact support.');
             if (response.status === 429) throw new Error('Too many attempts. Please wait before trying WhatsApp again.');
             if (data?.setup) throw new Error('WhatsApp preview setup: ' + data.setup);
-            throw new Error('WhatsApp could not connect. Retry or use Google or email.');
+            throw new Error('WhatsApp could not connect. Retry or use email.');
         }
         return data;
     }
@@ -276,15 +252,6 @@ export default function LoginPage() {
                 const result = await broker('status', signal);
                 const {tokenHash, status} = result;
                 if (signal.aborted) return;
-                if (status === 'email_required') {
-                    rememberWhatsApp(result);
-                    setProof(result);
-                    setChallenge(null);
-                    expand(true);
-                    setBusy('email');
-                    report('');
-                    return;
-                }
                 if (status === 'pending') {
                     timer = window.setTimeout(poll, 2000);
                     return;
@@ -324,7 +291,7 @@ export default function LoginPage() {
             </header>
             <section aria-label="Sign in">
                 {!pending && <>
-                    <p style={{fontSize:14}}>{proof ? 'WhatsApp verified · •••• ' + proof.last4 + '. Sign in with your email or create an account to finish linking.' : 'New accounts need a verified email and WhatsApp number. Start with either one.'}</p>
+                    <p style={{fontSize:14}}>Use WhatsApp without email. Already have an email account? Sign in with email first to link WhatsApp and keep your data.</p>
                     {button('whatsapp','Continue with WhatsApp',
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#25D366" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Z"/><path fill="white" d="M8 6.2c-.5 0-1.9 1.1-1.9 2.9 0 2.6 4.2 8.3 9.2 8.3 1.2 0 2.6-1 2.7-2.5 0-.4-2.9-1.8-3.1-1.7l-1.3 1.5c-1.7-.6-3.4-2-4.1-3.6l1-1.4c.2-.3-.9-3.3-1.2-3.4Z"/></svg>,
                         startWhatsApp)}
@@ -335,9 +302,6 @@ export default function LoginPage() {
                         <button disabled={loading} onClick={startWhatsApp}>Resend verification</button>}
                         <button disabled={loading} onClick={() => setChallenge(null)}>Cancel</button>
                     </div>}
-                    {button('google','Continue with Google',<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.47 4.53 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>,() => oauth('google'))}
-                    {apple && button('apple','Continue with Apple',
-                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17.05 12.54c.03 3.27 2.87 4.36 2.9 4.38-.03.08-.45 1.55-1.5 3.07-.91 1.31-1.86 2.62-3.35 2.65-1.46.03-1.94-.86-3.61-.86-1.68 0-2.21.83-3.59.89-1.44.05-2.54-1.43-3.46-2.74C2.57 17.25 1.15 12.36 3.07 9.04a5.37 5.37 0 0 1 4.55-2.76c1.42-.03 2.76.95 3.62.95.86 0 2.47-1.17 4.17-1  .71.03 2.71.29 3.99 2.16-.1.06-2.38 1.39-2.35 4.15ZM14.3 4.46c.76-.91 1.27-2.18 1.13-3.46-1.1.04-2.43.73-3.22 1.65-.71.81-1.33 2.1-1.16 3.35 1.23.09 2.49-.62 3.25-1.54Z"/></svg>,() => oauth('apple'))}
                     {button('email','Continue with email',null,() => {expand(!expanded); report('');})}
                 </>}
                 <div className="access-expand" data-open={expanded}>

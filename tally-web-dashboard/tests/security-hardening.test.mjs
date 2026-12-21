@@ -62,7 +62,9 @@ test('requireSupabaseUser rejects missing or invalid tokens and accepts valid se
     r3.res,
     {
       config: { url: 'https://example.supabase.co', apiKey: 'anon-key' },
-      fetchImpl: async () => ({ ok: true, json: async () => ({ id: 'user-123', email: 'u@example.com' }) }),
+      fetchImpl: async url => url.endsWith('/rpc/my_whatsapp_link')
+        ? Response.json('1234')
+        : Response.json({ id: 'user-123', email: 'u@example.com', email_confirmed_at: '2026-01-01' }),
     }
   );
   assert.equal(res3?.user?.id, 'user-123');
@@ -125,8 +127,9 @@ test('connectorDownload=1 remains public and authenticated /api/tally/sync ignor
     globalThis.fetch = async (url) => {
       fetchedUrls.push(String(url));
       if (String(url).includes('/auth/v1/user')) {
-        return { ok: true, json: async () => ({ id: 'user-1', email: 'u1@example.com' }) };
+        return Response.json({ id: 'user-1', email: 'u1@example.com', email_confirmed_at: '2026-01-01' });
       }
+      if (String(url).endsWith('/rpc/my_whatsapp_link')) return Response.json('1234');
       throw new Error('ECONNREFUSED');
     };
     const syncRes = createMockRes();

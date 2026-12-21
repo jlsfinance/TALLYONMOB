@@ -1,3 +1,4 @@
+import { whatsappAccount } from '../../../api/_lib/accountIdentity.js';
 import {useIsFetching} from '@tanstack/react-query';
 import { ReminderBell } from '@/components/reminders/ReminderBell';
 import LicenseBadge from '@/components/LicenseBadge';
@@ -128,6 +129,8 @@ function SidebarAccountActions({ collapsed = false, onNavigate }: { collapsed?: 
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     const { user, companies, selectedCompany, selectCompany, signOut, appMode, isSuperAdmin, can } = useAuth() as any;
+    const whatsappOnly = whatsappAccount(user);
+    const accountLabel = whatsappOnly ? 'WhatsApp' : user?.email;
     const canViewPartyNumbers = can('Ledgers:View');
     useDueReminders(user?.id, selectedCompany?.id);
     const { selectedFY, setSelectedFY, stepFY } = useFY();
@@ -358,11 +361,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                                 <div className="sidebar-profile mx-3 mt-3 p-3 rounded-2xl bg-gradient-to-br from-[var(--primary)]/10 to-[var(--primary)]/5 border border-[var(--primary)]/20">
                                     <div className="flex items-center gap-3">
                                         <div className="w-10 h-10 rounded-xl bg-[var(--primary)] text-white flex items-center justify-center font-bold text-sm flex-shrink-0">
-                                            {user.email?.charAt(0).toUpperCase()}
+                                            {accountLabel?.charAt(0).toUpperCase()}
                                         </div>
                                         <div className="flex-1 min-w-0">
-                                            <p className="text-sm font-bold text-[var(--on-surface)] truncate">{user.email?.split('@')[0]}</p>
-                                            <p className="text-[10px] text-[var(--text-muted)] truncate">{user.email}</p>
+                                            <p className="text-sm font-bold text-[var(--on-surface)] truncate">{accountLabel?.split('@')[0]}</p>
+                                            <p className="text-[10px] text-[var(--text-muted)] truncate">{whatsappOnly ? "Verified WhatsApp" : user.email}</p>
                                             <div className="mt-1.5" onClick={() => setShowMobileMenu(false)}>
                                                 <LicenseBadge compact />
                                             </div>
@@ -474,11 +477,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                     <div className="sidebar-profile mx-3 mt-3 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-container)]">
                         <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-lg bg-[var(--primary)] text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
-                                {user.email?.charAt(0).toUpperCase()}
+                                {accountLabel?.charAt(0).toUpperCase()}
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-2">
-                                    <p className="text-xs font-bold text-[var(--on-surface)] truncate">{user.email?.split('@')[0]}</p>
+                                    <p className="text-xs font-bold text-[var(--on-surface)] truncate">{accountLabel?.split('@')[0]}</p>
                                     <button onClick={() => signOut()} className="text-[10px] font-medium text-red-500 hover:underline shrink-0">Sign Out</button>
                                 </div>
                                 <div className="mt-1.5">

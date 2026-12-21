@@ -1,3 +1,4 @@
+import { whatsappAccount, verifiedEmail } from './accountIdentity.js';
 import { isIP } from 'node:net';
 
 const DEFAULT_SUPABASE_URL = 'https://pfqmqpboomwtxgyfqnsn.supabase.co';
@@ -16,11 +17,6 @@ export function getSupabaseConfig() {
         || ''
     ).trim();
     return { url, apiKey };
-}
-
-export function verifiedEmail(user) {
-    return !!user?.email_confirmed_at && !user.is_anonymous && !!user.email &&
-        !user.email.toLowerCase().endsWith('@login.syncora.invalid');
 }
 
 export async function requireSupabaseUser(req, res, { fetchImpl = fetch, config = getSupabaseConfig() } = {}) {
@@ -59,7 +55,7 @@ export async function requireSupabaseUser(req, res, { fetchImpl = fetch, config 
             return null;
         }
 
-        if (!verifiedEmail(user)) {
+        if (!verifiedEmail(user) && !whatsappAccount(user)) {
             res.status(403).json({error:'Verify your email to continue.'});
             return null;
         }
