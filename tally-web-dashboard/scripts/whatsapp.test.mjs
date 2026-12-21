@@ -271,3 +271,33 @@ test('returning to the tab and tapping check never overlap or replay verificatio
         assert.deepEqual(results,['verified']);
     } finally { watcher.stop(); }
 });
+test('return during a stale pending request resumes verification without a manual check',async()=>{
+    const {build} = await import('esbuild');
+    const {runInNewContext} = await import('node:vm');
+    const out = await build({entryPoints:['src/lib/watchWhatsApp.ts'],format:'cjs',bundle:true,write:false});
+    const window = Object.assign(new EventTarget(), {setTimeout,setInterval});
+    const document = Object.assign(new EventTarget(),{hidden:false});
+    const module = {exports:{}};
+    runInNewContext(out.outputFiles[0].text,
+        {window,document,module,navigator:{onLine:true},AbortController,clearTimeout,clearInterval});
+    const calls=[], results=[];
+    let release;
+    const watcher = module.exports.watchWhatsApp(Date.now()+60000, (_signal, manual)=>{
+        calls.push(manual);
+        if (calls.length === 1) return new Promise(resolve=>{release=resolve});
+        return Promise.resolve({status:'verified'});
+    },()=>{},r=>results.push(r.status),assert.fail,()=>{});
+    try {
+        window.dispatchEvent(new Event('focus'));
+        document.hidden=true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        document.hidden=false;
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.dispatchEvent(new Event('pageshow'));
+        assert.deepEqual(calls,[false]);
+        release({status:'pending'});
+        await new Promise(resolve=>setTimeout(resolve,100));
+        assert.deepEqual(calls,[false,false]);
+        assert.deepEqual(results,['verified']);
+    } finally { watcher.stop(); }
+});

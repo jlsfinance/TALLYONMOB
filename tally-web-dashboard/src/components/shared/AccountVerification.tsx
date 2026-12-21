@@ -17,6 +17,7 @@ export default function AccountVerification({id}:{id:string}) {
     const [mobile,setMobile] = useState('');
     useEffect(()=>{
         let current = true;
+        let cancelConfirmation: (() => void) | undefined;
         setState('checking');
         async function check() {
             const {data:{user},error} = await supabase.auth.getUser();
@@ -36,14 +37,29 @@ export default function AccountVerification({id}:{id:string}) {
             if (/^\d{4}$/.test(link.data)) {
                 if (import.meta.env.VITE_INTERACTIVE_LOGIN === 'true' && (fromLogin || linkedNow)) {
                     setState('success');
-                    await new Promise(resolve=>window.setTimeout(resolve,1350));
+                    // A background tab must not consume the success animation.
+                    await new Promise<void>(resolve => {
+                        let timer: number | undefined;
+                        function finish() {
+                            window.clearTimeout(timer);
+                            document.removeEventListener('visibilitychange', schedule);
+                            resolve();
+                        }
+                        function schedule() {
+                            window.clearTimeout(timer);
+                            if (!document.hidden) timer = window.setTimeout(finish, 1600);
+                        }
+                        cancelConfirmation = finish;
+                        document.addEventListener('visibilitychange', schedule);
+                        schedule();
+                    });
                     if (!current) return;
                 }
                 await completeVerification(id);
             } else setState(whatsappOnly ? 'error' : 'missing');
         }
         check().catch(()=>{if (current) setState('error');});
-        return ()=>{current=false;};
+        return ()=>{current=false;cancelConfirmation?.();};
     },[id,attempt,fromLogin,linkedNow]);
 
     if (state === 'success') return <main className="il-verify il-success">

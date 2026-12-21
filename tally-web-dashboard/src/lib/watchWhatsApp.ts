@@ -14,6 +14,13 @@ export function watchWhatsApp(
     let current: AbortController | undefined;
     let failures = 0;
     let manual = false;
+    let resumePending = false;
+    function resume() {
+        if (!active || document.hidden) return;
+        // A request started before suspension can still return an old pending result.
+        if (current) resumePending = true;
+        else wake();
+    }
     const tick = () => {
         const remaining = Math.max(0,Math.ceil((expires-Date.now())/1000));
         onTick(remaining);
@@ -28,8 +35,8 @@ export function watchWhatsApp(
         clearInterval(clock);
         clearTimeout(timer);
         current?.abort();
-        document.removeEventListener('visibilitychange',wake);
-        for (const name of ['focus','pageshow','online']) window.removeEventListener(name,wake);
+        document.removeEventListener('visibilitychange',resume);
+        for (const name of ['focus','pageshow','online']) window.removeEventListener(name,resume);
     }
     function wake() {
         if (active && !document.hidden) void poll();
@@ -59,7 +66,7 @@ export function watchWhatsApp(
                 return;
             }
             failures=0;
-            if (requested || manual) onProgress('pending');
+            onProgress(requested || manual ? 'pending' : 'waiting');
         } catch (error) {
             if (!active) return;
             if ((controller.signal.aborted || error instanceof TypeError) && ++failures <= 2) {
@@ -73,12 +80,16 @@ export function watchWhatsApp(
             clearTimeout(timeout);
             current=undefined;
         }
-        if (active) timer=window.setTimeout(wake,2000);
+        if (active) {
+            const immediate = resumePending && !failures;
+            resumePending = false;
+            timer=window.setTimeout(wake,immediate ? 0 : 2000);
+        }
     }
     onProgress('waiting');
-    document.addEventListener('visibilitychange',wake);
-    for (const name of ['focus','pageshow','online']) window.addEventListener(name,wake);
-    timer=window.setTimeout(wake,2000);
+    document.addEventListener('visibilitychange',resume);
+    for (const name of ['focus','pageshow','online']) window.addEventListener(name,resume);
+    timer=window.setTimeout(wake,750);
     return { stop, check() {
         if (!active) return;
         manual=true;
@@ -88,7 +99,7 @@ export function watchWhatsApp(
 }
 
 export const progressText = {
-    waiting: 'Send the message in WhatsApp, then return here.',
+    waiting: 'Send the prepared message in WhatsApp, then return here. We’ll sign you in automatically.',
     checking: 'Checking for confirmation…',
     pending: 'Still waiting. Send the WhatsApp message exactly as shown.',
     offline: 'You are offline. We will check again when you reconnect.',

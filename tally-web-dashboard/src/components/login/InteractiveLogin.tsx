@@ -120,14 +120,14 @@ export default function InteractiveLogin(props: Props) {
             </div>
             <div className="il-content">
                 <div className="il-heading">
-                    <h1>{pending ? 'Enter your code' : challenge ? 'Verify on WhatsApp' : 'Welcome back'}</h1>
-                    {!pending && !challenge && <p>Sign in to your Syncora account.</p>}
+                    <h1>{pending ? 'Enter your code' : challenge ? 'Verify on WhatsApp' : 'Welcome'}</h1>
+                    {!pending && !challenge && <p>Sign in or start your 90-day free trial.</p>}
                 </div>
                 <div className="il-methods">
                     {!pending && !challenge && <>
                         <button type="button" className="il-hero" onClick={start} disabled={loading}>
                             <img src={whatsapp} alt="" width="26" height="26"/>
-                            <span>{loading && busy==='whatsapp'?'Opening WhatsApp…':'Sign in with WhatsApp'}</span>
+                            <span>{loading && busy==='whatsapp'?'Opening WhatsApp…':'Continue with WhatsApp'}</span>
                             <ArrowRight size={19} aria-hidden/>
                         </button>
                         <button type="button" className="il-email" aria-expanded={expanded} aria-controls="il-fields"
@@ -138,15 +138,14 @@ export default function InteractiveLogin(props: Props) {
                         </button>
                     </>}
                     {challenge && <div className="il-wait">
-                        <p role="status">{wait>0?'WhatsApp verification':'This request expired. Please try again.'}</p>
+                        <p role="status">{wait>0?'Automatic verification':'This request expired. Please try again.'}</p>
                         {wait>0 ? <>
                             <strong>{Math.floor(wait/60)}:{String(wait%60).padStart(2,'0')}</strong>
                             <p role="status">{props.progress}</p>
-                            <button className="il-hero" disabled={loading || props.checking} onClick={props.check}>
-                                {loading || props.checking ? 'Checking…' : 'Check verification'}
+                            <button className="il-email" disabled={loading || props.checking} onClick={props.check}>
+                                {loading || props.checking ? 'Checking…' : 'Check manually'}
                             </button>
-                            <a className="il-email" href={challenge.url} target="_blank" rel="noreferrer">Reopen WhatsApp</a>
-                            <p>If WhatsApp did not open, make sure it is installed.</p>
+                            {challenge.url && <a className="il-email" href={challenge.url} target="_blank" rel="noreferrer">Reopen WhatsApp</a>}
                         </> : <button className="il-hero" disabled={loading} onClick={start}>Try again</button>}
                         <button disabled={loading} onClick={()=>{props.cancel();setNotice('Sign-in cancelled. You can try again anytime.');}}>Go back</button>
                     </div>}
@@ -160,7 +159,7 @@ export default function InteractiveLogin(props: Props) {
                 </div>
                 {(notice || message) && <p className="il-message" role="alert">{notice||message}</p>}
                 {slow && <button className="il-reload" onClick={()=>location.reload()}><RefreshCw size={17}/> Taking too long? Reload</button>}
-                {!compact && <p className="il-trial">New here? <strong>Try Syncora free for 90 days.</strong></p>}
+                {!compact && <p className="il-trial"><strong>New number?</strong> WhatsApp verification creates your account. Already use email? Sign in with email first.</p>}
                 <footer>
                     <p>By continuing, you agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
                     {(expanded || message) && <a className="il-help" href="mailto:support@tallyonmob.com">Need help signing in?</a>}
