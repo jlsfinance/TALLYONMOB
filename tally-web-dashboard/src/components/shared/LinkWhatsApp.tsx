@@ -117,7 +117,7 @@ export default function LinkWhatsApp({userId, initial, onLinked}:{userId:string;
                     <p>Waiting · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</p>
                     <p role="status">{progressText[progress]}</p>
                     <button className={primary} type="button" disabled={progress==='checking'}
-                        onClick={()=>checkNow.current?.()}>Message bhej diya · Check karein</button>
+                        onClick={()=>checkNow.current?.()}>Check verification</button>
                     <a className={primary} href={challenge.url} target="_blank" rel="noreferrer">Open WhatsApp</a>
                 </> : <button type="submit" className={primary} disabled={busy}>{busy?'Starting…':'Verify number'}</button>}
                 <button className="px-4 py-3" type="button" disabled={busy}

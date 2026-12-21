@@ -60,16 +60,16 @@ export default function LoginPage() {
         const msg = String(error?.message || '');
         if (interactive) {
             if (!navigator.onLine || /network|fetch|timeout|offline/i.test(msg))
-                return report('Internet check karke dobara koshish karein.');
+                return report('Check your internet connection and try again.');
             if (/invalid login|invalid credentials|wrong password|user not found|account not found/i.test(msg))
-                return report('Email ya password check karein. Naye hain? Neeche account banayein.');
+                return report('Check your email and password. New here? Create an account below.');
             if (/expired|invalid otp|token/i.test(msg))
-                return report('Verification poora nahi hua. Naya code lekar dobara koshish karein.');
+                return report('Verification failed. Request a new code and try again.');
             if (/too many|rate limit/i.test(msg))
-                return report('Thodi der ruk kar dobara koshish karein.');
-            if (/password/i.test(msg)) return report('Mazboot password chunein aur dobara koshish karein.');
-            if (/another identity/i.test(msg)) return report('Yeh number pehle se linked hai. Apne purane account se login karein.');
-            return report('Login nahi ho paaya. Dobara koshish karein.');
+                return report('Please wait a moment before trying again.');
+            if (/password/i.test(msg)) return report('Choose a stronger password and try again.');
+            if (/another identity/i.test(msg)) return report('This number is already linked. Sign in with your original account.');
+            return report('Could not sign in. Please try again.');
         }
         if (/invalid login|invalid credentials|wrong password|user not found|account not found/i.test(msg)) {
             report('Check your email and password. If you’re new, create an account with these details.');
@@ -109,7 +109,7 @@ export default function LoginPage() {
                     setTempToken(result.data.temp_token);
                     setTempUserId(result.data.user_id);
                     setTempEmail(result.data.email);
-                    toast.success(interactive ? 'Apna two-factor code daalein.' : 'Two-factor authentication code required.');
+                    toast.success('Two-factor authentication code required.');
                     setLoading(false);
                     return;
                 }
@@ -120,7 +120,7 @@ export default function LoginPage() {
                         if (sendError) throw sendError;
                         setOtpSent(true);
 
-                        toast(interactive ? 'Verification ke liye apna inbox dekhein.' : 'Email not verified. Check your email for a confirmation link or code.');
+                        toast('Email not verified. Check your email for a confirmation link or code.');
                         return;
                     }
                     throw error;
@@ -132,7 +132,7 @@ export default function LoginPage() {
                 const { data, error } = await signUp(email, password, '');
                 if (error) {
                     if (error.message?.toLowerCase().includes('already exists') || error.message?.toLowerCase().includes('already registered')) {
-                        report(interactive ? 'Account pehle se hai. Login karein.' : 'User already exists! Please sign in instead.');
+                        report('User already exists! Please sign in instead.');
 
                         return;
                     }
@@ -144,7 +144,7 @@ export default function LoginPage() {
                     setOtpSent(false);
                     setOtpCode('');
 
-                    report(interactive ? 'Login karein ya password reset karein.' : 'Try signing in or resetting your password.');
+                    report('Try signing in or resetting your password.');
                     return;
                 }
 
@@ -171,7 +171,7 @@ export default function LoginPage() {
         report('');
         const targetEmail = email.trim();
         if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-            report(interactive ? 'Pehle apna email daalein.' : 'Enter your email address first.');
+            report('Enter your email address first.');
             return;
         }
         setLoading(true);
@@ -181,7 +181,7 @@ export default function LoginPage() {
             setEmail(targetEmail);
             setOtpSent(true);
 
-            toast.success(interactive ? 'Naye code ke liye inbox aur spam folder dekhein.' : 'If the account needs verification, check your inbox and spam folder.');
+            toast.success('If the account needs verification, check your inbox and spam folder.');
         } catch (error: any) {
             fail(error);
         } finally {
@@ -194,7 +194,7 @@ export default function LoginPage() {
         report('');
         const targetEmail = email.trim();
         if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-            report(interactive ? 'Pehle apna email daalein.' : 'Enter your email address first.');
+            report('Enter your email address first.');
             return;
         }
         setLoading(true);
@@ -202,7 +202,7 @@ export default function LoginPage() {
             const { error } = await resetPasswordForEmail(targetEmail);
             if (error) throw error;
             setResetPasswordSent(true);
-            toast.success(interactive ? 'Agar account hai, toh reset link email par milega.' : 'If an account exists with this email, a password reset link has been sent.');
+            toast.success('If an account exists with this email, a password reset link has been sent.');
         } catch (error: any) {
             fail(error);
         } finally {
@@ -252,7 +252,7 @@ export default function LoginPage() {
                 window.location.assign(native);
             }
         } catch (error) {
-            if (controller.signal.aborted) report(interactive ? 'WhatsApp khul nahi paaya. Dobara koshish karein.' : 'WhatsApp took too long. Please try again.');
+            if (controller.signal.aborted) report('WhatsApp took too long. Please try again.');
             else fail(error);
         } finally {
             window.clearTimeout(timeout);
@@ -299,14 +299,14 @@ export default function LoginPage() {
                             onChange={e=>{setPassword(e.target.value);report('');}}/><span>Password</span>
                             <button type="button" aria-label={visible?"Hide password":"Show password"} onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></label>
                         <button type="button" data-network onClick={handleResetPassword}>Forgot password?</button>
-                        {resetPasswordSent && <p role="status">{interactive?'Reset link ke liye email dekhein.':'Check your email for a reset link.'}</p>}
+                        {resetPasswordSent && <p role="status">Check your email for a reset link.</p>}
                     </> : <>
-                        <p>{interactive ? (twoFactorRequired?'Apna two-factor code daalein.':email+' par bheja gaya code daalein.') : (twoFactorRequired?'Enter your two-factor code.':'Check '+email+' for a verification link or code.')}</p>
+                        <p>{twoFactorRequired ? "Enter your two-factor code." : "Check " + email + " for a verification link or code."}</p>
                         <label><input required autoComplete="one-time-code" inputMode="numeric" placeholder=" "
                             value={twoFactorRequired?twoFactorCode:otpCode}
                             onChange={e=>(twoFactorRequired?setTwoFactorCode:setOtpCode)(e.target.value)}/><span>Verification code</span></label>
                     </>}
-                    <button className="access-submit" type="submit">{loading?<i className="access-spin" aria-label="Loading"/>:pending?'Verify':interactive?'Jaari rakhein':'Continue'}</button>
+                    <button className="access-submit" type="submit">{loading?<i className="access-spin" aria-label="Loading"/>:pending?'Verify':'Continue'}</button>
                     {!pending && <button type="button" data-network className="il-create" onClick={e=>{
                         if (e.currentTarget.form?.reportValidity()) void handleSubmit(e,true);
                     }}>Create account with this email</button>}

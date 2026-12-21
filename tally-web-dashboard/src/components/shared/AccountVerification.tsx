@@ -53,8 +53,8 @@ export default function AccountVerification({id}:{id:string}) {
                     <path d="M14 33l12 12L51 19" stroke="white" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
             </div>
-            <h1>Login ho gaya!</h1>
-            <p>Aapka account khul raha hai…</p>
+            <h1>Signed in!</h1>
+            <p>Opening your account…</p>
         </div>
     </main>;
 

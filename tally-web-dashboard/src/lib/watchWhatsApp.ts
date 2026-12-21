@@ -88,8 +88,8 @@ export function watchWhatsApp(
 }
 
 export const progressText = {
-    waiting: 'Message bhej kar isi screen par laut aaiye.',
-    checking: 'WhatsApp se confirmation check kar rahe hain…',
-    pending: 'Abhi confirmation nahi mila. Isi screen se khula hua message bina badle bhejein.',
-    offline: 'Connection toot gaya. Internet aate hi phir check karenge.',
+    waiting: 'Send the message in WhatsApp, then return here.',
+    checking: 'Checking for confirmation…',
+    pending: 'Still waiting. Send the WhatsApp message exactly as shown.',
+    offline: 'You are offline. We will check again when you reconnect.',
 };
