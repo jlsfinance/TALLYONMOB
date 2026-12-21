@@ -1,0 +1,144 @@
+.il {
+    --spring:cubic-bezier(.22,1.12,.36,1);
+    --glass:linear-gradient(115deg,#ffffff24,#ffffff14);
+    --line:1.5px solid #ffffff40;
+    --mint:#2dd4bf;
+    position:fixed; inset:0; height:100dvh; overflow:auto; overscroll-behavior:contain;
+    z-index:30; isolation:isolate; text-align:center; color:white; color-scheme:dark;
+    font:400 1rem/1.45 Roboto,"Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased; -webkit-tap-highlight-color:transparent;
+    background:
+        radial-gradient(ellipse 95% 68% at 0% 3%,#6354dc88,transparent 86%),
+        radial-gradient(ellipse 85% 48% at 105% 12%,#0f93868c,transparent 88%),
+        radial-gradient(ellipse 60% 40% at 106% 95%,#e49b4833,transparent 90%),
+        radial-gradient(ellipse 93% 55% at 19% 109%,#087a7755,transparent 86%),
+        linear-gradient(152deg,#1b2565 10%,#131a4a 48%,#0a3d4a 96%);
+}
+.il *, .il *::before,.il *::after {box-sizing:border-box}
+.il :is(h1,p,fieldset) {margin:0; padding:0; color:inherit; border:0}
+.il button,.il a {color:inherit; cursor:pointer; touch-action:manipulation}
+.il button {border:0;background:none;font:inherit;min-height:56px;padding:0;transition:transform .24s var(--spring)}
+.il button:not(.il-welcome):enabled:active,.il a:active {transform:scale(.975)}
+.il button:disabled {cursor:wait;opacity:.8}
+.il :is(a,button,input):focus-visible {outline:3px solid #9fffee;outline-offset:3px}
+.il .il-welcome {display:flex;position:relative;isolation:isolate;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:100%;overflow:hidden;touch-action:manipulation;padding:calc(24px + env(safe-area-inset-top)) 12px calc(48px + env(safe-area-inset-bottom));user-select:none}
+.il-word {font-weight:750;letter-spacing:-.074em;line-height:1.1;display:block}
+.il-word span {color:var(--mint)}
+.il-brand {margin:auto 0;display:grid;gap:10px;transform:translateY(20px)}
+.il-brand .il-word {font-size:clamp(3.65rem,17.4vw,5.25rem);text-shadow:0 5px 25px #141a4b44}
+.il-brand>span+span {font-size:1.09rem;letter-spacing:.012em;color:#e4edff}
+.il-begin {display:grid;gap:16px;color:#d0e2ec;font-size:.87rem;letter-spacing:.01em}
+.il-begin>span {display:flex;align-items:center;justify-content:center;gap:16px;min-height:59px;border:var(--line);border-radius:60px;padding:12px 25px;background:var(--glass);box-shadow:0 9px 27px #080e311c,inset 0 1px #ffffff19;color:white;font-size:1rem;font-weight:600;animation:il-pulse 2.2s ease-in-out infinite}
+.il-begin svg {color:#8cf6e6}
+.il-orbits {position:absolute;z-index:-1;top:45%;left:50%;width:min(137vw,730px);aspect-ratio:1;transform:translate(-50%,-50%) rotate(-30deg);border-radius:50%;background:radial-gradient(circle at 42% 47%,#7064ef38,transparent 64%);pointer-events:none}
+.il-orbits i {position:absolute;inset:18%;border:1px solid #dbf1ff1a;border-radius:50%}
+.il-orbits i:nth-child(2){inset:7%;border-color:#dbf1ff11}
+.il-orbits i:nth-child(3){inset:-5%;border-color:#dbf1ff0c}
+.il-orbits i::before,.il-orbits i::after {content:"";position:absolute;left:50%;top:0;width:7px;height:7px;transform:translate(-50%,-50%);border-radius:50%;background:#a6a8ff;box-shadow:0 0 16px #ac9aff}
+.il-orbits i::after {top:100%;background:#60e6d7;box-shadow:0 0 16px #60e6d7}
+.il-orbits i:nth-child(2){transform:rotate(77deg)}
+.il-orbits i:nth-child(3){transform:rotate(159deg)}
+.il-stack {width:min(100%,470px);margin:auto;min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:calc(clamp(16px,4.5svh,56px) + env(safe-area-inset-top)) 0 calc(clamp(15px,3.5svh,36px) + env(safe-area-inset-bottom));padding-inline:max(min(5.8vw,27px),env(safe-area-inset-left),env(safe-area-inset-right))}
+.il-top {font-size:1.56rem;animation:il-in .42s ease-out both}
+.il-sky {display:grid;place-items:center;flex:1 0 auto;margin:12px -6.5% 18px;pointer-events:none}
+.il-map {position:relative;width:min(100%,53svh);aspect-ratio:420/270;container-type:inline-size}
+.il-map svg {position:absolute;inset:0;width:100%;height:100%;animation:il-in 1s ease-out both}
+.il-rise {position:absolute;aspect-ratio:1;animation:il-rise .92s cubic-bezier(.22,1.25,.36,1) var(--delay) both}
+.il-orb {
+    display:grid;place-items:center;position:relative;width:100%;height:100%;border-radius:50%;
+    border:1.5px solid #ffffff82;white-space:nowrap;font-weight:700;letter-spacing:-.04em;
+    font-size:var(--font);text-shadow:0 1px 4px #10254570;
+    background:radial-gradient(ellipse 42% 20% at 31% 12%,#ffffff8a,transparent 95%),
+        radial-gradient(circle at 34% 23%,var(--lit),var(--base) 48%,var(--deep) 88%);
+    box-shadow:inset 1px 2px 3px #ffffff6b,inset -2px -4px 8px #ffffff38,0 10px 19px -6px #060d3866;
+    animation:il-float var(--period) ease-in-out calc(var(--delay) + .92s) infinite alternate;
+}
+.il-orb::before,.il-orb::after {content:"";position:absolute;pointer-events:none;border-radius:50%}
+.il-orb::before {width:41%;height:17%;left:13%;top:8%;transform:rotate(-25deg);background:linear-gradient(168deg,#fff9,transparent 73%)}
+.il-orb::after {inset:6% 8%;border-bottom:1px solid #ffffff57;transform:rotate(-24deg)}
+.il-content {animation:il-arrive .65s var(--spring) .33s both}
+.il-heading h1 {font-weight:700;font-size:2.125rem;letter-spacing:-.047em;line-height:1.12;outline:none}
+.il-heading p {max-width:19em;margin:10px auto 0;color:#d3ddf2;font-size:1rem;line-height:1.47}
+.il-chips {display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin:clamp(15px,2.65svh,26px) 0 clamp(27px,5.2svh,54px);animation:il-in .45s ease-out}
+.il-chips span {color:#f0f6ff;border:1px solid #ffffff33;border-radius:30px;padding:6px clamp(6px,2.35vw,12px);font-size:.765rem;font-weight:500;background:#ffffff12}
+.il-methods {display:grid;gap:15px}
+.il .il-hero,.il .il-email,.il .access-submit {position:relative;display:flex;align-items:center;justify-content:center;gap:11px;padding:12px 16px;border-radius:18px;line-height:1.24;text-decoration:none;font-weight:650;min-height:58px;font-size:1.015rem;letter-spacing:-.014em}
+.il .il-hero {background:linear-gradient(115deg,#2bd46b -20%,#14ad5b 51%,#128c4b);box-shadow:0 10px 26px #12bc5d3b,inset 0 1px 0 #ffffff66;min-height:64px;font-size:1.075rem;text-shadow:0 1px 3px #0346294d;color:white}
+.il-hero img {flex:none}
+.il-hero small {position:absolute;top:-10px;right:14px;background:#fbbf24;color:#392203;text-shadow:none;padding:5px 10px 4px;font-size:.62rem;letter-spacing:.08em;font-weight:800;border-radius:9px;box-shadow:0 3px 7px #52370a33}
+.il .il-email {background:var(--glass);border:var(--line);flex-wrap:wrap;gap:8px}
+.il-email small {border-radius:30px;background:#ffffff1f;font-size:.68rem;padding:4px 7px}
+.il-email svg:last-child {transition:transform .38s var(--spring)}
+.il-email[aria-expanded=true] svg:last-child {transform:rotate(180deg)}
+.il footer {font-size:.765rem;color:#c6d5e4;margin:clamp(17px,3.7svh,38px) auto 0;line-height:1.7;max-width:25em}
+.il footer a {text-decoration:underline;text-underline-offset:3px;color:white;font-weight:600}
+.il footer .il-help {display:inline-flex;align-items:center;min-height:56px;color:#97efe5}
+.il[data-compact=true] .il-stack {padding-block:calc(20px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-bottom))}
+.il[data-compact=true] .il-top {margin:auto 0 20px}
+.il[data-compact=true] .il-content {margin-bottom:auto}
+.il[data-compact=true] .il-heading {margin-bottom:28px}
+.il[data-compact=true] .il-heading p {font-size:.92rem}
+.il[data-compact=true] footer {margin-top:10px}
+.il #il-fields:not(:empty) {animation:il-fields .5s var(--spring) both}
+.il fieldset {display:flex;flex-direction:column;gap:0;min-width:0}
+.il fieldset label {position:relative;display:flex;align-items:center;margin-top:12px;min-height:56px;background:#060e3038;border:1.5px solid #ffffff45;border-radius:16px}
+.il fieldset label:focus-within {border-color:#6ceadc}
+.il label input {background:none;color:#fff;padding:20px 16px 6px;flex:1;min-width:0;border:0;outline:0!important;line-height:1.5;font:inherit}
+.il label span {position:absolute;left:16px;color:#d1dbee;pointer-events:none;transform-origin:left center;transition:none}
+.il input:is(:focus,:not(:placeholder-shown))+span {transform:translateY(-11px) scale(.74);color:#8feee4}
+.il label button {padding-inline:14px;color:#8feee4;font-size:.86rem}
+.il fieldset>button:not(.access-submit) {font-size:.89rem;color:#b4f6eb;font-weight:600}
+.il fieldset .il-create {text-decoration:underline;text-underline-offset:4px}
+.il label+.access-submit {margin-top:14px}
+.il .access-submit {background:#fff;color:#141e48;width:100%}
+.il fieldset p,.il .il-message,.il-wait p {padding-top:14px;font-size:.92rem;overflow-wrap:anywhere}
+.il .il-message {color:#ffe1ce}
+.il-wait {display:grid;gap:12px;padding:18px;border:var(--line);border-radius:24px;background:var(--glass)}
+.il-wait strong {font-size:2rem;font-variant-numeric:tabular-nums}
+.il-wait p {padding:0}
+.il .il-reload {display:flex;align-items:center;gap:8px;justify-content:center;width:100%}
+.il-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@keyframes il-pulse {50% {transform:scale(1.045)}}
+@keyframes il-in {from {opacity:0}to {opacity:1}}
+@keyframes il-rise {from {opacity:0;transform:translateY(145px) scale(.6)} 45% {opacity:1} to {opacity:1;transform:none}}
+@keyframes il-float {to {transform:translateY(var(--lift))}}
+@keyframes il-arrive {from {opacity:0;transform:translateY(26px)} to {opacity:1;transform:none}}
+@keyframes il-fields {from {opacity:0;transform:translateY(-14px) scaleY(.94)} to {opacity:1;transform:none}}
+@media(max-height:730px){
+    .il-stack {padding-top:calc(16px + env(safe-area-inset-top))}
+    .il[data-compact=true] .il-top,.il[data-compact=true] .il-heading p {display:none}
+    .il[data-compact=true] .il-heading {margin-bottom:20px}
+    .il-heading p {font-size:.91rem;margin-top:7px}
+    .il-chips {margin:12px 0 25px}
+    .il-sky {margin-block:6px 12px}
+    .il footer {margin-top:16px}
+}
+.il[data-keyboard=true] :is(.il-top,.il-heading,.il-methods,.il-help) {display:none}
+.il[data-keyboard=true] .il-stack {padding-block:4px;justify-content:flex-start}
+.il[data-keyboard=true] .il-content {margin:0}
+.il[data-keyboard=true] fieldset label {margin-top:4px}
+.il[data-keyboard=true] footer {margin-top:2px}
+.il[data-keyboard=true] fieldset {display:grid;grid-template-columns:1fr 1fr}
+.il[data-keyboard=true] fieldset :is(label,p,.access-submit) {grid-column:1/-1}
+.il[data-keyboard=true] fieldset .access-submit {grid-row:3}
+.il[data-keyboard=true] fieldset>button:not(.access-submit){font-size:.8rem}
+@media(prefers-reduced-motion:reduce){
+    .il *,.il *::after,.il *::before {animation:none!important;transition:none!important}
+    .il .il-rise {animation:il-in .15s ease-out both!important}
+    .il button:enabled:active {transform:none!important}
+}
+/* Round terminal dot even when the device's sans uses square punctuation. */
+.il-word span {display:inline-block;width:.155em;height:.155em;margin-left:.086em;overflow:hidden;border-radius:50%;vertical-align:baseline;background:var(--mint)}
+.il-word {padding-right:.05em}
+@media(max-height:730px){
+    .il[data-compact=true] .il-content {margin-top:auto}
+}
+@media(max-width:350px){
+    .il .il-email,.il .il-hero {padding-inline:8px;gap:6px}
+    .il-chips {gap:4px}
+    .il-chips span {padding-inline:5px}
+}
+@media (max-height:660px){
+    .il-map {width:min(100%,48svh)}
+    .il-stack {padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+}

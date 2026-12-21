@@ -1,0 +1,21 @@
+/* Reuse the account and phone-link components. Only the login preview has this shell. */
+.il-verify {
+    --primary:#76f5da; --border:#ffffff40; --surface:#08173442; --on-surface:#fff;
+    --on-surface-variant:#d6e6f7; --background:#141b4b;
+    position:fixed;inset:0;overflow:auto;display:flex;text-align:center;color:#fff;
+    padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+    background:radial-gradient(ellipse 100% 70% at 0 0,#6354dc88,transparent 84%),
+        radial-gradient(ellipse 95% 54% at 100% 10%,#0f93868c,transparent 88%),
+        linear-gradient(152deg,#1b2565,#131a4a 48%,#0a3d4a);
+}
+.il-verify>section {background:#ffffff0e;border:1px solid #ffffff38;margin:auto;padding:26px 20px}
+.il-verify>section>p:first-child {font-size:22px;letter-spacing:-.05em}
+.il-verify h1 {letter-spacing:-.035em;line-height:1.16}
+.il-verify :is(p,label) {line-height:1.52}
+.il-verify input {min-height:56px;color:white;text-align:center}
+.il-verify button,.il-verify a {min-height:56px;display:inline-flex;align-items:center;justify-content:center}
+.il-verify section section :is(button,a):not([type=button]) {
+    border-radius:17px;color:white;background:linear-gradient(115deg,#1bb75d,#118247);width:100%
+}
+.il-verify>section>a,.il-verify>section>button {margin-top:6px}
+.il-verify [role=alert] {color:#ffcebd}

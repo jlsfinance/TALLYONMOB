@@ -1,3 +1,4 @@
+import InteractiveLogin from '../components/login/InteractiveLogin';
 import { siteOrigin } from '../config/searchPages.mjs';
 
 import { useEffect, useRef, useState } from 'react';
@@ -13,6 +14,8 @@ import { AuthContextType } from '../contexts/types';
 import SEO from '../components/common/SEO';
 
 import { getPartyMobileNumbersDestination } from '@/lib/partyMobileNumbersNavigation';
+
+const interactive = import.meta.env.VITE_INTERACTIVE_LOGIN === 'true';
 
 export default function LoginPage() {
     const [expanded, expand] = useState(false);
@@ -43,12 +46,28 @@ export default function LoginPage() {
     const { search } = useLocation();
     const destination = getPartyMobileNumbersDestination(search);
     const finishLogin = (method = 'email') => {
-        try { localStorage.setItem('syncora.lastMethod', method); } catch {}
-        toast.success('Signed in');
+        try {
+            localStorage.setItem('syncora.lastMethod', method);
+            localStorage.setItem('syncora.lastLoginAt', String(Date.now()));
+        } catch {}
+        toast.success(interactive ? 'Login ho gaya.' : 'Signed in');
         navigate(destination || '/dashboard', { replace: true });
     };
     const fail = (error: any) => {
         const msg = String(error?.message || '');
+        if (interactive) {
+            if (!navigator.onLine || /network|fetch|timeout|offline/i.test(msg))
+                return report('Internet check karke dobara koshish karein.');
+            if (/invalid login|invalid credentials|wrong password|user not found|account not found/i.test(msg))
+                return report('Email ya password check karein. Naye hain? Neeche account banayein.');
+            if (/expired|invalid otp|token/i.test(msg))
+                return report('Verification poora nahi hua. Naya code lekar dobara koshish karein.');
+            if (/too many|rate limit/i.test(msg))
+                return report('Thodi der ruk kar dobara koshish karein.');
+            if (/password/i.test(msg)) return report('Mazboot password chunein aur dobara koshish karein.');
+            if (/another identity/i.test(msg)) return report('Yeh number pehle se linked hai. Apne purane account se login karein.');
+            return report('Login nahi ho paaya. Dobara koshish karein.');
+        }
         if (/invalid login|invalid credentials|wrong password|user not found|account not found/i.test(msg)) {
             report('Check your email and password. If you’re new, create an account with these details.');
         } else if (!navigator.onLine || /network|fetch|timeout|unexpected|offline/i.test(msg)) {
@@ -87,7 +106,7 @@ export default function LoginPage() {
                     setTempToken(result.data.temp_token);
                     setTempUserId(result.data.user_id);
                     setTempEmail(result.data.email);
-                    toast.success('Two-factor authentication code required.');
+                    toast.success(interactive ? 'Apna two-factor code daalein.' : 'Two-factor authentication code required.');
                     setLoading(false);
                     return;
                 }
@@ -98,7 +117,7 @@ export default function LoginPage() {
                         if (sendError) throw sendError;
                         setOtpSent(true);
 
-                        toast('Email not verified. Check your email for a confirmation link or code.');
+                        toast(interactive ? 'Verification ke liye apna inbox dekhein.' : 'Email not verified. Check your email for a confirmation link or code.');
                         return;
                     }
                     throw error;
@@ -110,7 +129,7 @@ export default function LoginPage() {
                 const { data, error } = await signUp(email, password, '');
                 if (error) {
                     if (error.message?.toLowerCase().includes('already exists') || error.message?.toLowerCase().includes('already registered')) {
-                        report('User already exists! Please sign in instead.');
+                        report(interactive ? 'Account pehle se hai. Login karein.' : 'User already exists! Please sign in instead.');
 
                         return;
                     }
@@ -122,7 +141,7 @@ export default function LoginPage() {
                     setOtpSent(false);
                     setOtpCode('');
 
-                    report('Try signing in or resetting your password.');
+                    report(interactive ? 'Login karein ya password reset karein.' : 'Try signing in or resetting your password.');
                     return;
                 }
 
@@ -149,7 +168,7 @@ export default function LoginPage() {
         report('');
         const targetEmail = email.trim();
         if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-            report('Enter your email address first.');
+            report(interactive ? 'Pehle apna email daalein.' : 'Enter your email address first.');
             return;
         }
         setLoading(true);
@@ -159,7 +178,7 @@ export default function LoginPage() {
             setEmail(targetEmail);
             setOtpSent(true);
 
-            toast.success('If the account needs verification, check your inbox and spam folder.');
+            toast.success(interactive ? 'Naye code ke liye inbox aur spam folder dekhein.' : 'If the account needs verification, check your inbox and spam folder.');
         } catch (error: any) {
             fail(error);
         } finally {
@@ -172,7 +191,7 @@ export default function LoginPage() {
         report('');
         const targetEmail = email.trim();
         if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-            report('Enter your email address first.');
+            report(interactive ? 'Pehle apna email daalein.' : 'Enter your email address first.');
             return;
         }
         setLoading(true);
@@ -180,7 +199,7 @@ export default function LoginPage() {
             const { error } = await resetPasswordForEmail(targetEmail);
             if (error) throw error;
             setResetPasswordSent(true);
-            toast.success('If an account exists with this email, a password reset link has been sent.');
+            toast.success(interactive ? 'Agar account hai, toh reset link email par milega.' : 'If an account exists with this email, a password reset link has been sent.');
         } catch (error: any) {
             fail(error);
         } finally {
@@ -228,7 +247,7 @@ export default function LoginPage() {
                 window.location.assign('whatsapp://send?phone=' + phone + '&text=' + encodeURIComponent(text));
             }
         } catch (error) {
-            if (controller.signal.aborted) report('WhatsApp took too long. Please try again.');
+            if (controller.signal.aborted) report(interactive ? 'WhatsApp khul nahi paaya. Dobara koshish karein.' : 'WhatsApp took too long. Please try again.');
             else fail(error);
         } finally {
             window.clearTimeout(timeout);
@@ -272,6 +291,42 @@ export default function LoginPage() {
     }, [challenge]);
 
     const pending = otpSent || twoFactorRequired;
+    const emailForm = (
+        <div className="access-expand" data-open={expanded}>
+            <div><form onSubmit={e => handleSubmit(e)} style={{visibility:expanded?'visible':'hidden'}}>
+                <fieldset disabled={loading || !!challenge}>
+                    {!pending ? <>
+                        <label><input type="email" required autoComplete="email" placeholder=" " value={email}
+                            onChange={e=>{setEmail(e.target.value);report('');setResetPasswordSent(false);}}/><span>Email</span></label>
+                        <label><input type={visible?'text':'password'} required autoComplete="current-password" placeholder=" " value={password}
+                            onChange={e=>{setPassword(e.target.value);report('');}}/><span>Password</span>
+                            <button type="button" aria-label={visible?"Hide password":"Show password"} onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></label>
+                        <button type="button" data-network onClick={handleResetPassword}>Forgot password?</button>
+                        {resetPasswordSent && <p role="status">{interactive?'Reset link ke liye email dekhein.':'Check your email for a reset link.'}</p>}
+                    </> : <>
+                        <p>{interactive ? (twoFactorRequired?'Apna two-factor code daalein.':email+' par bheja gaya code daalein.') : (twoFactorRequired?'Enter your two-factor code.':'Check '+email+' for a verification link or code.')}</p>
+                        <label><input required autoComplete="one-time-code" inputMode="numeric" placeholder=" "
+                            value={twoFactorRequired?twoFactorCode:otpCode}
+                            onChange={e=>(twoFactorRequired?setTwoFactorCode:setOtpCode)(e.target.value)}/><span>Verification code</span></label>
+                    </>}
+                    <button className="access-submit" type="submit">{loading?<i className="access-spin" aria-label="Loading"/>:pending?'Verify':interactive?'Jaari rakhein':'Continue'}</button>
+                    {!pending && <button type="button" data-network className="il-create" onClick={e=>{
+                        if (e.currentTarget.form?.reportValidity()) void handleSubmit(e,true);
+                    }}>Create account with this email</button>}
+                    {otpSent && <button type="button" data-network onClick={handleResendConfirmation}>Resend code</button>}
+                    {pending && <button type="button" onClick={()=>{setTwoFactorRequired(false);setOtpSent(false);setOtpCode('');setTwoFactorCode('');report('');}}>Back</button>}
+                    {!interactive && <p>You’ll stay signed in on this device.</p>}
+                </fieldset>
+            </form></div>
+        </div>
+    );
+    if (interactive) return <>
+        <SEO title="Sign in | Syncora" description="Access your Tally company on mobile and web." canonical={siteOrigin + '/login'} />
+        <InteractiveLogin last={last} loading={loading} busy={busy} message={message}
+            expanded={expanded} pending={pending} form={emailForm} challenge={challenge} wait={wait}
+            toggleEmail={()=>{ expand(!expanded); report(''); }}
+            start={startWhatsApp} cancel={()=>setChallenge(null)} />
+    </>;
     function button(id: string, label: string, icon: React.ReactNode, click: () => void) {
         return <button type="button" className={'access-method ' + id} onClick={click}
             aria-expanded={id === 'email' ? expanded : undefined}
@@ -304,33 +359,7 @@ export default function LoginPage() {
                     </div>}
                     {button('email','Continue with email',null,() => {expand(!expanded); report('');})}
                 </>}
-                <div className="access-expand" data-open={expanded}>
-                    <div><form onSubmit={e => handleSubmit(e)} style={{visibility:expanded?'visible':'hidden'}}>
-                        <fieldset disabled={loading || !!challenge}>
-                            {!pending ? <>
-                                <label><input type="email" required autoComplete="email" placeholder=" " value={email}
-                                    onChange={e=>{setEmail(e.target.value);report('');setResetPasswordSent(false);}}/><span>Email</span></label>
-                                <label><input type={visible?'text':'password'} required autoComplete="current-password" placeholder=" " value={password}
-                                    onChange={e=>{setPassword(e.target.value);report('');}}/><span>Password</span>
-                                    <button type="button" onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></label>
-                                <button type="button" onClick={handleResetPassword}>Forgot password?</button>
-                                {resetPasswordSent && <p role="status">Check your email for a reset link.</p>}
-                            </> : <>
-                                <p>{twoFactorRequired?'Enter your two-factor code.':'Check '+email+' for a verification link or code.'}</p>
-                                <label><input required autoComplete="one-time-code" inputMode="numeric" placeholder=" "
-                                    value={twoFactorRequired?twoFactorCode:otpCode}
-                                    onChange={e=>(twoFactorRequired?setTwoFactorCode:setOtpCode)(e.target.value)}/><span>Verification code</span></label>
-                            </>}
-                            <button className="access-submit" type="submit">{loading?<i className="access-spin" aria-label="Loading"/>:pending?'Verify':'Continue'}</button>
-                            {!pending && <button type="button" onClick={e=>{
-                                if (e.currentTarget.form?.reportValidity()) void handleSubmit(e,true);
-                            }}>Create account with this email</button>}
-                            {otpSent && <button type="button" onClick={handleResendConfirmation}>Resend code</button>}
-                            {pending && <button type="button" onClick={()=>{setTwoFactorRequired(false);setOtpSent(false);setOtpCode('');setTwoFactorCode('');report('');}}>Back</button>}
-                            <p>You’ll stay signed in on this device.</p>
-                        </fieldset>
-                    </form></div>
-                </div>
+                {emailForm}
                 {busy !== 'whatsapp' && <div className="access-error" role="alert">{message}</div>}
                 <footer>
                     {!last && <p>90-day free trial · No card needed</p>}

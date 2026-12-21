@@ -12,6 +12,8 @@ const __dirname = path.dirname(__filename)
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd(), '')
+    const interactiveLogin = env.VITE_INTERACTIVE_LOGIN === 'true' ||
+        (env.VERCEL_ENV === 'preview' && env.VERCEL_GIT_COMMIT_REF === 'codex/interactive-login-preview')
     const rawJlsApiBaseUrl = String(env.JLS_API_BASE_URL || env.VITE_JLS_API_BASE_URL || '').trim()
     const rawSupabaseUrl = String(env.VITE_SUPABASE_URL || '').trim()
     const server = {
@@ -34,7 +36,10 @@ export default defineConfig(({ mode }) => {
     // If you still need to proxy specific backend endpoints, add them here.
 
     return {
-  base: '/',
+        base: '/',
+        define: {
+            'import.meta.env.VITE_INTERACTIVE_LOGIN': JSON.stringify(String(interactiveLogin))
+        },
         optimizeDeps: {
             include: ['qrcode', 'react-window'],
         },
@@ -43,7 +48,18 @@ export default defineConfig(({ mode }) => {
             react(),
             {
                 name: 'syncora-public-origin',
-                transformIndexHtml: html => html.replaceAll('__SYNCORA_SITE_ORIGIN__', siteOrigin),
+                transformIndexHtml: html => {
+                    const page = html.replaceAll('__SYNCORA_SITE_ORIGIN__', siteOrigin)
+                    if (!interactiveLogin) return page
+                    return page.replace('</head>', `<style>
+                        html.il-boot,html.il-boot body,html.il-boot #root {
+                            background:linear-gradient(152deg,#1b2565,#131a4a,#0a3d4a) fixed!important
+                        }
+                    </style><script>
+                        if (['/login', '/auth/login'].includes(location.pathname))
+                            document.documentElement.classList.add('il-boot')
+                    </script></head>`)
+                },
             },
             VitePWA({
                 registerType: 'autoUpdate',

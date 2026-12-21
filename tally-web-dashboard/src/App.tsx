@@ -188,6 +188,11 @@ function warmCommonRouteChunks() {
 }
 
 function RouteLoader() {
+    if (import.meta.env.VITE_INTERACTIVE_LOGIN === 'true' &&
+        ['/login', '/auth/login'].includes(window.location.pathname)) {
+        return <div role="status" aria-label="Loading Syncora" className="fixed inset-0"
+            style={{background:'linear-gradient(152deg,#1b2565,#131a4a,#0a3d4a)'}} />;
+    }
     if (Capacitor.isNativePlatform()) return (
         <div className="native-route-skeleton" role="status" aria-label="Loading page">
             <div className="native-route-skeleton__header"><i /><span /><i /></div>

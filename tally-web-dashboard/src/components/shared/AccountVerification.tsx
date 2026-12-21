@@ -3,6 +3,7 @@ import {useEffect, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {supabase} from '@/lib/insforge';
 import {useAuth} from '@/contexts/AuthContext';
+import '../login/Verification.css';
 import LinkWhatsApp from './LinkWhatsApp';
 
 export default function AccountVerification({id}:{id:string}) {
@@ -38,7 +39,8 @@ export default function AccountVerification({id}:{id:string}) {
         return ()=>{current=false;};
     },[id,attempt]);
 
-    return <main className="min-h-screen grid place-items-center bg-[var(--background)] px-5 py-10">
+    return <main className={import.meta.env.VITE_INTERACTIVE_LOGIN === 'true'
+        ? 'il-verify' : 'min-h-screen grid place-items-center bg-[var(--background)] px-5 py-10'}>
         <section className="w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-7 shadow-sm">
             <p className="text-sm font-bold text-[var(--primary)]">Syncora</p>
             <h1 className="mt-2 text-2xl font-bold">Verify your account</h1>
