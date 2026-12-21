@@ -31,7 +31,7 @@ if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
                     registration.waiting?.postMessage({ type: 'SKIP_WAITING' });
                 }).catch(error => console.warn('Could not update localhost service worker:', error));
         } else {
-            navigator.serviceWorker.register('/sw.js').catch(() => {})
+            navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {})
         }
     })
 }

@@ -371,6 +371,7 @@ function AppContent() {
             <SplashReadySignal ready={!authLoading} />
             <Routes>
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/auth/login" element={<LoginPage />} />
                 <Route path="/auth/callback" element={<AuthCallback />} />
                 <Route path="/auth/reset-password" element={<ResetPassword />} />
                 <Route path="/license" element={<LicensePage />} />

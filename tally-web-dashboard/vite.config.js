@@ -109,7 +109,8 @@ export default defineConfig(({ mode }) => {
                         ...routing.rewrites.filter(rule => rule.destination === '/app-shell.html')
                             .map(({ source }) => new RegExp('^' + source.replaceAll('[^/]', '[^/?]') + '/?(?:\\?|$)', 'i')),
                     ],
-                    navigateFallbackDenylist: [/^\/auth\//],
+                    // Never substitute a precached landing page for an online sign-in.
+                    navigateFallbackDenylist: [/^\/auth\//, /^\/login\/?(?:\?|$)/],
                 },
                 devOptions: { enabled: false }
             }),
