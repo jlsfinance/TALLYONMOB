@@ -10,7 +10,9 @@ const config: CapacitorConfig = {
     plugins: {
         SplashScreen: {
             launchShowDuration: 1500,
-            launchAutoHide: false,
+            // Hide on the main thread. JS SplashScreen.hide() runs on Capacitor's plugin
+            // thread and races the pre-draw listener (capacitor-plugins #2627/#2646).
+            launchAutoHide: true,
             launchFadeOutDuration: 240,
             backgroundColor: '#FFFFFF',
             androidSplashResourceName: 'syncora_splash_background',

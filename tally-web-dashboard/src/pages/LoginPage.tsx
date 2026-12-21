@@ -235,9 +235,11 @@ export default function LoginPage() {
 
     // The broker binds the challenge to an HttpOnly cookie. Never accept a phone
     // number, account ID or token supplied by a WhatsApp deep link as identity.
+    // The native app is served from https://localhost, so it must call the live broker.
+    const endpoint = (Capacitor.isNativePlatform() ? siteOrigin : '') + '/api/whatsapp';
     async function broker(action: 'start' | 'status', signal?: AbortSignal, manual = false) {
-        const response = await fetch('/api/whatsapp', {
-            method: 'POST', cache: 'no-store', credentials: 'same-origin', signal,
+        const response = await fetch(endpoint, {
+            method: 'POST', cache: 'no-store', credentials: 'include', signal,
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({action, handle:challenge?.handle, manual})
         });
         const data = await response.json().catch(() => null);

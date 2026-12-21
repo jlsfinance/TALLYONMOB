@@ -74,16 +74,22 @@ function fixture(overrides = {}) {
             }
         })
     });
-    return async function call(action, tx = {}, headers = {}, fields = {}) {
-        const req = {
-            method:action ? 'POST' : 'GET', body:{action,handle:tx.handle,nonce:'forged',...fields},
-            headers:{"x-forwarded-for":ip,host:'test.invalid',origin:'https://test.invalid','content-type':'application/json',cookie:tx.cookie,...headers}
-        };
+    async function send(req) {
         const res = {code:200, setHeader(k,v){this[k]=v;},status(n){this.code=n;return this;},
             json(body){this.body=body;},end(){}};
         await handler(req,res);
-        return {...res.body,code:res.code,cookie:res['Set-Cookie'],count};
-    };
+        return {...res.body,code:res.code,cookie:res['Set-Cookie'],count,
+            cors:res['Access-Control-Allow-Origin'],credentials:res['Access-Control-Allow-Credentials'],
+            allowHeaders:res['Access-Control-Allow-Headers']};
+    }
+    async function call(action, tx = {}, headers = {}, fields = {}) {
+        return send({
+            method:action ? 'POST' : 'GET', body:{action,handle:tx.handle,nonce:'forged',...fields},
+            headers:{"x-forwarded-for":ip,host:'test.invalid',origin:'https://test.invalid','content-type':'application/json',cookie:tx.cookie,...headers}
+        });
+    }
+    call.send = send;
+    return call;
 }
 test('missing configuration disables login',async()=>{
     assert.equal((await fixture({env:{}})()).enabled,false);
@@ -98,6 +104,26 @@ test('reject foreign origins and mismatched transactions before polling',async()
         assert.equal(res.status,'expired');
         assert.equal(res.count,tx.count);
     }
+});
+test('native app origin can start and poll WhatsApp with CORS and a SameSite=None cookie',async()=>{
+    const call = fixture();
+    const preflight = await call.send({method:'OPTIONS',
+        headers:{origin:'https://localhost',host:'test.invalid','access-control-request-method':'POST','access-control-request-headers':'content-type'}});
+    assert.equal(preflight.code,204);
+    assert.equal(preflight.cors,'https://localhost');
+    assert.equal(preflight.credentials,'true');
+    assert.match(preflight.allowHeaders,/Authorization/);
+    assert.equal((await call.send({method:'OPTIONS',headers:{origin:'https://other.invalid',host:'test.invalid'}})).code,405);
+    const native = {origin:'https://localhost'};
+    const tx = await call('start',{},native);
+    assert.equal(tx.cors,'https://localhost');
+    assert.match(tx.cookie,/Secure; HttpOnly; SameSite=None/);
+    const result = await call('status',tx,native);
+    assert.equal(result.status,'verified');
+    assert.equal(result.tokenHash,'session-code');
+    const web = await call('start');
+    assert.match(web.cookie,/SameSite=Strict/);
+    assert.equal(web.cors,undefined);
 });
 for (const state of ['pending','expired','blocked']) {
     test('WhatsApp '+state,async()=>{

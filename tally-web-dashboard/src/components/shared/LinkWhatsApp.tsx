@@ -1,15 +1,18 @@
 import { watchWhatsApp, progressText } from '../../lib/watchWhatsApp';
 import {useEffect, useRef, useState} from 'react';
+import {Capacitor} from '@capacitor/core';
 import {supabase} from '@/lib/insforge';
 import {contactMobile, mobileHint} from '@/lib/contactMobile.mjs';
+import {siteOrigin} from '../../config/searchPages.mjs';
 
 type Challenge = {url:string; handle:string; expires:number};
 
 async function requestLink(userId:string, action:'start'|'status', input:string, signal:AbortSignal) {
     const {data:{session}} = await supabase.auth.getSession();
     if (!session || session.user.id !== userId) throw new Error('Sign in again to link WhatsApp.');
-    const result = await fetch('/api/whatsapp', {
-        method:'POST', credentials:'same-origin', cache:'no-store', signal,
+    const endpoint = (Capacitor.isNativePlatform() ? siteOrigin : '') + '/api/whatsapp';
+    const result = await fetch(endpoint, {
+        method:'POST', credentials:'include', cache:'no-store', signal,
         headers:{'Content-Type':'application/json', Authorization:'Bearer ' + session.access_token},
         body:JSON.stringify({purpose:'link', action, [action === 'start' ? 'phone' : 'handle']:input})
     });

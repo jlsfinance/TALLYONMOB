@@ -108,6 +108,20 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
     createClient(c.url, c.key, {auth:{persistSession:false, autoRefreshToken:false}})} = {}) {
     return async function handler(req, res) {
         res.setHeader('Cache-Control', 'private, no-store');
+        // The Android app runs on https://localhost and calls this broker cross-origin.
+        const nativeApp = req.headers.origin === 'https://localhost';
+        if (nativeApp) {
+            res.setHeader('Access-Control-Allow-Origin', 'https://localhost');
+            res.setHeader('Access-Control-Allow-Credentials', 'true');
+            res.setHeader('Vary', 'Origin');
+        }
+        if (req.method === 'OPTIONS') {
+            if (!nativeApp) return res.status(405).end();
+            res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+            res.setHeader('Access-Control-Max-Age', '600');
+            return res.status(204).end();
+        }
         const {config, issue} = settings(env);
         // Only preview builds report configuration names. Never send values or provider errors.
         // Never include a phone, message, URL, provider identifiers or credentials.
@@ -116,7 +130,7 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
         if (req.method === 'GET') return res.json({enabled: !!config, ...diagnostic(issue)});
         if (req.method !== 'POST') return res.status(405).end();
         if (!config) return res.status(503).json({error:'not_configured', ...diagnostic(issue)});
-        if (req.headers.origin !== 'https://' + req.headers.host ||
+        if ((req.headers.origin !== 'https://' + req.headers.host && !nativeApp) ||
             req.headers['content-type']?.split(';')[0] !== 'application/json')
             return res.status(403).end();
         const {action, handle, purpose = 'login'} = req.body || {};
@@ -130,7 +144,7 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
         if (!enforceRateLimit(req, res, {bucket:'wa-' + action, limit:action === 'status' ? 600 : 10})) return;
         const app = encodeURIComponent(config.app);
         const cookie = (value, age) => res.setHeader('Set-Cookie',
-            '__Host-syncora-wa=' + value + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=' + age);
+            '__Host-syncora-wa=' + value + '; Path=/; Secure; HttpOnly; SameSite=' + (nativeApp ? 'None' : 'Strict') + '; Max-Age=' + age);
         let stage;
         async function call(path, body, token) {
             stage = path === '/oauth2/m2m/token' ? 'Check AuthAction machine credentials and Management API access.'
