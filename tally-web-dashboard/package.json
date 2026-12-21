@@ -8,6 +8,7 @@
         "build": "vite build",
         "seo:content": "node scripts/seo-editor.mjs",
         "build:web": "vite build --manifest seo-client-manifest.json && node scripts/prerender-search.mjs && node scripts/audit-public.mjs",
+        "test": "node --test scripts/whatsapp.test.mjs scripts/contactMobile.test.mjs tests/security-hardening.test.mjs",
         "typecheck": "tsc --noEmit",
         "preview": "vite preview"
     },

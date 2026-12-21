@@ -34,7 +34,12 @@ function fixture(overrides = {}) {
                 ? {data:replies[route]} : replies[route]);
         },
         clientFactory:()=>({
-            async rpc(name, {p_subject,p_phone,p_user}) {
+            async rpc(name, {p_subject,p_phone,p_user,p_key,p_action}) {
+                if (name==='syncora_wa_budget') {
+                    assert.match(p_key,/^[a-f0-9]{64}$/);
+                    assert.ok(['start','status'].includes(p_action));
+                    return overrides.budget || {data:0};
+                }
                 assert.equal(name,'syncora_whatsapp_identity');
                 const key=p_subject + p_phone;
                 if (overrides.dbFailure) return {error:{code:'PGRST202'}};
@@ -222,4 +227,13 @@ test('protected API requires server link for both account types',async()=>{
         assert.equal(res.code,status);
         assert.equal(Boolean(result),status===200);
     }
+});
+
+test('shared request budget throttles before contacting the provider',async()=>{
+    const limited = await fixture({budget:{data:60}})('start');
+    assert.equal(limited.code,429);
+    assert.equal(limited.count,0);
+    const failure = await fixture({budget:{error:{code:'42501'}}})('start');
+    assert.equal(failure.code,503);
+    assert.equal(failure.count,0);
 });

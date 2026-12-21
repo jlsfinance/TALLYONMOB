@@ -51,6 +51,7 @@ export default function AccountVerification({id}:{id:string}) {
                 <p className="mt-2 text-sm">Verify WhatsApp to finish setup. You can then sign in with either method.</p>
                 <LinkWhatsApp userId={id} initial={mobile} onLinked={()=>retry(n=>n+1)}/>
             </>}
+            {state !== 'checking' && <a className="mt-5 block text-sm underline" href="mailto:support@tallyonmob.com">Lost your number or linked the wrong account?</a>}
             {state !== 'checking' && <button className="mt-5 text-sm underline" onClick={async()=>{
                 await signOut();
                 navigate('/login',{replace:true});

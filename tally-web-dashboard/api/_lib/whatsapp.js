@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { verifiedEmail, whatsappAccount } from './accountIdentity.js';
-import { enforceRateLimit } from './auth.js';
+import { enforceRateLimit, getClientIp } from './auth.js';
 
 function settings(env) {
     const domain = env.AUTHACTION_DOMAIN?.trim().replace(/^https:\/\//i, '').replace(/\/+$/, '').toLowerCase();
@@ -83,6 +83,27 @@ async function sessionToken(client, subject, phone) {
     return data.properties.hashed_token;
 }
 
+// Retain the existing per-instance limit during the database rollout. Once
+// the RPC exists, network and permission failures must not silently skip it.
+let warnedAboutBudget = false;
+async function sharedBudget(client, req, res, action, secret) {
+    const key = signature('budget:' + getClientIp(req), secret);
+    const {data, error} = await client.rpc('syncora_wa_budget', {p_key:key, p_action:action});
+    if (error?.code === 'PGRST202') {
+        if (!warnedAboutBudget) console.warn('WhatsApp shared request budget pending migration');
+        warnedAboutBudget = true;
+        return true;
+    }
+    if (error || !Number.isInteger(data) || data < 0) {
+        res.status(503).json({error:'verification_unavailable'});
+        return false;
+    }
+    if (!data) return true;
+    res.setHeader('Retry-After', String(data));
+    res.status(429).json({error:'Too many requests. Please try again later.'});
+    return false;
+}
+
 export function makeHandler({env = process.env, request = fetch, clientFactory = c =>
     createClient(c.url, c.key, {auth:{persistSession:false, autoRefreshToken:false}})} = {}) {
     return async function handler(req, res) {
@@ -142,6 +163,7 @@ export function makeHandler({env = process.env, request = fetch, clientFactory =
         }
         try {
             const client = clientFactory(config);
+            if (!await sharedBudget(client, req, res, action, config.secret)) return;
             let actor = null;
             if (linking) {
                 const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
