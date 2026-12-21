@@ -1,3 +1,4 @@
+import { guideDirectory } from '../src/config/guideDirectory.mjs';
 import { publicExtras, guideExtras } from './public-extras.mjs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -114,7 +115,7 @@ try {
             meta('name', 'description', description),
             meta('name', 'robots', 'index, follow, max-image-preview:large'),
             `<link rel="canonical" href="${escape(canonical)}" />`,
-            meta('property', 'og:type', 'website'),
+            meta('property', 'og:type', path.startsWith('/guides/') ? 'article' : 'website'),
             meta('property', 'og:site_name', 'Syncora'),
             meta('property', 'og:locale', hindi ? 'hi_IN' : 'en_IN'),
             meta('property', 'og:title', title),
@@ -141,7 +142,7 @@ try {
         outputs.push([output, html]);
     }
     const resources = [...renderResourcePages(await loadApprovedArticles()), ...publicExtras()];
-    for (const { path, html } of resources) outputs.push([resolve(dist, 'search-pages' + path + '.html'), html]);
+    for (const { path, html } of resources) outputs.push([resolve(dist, 'search-pages' + path + '.html'), path === '/resources' ? html.replace(/<\/(main|body)>/, match => guideDirectory + match) : html]);
     const publicPaths = [...Object.keys(searchPages), ...resources.map(page => page.path)];
     const measurement = (await readFile(resolve('scripts/measure.js'), 'utf8'))
         .replace('__PUBLIC_PATHS__', JSON.stringify(publicPaths));

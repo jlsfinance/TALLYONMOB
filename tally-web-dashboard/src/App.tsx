@@ -390,6 +390,10 @@ function AppContent() {
                 <Route path="/product-overview" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-sync-troubleshooting" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tallyprime-setup" element={<SyncoraGuidePage />} />
+                <Route path="/guides/tally-voucher-entry-on-mobile" element={<SyncoraGuidePage />} />
+                <Route path="/guides/tally-day-book-on-mobile" element={<SyncoraGuidePage />} />
+                <Route path="/guides/tally-payment-reminder" element={<SyncoraGuidePage />} />
+                <Route path="/guides/tally-gst-report-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-ledger-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-outstanding-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-stock-on-mobile" element={<SyncoraGuidePage />} />

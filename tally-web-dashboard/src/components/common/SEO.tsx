@@ -101,7 +101,7 @@ export function SearchMetadata() {
         }
         document.title = page.title;
         updateMetaTag('description', page.description);
-        updateMetaTag('og:type', 'website', 'property');
+        updateMetaTag('og:type', pathname.startsWith('/guides/') ? 'article' : 'website', 'property');
         updateMetaTag('og:site_name', 'Syncora', 'property');
         updateMetaTag('og:title', page.title, 'property');
         updateMetaTag('og:description', page.description, 'property');

@@ -7,7 +7,7 @@
         "dev": "vite",
         "build": "vite build",
         "seo:content": "node scripts/seo-editor.mjs",
-        "build:web": "vite build --manifest seo-client-manifest.json && node scripts/prerender-search.mjs",
+        "build:web": "vite build --manifest seo-client-manifest.json && node scripts/prerender-search.mjs && node scripts/audit-public.mjs",
         "typecheck": "tsc --noEmit",
         "preview": "vite preview"
     },

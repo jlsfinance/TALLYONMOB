@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,follow">
+  <title>Page not found | Syncora</title>
+  <link rel="icon" href="/app_icon.svg">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; color: #102442; background: #f5f8ff; font: 16px/1.55 system-ui, sans-serif }
+    main { display: grid; min-height: 100vh; min-height: 100svh; place-content: center; text-align: center; padding: 32px 18px }
+    header, nav { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap }
+    strong { display: block; font: 800 clamp(88px, 21vw, 150px)/1 system-ui; color: #174bd4; letter-spacing: -.06em; margin: 36px 0 10px }
+    h1 { font-size: clamp(26px, 6vw, 38px); letter-spacing: -.04em; margin: 0 }
+    p { margin: 8px auto 26px; max-width: 38ch; color: #475d7b }
+    a, button { font: inherit; font-weight: 600; border: 1px solid #c7d7f6; border-radius: 12px; padding: 12px 22px; color: #164ac6; background: white; cursor: pointer; text-decoration: none }
+    a { background: #184bd4; color: white; border-color: transparent }
+    :focus-visible { outline: 3px solid #008076; outline-offset: 4px }
+  </style>
+</head>
+<body>
+  <main>
+    <header><img src="/app_icon.svg" alt="" width="36" height="36"><img src="/syncora-wordmark.svg" width="112" alt="Syncora"></header>
+    <strong>404</strong>
+    <h1>Page not found</h1>
+    <p>The link may be outdated. Check the address or return to Syncora.</p>
+    <nav aria-label="Page navigation">
+      <a href="/">Go home</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/features">Features</a>
+      <a href="/guides">Guides</a>
+      <button type="button" hidden>Go back</button>
+    </nav>
+  </main>
+  <script>
+    const back = document.querySelector('button');
+    if (history.length > 1) {
+      back.hidden = false;
+      back.addEventListener('click', () => history.back());
+    }
+  </script>
+</body>
+</html>

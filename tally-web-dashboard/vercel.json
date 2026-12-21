@@ -28,23 +28,136 @@
         }
     ],
     "redirects": [
-        {"source":"/:page(tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)/","destination":"/:page","permanent":true},
-        {"source":"/:family(guides|resources|vs|tools|features|hindi|solutions)/:slug([a-z0-9-]+)/","destination":"/:family/:slug","permanent":true},
-        {"source":"/index.html","destination":"/","permanent":true},
-        {"source":"/search-pages/:page(tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion).html","destination":"/:page","permanent":true},
-        {"source":"/search-pages/:family(guides|resources|vs|tools|features|hindi|solutions)/:slug([a-z0-9-]+).html","destination":"/:family/:slug","permanent":true},
-        {"source":"/", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/", "permanent":true},
-        {"source":"/:page(tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/:page", "permanent":true},
-        {"source":"/:family(tools|solutions|features|hindi)/:slug([a-z0-9-]+)", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/:family/:slug", "permanent":true},
-        {"source":"/resources/:path+", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/resources/:path*", "permanent":true},
-        {"source":"/guides/:path+", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/guides/:path*", "permanent":true},
-        {"source":"/vs/:path+", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/vs/:path*", "permanent":true},
-        {"source":"/sitemap.xml", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/sitemap.xml", "permanent":true},
-        {"source":"/robots.txt", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/robots.txt", "permanent":true},
-        {"source":"/llms.txt", "has":[{"type":"host","value":"tallyonmob.vercel.app"}], "destination":"https://tallyonmob.com/llms.txt", "permanent":true}
+        {
+            "source": "/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)/",
+            "destination": "/:page",
+            "permanent": true
+        },
+        {
+            "source": "/:family(guides|resources|vs|tools|features|hindi|solutions)/:slug([a-z0-9-]+)/",
+            "destination": "/:family/:slug",
+            "permanent": true
+        },
+        {
+            "source": "/index.html",
+            "destination": "/",
+            "permanent": true
+        },
+        {
+            "source": "/search-pages/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion).html",
+            "destination": "/:page",
+            "permanent": true
+        },
+        {
+            "source": "/search-pages/:family(guides|resources|vs|tools|features|hindi|solutions)/:slug([a-z0-9-]+).html",
+            "destination": "/:family/:slug",
+            "permanent": true
+        },
+        {
+            "source": "/",
+            "has": [
+                {
+                    "type": "host",
+                    "value": "tallyonmob.vercel.app"
+                }
+            ],
+            "destination": "https://tallyonmob.com/",
+            "permanent": true
+        },
+        {
+            "source": "/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)",
+            "has": [
+                {
+                    "type": "host",
+                    "value": "tallyonmob.vercel.app"
+                }
+            ],
+            "destination": "https://tallyonmob.com/:page",
+            "permanent": true
+        },
+        {
+            "source": "/:family(tools|solutions|features|hindi)/:slug([a-z0-9-]+)",
+            "has": [
+                {
+                    "type": "host",
+                    "value": "tallyonmob.vercel.app"
+                }
+            ],
+            "destination": "https://tallyonmob.com/:family/:slug",
+            "permanent": true
+        },
+        {
+            "source": "/resources/:path+",
+            "has": [
+                {
+                    "type": "host",
+                    "value": "tallyonmob.vercel.app"
+                }
+            ],
+            "destination": "https://tallyonmob.com/resources/:path*",
+            "permanent": true
+        },
+        {
+            "source": "/guides/:path+",
+            "has": [
+                {
+                    "type": "host",
+                    "value": "tallyonmob.vercel.app"
+                }
+            ],
+            "destination": "https://tallyonmob.com/guides/:path*",
+            "permanent": true
+        },
+        {
+            "source": "/vs/:path+",
+            "has": [
+                {
+                    "type": "host",
+                    "value": "tallyonmob.vercel.app"
+                }
+            ],
+            "destination": "https://tallyonmob.com/vs/:path*",
+            "permanent": true
+        },
+        {
+            "source": "/sitemap.xml",
+            "has": [
+                {
+                    "type": "host",
+                    "value": "tallyonmob.vercel.app"
+                }
+            ],
+            "destination": "https://tallyonmob.com/sitemap.xml",
+            "permanent": true
+        },
+        {
+            "source": "/robots.txt",
+            "has": [
+                {
+                    "type": "host",
+                    "value": "tallyonmob.vercel.app"
+                }
+            ],
+            "destination": "https://tallyonmob.com/robots.txt",
+            "permanent": true
+        },
+        {
+            "source": "/llms.txt",
+            "has": [
+                {
+                    "type": "host",
+                    "value": "tallyonmob.vercel.app"
+                }
+            ],
+            "destination": "https://tallyonmob.com/llms.txt",
+            "permanent": true
+        }
     ],
     "rewrites": [
-        {"source":"/api/whatsapp","destination":"/api/handoff/create?flow=whatsapp"},
+        {
+            "source": "/api/whatsapp",
+            "destination": "/api/handoff/create?flow=whatsapp"
+        },
         {
             "source": "/api/connector-download",
             "destination": "/api/tally/sync?connectorDownload=1"
@@ -62,11 +175,11 @@
             "destination": "/index.html"
         },
         {
-            "source": "/:page(tools|solutions|features|hindi|download|reviews|live-demo|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)",
+            "source": "/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|syncora|product-overview|pricing|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)",
             "destination": "/search-pages/:page.html"
         },
         {
-            "source": "/guides/:page(tally-outstanding-on-mobile|tally-stock-on-mobile|tally-mobile-hindi|tally-invoice-pdf-on-mobile|tallyprime-setup|tally-ledger-on-mobile|tally-sync-troubleshooting|tally-whatsapp-automation|tally-reports-on-mobile|tally-erp-9-on-mobile)",
+            "source": "/guides/:page(tally-outstanding-on-mobile|tally-stock-on-mobile|tally-mobile-hindi|tally-invoice-pdf-on-mobile|tallyprime-setup|tally-ledger-on-mobile|tally-sync-troubleshooting|tally-whatsapp-automation|tally-reports-on-mobile|tally-erp-9-on-mobile|tally-voucher-entry-on-mobile|tally-day-book-on-mobile|tally-payment-reminder|tally-gst-report-on-mobile)",
             "destination": "/search-pages/guides/:page.html"
         },
         {
@@ -86,7 +199,19 @@
             "destination": "/search-pages/:family/:slug.html"
         },
         {
-            "source": "/((?!learn/|tools/|features/|solutions/|hindi/|guides/|resources/|vs/|search-pages/).*)",
+            "source": "/(activity-logs|admin|admin-panel|aging-report|ai-assistant|ai-entry|approval-workflow|audit-log|auth/callback|auth/reset-password|backup-restore|balance-sheet|bank-reconciliation|billing|billing-launch|biometric-login|budget-vs-actual|business-health|business-insights|create-invoice|create-item|create-party|create-voucher|custom-dashboard|dashboard|dashboard-3d|data-backup|day-book|document-scanner|email-invoice|eway-bill|gst-reports|inactive-customers|incremental-sync|inventory-valuation|invoice-scanner|invoice-templates|ledgers|legacy-dashboard|license|login|mapping-master|onboarding|party-mobile-numbers|payment-links|payment-reminders|payroll|petty-cash|portal-links|portal/view|profit-loss|purchases|push-notifications|rbac|recurring-invoices|report-builder|reports|saas-admin|sales|sales-analytics|sales-dashboard|sales-team|select-company|select-mode|settings|stock|subscription|subscription/payment-result|sync-help|sync-history|tally-dashboard|tally-sync|tds-tcs|team-management|trial-balance|upi-payments|user-analytics|vouchers|whatsapp-invoices)",
+            "destination": "/app-shell.html"
+        },
+        {
+            "source": "/legal/(privacy-policy|terms-and-conditions|refund-policy|cookie-policy|security-statement|acceptable-use-policy|data-processing-addendum|service-level-agreement|gst-compliance-statement|billing-and-subscription|intellectual-property-policy|disclaimer-and-liability|indemnification-policy|termination-policy|user-grievance-redressal|sub-processor-list|anti-spam-policy|third-party-disclosures|compliance-with-indian-laws|accessibility-statement|cancellation-policy|licensing-policy|data-deletion-policy|support-policy)",
+            "destination": "/app-shell.html"
+        },
+        {
+            "source": "/(p|invoice|portal/invoice|view-invoice|edit-invoice|ledgers|ledger-statement|vouchers|sales|purchases|stock|reports/view|reports/stock|reports/stock-summary)/([^/]+)",
+            "destination": "/app-shell.html"
+        },
+        {
+            "source": "/clients/([^/]+)/(bank-automation|invoice-import|gst)",
             "destination": "/app-shell.html"
         }
     ]
