@@ -26,6 +26,7 @@ import { useFY, formatFYRange } from '@/contexts/FYContext';
 import { supabase, pendingTransactionApi } from '@/lib/insforge';
 import { shareVoucherOnWhatsApp } from '@/lib/whatsappInvoice';
 import './LiveKeepingsDashboard.css';
+import TaxOneBanner from './TaxOneBanner';
 import './BusinessOverview.css';
 
 function formatCurrency(amount: number) {
@@ -326,6 +327,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                     <button type="button" className="dashboard-sync-dismiss" aria-label="Dismiss sync warning" onClick={() => setDismissedSyncWarning(warningKey)}><X size={16} /></button>
                 </div>
             )}
+            <TaxOneBanner />
             {/* ======================================================== */}
             {/* 📱 MOBILE VIEW (Google Material 3 Native Home Screen)    */}
             {/* ======================================================== */}
