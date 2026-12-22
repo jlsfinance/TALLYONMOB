@@ -3,9 +3,9 @@ import { ArrowRight, Pause, Play } from 'lucide-react';
 import styles from './TaxOneBanner.module.css';
 
 const slides = [
-    'Bill photo se Tally entry',
-    'Bank statement se entries',
-    'Review karke Tally bhejein',
+    'Bill ki photo lo. AI se entry banao.',
+    'Bank statement se vouchers banao.',
+    'Sirf approved entries Tally mein bhejo.',
 ];
 
 function Illustration({ index }: { index: number }) {
