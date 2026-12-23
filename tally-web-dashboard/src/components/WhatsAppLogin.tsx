@@ -23,10 +23,10 @@ export default function WhatsAppLogin() {
     const sendOtp = async () => {
         setLoading(true);
         try {
-            const r = await fetch('/api/whatsapp-otp/send', {
+            const r = await fetch('/api/whatsapp-otp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone }),
+                body: JSON.stringify({ action: 'send', phone }),
             });
             const j = await r.json().catch(() => ({}));
             if (!r.ok || !j.ok) throw new Error(j.error || 'OTP nahi bheja ja saka');
@@ -43,10 +43,10 @@ export default function WhatsAppLogin() {
     const verify = async () => {
         setLoading(true);
         try {
-            const r = await fetch('/api/whatsapp-otp/verify', {
+            const r = await fetch('/api/whatsapp-otp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ phone, otp }),
+                body: JSON.stringify({ action: 'verify', phone, otp }),
             });
             const j = await r.json().catch(() => ({}));
             if (!r.ok || !j.ok) throw new Error(j.error || 'OTP sahi nahi hai');
