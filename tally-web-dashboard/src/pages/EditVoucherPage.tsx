@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase, pendingTransactionApi } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-    ArrowLeft, Save, Plus, X, Calendar, Clock,
+    ArrowLeft, Save, Share2, Plus, X, Calendar, Clock,
     User, FileText, IndianRupee, Package, RefreshCw,
     AlertCircle, ChevronDown, ChevronRight
 } from 'lucide-react';
@@ -15,6 +15,7 @@ import toast from 'react-hot-toast';
 import { effectiveGstRate } from '@/lib/effectiveGst.mjs';
 import { resolvePartyStateKey, resolvePartyStateName, stateNameFromGstin } from '@/lib/invoiceMasterFields.mjs';
 import { hydratePendingVoucher, hydrateSyncedVoucher } from '@/lib/voucherEditHydration.mjs';
+import QueuedVoucherShare, { type QueuedVoucher } from '@/components/vouchers/QueuedVoucherShare';
 import { calculateVoucherEdit, roundMoney } from '@/lib/voucherEditTotals.mjs';
 import { makeEditAudit, revisePendingVoucher } from '@/lib/voucherEditAudit.mjs';
 import {
@@ -87,6 +88,7 @@ export default function EditVoucherPage() {
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [sharing, setSharing] = useState(false);
     const [voucher, setVoucher] = useState<any>(null);
     const [isPending, setIsPending] = useState(false);
     const [originalSnapshot, setOriginalSnapshot] = useState<any>(null);
@@ -667,9 +669,28 @@ export default function EditVoucherPage() {
     }
 
     const displayGrandTotal = isItemVoucher ? totalAmount : needsLedgerEntries ? accountingDebit : amount;
+    const saved = isPending ? voucher.voucher_data : originalSnapshot;
+    const shareStatus = !isPending ? 'Saved in Tally' : ({
+        pending: 'Pending queue · Awaiting Tally sync',
+        processing: 'Tally sync in progress',
+        failed: 'Tally sync failed',
+        synced: 'Synced to Tally',
+    } as Record<string, string>)[voucher.status] || 'Saved on web';
+    const canShare = saved && voucher.company_id === selectedCompany?.id;
+    const shareButton = (
+        <button type="button" aria-label="Share saved voucher" title="Share saved voucher"
+            disabled={!canShare || saving} onClick={() => setSharing(true)}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] px-2 sm:px-4 text-sm font-bold text-[var(--on-surface)] disabled:opacity-40">
+            <Share2 size={17} /><span className="hidden sm:inline">Share</span>
+        </button>
+    );
 
     return (
         <div className="min-h-screen bg-[var(--background)] pb-32">
+            {sharing && canShare && <QueuedVoucherShare savedOnly status={shareStatus}
+                company={selectedCompany.name || selectedCompany.company_name}
+                voucher={savedShareData(saved, voucher.transaction_type)}
+                onDone={() => setSharing(false)} />}
             {/* Header */}
             <header className="sticky top-0 z-50 bg-[var(--background)]/85 backdrop-blur-xl border-b border-[var(--border)] px-4 py-3.5">
                 <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
@@ -695,6 +716,8 @@ export default function EditVoucherPage() {
                             </div>
                         </div>
                     </div>
+                    <div className="flex items-center gap-2">
+                    {shareButton}
                     <button
                         type="button"
                         onClick={handleSave}
@@ -704,6 +727,7 @@ export default function EditVoucherPage() {
                         {saving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
                         {saving ? 'Saving...' : 'Save'}
                     </button>
+                    </div>
                 </div>
             </header>
 
@@ -1307,6 +1331,7 @@ export default function EditVoucherPage() {
                     >
                         Cancel
                     </button>
+                    {shareButton}
                     <button
                         type="button"
                         onClick={handleSave}
@@ -1320,4 +1345,20 @@ export default function EditVoucherPage() {
             </div>
         </div>
     );
+}
+
+function savedShareData(saved: any, type: string): QueuedVoucher {
+    const data = hydratePendingVoucher({ voucher_data: saved, transaction_type: type });
+    const ledgerOnly = ['Contra', 'Journal'].includes(data.voucherType);
+    return {
+        voucher_type: data.voucherType,
+        voucher_number: String(saved.voucher_number || saved.invoiceNumber || ''),
+        voucher_date: data.voucherDate,
+        party_name: ledgerOnly ? '' : data.partyName,
+        grand_total: Number(saved.grand_total ?? saved.total ?? data.amount),
+        items: data.items,
+        ledger_entries: ledgerOnly ? data.accountingEntries.map(entry => ({
+            ledger_name: entry.ledger_name, amount: entry.amount, type: entry.is_debit ? 'Dr' : 'Cr',
+        })) : [],
+    };
 }

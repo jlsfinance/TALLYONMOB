@@ -16,7 +16,9 @@ const money = (amount: number) => Number(amount).toLocaleString('en-IN', {
     style: 'currency', currency: 'INR', minimumFractionDigits: 2,
 });
 
-export function queuedSummary(company: string, voucher: QueuedVoucher) {
+const pendingLabel = 'Pending queue · Awaiting Tally sync';
+
+export function queuedSummary(company: string, voucher: QueuedVoucher, status = pendingLabel) {
     const number = voucher.voucher_number;
     const label = number && !number.startsWith('MOBILE-') ? ' #' + number : '';
     return [
@@ -28,17 +30,18 @@ export function queuedSummary(company: string, voucher: QueuedVoucher) {
         ...(voucher.ledger_entries ?? []).filter(row => !voucher.party_name && row.ledger_name)
             .map(row => row.ledger_name + ' · ' + row.type + ' ' + money(row.amount)),
         'Total: ' + money(voucher.grand_total),
-        'Pending queue · Awaiting Tally sync',
+        status,
     ].filter(Boolean).join('\n');
 }
 
-export default function QueuedVoucherShare({ voucher, company, onDone }: {
+export default function QueuedVoucherShare({ voucher, company, onDone, status = pendingLabel, savedOnly = false }: {
     voucher: QueuedVoucher; company: string; onDone: () => void;
+    status?: string; savedOnly?: boolean;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [feedback, setFeedback] = useState('');
     const [busy, setBusy] = useState(false);
-    const text = queuedSummary(company, voucher);
+    const text = queuedSummary(company, voucher, status);
     useEffect(() => {
         const node = dialog.current!;
         node.showModal();
@@ -70,14 +73,15 @@ export default function QueuedVoucherShare({ voucher, company, onDone }: {
             style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
             <div className="flex items-center gap-3">
                 <span className="rounded-full bg-emerald-100 p-2 text-emerald-800"><Check size={20} /></span>
-                <h2 id="queued-heading" className="text-lg font-bold">{voucher.voucher_type} saved</h2>
+                <h2 id="queued-heading" className="text-lg font-bold">{savedOnly ? 'Share saved voucher' : voucher.voucher_type + ' saved'}</h2>
             </div>
+            {savedOnly && <p className="mt-2 text-sm text-slate-600">Unsaved changes are excluded.</p>}
             <div className="my-4 rounded-2xl bg-slate-50 p-4">
                 <div className="max-h-[30dvh] overflow-auto whitespace-pre-line break-words text-sm leading-6 select-text">
                     {text.slice(0, text.lastIndexOf('\n'))}
                 </div>
                 <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
-                    <Clock3 size={14} /> Pending queue · Awaiting Tally sync
+                    <Clock3 size={14} /> {status}
                 </p>
             </div>
             <div className="flex gap-2">
