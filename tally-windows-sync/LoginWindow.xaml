@@ -364,6 +364,37 @@
                         </Button>
                         </StackPanel>
                         <StackPanel x:Name="OtpPanel" Visibility="Collapsed" Margin="0,12,0,0">
+                            <Viewbox Height="184" Margin="0,-6,0,8" IsHitTestVisible="False">
+                                <Canvas Width="300" Height="236">
+                                    <Grid x:Name="OtpTarget" Canvas.Left="115" Canvas.Top="1" Width="70" Height="70" RenderTransformOrigin=".5,.5">
+                                        <Grid.RenderTransform><ScaleTransform x:Name="TargetScale" ScaleX=".42" ScaleY=".42"/></Grid.RenderTransform>
+                                        <Ellipse Fill="#237169F2"/>
+                                        <Ellipse Margin="6" Stroke="#ADA5FF" StrokeThickness="2">
+                                            <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#826BF2"/><GradientStop Offset="1" Color="#39307F"/></RadialGradientBrush></Ellipse.Fill>
+                                        </Ellipse>
+                                        <Path Fill="#AB9FFF" Data="M27 30 A8 8 0 1 0 43 30 A8 8 0 1 0 27 30 M19 49 Q35 28 51 49 Q35 66 19 49" Stretch="None"/>
+                                        <Grid x:Name="MissMark" Opacity="0">
+                                            <Ellipse Margin="6" Fill="#CF304A"/>
+                                            <Path Stroke="White" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M26 26 L44 44 M44 26 L26 44"/>
+                                        </Grid>
+                                    </Grid>
+                                    <Line X1="150" Y1="74" X2="150" Y2="122" Stroke="#8B86C0" StrokeThickness="3" StrokeDashArray="0.2 3" StrokeDashCap="Round"/>
+                                    <Line x:Name="SlingLeft" X1="55" Y1="118" X2="150" Y2="150" Stroke="#7867EA" StrokeThickness="5"/>
+                                    <Line x:Name="SlingRight" X1="245" Y1="118" X2="150" Y2="150" Stroke="#7867EA" StrokeThickness="5"/>
+                                    <Ellipse Canvas.Left="46" Canvas.Top="109" Width="18" Height="18" Stroke="#7568EB" Fill="White" StrokeThickness="3"/>
+                                    <Ellipse Canvas.Left="236" Canvas.Top="109" Width="18" Height="18" Stroke="#7568EB" Fill="White" StrokeThickness="3"/>
+                                    <Grid Width="52" Height="52" Canvas.Left="124" Canvas.Top="124" RenderTransformOrigin=".5,.5">
+                                        <Grid.RenderTransform>
+                                            <TransformGroup><RotateTransform x:Name="AvatarTilt"/><TranslateTransform x:Name="AvatarPull"/></TransformGroup>
+                                        </Grid.RenderTransform>
+                                        <Ellipse Fill="White" Stroke="#CCBFFD" StrokeThickness="2"/>
+                                        <Image Source="otp-avatar.png" Margin="2" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Grid>
+                                    <Border x:Name="VerifiedPill" Canvas.Left="93" Canvas.Top="73" Width="114" Height="32" Background="#087654" CornerRadius="16" Opacity="0">
+                                        <TextBlock Text="✓  Verified" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
+                                    </Border>
+                                </Canvas>
+                            </Viewbox>
                             <TextBlock x:Name="OtpSentText" Foreground="#64748B" FontSize="12"
                                        Margin="0,0,0,6" TextWrapping="Wrap"/>
                             <Grid Margin="0,0,0,10">
@@ -382,7 +413,7 @@
                                 <Button x:Name="ResendOtpButton" Click="ResendOtpButton_Click" Content="Resend OTP"
                                         Background="Transparent" BorderThickness="0" Foreground="#0F766E"
                                         FontSize="12" FontWeight="SemiBold" Cursor="Hand" Padding="6,2"/>
-                                <Button Click="ChangeNumberButton_Click" Content="Change number"
+                                <Button x:Name="ChangePhone" Click="ChangeNumberButton_Click" Content="Change number"
                                         Background="Transparent" BorderThickness="0" Foreground="#64748B"
                                         FontSize="12" FontWeight="SemiBold" Cursor="Hand" Padding="6,2"/>
                             </StackPanel>

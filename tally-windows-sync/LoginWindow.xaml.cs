@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using TallySyncApp.Services;
 
@@ -37,7 +38,10 @@ namespace TallySyncApp
                 if (_resendCooldown <= 0) _resendTimer.Stop();
             };
             OtpBox.TextChanged += (_, _) =>
+            {
+                DrawOtpProgress();
                 OtpPlaceholder.Visibility = string.IsNullOrEmpty(OtpBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+            };
 
             Loaded += (_, _) =>
             {
@@ -331,12 +335,65 @@ namespace TallySyncApp
                 if (success)
                 {
                     Log("WhatsApp OTP login successful!");
+                    AnimateOtpResult(true);
+                    if (SystemParameters.ClientAreaAnimation) await System.Threading.Tasks.Task.Delay(640);
                     CompleteLogin();
                 }
-                else ShowError(error ?? "OTP sahi nahi hai");
+                else
+                {
+                    AnimateOtpResult(false);
+                    ShowError(error ?? "OTP sahi nahi hai");
+                }
             }
             catch (Exception ex) { ShowError($"Connection error: {ex.Message}"); }
             finally { SetOtpLoading(false); }
+        }
+
+        private void DrawOtpProgress()
+        {
+            int count = OtpBox.Text.Length;
+            double scale = .42 + count * .1;
+            Play(TargetScale, ScaleTransform.ScaleXProperty, 240, scale);
+            Play(TargetScale, ScaleTransform.ScaleYProperty, 240, scale);
+            Play(AvatarPull, TranslateTransform.YProperty, 200, count * 8);
+            Play(AvatarTilt, RotateTransform.AngleProperty, 160, 0);
+            MoveBands(200, 150 + count * 8);
+            Play(MissMark, OpacityProperty, 120, 0);
+            Play(VerifiedPill, OpacityProperty, 120, 0);
+        }
+
+        private void AnimateOtpResult(bool accepted)
+        {
+            if (accepted)
+            {
+                MoveBands(400, 110, 123, 118);
+                Play(AvatarPull, TranslateTransform.YProperty, 340, -120, -114);
+                Play(VerifiedPill, OpacityProperty, 480, 0, 0, 1);
+            }
+            else
+            {
+                MoveBands(600, 110, 119, 202, 198);
+                Play(AvatarPull, TranslateTransform.YProperty, 600, -82, -25, 55, 48);
+                Play(AvatarTilt, RotateTransform.AngleProperty, 600, 0, 74, 0);
+                Play(MissMark, OpacityProperty, 300, 0, 1);
+            }
+        }
+
+        private void MoveBands(int ms, params double[] heights)
+        {
+            Play(SlingLeft, System.Windows.Shapes.Line.Y2Property, ms, heights);
+            Play(SlingRight, System.Windows.Shapes.Line.Y2Property, ms, heights);
+        }
+
+        private static void Play(IAnimatable target, DependencyProperty property, int ms, params double[] values)
+        {
+            var animation = new DoubleAnimationUsingKeyFrames();
+            for (int i = 0; i < values.Length; i++)
+            {
+                var time = TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? ms * (i + 1d) / values.Length : 0);
+                animation.KeyFrames.Add(new SplineDoubleKeyFrame(values[i], KeyTime.FromTimeSpan(time), new KeySpline(.22, .6, .4, 1)));
+            }
+            target.BeginAnimation(property, animation);
         }
 
         private void UpdateWhatsAppHeading()
@@ -366,6 +423,9 @@ namespace TallySyncApp
         private void SetOtpLoading(bool loading)
         {
             _otpLoading = loading;
+            ChangePhone.IsEnabled = !loading;
+            OtpBox.IsReadOnly = loading;
+            PhoneBox.IsReadOnly = loading;
             SwitchMethodButton.IsEnabled = !loading;
             SendOtpButton.IsEnabled = !loading;
             VerifyOtpButton.IsEnabled = !loading;
