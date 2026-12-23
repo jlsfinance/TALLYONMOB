@@ -1,3 +1,4 @@
+import RecoveryForm from '../components/login/RecoveryForm';
 import { watchWhatsApp, progressText } from '../lib/watchWhatsApp';
 import InteractiveLogin from '../components/login/InteractiveLogin';
 import { siteOrigin } from '../config/searchPages.mjs';
@@ -65,7 +66,7 @@ export default function LoginPage() {
     const [tempToken, setTempToken] = useState('');
     const [tempUserId, setTempUserId] = useState('');
     const [tempEmail, setTempEmail] = useState('');
-    const [resetPasswordSent, setResetPasswordSent] = useState(false);
+    const [reset, setReset] = useState<{email:string; sent:boolean} | null>(null);
     const { signIn, signUp, verifyOtp, sendVerificationEmail, resetPasswordForEmail, verify2FALogin } = useAuth() as AuthContextType & { verifyOtp: any; sendVerificationEmail: any; resetPasswordForEmail: any; verify2FALogin: (token: string, userId: string, email: string, code: string) => Promise<{ error?: Error }> };
 
     const navigate = useNavigate();
@@ -216,7 +217,13 @@ export default function LoginPage() {
         setBusy('email');
         report('');
         const targetEmail = email.trim();
-        if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+        if (!targetEmail) {
+            setPassword('');
+            show(false);
+            setReset({email:'',sent:false});
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
             report('Enter your email address first.');
             return;
         }
@@ -224,8 +231,9 @@ export default function LoginPage() {
         try {
             const { error } = await resetPasswordForEmail(targetEmail);
             if (error) throw error;
-            setResetPasswordSent(true);
-            toast.success('If an account exists with this email, a password reset link has been sent.');
+            setPassword('');
+            show(false);
+            setReset({email:targetEmail,sent:true});
         } catch (error: any) {
             fail(error);
         } finally {
@@ -354,19 +362,22 @@ export default function LoginPage() {
         return () => { live=false; watcher.stop(); checkWhatsApp.current=undefined; };
     }, [challenge]);
 
-    const pending = otpSent || twoFactorRequired;
-    const emailForm = (
+    const pending = !!reset || otpSent || twoFactorRequired;
+    const emailForm = reset ? (
+        <RecoveryForm initialEmail={reset.email} sent={reset.sent} onBack={address => {
+            setEmail(address);setPassword('');show(false);setReset(null);report('');
+        }}/>
+    ) : (
         <div className="access-expand" data-open={expanded}>
             <div><form onSubmit={e => handleSubmit(e)} style={{visibility:expanded?'visible':'hidden'}}>
                 <fieldset disabled={loading || !!challenge}>
                     {!pending ? <>
                         <label><input type="email" required autoComplete="email" placeholder=" " value={email}
-                            onChange={e=>{setEmail(e.target.value);report('');setResetPasswordSent(false);}}/><span>Email</span></label>
+                            onChange={e=>{setEmail(e.target.value);report('');}}/><span>Email</span></label>
                         <label><input type={visible?'text':'password'} required autoComplete="current-password" placeholder=" " value={password}
                             onChange={e=>{setPassword(e.target.value);report('');}}/><span>Password</span>
                             <button type="button" aria-label={visible?"Hide password":"Show password"} onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></label>
                         <button type="button" data-network onClick={handleResetPassword}>Forgot password?</button>
-                        {resetPasswordSent && <p role="status">Check your email for a reset link. <button type="button" onClick={() => navigate('/auth/reset-password', {state:{email:email.trim()}})}>Enter an email code</button></p>}
                     </> : <>
                         <p>{twoFactorRequired ? "Enter your two-factor code." : "Check " + email + " for a verification link or code."}</p>
                         <label><input required autoComplete="one-time-code" inputMode="numeric" placeholder=" "
@@ -387,7 +398,7 @@ export default function LoginPage() {
     if (interactive) return <>
         <SEO title="Sign in | Syncora" description="Access your Tally company on mobile and web." canonical={siteOrigin + '/login'} />
         <InteractiveLogin last={last} loading={loading} busy={busy} message={message}
-            expanded={expanded} pending={pending} form={emailForm} challenge={challenge} wait={wait}
+            expanded={expanded} pending={pending} recovering={!!reset} form={emailForm} challenge={challenge} wait={wait}
             toggleEmail={()=>{ expand(!expanded); report(''); }}
             progress={progressText[progress]} checking={progress==='checking'} check={()=>checkWhatsApp.current?.()}
             start={startWhatsApp} cancel={()=>setChallenge(null)} />
@@ -405,7 +416,7 @@ export default function LoginPage() {
         <SEO title="Sign in | Syncora" description="Access your Tally company on mobile and web." canonical={siteOrigin + '/login'} />
         <div className="access-wrap">
             <header>
-                <h1>Syncora</h1>
+                <h1>{reset ? 'Reset password' : 'Syncora'}</h1>
                 <p>Your Tally, on your phone.</p>
                 <div className="access-art"><img src="/ledger-art.svg" alt="" width="320" height="192" /></div>
             </header>

@@ -8,7 +8,7 @@
         "build": "vite build",
         "seo:content": "node scripts/seo-editor.mjs",
         "build:web": "vite build --manifest seo-client-manifest.json && node scripts/prerender-search.mjs && node scripts/audit-public.mjs",
-        "test": "node --test scripts/whatsapp.test.mjs scripts/contactMobile.test.mjs tests/security-hardening.test.mjs",
+        "test": "node --test scripts/whatsapp.test.mjs scripts/contactMobile.test.mjs tests/security-hardening.test.mjs tests/recovery-email.test.mjs",
         "typecheck": "tsc --noEmit",
         "preview": "vite preview"
     },
@@ -34,6 +34,7 @@
         "@react-three/fiber": "^8.18.0",
         "@supabase/supabase-js": "^2.108.1",
         "@tanstack/react-query": "^4.36.1",
+        "@vercel/functions": "4.0.7",
         "appwrite": "^22.4.1",
         "axios": "^1.6.0",
         "cmdk": "^1.0.0",

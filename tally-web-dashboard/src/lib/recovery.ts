@@ -20,8 +20,17 @@ function createRecoveryClient() {
 let client: ReturnType<typeof createRecoveryClient> | undefined;
 function auth() { return client ??= createRecoveryClient(); }
 
-export function requestRecovery(email: string) {
-    // A link opened in a different browser cannot access an Android WebView's verifier.
+export async function requestRecovery(email: string) {
+    const endpoint = location.hostname === 'localhost' ? 'https://tallyonmob.com/api/recovery' : '/api/recovery';
+    const response = await fetch(endpoint, {
+        method: 'POST', cache: 'no-store', credentials: 'omit',
+        headers: {'Content-Type':'application/json'}, body: JSON.stringify({email: email.trim()}),
+        signal: AbortSignal.timeout(15000)
+    });
+    if (response.status === 202) return {error:null};
+    if (response.status === 429) return {error:{status:429, message:'Too many attempts. Please wait before requesting another code.'}};
+    if (response.status === 400) return {error:{status:400, message:'Enter a valid email address.'}};
+    // Older deployments or unavailable server mail must not block recovery.
     return auth().resetPasswordForEmail(email.trim(), {redirectTo: 'https://tallyonmob.com' + route});
 }
 

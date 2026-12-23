@@ -11,6 +11,7 @@ type Props = {
     expanded: boolean;
     toggleEmail: () => void;
     pending: boolean;
+    recovering?: boolean;
     form: ReactNode;
     challenge: {url: string} | null;
     wait: number;
@@ -120,7 +121,7 @@ export default function InteractiveLogin(props: Props) {
             </div>
             <div className="il-content">
                 <div className="il-heading">
-                    <h1>{pending ? 'Enter your code' : challenge ? 'Verify on WhatsApp' : 'Welcome'}</h1>
+                    <h1>{props.recovering ? 'Reset password' : pending ? 'Enter your code' : challenge ? 'Verify on WhatsApp' : 'Welcome'}</h1>
                     {!pending && !challenge && <p>Sign in or start your 90-day free trial.</p>}
                 </div>
                 <div className="il-methods">

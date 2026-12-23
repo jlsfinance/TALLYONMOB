@@ -74,3 +74,10 @@
     .access-art {height:25svh;margin:14px auto}
     .access footer {margin-top:4px}
 }
+.access.recovery-page {background:#eef4fc}
+.recovery-page .access-wrap {width:min(100%,420px);background:white;text-align:left;border-radius:22px;padding:28px 20px;box-shadow:0 16px 48px #132f5c12}
+.recovery-page h1 {margin:22px 6px 12px;font-size:26px}
+.access .recovery fieldset {display:flex;flex-direction:column;overflow-wrap:anywhere}
+.access .recovery [role=alert] {color:#a92219}
+.access .recovery input {padding-right:14px}
+.recovery input[autocomplete=one-time-code] {font-variant-numeric:tabular-nums;letter-spacing:.18em}

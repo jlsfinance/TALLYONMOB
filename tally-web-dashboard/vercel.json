@@ -163,6 +163,10 @@
     ],
     "rewrites": [
         {
+            "source": "/api/recovery",
+            "destination": "/api/handoff/create?flow=recovery"
+        },
+        {
             "source": "/api/whatsapp",
             "destination": "/api/handoff/create?flow=whatsapp"
         },
