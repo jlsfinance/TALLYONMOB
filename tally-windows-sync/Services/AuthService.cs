@@ -22,8 +22,18 @@ namespace TallySyncApp.Services
         public UserSession? CurrentSession { get; private set; }
         public event EventHandler<UserSession?>? SessionChanged;
 
+        private readonly Action<string> _openBrowser;
+        private readonly Func<HttpClient> _brokerFactory;
+
         public AuthService(string supabaseUrl, string supabaseAnonKey)
+            : this(supabaseUrl, supabaseAnonKey, new HttpClient(), OpenBrowser,
+                () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })) { }
+
+        internal AuthService(string supabaseUrl, string supabaseAnonKey, HttpClient client,
+            Action<string> openBrowser, Func<HttpClient> brokerFactory)
         {
+            _openBrowser = openBrowser;
+            _brokerFactory = brokerFactory;
             _supabaseUrl = supabaseUrl.TrimEnd('/');
             _supabaseAnonKey = supabaseAnonKey;
             _sessionFilePath = Path.Combine(
@@ -33,68 +43,61 @@ namespace TallySyncApp.Services
             );
             _sessionStore = new SessionStore(_sessionFilePath);
             
-            _httpClient = new HttpClient();
+            _httpClient = client;
             _httpClient.DefaultRequestHeaders.Add("apikey", _supabaseAnonKey);
             
             // Try to load existing session
             LoadSession();
         }
 
-        /// <summary>
-        /// Sign in with email and password
-        /// </summary>
+        private async Task<(bool Success, string? Error)> ExchangeAsync(string endpoint, object body, CancellationToken cancel)
+        {
+            if (!Uri.TryCreate(_supabaseUrl, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
+                string.IsNullOrWhiteSpace(_supabaseAnonKey))
+                return (false, "Missing sign-in settings. Reinstall the latest Syncora Connector.");
+            using var content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+            using var response = await _httpClient.PostAsync(_supabaseUrl + "/auth/v1/" + endpoint, content, cancel);
+            var json = await response.Content.ReadAsStringAsync(cancel);
+            if (!response.IsSuccessStatusCode)
+            {
+                if ((int)response.StatusCode == 429) return (false, "Too many attempts. Please wait and try again.");
+                if ((int)response.StatusCode >= 500) return (false, "Sign-in service unavailable. Try again in a moment.");
+                if ((int)response.StatusCode == 401) return (false, "Sign-in configuration rejected. Update Syncora Connector.");
+                var error = JsonSerializer.Deserialize<SupabaseErrorResponse>(json);
+                if (error?.error_code == "email_not_confirmed" || error?.msg == "Email not confirmed")
+                    return (false, "Please verify your email before signing in.");
+                if (error?.error_code == "user_banned") return (false, "Account unavailable. Contact support@tallyonmob.com.");
+                return (false, endpoint.EndsWith("=password")
+                    ? "Check your email and Syncora password. Linking WhatsApp does not set a password. Use Forgot password or continue with WhatsApp."
+                    : "Verification failed or expired. Please start again.");
+            }
+            var result = JsonSerializer.Deserialize<SupabaseAuthResponse>(json);
+            if (result == null || string.IsNullOrWhiteSpace(result.user?.id) ||
+                string.IsNullOrWhiteSpace(result.access_token) || string.IsNullOrWhiteSpace(result.refresh_token) || result.expires_in <= 0)
+                return (false, "Sign-in returned an incomplete session. Please try again.");
+            cancel.ThrowIfCancellationRequested();
+            var email = result.user.email ?? "";
+            CurrentSession = new UserSession
+            {
+                UserId = result.user.id,
+                Email = email,
+                AccessToken = result.access_token, RefreshToken = result.refresh_token,
+                ExpiresAt = DateTime.UtcNow.AddSeconds(result.expires_in)
+            };
+            SaveSession();
+            SessionChanged?.Invoke(this, CurrentSession);
+            return (true, null);
+        }
+
         public async Task<(bool Success, string? Error)> SignInAsync(string email, string password)
         {
             try
             {
-                var requestBody = new
-                {
-                    email = email,
-                    password = password
-                };
-
-                var content = new StringContent(
-                    JsonSerializer.Serialize(requestBody),
-                    Encoding.UTF8,
-                    "application/json"
-                );
-
-                var response = await _httpClient.PostAsync(
-                    $"{_supabaseUrl}/auth/v1/token?grant_type=password",
-                    content
-                );
-
-                var responseBody = await response.Content.ReadAsStringAsync();
-
-                if (response.IsSuccessStatusCode)
-                {
-                    var authResponse = JsonSerializer.Deserialize<SupabaseAuthResponse>(responseBody);
-                    
-                    if (authResponse != null)
-                    {
-                        CurrentSession = new UserSession
-                        {
-                            UserId = authResponse.user?.id ?? "",
-                            Email = authResponse.user?.email ?? email,
-                            AccessToken = authResponse.access_token ?? "",
-                            RefreshToken = authResponse.refresh_token ?? "",
-                            ExpiresAt = DateTime.UtcNow.AddSeconds(authResponse.expires_in)
-                        };
-
-                        SaveSession();
-                        SessionChanged?.Invoke(this, CurrentSession);
-                        return (true, null);
-                    }
-                }
-
-                // Parse error
-                var errorResponse = JsonSerializer.Deserialize<SupabaseErrorResponse>(responseBody);
-                return (false, errorResponse?.error_description ?? errorResponse?.msg ?? "Login failed");
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                return await ExchangeAsync("token?grant_type=password", new { email = email.Trim(), password }, timeout.Token);
             }
-            catch (Exception ex)
-            {
-                return (false, $"Connection error: {ex.Message}");
-            }
+            catch (OperationCanceledException) { return (false, "Sign-in timed out. Check your connection and retry."); }
+            catch (Exception) { return (false, "Could not reach Syncora. Check your internet connection and try again."); }
         }
 
         /// <summary>
@@ -138,126 +141,96 @@ namespace TallySyncApp.Services
             }
         }
 
-        /// <summary>
-        /// Sign in with Google OAuth
-        /// </summary>
-        public async Task<(bool Success, string? Error)> SignInWithGoogleAsync()
+        private static string Base64Url(byte[] bytes) =>
+            Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
+
+        public async Task<(bool Success, string? Error)> SignInWithGoogleAsync(CancellationToken cancel = default)
         {
+            using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timer.CancelAfter(TimeSpan.FromMinutes(3));
+            using var listener = new System.Net.HttpListener();
             try
             {
-                // Generate state for CSRF protection
-                var state = Guid.NewGuid().ToString();
-                var redirectUri = "http://localhost:54321/auth/callback";
-
-                // Build OAuth URL
-                var authUrl = $"{_supabaseUrl}/auth/v1/authorize?" +
-                    $"provider=google&" +
-                    $"redirect_to={Uri.EscapeDataString(redirectUri)}&" +
-                    $"state={state}";
-
-                // Start local HTTP listener for callback
-                var listener = new System.Net.HttpListener();
-                listener.Prefixes.Add("http://localhost:54321/");
+                string verifier = Base64Url(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+                string challenge = Base64Url(System.Security.Cryptography.SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+                listener.Prefixes.Add("http://localhost:54321/auth/");
                 listener.Start();
-
-                // Open browser
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                _openBrowser("https://tallyonmob.com/auth/callback#connector=" + challenge);
+                while (true)
                 {
-                    FileName = authUrl,
-                    UseShellExecute = true
-                });
-
-                // Wait for callback (with timeout)
-                var timeoutTask = Task.Delay(TimeSpan.FromMinutes(5));
-                var contextTask = listener.GetContextAsync();
-                var completedTask = await Task.WhenAny(contextTask, timeoutTask);
-
-                if (completedTask == timeoutTask)
-                {
-                    listener.Stop();
-                    return (false, "Sign-in timed out. Please try again.");
-                }
-
-                var context = await contextTask;
-                var request = context.Request;
-                var response = context.Response;
-
-                // Extract tokens from URL fragment (Supabase returns them in hash)
-                var query = request.Url?.Query;
-                var accessToken = ExtractQueryParam(query, "access_token");
-                var refreshToken = ExtractQueryParam(query, "refresh_token");
-
-                // Send success page
-                var responseString = @"
-                    <html>
-                    <head><title>Sign In Successful</title></head>
-                    <body style='font-family: Arial; text-align: center; padding: 50px;'>
-                        <h1 style='color: #10b981;'>✓ Sign In Successful!</h1>
-                        <p>You can close this window and return to the app.</p>
-                        <script>window.close();</script>
-                    </body>
-                    </html>";
-
-                var buffer = Encoding.UTF8.GetBytes(responseString);
-                response.ContentLength64 = buffer.Length;
-                await response.OutputStream.WriteAsync(buffer, 0, buffer.Length);
-                response.Close();
-                listener.Stop();
-
-                if (string.IsNullOrEmpty(accessToken))
-                {
-                    return (false, "Failed to retrieve authentication tokens.");
-                }
-
-                // Get user info
-                var userInfoRequest = new HttpRequestMessage(HttpMethod.Get, $"{_supabaseUrl}/auth/v1/user");
-                userInfoRequest.Headers.Add("Authorization", $"Bearer {accessToken}");
-                var userInfoResponse = await _httpClient.SendAsync(userInfoRequest);
-
-                if (userInfoResponse.IsSuccessStatusCode)
-                {
-                    var userInfoBody = await userInfoResponse.Content.ReadAsStringAsync();
-                    var userInfo = JsonSerializer.Deserialize<SupabaseUser>(userInfoBody);
-
-                    CurrentSession = new UserSession
+                    var context = await listener.GetContextAsync().WaitAsync(timer.Token);
+                    var request = context.Request;
+                    using var reply = context.Response;
+                    reply.Headers["Cache-Control"] = "no-store";
+                    reply.Headers["Referrer-Policy"] = "no-referrer";
+                    if (!request.IsLocal || request.HttpMethod != "GET" || request.Url?.AbsolutePath != "/auth/callback" ||
+                        request.QueryString["challenge"] != challenge)
                     {
-                        UserId = userInfo?.id ?? "",
-                        Email = userInfo?.email ?? "",
-                        AccessToken = accessToken,
-                        RefreshToken = refreshToken ?? "",
-                        ExpiresAt = DateTime.UtcNow.AddHours(1) // Default 1 hour
-                    };
-
-                    SaveSession();
-                    SessionChanged?.Invoke(this, CurrentSession);
-                    return (true, null);
+                        reply.StatusCode = 400;
+                        continue;
+                    }
+                    string? code = request.QueryString["code"];
+                    (bool Success, string? Error) result = (false, "Google sign-in cancelled. Please try again.");
+                    if (!string.IsNullOrWhiteSpace(code))
+                        result = await ExchangeAsync("token?grant_type=pkce", new { auth_code = code, code_verifier = verifier }, timer.Token);
+                    try
+                    {
+                        reply.ContentType = "text/plain; charset=utf-8";
+                        var bytes = Encoding.UTF8.GetBytes(result.Success
+                            ? "Signed in to Syncora. Return to the Windows app."
+                            : "Sign-in did not complete. Return to Syncora and try again.");
+                        reply.ContentLength64 = bytes.Length;
+                        await reply.OutputStream.WriteAsync(bytes);
+                    }
+                    catch (Exception) { /* The user may already have closed the browser tab. */ }
+                    return result;
                 }
-
-                return (false, "Failed to retrieve user information.");
             }
-            catch (Exception ex)
-            {
-                return (false, $"Google Sign-In error: {ex.Message}");
-            }
+            catch (OperationCanceledException) { return (false, "Google sign-in stopped. Try again or choose WhatsApp."); }
+            catch (System.Net.HttpListenerException) { return (false, "Cannot open the Google callback on port 54321. Close other sign-in windows and retry."); }
+            catch (Exception) { return (false, "Google sign-in could not finish. Check your browser and connection."); }
         }
 
-        /// <summary>
-        /// Extract query parameter from URL
-        /// </summary>
-        private string? ExtractQueryParam(string? query, string paramName)
-        {
-            if (string.IsNullOrEmpty(query)) return null;
+        private static void OpenBrowser(string url) =>
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
 
-            var pairs = query.TrimStart('?').Split('&');
-            foreach (var pair in pairs)
+        public async Task<(bool Success, string? Error)> SignInWithWhatsAppAsync(CancellationToken cancel)
+        {
+            using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            timer.CancelAfter(TimeSpan.FromMinutes(5));
+            try
             {
-                var parts = pair.Split('=');
-                if (parts.Length == 2 && parts[0] == paramName)
+                // Keep the broker cookie private to this one login attempt.
+                using var broker = _brokerFactory();
+                broker.DefaultRequestHeaders.Add("Origin", "https://tallyonmob.com");
+                async Task<JsonElement> Request(string action, string? handle)
                 {
-                    return Uri.UnescapeDataString(parts[1]);
+                    using var body = new StringContent(JsonSerializer.Serialize(new { action, handle }), Encoding.UTF8, "application/json");
+                    using var response = await broker.PostAsync("https://tallyonmob.com/api/whatsapp", body, timer.Token);
+                    response.EnsureSuccessStatusCode();
+                    return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(timer.Token));
+                }
+                var start = await Request("start", null);
+                string? handle = start.GetProperty("handle").GetString();
+                var url = new Uri(start.GetProperty("url").GetString()!);
+                if (string.IsNullOrWhiteSpace(handle) || url.Scheme != "https" || url.Host != "wa.me" || !url.IsDefaultPort || url.UserInfo != "")
+                    return (false, "Invalid WhatsApp sign-in link. Please retry.");
+                _openBrowser(url.AbsoluteUri);
+                while (true)
+                {
+                    await Task.Delay(3000, timer.Token);
+                    var result = await Request("status", handle);
+                    var status = result.GetProperty("status").GetString();
+                    if (status == "pending") continue;
+                    if (status != "verified" || !result.TryGetProperty("tokenHash", out var hash) || string.IsNullOrWhiteSpace(hash.GetString()))
+                        return (false, "WhatsApp verification expired. Start again.");
+                    return await ExchangeAsync("verify", new { type = "magiclink", token_hash = hash.GetString() }, timer.Token);
                 }
             }
-            return null;
+            catch (OperationCanceledException) { return (false, "WhatsApp sign-in stopped. Start again when ready."); }
+            catch (HttpRequestException e) when ((int?)e.StatusCode == 409) { return (false, "That number belongs to another account. Use your original login."); }
+            catch (HttpRequestException e) when ((int?)e.StatusCode == 429) { return (false, "Too many attempts. Please wait before retrying."); }
+            catch (Exception) { return (false, "WhatsApp verification could not finish. Check your connection or use email."); }
         }
 
         /// <summary>
@@ -450,6 +423,7 @@ namespace TallySyncApp.Services
 
     public class SupabaseErrorResponse
     {
+        public string? error_code { get; set; }
         public string? error { get; set; }
         public string? error_description { get; set; }
         public string? msg { get; set; }

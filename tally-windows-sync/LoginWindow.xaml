@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SYNCORA Connector - Sign In"
         Width="448"
-        SizeToContent="Height"
+        SizeToContent="Height" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Icon="pack://application:,,,/app_icon.ico"
@@ -263,7 +263,7 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="44"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
                 <!-- Draggable Apple-style Title Bar -->
@@ -303,7 +303,8 @@
                 </Border>
 
                 <!-- Content -->
-                <StackPanel Grid.Row="1" Margin="32,2,32,24">
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="32,2,32,24">
                     <!-- Brand Header -->
                     <StackPanel HorizontalAlignment="Center" Margin="0,0,0,18">
                         <Border Width="58" Height="58" CornerRadius="14" HorizontalAlignment="Center">
@@ -441,6 +442,12 @@
                         </Grid>
                     </StackPanel>
 
+                    <Button x:Name="ForgotButton" Content="Set or reset password" Click="Forgot_Click"
+                            HorizontalAlignment="Right" Margin="0,-8,0,10" Background="Transparent" Foreground="#1552BC" BorderThickness="0" Cursor="Hand" Padding="4"/>
+                    <StackPanel x:Name="WaitingPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                        <TextBlock x:Name="WaitingText" Foreground="#15487F" TextWrapping="Wrap"/>
+                        <Button Content="Cancel sign-in" HorizontalAlignment="Left" Padding="8,4" Margin="0,6,0,0" Click="Cancel_Click"/>
+                    </StackPanel>
                     <!-- Error Banner -->
                     <Border x:Name="ErrorBorder"
                             Background="#FFF1F2"
@@ -495,6 +502,8 @@
                         <Border Grid.Column="2" Height="1" Background="#E2E8F0" VerticalAlignment="Center"/>
                     </Grid>
 
+                    <Button x:Name="WhatsAppButton" Content="Continue with WhatsApp" Margin="0,0,0,8"
+                            Click="WhatsApp_Click" Style="{StaticResource AppleSecondaryButton}"/>
                     <!-- Google SSO Button with authentic 4-color SVG G -->
                     <Button x:Name="GoogleLoginButton"
                             Click="GoogleLoginButton_Click"
@@ -519,6 +528,7 @@
                                HorizontalAlignment="Center"
                                Margin="0,16,0,0"/>
                 </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Border>
     </Grid>

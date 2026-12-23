@@ -52,6 +52,8 @@
     <Compile Include="..\Services\VoucherPushXmlBuilder.cs" />
     <Compile Include="..\Services\MasterPushXmlBuilder.cs" />
     <Compile Include="..\Models\SyncModels.cs" />
+    <Compile Include="..\Services\AuthService.cs" />
+    <Compile Include="..\Services\ConnectorSettings.cs" />
     <Compile Include="..\Models\CompanyCardItem.cs" />
     <Compile Include="..\Services\OfflineQueueService.cs" />
     <Compile Include="..\Services\WhatsAppMessageFormatter.cs" />

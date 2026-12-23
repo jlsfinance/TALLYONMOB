@@ -57,7 +57,8 @@ namespace TallySyncApp
                 var vm = DataContext as ViewModels.MainViewModel;
                 if (vm != null)
                 {
-                    vm.UserEmail = App.AuthService.CurrentSession.Email;
+                    var email = App.AuthService.CurrentSession.Email;
+                    vm.UserEmail = email.EndsWith("@login.syncora.invalid", StringComparison.OrdinalIgnoreCase) ? "WhatsApp" : email;
                 }
             }
 

@@ -110,23 +110,7 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Load settings from appsettings.json
         /// </summary>
-        private AppSettings LoadSettings()
-        {
-            try
-            {
-                var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
-                if (File.Exists(path))
-                {
-                    var json = File.ReadAllText(path);
-                    return JsonConvert.DeserializeObject<AppSettings>(json) ?? new AppSettings();
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Failed to load settings: {ex.Message}");
-            }
-            return new AppSettings();
-        }
+        private AppSettings LoadSettings() => ConnectorSettings.Load(AppDomain.CurrentDomain.BaseDirectory);
 
         /// <summary>
         /// Save settings to appsettings.json

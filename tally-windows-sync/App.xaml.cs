@@ -331,26 +331,7 @@ private async Task CheckForUpdates()
             }
         }
 
-        private void LoadSettings()
-        {
-            try
-            {
-                string settingsPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
-                if (File.Exists(settingsPath))
-                {
-                    var json = File.ReadAllText(settingsPath);
-                    _settings = JsonConvert.DeserializeObject<AppSettings>(json) ?? new AppSettings();
-                }
-                else
-                {
-                    _settings = new AppSettings();
-                }
-            }
-            catch
-            {
-                _settings = new AppSettings();
-            }
-        }
+        private void LoadSettings() => _settings = ConnectorSettings.Load(AppDomain.CurrentDomain.BaseDirectory);
 
         private void InitializeAuth()
         {

@@ -22,6 +22,7 @@ namespace TallySyncApp
             InitializeComponent();
             WindowIconHelper.Apply(this);
             _authService = authService;
+            Closed += (_, _) => _pending?.Cancel();
 
             var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?";
             VersionText.Text = $"v{ver}";
@@ -153,20 +154,14 @@ namespace TallySyncApp
 
             try
             {
-                Log($"Login attempt: {email}");
+                Log("Email sign-in attempt");
                 if (_isLoginMode)
                 {
                     var (success, error) = await _authService.SignInAsync(email, password);
 
                     if (success)
                     {
-                        var currentUserId = _authService.CurrentSession?.UserId;
-                        var apiClient = App.GetSyncManager().GetApiClient();
-                        apiClient.SetUserToken(_authService.CurrentSession?.AccessToken ?? "", currentUserId);
-
-                        Log("Login successful!");
-                        LoginSuccessful = true;
-                        DialogResult = true;
+                        CompleteLogin();
                     }
                     else
                     {
@@ -210,35 +205,61 @@ namespace TallySyncApp
             }
         }
 
-        private async void GoogleLoginButton_Click(object sender, RoutedEventArgs e)
-        {
-            SetLoading(true);
-            HideError();
+        private CancellationTokenSource? _pending;
 
+        private void CompleteLogin()
+        {
+            if (!IsVisible) return;
             try
             {
-                Log("Google sign-in attempt...");
-                var (success, error) = await _authService.SignInWithGoogleAsync();
-
-                if (success)
-                {
-                    Log("Google sign-in successful!");
-                    LoginSuccessful = true;
-                    DialogResult = true;
-                }
-                else
-                {
-                    Log($"Google sign-in failed: {error}");
-                    ShowError(error ?? "Google sign-in failed. Please try again.");
-                }
+                var session = _authService.CurrentSession!;
+                App.GetSyncManager().GetApiClient().SetUserToken(session.AccessToken, session.UserId);
+                LoginSuccessful = true;
+                DialogResult = true;
             }
             catch (Exception ex)
             {
-                Log($"EXCEPTION: {ex.GetType().Name}: {ex.Message}");
-                ShowError($"Connection error: {ex.Message}");
+                Log($"Sync initialization failed: {ex.GetType().Name}");
+                ShowError("Signed in, but the sync engine could not start. Restart Syncora or contact support.");
+            }
+        }
+
+        private void Forgot_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    "https://tallyonmob.com/auth/reset-password") { UseShellExecute = true });
+            }
+            catch { ShowError("Open tallyonmob.com/auth/reset-password in your browser."); }
+        }
+
+        private void Cancel_Click(object sender, RoutedEventArgs e) => _pending?.Cancel();
+        private async void GoogleLoginButton_Click(object sender, RoutedEventArgs e) => await ProviderLogin(false);
+        private async void WhatsApp_Click(object sender, RoutedEventArgs e) => await ProviderLogin(true);
+
+        private async Task ProviderLogin(bool whatsapp)
+        {
+            if (_pending != null) return;
+            using var pending = new CancellationTokenSource();
+            _pending = pending;
+            SetLoading(true);
+            HideError();
+            WaitingPanel.Visibility = Visibility.Visible;
+            WaitingText.Text = whatsapp
+                ? "Send the prefilled message from your linked WhatsApp number, then return here. An unlinked number creates a new account."
+                : "Finish signing in with Google in your browser, then return here.";
+            try
+            {
+                var result = whatsapp ? await _authService.SignInWithWhatsAppAsync(pending.Token)
+                                      : await _authService.SignInWithGoogleAsync(pending.Token);
+                if (result.Success) CompleteLogin();
+                else if (!pending.IsCancellationRequested) ShowError(result.Error ?? "Please sign in again.");
             }
             finally
             {
+                _pending = null;
+                WaitingPanel.Visibility = Visibility.Collapsed;
                 SetLoading(false);
             }
         }
@@ -310,6 +331,8 @@ namespace TallySyncApp
         {
             LoginButton.IsEnabled = !isLoading;
             GoogleLoginButton.IsEnabled = !isLoading;
+            WhatsAppButton.IsEnabled = !isLoading;
+            ForgotButton.IsEnabled = !isLoading;
             SignInTabButton.IsEnabled = !isLoading;
             SignUpTabButton.IsEnabled = !isLoading;
             LoadingSpinner.Visibility = isLoading ? Visibility.Visible : Visibility.Collapsed;
