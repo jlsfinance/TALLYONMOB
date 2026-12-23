@@ -23,7 +23,7 @@ export const SEND_WINDOW_MS = 10 * 60 * 1000;
 export function normalizePhone(input) {
   const d = String(input || '').replace(/\D/g, '');
   const ten = d.length === 10 ? d : d.length === 12 && d.startsWith('91') ? d.slice(2) : '';
-  if (!/^[6-9]\d{9}$/.test(ten)) throw new Error('Sahi 10 ank ka mobile number daalein');
+  if (!/^[6-9]\d{9}$/.test(ten)) throw new Error('Enter a valid 10-digit mobile number.');
   return '91' + ten;
 }
 
@@ -52,7 +52,7 @@ export function isSyntheticEmail(email) {
 export function normalizeEmail(input) {
   const email = String(input || '').trim().toLowerCase();
   if (email.length > 254 || !/^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) || isSyntheticEmail(email)) {
-    throw new Error('Sahi email address daalein');
+    throw new Error('Enter a valid email address.');
   }
   return email;
 }
@@ -77,11 +77,11 @@ export async function sendOtp(phoneInput, { admin, fetchImpl = fetch, env = proc
     const last = new Date(row.last_sent_at).getTime();
     if (now - last < RESEND_COOLDOWN_MS) {
       const wait = Math.ceil((RESEND_COOLDOWN_MS - (now - last)) / 1000);
-      throw new Error(`Thoda rukein, ${wait} second baad phir OTP maangein`);
+      throw new Error(`Please wait ${wait}s before requesting another code.`);
     }
     const windowStart = new Date(row.window_start).getTime();
     if (now - windowStart < SEND_WINDOW_MS && row.send_count >= MAX_SENDS_PER_WINDOW) {
-      throw new Error('Bahut baar OTP maanga gaya hai. 10 minute baad phir koshish karein');
+      throw new Error('Too many requests. Please try again in 10 minutes.');
     }
   }
   const otp = String(crypto.randomInt(100000, 1000000));
@@ -95,29 +95,29 @@ export async function sendOtp(phoneInput, { admin, fetchImpl = fetch, env = proc
     window_start: inWindow ? row.window_start : new Date(now).toISOString(),
     send_count: inWindow ? row.send_count + 1 : 1,
   });
-  if (saveErr) throw new Error('OTP taiyaar nahi ho paya, phir koshish karein');
+  if (saveErr) throw new Error('We could not generate a code. Please try again.');
 
   const res = await fetchImpl(env.WHATSAPP_OTP_API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': env.WHATSAPP_OTP_API_KEY },
     body: JSON.stringify({
       phone,
-      text: `Syncora login OTP: ${otp}\nYe code 5 minute tak valid hai. Kisi ke saath share mat karein.`,
+      text: `Your Syncora sign-in code is ${otp}.\nThis code expires in 5 minutes. Do not share it with anyone.`,
     }),
   });
-  if (!res.ok) throw new Error('WhatsApp par OTP nahi bheja ja saka, phir koshish karein');
+  if (!res.ok) throw new Error('We could not send the code via WhatsApp. Please try again.');
   return { sent: true, phone };
 }
 
 export async function verifyOtp(phoneInput, otpInput, { admin, env = process.env, now = Date.now() } = {}) {
   const phone = normalizePhone(phoneInput);
   const otp = String(otpInput || '').replace(/\D/g, '');
-  if (!/^\d{6}$/.test(otp)) return { ok: false, error: '6 ank ka OTP daalein' };
+  if (!/^\d{6}$/.test(otp)) return { ok: false, error: 'Enter the 6-digit verification code.' };
   const { data: row } = await admin.from('whatsapp_login_otps').select('*').eq('phone', phone).maybeSingle();
-  if (!row) return { ok: false, error: 'Pehle OTP maangein' };
+  if (!row) return { ok: false, error: 'Request a verification code first.' };
   if (now > new Date(row.expires_at).getTime()) {
     await admin.from('whatsapp_login_otps').delete().eq('phone', phone);
-    return { ok: false, error: 'OTP ki miyad khatm ho gayi, naya OTP maangein' };
+    return { ok: false, error: 'This code has expired. Request a new code.' };
   }
   const attempts = (row.attempts || 0) + 1;
   const match = crypto.timingSafeEqual(
@@ -127,10 +127,10 @@ export async function verifyOtp(phoneInput, otpInput, { admin, env = process.env
   if (!match) {
     if (attempts >= MAX_ATTEMPTS) {
       await admin.from('whatsapp_login_otps').delete().eq('phone', phone);
-      return { ok: false, error: 'Bahut galat koshish ho gayi, naya OTP maangein' };
+      return { ok: false, error: 'Too many incorrect attempts. Request a new code.' };
     }
     await admin.from('whatsapp_login_otps').update({ attempts }).eq('phone', phone);
-    return { ok: false, error: 'Galat OTP hai, phir jaanch kar daalein' };
+    return { ok: false, error: 'Incorrect code. Check the digits and try again.' };
   }
   await admin.from('whatsapp_login_otps').delete().eq('phone', phone);
   return { ok: true, phone };
@@ -145,7 +145,7 @@ export async function legacyWhatsAppOwner(admin, phone) {
   const { data, error } = await admin.rpc('syncora_whatsapp_owner_by_phone', { p_phone: '+' + phone });
   if (error) {
     if (['PGRST202', '42883'].includes(error.code)) return null;
-    throw new Error('Account jaanch nahi ho payi, phir koshish karein');
+    throw new Error('We could not verify your account. Please try again.');
   }
   return data || null;
 }
@@ -165,11 +165,11 @@ export async function resolveAccount(phone, { admin, linkUserId = null } = {}) {
 
   if (linkUserId) {
     if ((identity && identity.user_id !== linkUserId) || (legacyOwner && legacyOwner !== linkUserId)) {
-      throw new Error('Ye number pehle se dusre account se juda hai. Us account me login karke wahi se jodein');
+      throw new Error('This number is linked to another account. Sign in to that account to continue.');
     }
     if (!identity) {
       const { error } = await admin.from('whatsapp_identities').insert({ phone, user_id: linkUserId });
-      if (error) throw new Error('Number joda nahi ja saka, phir koshish karein');
+      if (error) throw new Error('We could not link this number. Please try again.');
     }
     await syncProfilePhone(admin, linkUserId, phone);
     return { userId: linkUserId, isNew: false, linked: true };
@@ -181,7 +181,7 @@ export async function resolveAccount(phone, { admin, linkUserId = null } = {}) {
     // Same person, older link: adopt it into whatsapp_identities and log
     // into the existing account. No new account, no second trial.
     const { error } = await admin.from('whatsapp_identities').insert({ phone, user_id: legacyOwner });
-    if (error) throw new Error('Login nahi ho paya, phir koshish karein');
+    if (error) throw new Error('We could not sign you in. Please try again.');
     await syncProfilePhone(admin, legacyOwner, phone);
     return { userId: legacyOwner, isNew: false, linked: false };
   }
@@ -199,26 +199,26 @@ export async function resolveAccount(phone, { admin, linkUserId = null } = {}) {
     // User may already exist (e.g. identity row was lost): find by email.
     const { data: list } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
     userId = list?.users?.find((u) => u.email === email)?.id;
-    if (!userId) throw new Error('Account nahi ban paya, phir koshish karein');
+    if (!userId) throw new Error('We could not create your account. Please try again.');
     const { error } = await admin.from('whatsapp_identities').insert({ phone, user_id: userId });
-    if (error) throw new Error('Account nahi ban paya, phir koshish karein');
+    if (error) throw new Error('We could not create your account. Please try again.');
     return { userId, isNew: false, linked: false };
   }
   const { error: idErr } = await admin.from('whatsapp_identities').insert({ phone, user_id: userId });
-  if (idErr) throw new Error('Account nahi ban paya, phir koshish karein');
+  if (idErr) throw new Error('We could not create your account. Please try again.');
   await syncProfilePhone(admin, userId, phone);
   return { userId, isNew: true, linked: false };
 }
 
 export async function sessionTokenFor(admin, userId) {
   const { data: got, error: getErr } = await admin.auth.admin.getUserById(userId);
-  if (getErr || !got?.user?.email) throw new Error('Login nahi ho paya, phir koshish karein');
+  if (getErr || !got?.user?.email) throw new Error('We could not sign you in. Please try again.');
   const { data, error } = await admin.auth.admin.generateLink({
     type: 'magiclink',
     email: got.user.email,
   });
   const tokenHash = data?.properties?.hashed_token;
-  if (error || !tokenHash) throw new Error('Login nahi ho paya, phir koshish karein');
+  if (error || !tokenHash) throw new Error('We could not sign you in. Please try again.');
   return tokenHash;
 }
 
@@ -250,7 +250,7 @@ export async function accountStatus(admin, user) {
 export async function findUserByEmail(admin, email) {
   for (let page = 1; page <= 20; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-    if (error) throw new Error('Account jaanch nahi ho payi, phir koshish karein');
+    if (error) throw new Error('We could not verify your account. Please try again.');
     const found = data?.users?.find((u) => (u.email || '').toLowerCase() === email);
     if (found) return found;
     if (!data?.users || data.users.length < 1000) return null;
@@ -264,11 +264,11 @@ function emailLinkKey(userId) {
 
 async function assertEmailLinkable(admin, user, email) {
   if (!isSyntheticEmail(user.email)) {
-    throw new Error('Is account par email pehle se juda hai');
+    throw new Error('This account already has a linked email address.');
   }
   const other = await findUserByEmail(admin, email);
   if (other && other.id !== user.id) {
-    throw new Error('Ye email pehle se dusre account se juda hai. Us account me login karke wahi se WhatsApp jodein, do account nahi banenge');
+    throw new Error('This email is linked to another account. Sign in to that account to link WhatsApp.');
   }
 }
 
@@ -281,11 +281,11 @@ export async function sendEmailLinkOtp(user, emailInput, { admin, env = process.
     const last = new Date(row.last_sent_at).getTime();
     if (now - last < RESEND_COOLDOWN_MS) {
       const wait = Math.ceil((RESEND_COOLDOWN_MS - (now - last)) / 1000);
-      throw new Error(`Thoda rukein, ${wait} second baad phir OTP maangein`);
+      throw new Error(`Please wait ${wait}s before requesting another code.`);
     }
     const windowStart = new Date(row.window_start).getTime();
     if (now - windowStart < SEND_WINDOW_MS && row.send_count >= MAX_SENDS_PER_WINDOW) {
-      throw new Error('Bahut baar OTP maanga gaya hai. 10 minute baad phir koshish karein');
+      throw new Error('Too many requests. Please try again in 10 minutes.');
     }
   }
   const otp = String(crypto.randomInt(100000, 1000000));
@@ -299,10 +299,10 @@ export async function sendEmailLinkOtp(user, emailInput, { admin, env = process.
     window_start: inWindow ? row.window_start : new Date(now).toISOString(),
     send_count: inWindow ? row.send_count + 1 : 1,
   });
-  if (saveErr) throw new Error('OTP taiyaar nahi ho paya, phir koshish karein');
+  if (saveErr) throw new Error('We could not generate a code. Please try again.');
 
   const send = mailImpl || (async () => {
-    if (!env.MAIL_USER || !env.MAIL_PASS) throw new Error('Email OTP abhi nahi bheja ja sakta, phir koshish karein');
+    if (!env.MAIL_USER || !env.MAIL_PASS) throw new Error('Email OTP delivery is temporarily unavailable. Please try again later.');
     const transport = nodemailer.createTransport({
       host: 'smtp.gmail.com', port: 587, secure: false, requireTLS: true,
       auth: { user: env.MAIL_USER.trim(), pass: env.MAIL_PASS.replace(/\s/g, '') },
@@ -312,15 +312,15 @@ export async function sendEmailLinkOtp(user, emailInput, { admin, env = process.
       from: { name: 'Syncora', address: env.MAIL_USER.trim() },
       to: email,
       replyTo: 'support@tallyonmob.com',
-      subject: 'Syncora email link OTP',
-      text: `Syncora me email jodne ka OTP: ${otp}\nYe code 5 minute tak valid hai. Kisi ke saath share mat karein.\nAgar aapne ye nahi maanga to is mail ko chhod dein.`,
+      subject: 'Verify your email address for Syncora',
+      text: `Your code to link this email address to Syncora is ${otp}.\nThis code expires in 5 minutes. Do not share it with anyone.\nIf you did not request this code, you can ignore this email.`,
     });
   });
   try {
     await send(email, otp);
   } catch (e) {
     await admin.from('whatsapp_login_otps').delete().eq('phone', key);
-    throw e.message?.includes('Email OTP') ? e : new Error('Email par OTP nahi bheja ja saka, phir koshish karein');
+    throw e.message?.includes('Email OTP') ? e : new Error('We could not email the code. Please try again.');
   }
   return { sent: true, email };
 }
@@ -328,17 +328,17 @@ export async function sendEmailLinkOtp(user, emailInput, { admin, env = process.
 export async function verifyEmailLink(user, emailInput, otpInput, password, { admin, env = process.env, now = Date.now() } = {}) {
   const email = normalizeEmail(emailInput);
   if (typeof password !== 'string' || password.length < 8) {
-    throw new Error('Password kam se kam 8 akshar ka rakhein');
+    throw new Error('Use at least 8 characters for your password.');
   }
   await assertEmailLinkable(admin, user, email);
   const key = emailLinkKey(user.id);
   const otp = String(otpInput || '').replace(/\D/g, '');
-  if (!/^\d{6}$/.test(otp)) throw new Error('6 ank ka OTP daalein');
+  if (!/^\d{6}$/.test(otp)) throw new Error('Enter the 6-digit verification code.');
   const { data: row } = await admin.from('whatsapp_login_otps').select('*').eq('phone', key).maybeSingle();
-  if (!row) throw new Error('Pehle email par OTP maangein');
+  if (!row) throw new Error('Request an email verification code first.');
   if (now > new Date(row.expires_at).getTime()) {
     await admin.from('whatsapp_login_otps').delete().eq('phone', key);
-    throw new Error('OTP ki miyad khatm ho gayi, naya OTP maangein');
+    throw new Error('This code has expired. Request a new code.');
   }
   const expected = Buffer.from(hashOtp(`${key}:${email}`, otp, env));
   const actual = Buffer.from(row.otp_hash);
@@ -347,10 +347,10 @@ export async function verifyEmailLink(user, emailInput, otpInput, password, { ad
     const attempts = (row.attempts || 0) + 1;
     if (attempts >= MAX_ATTEMPTS) {
       await admin.from('whatsapp_login_otps').delete().eq('phone', key);
-      throw new Error('Bahut galat koshish ho gayi, naya OTP maangein');
+      throw new Error('Too many incorrect attempts. Request a new code.');
     }
     await admin.from('whatsapp_login_otps').update({ attempts }).eq('phone', key);
-    throw new Error('Galat OTP hai, phir jaanch kar daalein');
+    throw new Error('Incorrect code. Check the digits and try again.');
   }
   await admin.from('whatsapp_login_otps').delete().eq('phone', key);
   const { data, error } = await admin.auth.admin.updateUserById(user.id, {
@@ -360,7 +360,7 @@ export async function verifyEmailLink(user, emailInput, otpInput, password, { ad
     user_metadata: { ...(user.user_metadata || {}), email_linked: true },
   });
   if (error || data?.user?.id !== user.id) {
-    throw new Error('Email joda nahi ja saka, phir koshish karein');
+    throw new Error('We could not link this email address. Please try again.');
   }
   await admin.from('user_profiles').update({ email }).eq('id', user.id);
   return { linked: true, email };
@@ -370,7 +370,7 @@ export async function verifyEmailLink(user, emailInput, otpInput, password, { ad
 // function (production already uses all 12 Hobby functions).
 export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null } = {}) {
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST only' });
-  if (!injectedAdmin && missingEnv().length) return res.status(503).json({ ok: false, error: 'WhatsApp login abhi taiyaar ho raha hai, email se login karein' });
+  if (!injectedAdmin && missingEnv().length) return res.status(503).json({ ok: false, error: 'WhatsApp sign-in is temporarily unavailable. Sign in with email.' });
   try {
     const admin = injectedAdmin || supabaseAdmin();
     const action = req.body?.action;
@@ -382,12 +382,12 @@ export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null 
     if (auth.startsWith('Bearer ')) {
       const { data, error } = await admin.auth.getUser(auth.slice(7));
       if (error || !data?.user?.id) {
-        return res.status(401).json({ ok: false, error: 'Session khatm ho gaya hai, phir login karke jodein' });
+        return res.status(401).json({ ok: false, error: 'Your session expired. Sign in again to link your account.' });
       }
       sessionUser = data.user;
     }
     if (['status', 'link-email-send', 'link-email-verify'].includes(action) && !sessionUser) {
-      return res.status(401).json({ ok: false, error: 'Pehle login karein, phir jodein' });
+      return res.status(401).json({ ok: false, error: 'Sign in before linking your account.' });
     }
     if (action === 'status') {
       return res.json({ ok: true, ...(await accountStatus(admin, sessionUser)) });
@@ -408,8 +408,8 @@ export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null 
         const { data: identity } = await admin
           .from('whatsapp_identities').select('user_id').eq('phone', phone).maybeSingle();
         const owner = identity?.user_id || (await legacyWhatsAppOwner(admin, phone));
-        if (owner === sessionUser.id) throw new Error('Ye number is account se pehle se juda hai');
-        if (owner) throw new Error('Ye number pehle se dusre account se juda hai. Us account me login karke wahi se jodein');
+        if (owner === sessionUser.id) throw new Error('This number is already linked to your account.');
+        if (owner) throw new Error('This number is linked to another account. Sign in to that account to continue.');
       }
       const r = await sendOtp(req.body?.phone, { admin });
       return res.json({ ok: true, sent: true, phone: r.phone });
@@ -423,6 +423,6 @@ export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null 
       const trial = account.isNew ? await trialInfo(admin, account.userId) : null;
       return res.json({ ok: true, token_hash: tokenHash, is_new: account.isNew, trial });
     }
-    return res.status(400).json({ ok: false, error: 'action send, verify, status ya link-email' });
+    return res.status(400).json({ ok: false, error: 'Unsupported verification request.' });
   } catch (e) { return res.status(400).json({ ok: false, error: e.message }); }
 }

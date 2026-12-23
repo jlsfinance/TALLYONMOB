@@ -139,3 +139,26 @@
 
 .il .il-methods .il-switch {min-height:44px; padding:8px 14px; font-size:.88rem; border-radius:13px}
 .il .il-methods > [hidden] {display:none}
+
+/* Only the active WhatsApp code step uses the light verification surface. */
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) {
+    background:linear-gradient(#fff,#f8f8ff);color:#171931;color-scheme:light;padding-block:24px 16px;
+    border-color:#fff;box-shadow:0 20px 60px #02071845;
+}
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) :is(.il-heading,.il-trial,.il-switch) {display:none}
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) .il-methods {margin:0;gap:4px}
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) .il-switch {color:#393568;background:#ededfa;border:1px solid #dddff0;min-height:40px}
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) :is(.wa-change,.il-email small,footer a) {color:#5240bd}
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) footer {margin-top:12px;color:#565976}
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) .wa-error {color:#b21d40;text-align:center}
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) .wa-boxes input {background:#ececf6;color:#161531}
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) .wa-boxes input:focus {background:white;outline:none}
+.il-content:has(.il-methods > :not([hidden]) .wa-sling) :is(button,a):focus-visible {outline-color:#6857da}
+@media(max-width:859px){
+    .il-stack:has(.il-methods > :not([hidden]) .wa-sling) {gap:14px;padding-block:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-bottom))}
+    .il-stack:has(.il-methods > :not([hidden]) .wa-sling) .il-intro :is(svg,p) {display:none}
+}
+@media(max-height:540px){
+    .il-stack:has(.il-methods > :not([hidden]) .wa-sling) .il-intro {display:none}
+    .il-stack:has(.il-methods > :not([hidden]) .wa-sling) {display:flex;max-width:480px;justify-content:flex-start}
+}

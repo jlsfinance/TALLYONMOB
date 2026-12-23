@@ -427,7 +427,7 @@ export default function LoginPage() {
             <section aria-label="Sign in">
                 {!pending && <>
                     <div hidden={expanded}>
-                    <p style={{fontSize:14}}>WhatsApp needs no email. An unlinked number creates a new account. To keep an existing email account, sign in with email first and link WhatsApp.</p>
+                    <p style={{fontSize:14}}>Verify a new number to create an account. If you already use email, sign in with email first and link WhatsApp.</p>
                     <WhatsAppLogin onBusy={setWaBusy}/>
                     </div>
                     {/* Purana text wala WhatsApp login hide hai (hataya nahi):

@@ -114,7 +114,7 @@ test('number already on another account is refused, never merged', async () => {
     });
     await assert.rejects(
         resolveAccount('919876543210', { admin, linkUserId: 'u-email' }),
-        /dusre account/,
+        /another account/,
     );
     assert.equal(admin.store.whatsapp_identities.length, 1);
 });
@@ -134,7 +134,7 @@ test('legacy link owned by someone else blocks linking to this account', async (
     const admin = fakeAdmin({ users: [emailUser, waUser], legacyOwner: 'u-wa' });
     await assert.rejects(
         resolveAccount('919876543210', { admin, linkUserId: 'u-email' }),
-        /dusre account/,
+        /another account/,
     );
 });
 
@@ -148,7 +148,7 @@ test('WhatsApp account links email by email OTP + password, same account', async
     assert.equal(mailed.email, 'person@example.com');
     await assert.rejects(
         verifyEmailLink(user, 'person@example.com', '000000', 'password123', { admin, env: ENV }),
-        /Galat OTP/,
+        /Incorrect code/,
     );
     const r = await verifyEmailLink(user, 'person@example.com', mailed.otp, 'password123', { admin, env: ENV });
     assert.equal(r.linked, true);
@@ -161,7 +161,7 @@ test('WhatsApp account links email by email OTP + password, same account', async
     // Second email link on the now-email account is refused.
     await assert.rejects(
         sendEmailLinkOtp(user, 'other@example.com', { admin, env: ENV, mailImpl: async () => {} }),
-        /pehle se juda/,
+        /already has a linked email/,
     );
 });
 
@@ -172,7 +172,7 @@ test('email already on another account is refused before any mail', async () => 
         sendEmailLinkOtp(waUser, 'owner@example.com', {
             admin, env: ENV, mailImpl: async () => { mailed = true; },
         }),
-        /dusre account/,
+        /another account/,
     );
     assert.equal(mailed, false);
 });

@@ -167,7 +167,7 @@ export default function InteractiveLogin(props: Props) {
                 </div>
                 {(notice || message) && <p className="il-message" role="alert">{notice||message}</p>}
                 {slow && <button className="il-reload" onClick={()=>location.reload()}><RefreshCw size={17}/> Taking too long? Reload</button>}
-                {!compact && <p className="il-trial"><strong>New number?</strong> WhatsApp verification creates your account. Already use email? Sign in with email first.</p>}
+                {!compact && <p className="il-trial"><strong>New number?</strong> Verify your number to create an account. If you already use email, sign in with email first.</p>}
                 <footer>
                     <p>By continuing, you agree to our <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
                     {(expanded || message) && <a className="il-help" href="mailto:support@tallyonmob.com">Need help signing in?</a>}

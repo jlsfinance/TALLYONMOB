@@ -62,7 +62,7 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
     const sendOtp = async () => {
         if (loading) return;
         if (!/^[6-9]\d{9}$/.test(ten)) {
-            setError('Sahi 10 ank ka mobile number daalein');
+            setError('Enter a valid 10-digit mobile number.');
             phoneRef.current?.focus();
             return;
         }
@@ -71,15 +71,15 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
         try {
             const r = await requestCode({ action: 'send', phone: ten });
             const j = r.body;
-            if (!r.ok || !j.ok) throw new Error(j.error || 'OTP nahi bheja ja saka');
+            if (!r.ok || !j.ok) throw new Error(j.error || 'We could not send the code. Please try again.');
             setDigits(['', '', '', '', '', '']);
             setAnim('idle');
             setOtpSent(true);
             setCooldown(30);
-            toast.success('OTP aapke WhatsApp par bheja gaya hai');
+            toast.success('Verification code sent via WhatsApp.');
         } catch (e: any) {
-            setError(e.message || 'OTP nahi bheja ja saka');
-            toast.error(e.message || 'OTP nahi bheja ja saka');
+            setError(e.message || 'We could not send the code. Please try again.');
+            toast.error(e.message || 'We could not send the code. Please try again.');
         } finally {
             setLoading(false);
         }
@@ -88,7 +88,7 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
     const verify = async () => {
         if (loading || anim === 'success') return;
         if (otp.length !== 6) {
-            setError('6 ank ka OTP daalein');
+            setError('Enter the 6-digit verification code.');
             boxRefs.current[filled < 6 ? filled : 5]?.focus();
             return;
         }
@@ -97,15 +97,15 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
         try {
             const r = await requestCode({ action: 'verify', phone: ten, otp });
             const j = r.body;
-            if (!r.ok || !j.ok) throw new Error(j.error || 'OTP sahi nahi hai');
+            if (!r.ok || !j.ok) throw new Error(j.error || 'Incorrect code. Please try again.');
             const { error: authError } = await supabase.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' });
             if (authError) throw authError;
             setAnim('success');
-            toast.success(j.is_new ? 'Account ban gaya, 90 din ka free trial shuru!' : 'Welcome back!');
+            toast.success(j.is_new ? 'Your account is ready. Your 90-day free trial has started.' : 'Welcome back!');
             setTimeout(() => navigate('/dashboard'), 750);
         } catch (e: any) {
             setAnim('wrong');
-            setError(e.message || 'Login nahi ho paya');
+            setError(e.message || 'We could not sign you in. Please try again.');
             setTimeout(() => setAnim('idle'), 700);
         } finally {
             setLoading(false);
@@ -149,7 +149,7 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
     const masked = ten.length === 10 ? `+91 ••••• ••${ten.slice(-3)}` : '';
 
     return (
-        <div className="wa-login" data-anim={anim} data-checking={loading && otpSent && otp.length === 6 && anim === 'idle'}>
+        <div className="wa-login" data-code={otpSent} data-anim={anim} data-checking={loading && otpSent && otp.length === 6 && anim === 'idle'}>
             <style>{`
                 .wa-login { display: grid; gap: 12px; width: 100%; min-width: 0; margin-bottom: 6px; text-align: left; box-sizing: border-box; }
                 .wa-login *, .wa-login *::before, .wa-login *::after { box-sizing: border-box; }
@@ -173,7 +173,7 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                 .wa-stage { display:block; width:100%; height:100%; overflow:visible; }
                 .wa-sling { --spring:cubic-bezier(.25,1.32,.38,1); }
                 .wa-arm,.wa-elastic,.wa-target {transition:transform .36s var(--spring)}
-                .wa-elastic {transform-origin:150px 118px}
+                .wa-elastic {transform-origin:150px 102px}
                 .wa-target {transform-origin:150px 36px}
                 .wa-pin {fill:#f8f8ff;stroke:#7568eb;stroke-width:3}
                 .wa-dot {fill:#a7a9c8;transition:fill .2s}
@@ -188,20 +188,20 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                 .wa-login[data-anim=wrong] .wa-boxes {animation:wa-shake .36s .2s ease-out}
                 .wa-result {opacity:0}
                 .wa-login[data-anim=success] .wa-result {animation:wa-appear .2s .38s both}
-                .wa-login[data-anim=wrong] .wa-result {animation:wa-appear .16s .18s both}
-                .wa-login[data-anim=success] .wa-dot {opacity:0}
+                .wa-login[data-anim=wrong] .wa-result {animation:wa-appear .12s .32s both}
+                .wa-login[data-anim=success] :is(.wa-dot,.wa-elastic,.wa-pin) {opacity:0;transition:opacity .16s .24s}
                 @keyframes wa-pulse {to{filter:drop-shadow(0 0 7px #9185ff)}}
-                @keyframes wa-snap {0%{transform:scaleY(2.5)} 34%{transform:scaleY(-.28)} 65%{transform:scaleY(.16)} 100%{transform:scaleY(.01)}}
+                @keyframes wa-snap {0%{transform:scaleY(2)} 34%{transform:scaleY(-.28)} 65%{transform:scaleY(.16)} 100%{transform:scaleY(.01)}}
                 @keyframes wa-flight {0%{transform:translateY(48px)} 80%{transform:translateY(-119px)} 100%{transform:translateY(-114px)}}
-                @keyframes wa-accepted {50%{transform:scale(1.25)} 100%{transform:scale(1.04)}}
+                @keyframes wa-accepted {50%{transform:scale(1.32)} 100%{transform:scale(1.22)}}
                 @keyframes wa-appear {from{opacity:0}to{opacity:1}}
-                @keyframes wa-reject {35%{transform:scale(1.18)}100%{transform:scale(1)}}
-                @keyframes wa-miss {0%,100%{transform:scaleY(2.5)}24%{transform:scaleY(-.2)}58%{transform:scaleY(.1)}80%{transform:scaleY(2.75)}}
-                @keyframes wa-return {0%,100%{transform:translateY(48px)}34%{transform:translateY(-82px)}80%{transform:translateY(55px)}}
+                @keyframes wa-reject {35%{transform:scale(1.32)}100%{transform:scale(1.22)}}
+                @keyframes wa-miss {0%,100%{transform:scaleY(2)}24%{transform:scaleY(-.2)}58%{transform:scaleY(.1)}80%{transform:scaleY(2.16)}}
+                @keyframes wa-return {0%,100%{transform:translateY(48px)}34%{transform:translateY(-112px)}80%{transform:translateY(55px)}}
                 .wa-login[data-anim=wrong] .wa-face {transform-origin:150px 150px;animation:wa-roll .65s ease-out}
-                @keyframes wa-roll {34%{transform:rotate(0)}72%{transform:rotate(76deg)}100%{transform:rotate(0)}}
+                @keyframes wa-roll {34%{transform:rotate(64deg)}72%{transform:rotate(-24deg)}100%{transform:rotate(0)}}
                 @keyframes wa-shake {25%,75%{transform:translateX(-3px)}50%{transform:translateX(3px)}}
-                .il[data-keyboard=true] .wa-sling {height:clamp(98px,26dvh,150px)}
+                .il[data-keyboard=true] .wa-sling {height:clamp(110px,30dvh,186px)}
                 @media(max-height:480px){.wa-login .wa-sling{height:108px}.wa-login{gap:8px}}
                 .wa-boxes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; width: 100%; }
                 .wa-boxes input { position: static; width: 100%; min-width: 0; height: 56px; padding: 0; text-align: center; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: inherit; background: rgba(127,127,127,.08); border: 1.5px solid rgba(127,127,127,.45); border-radius: 14px; outline: 0; transform: none; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
@@ -209,6 +209,33 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                 .wa-boxes input.wa-filled { border-color: rgba(37,211,102,.75); }
                 .wa-login[data-anim="wrong"] .wa-boxes input { border-color: rgba(255,90,90,.85); background: rgba(255,90,90,.1); }
                 .wa-login[data-anim="success"] .wa-boxes input { border-color: #25d366; background: rgba(37,211,102,.16); }
+
+                .wa-login[data-code=true] {gap:10px;margin:0;min-width:0}
+                .wa-title {text-align:center}
+                .wa-title h2 {font-family:inherit;font-size:24px;font-weight:700;line-height:1.2;letter-spacing:-.04em;margin:0 0 6px;color:inherit}
+                .wa-title p {font-size:12px;opacity:.85;margin:0}
+                .wa-title strong {white-space:nowrap}
+                .wa-target {filter:drop-shadow(0 5px 8px #6556ec55)}
+                .wa-face {filter:drop-shadow(0 3px 4px #39259238)}
+                .wa-pin {filter:drop-shadow(0 2px 2px #39259235)}
+                .wa-login[data-anim=wrong] h2 {color:#cd2345}
+                .wa-impact {transform-origin:150px 36px;animation:wa-ring .36s .28s both}
+                @keyframes wa-ring {from{transform:scale(.85);opacity:1}to{transform:scale(1.65);opacity:0}}
+                .wa-login[data-code=true] .wa-submit {background:linear-gradient(110deg,#7362ef,#5746d7);color:white;min-height:46px;font-weight:650;border-radius:13px;box-shadow:0 6px 14px #5037cf29}
+                .wa-login[data-code=true] .wa-submit:enabled:hover {filter:brightness(1.06)}
+                .wa-login[data-anim=success] .wa-submit {background:#087654}
+                .wa-options {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+                .wa-login .wa-options button {min-height:40px;padding:4px 6px;font-weight:500;font-size:12px}
+                .wa-options .wa-resend:disabled {opacity:.82; font-variant-numeric:tabular-nums}
+                .wa-login .wa-boxes {gap:clamp(4px,1.3vw,8px);grid-template-columns:repeat(6,minmax(0,1fr))}
+                .wa-login .wa-boxes input {height:clamp(42px,12vw,49px);font-size:20px;font-weight:600;border-radius:12px}
+                .wa-login .wa-boxes input.wa-filled {border-color:#a297f4}
+                .wa-login .wa-boxes input:focus {border-color:#6756e9;box-shadow:0 0 0 3px #7161ee24;outline:none;background:#8675ff14}
+                .wa-login[data-anim=wrong] .wa-boxes input {border-color:#db5974}
+                .wa-login[data-anim=success] .wa-boxes input {border-color:#16ac83}
+                .wa-login .wa-sling {height:clamp(160px,36dvh,282px)}
+                .access-wrap section > div:not([hidden]):has(.wa-sling) ~ .access-method.email {display:none}
+                @media(max-height:600px){.wa-login .wa-sling{height:clamp(105px,29dvh,170px)}.wa-login[data-code=true]{gap:7px}.wa-title h2{font-size:21px}}
                 @media (prefers-reduced-motion: reduce) {
                     .wa-login .wa-sling *, .wa-login .wa-boxes, .wa-login .wa-submit {
                         animation:none !important; transition:none !important;
@@ -218,7 +245,7 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
             `}</style>
             {!otpSent ? (
                 <>
-                    <div className="wa-label" id="wa-phone-label">Mobile number (WhatsApp)</div>
+                    <div className="wa-label" id="wa-phone-label">WhatsApp number</div>
                     <div className="wa-field">
                         <MessageCircle size={17} aria-hidden />
                         <span className="wa-prefix">+91</span>
@@ -232,45 +259,55 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                             value={phone}
                             onChange={(e) => { setPhone(e.target.value.replace(/[^\d+]/g, '')); setError(''); }}
                             onKeyDown={(e) => { if (e.key === 'Enter') sendOtp(); }}
-                            placeholder="10 ank ka mobile number"
+                            placeholder="10-digit mobile number"
                         />
                     </div>
                     {error && <p className="wa-error" role="alert">{error}</p>}
                     <button type="button" className="wa-submit" disabled={loading} onClick={sendOtp}>
                         <MessageCircle size={19} aria-hidden />
-                        {loading ? 'OTP bhej rahe hain…' : 'WhatsApp par OTP bhejo'}
+                        {loading ? 'Sending code…' : 'Send code via WhatsApp'}
                     </button>
                 </>
             ) : (
                 <>
+                    <div className="wa-title">
+                        <h2>{anim === 'wrong' ? 'Try again' : anim === 'success' ? 'Code verified' : 'Enter your code'}</h2>
+                        <p>WhatsApp · <strong>{masked}</strong> · Valid for 5 min</p>
+                    </div>
                     <div className="wa-sling" aria-hidden="true">
-                        <svg className="wa-stage" viewBox="0 0 300 236" fill="none">
-                            <g className="wa-target" style={{ transform: 'scale(' + (.42 + filled * .1) + ')' }}>
+                        <svg className="wa-stage" viewBox="16 -13 268 260" fill="none">
+                            <defs>
+                                <radialGradient id="wa-well" cx=".5" cy=".8" r=".85">
+                                    <stop stopColor="#8576ef"/><stop offset="1" stopColor="#211958"/>
+                                </radialGradient>
+                                <linearGradient id="wa-band"><stop stopColor="#6250d8"/><stop offset=".5" stopColor="#aba1ff"/><stop offset="1" stopColor="#6250d8"/></linearGradient>
+                            </defs>
+                            <g className="wa-target" style={{ transform: 'scale(' + (.8 + filled * .07) + ')' }}>
                                 <circle cx="150" cy="36" r="35" fill="#9682ff" opacity=".14"/>
-                                <circle cx="150" cy="36" r="29" fill={anim === 'success' ? '#16b981' : '#4435a2'} stroke="#ada5ff" strokeWidth="2"/>
+                                <circle cx="150" cy="36" r="29" fill={anim === 'success' ? '#16b981' : 'url(#wa-well)'} stroke="#ada5ff" strokeWidth="2"/>
                                 <circle cx="150" cy="31" r="8" fill="#9383f7"/>
                                 <path d="M134 50 Q150 29 166 50 Q150 67 134 50" fill="#9383f7"/>
-                                {anim === 'wrong' && <g className="wa-result"><circle cx="150" cy="36" r="29" fill="#d0364c"/>
+                                {anim === 'wrong' && <g className="wa-result"><circle className="wa-impact" cx="150" cy="36" r="32" stroke="#df3859" strokeWidth="2"/><circle cx="150" cy="36" r="29" fill="#d0364c"/>
                                     <path d="M141 27l18 18m0-18-18 18" stroke="white" strokeWidth="4" strokeLinecap="round"/></g>}
                             </g>
-                            {digits.map((digit,i) => <circle key={i} className="wa-dot" data-on={!!digit} cx="150" cy={74+i*9} r={digit ? 2.3 : 1.5}/>)}
-                            <g className="wa-elastic" style={{ transform: 'scaleY(' + (1 + pull / 32) + ')' }}>
-                                <path d="M55 118L134 150H166L245 118" stroke="#7664e9" strokeWidth="5" vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>
-                                <path d="M55 118L134 150H166L245 118" stroke="#c4bcff" strokeWidth="1.6" vectorEffect="non-scaling-stroke"/>
+                            {digits.map((digit,i) => <circle key={i} className="wa-dot" data-on={!!digit} cx="150" cy={72 + filled * 2 + i * (7 + pull / 7)} r={digit ? 2.3 : 1.5}/>)}
+                            <g className="wa-elastic" style={{ transform: 'scaleY(' + (1 + pull / 48) + ')' }}>
+                                <path d="M34 102L131 150Q150 154 169 150L266 102" stroke="url(#wa-band)" strokeWidth="7" vectorEffect="non-scaling-stroke" strokeLinejoin="round"/>
+                                <path d="M34 102L131 150Q150 154 169 150L266 102" stroke="#c4bcff" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
                             </g>
-                            <circle className="wa-pin" cx="55" cy="118" r="9"/><circle className="wa-pin" cx="245" cy="118" r="9"/>
+                            <circle className="wa-pin" cx="34" cy="102" r="11"/><circle className="wa-pin" cx="266" cy="102" r="11"/>
                             <g className="wa-arm" style={{transform:'translateY('+pull+'px)'}}>
-                                <circle cx="150" cy="150" r="26" fill="#fff" stroke="#ccbffd" strokeWidth="2"/>
-                                <image className="wa-face" href="/otp-avatar.png" x="126" y="126" width="48" height="48"/>
+                                <circle cx="150" cy="150" r="36" fill="#fff" stroke="#ccbffd" strokeWidth="2"/>
+                                <image className="wa-face" href="/otp-avatar.png" x="116" y="116" width="68" height="68"/>
                             </g>
                             {anim === 'success' && <g className="wa-result">
-                                <rect x="93" y="74" width="114" height="32" rx="16" fill="#087654"/>
-                                <path d="M108 90l5 5 10-11" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
-                                <text x="133" y="95" fontSize="15" fontWeight="bold" fill="white">Verified</text>
+                                <rect x="93" y="79" width="114" height="32" rx="16" fill="#087654"/>
+                                <path d="M108 95l5 5 10-11" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
+                                <text x="133" y="100" fontSize="15" fontWeight="bold" fill="white">Verified</text>
                             </g>}
                         </svg>
                     </div>
-                    <p className="wa-hint">OTP {masked} ke WhatsApp par gaya hai. 5 minute tak valid hai.</p>
+
                     <div className="wa-boxes" role="group" aria-label="WhatsApp OTP">
                         {digits.map((d, i) => (
                             <input
@@ -291,11 +328,12 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                     </div>
                     {error && <p className="wa-error" role="alert" aria-live="polite">{error}</p>}
                     <button type="button" className="wa-submit" disabled={loading || anim === 'success'} onClick={verify}>
-                        {anim === 'success' ? 'Verified!' : loading ? 'Jaanch ho rahi hai…' : 'OTP daalkar login karo'}
+                        {anim === 'success' ? 'Verified' : loading ? 'Verifying…' : 'Verify and sign in'}
                         {!loading && anim !== 'success' && <ArrowRight size={17} aria-hidden />}
                     </button>
+                    <div className="wa-options">
                     <button type="button" className="wa-resend" disabled={loading || cooldown > 0} onClick={sendOtp}>
-                        {cooldown > 0 ? `Naya OTP ${cooldown} second baad` : 'Naya OTP bhejo'}
+                        {cooldown > 0 ? `Resend in 0:${String(cooldown).padStart(2, "0")}` : 'Resend code'}
                     </button>
                     <button
                         type="button"
@@ -303,8 +341,9 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                         disabled={loading}
                         onClick={() => { setOtpSent(false); setDigits(['', '', '', '', '', '']); setAnim('idle'); setError(''); }}
                     >
-                        Number badlein
+                        Change number
                     </button>
+                    </div>
                 </>
             )}
         </div>
