@@ -21,10 +21,10 @@ export default function SyncoraShowcase() {
     return <figure className="receipt-story" aria-label="Sample data showing a Tally receipt syncing to mobile">
         <div className="receipt-set" data-phase={stage}>
             <div className="receipt-book">
-                <div className="receipt-bar"><Monitor/> Tally · Nova Traders</div>
+                <div className="receipt-bar"><Monitor/> Tally · Shaurya Traders</div>
                 <div className="receipt-sheet">
                     <span>RECEIPT VOUCHER</span>
-                    <strong>Mehta Textiles</strong>
+                    <strong>Jenny Enterprises</strong>
                     <div><span>Opening dues</span><b>₹8,400</b></div>
                     <div><span>Invoice #104</span><b>₹30,000</b></div>
                     <div className="receipt-new"><span>Receipt #42</span><b>−₹12,000</b></div>
@@ -33,7 +33,7 @@ export default function SyncoraShowcase() {
             </div>
             <div className="receipt-phone">
                 <div><Smartphone/> Syncora</div>
-                <strong>Mehta Textiles</strong>
+                <strong>Jenny Enterprises</strong>
                 <span>To collect</span>
                 <b key={stage}>{synced ? '₹26,400' : '₹38,400'}</b>
                 <svg viewBox="0 0 150 48" aria-hidden="true"><path d="M0 39H150 M0 22H150 M0 5H150" stroke="#ffffff24"/>

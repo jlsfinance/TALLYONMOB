@@ -23,7 +23,7 @@ function start({rows, stock, totals}) {
     const years = [...new Set(all.map(r=>fy(r.day)))].sort()
     let tab = Math.max(0,keys.indexOf(params.get('view'))), selected=people[0], page=0, year=0
     const size=8
-    root.innerHTML = '<div class="bar"><strong>Nova Traders · Demo</strong><small>Read-only sample</small></div><div class="tabs">'+titles.map((s,i)=>btn(s,'data-tab="'+i+'"')).join('')+'</div>'+
+    root.innerHTML = '<div class="bar"><strong>Shaurya Traders · Demo</strong><small>Read-only sample</small></div><div class="tabs">'+titles.map((s,i)=>btn(s,'data-tab="'+i+'"')).join('')+'</div>'+
         '<div class="fields"><label>Financial year<select id="year"><option value="0">All years</option>'+years.map(y=>'<option value="'+y+'">'+y+'–'+(y+1)+'</option>').join('')+'</select></label>'+
         '<label>Party<select id="party">'+people.map(p=>'<option value="'+p+'">'+party(p)+'</option>').join('')+'</select></label></div><div id="paper"></div><div class="actions"></div>'
     const paper = root.querySelector('#paper'), actions=root.querySelector('.actions')
@@ -71,7 +71,7 @@ function start({rows, stock, totals}) {
     }
     function documentView(r){
         const base=sum(r.items,l=>l[2])
-        paper.innerHTML='<small>Nova Traders · DEMO ONLY · No commercial value</small><h2>'+types[r.type]+' '+ref(r.i)+'</h2>'+row(party(r.id),date(r.day))+
+        paper.innerHTML='<small>Shaurya Traders · DEMO ONLY · No commercial value</small><h2>'+types[r.type]+' '+ref(r.i)+'</h2>'+row(party(r.id),date(r.day))+
             (r.items.length?table(['Item','Qty','Net amount'],r.items.map(([id,q,p])=>[item(id),q,money(p)]))+row('Tax and adjustments',money(r.amount-base)):'')+
             row('Total',money(r.amount))+
             ['E-Invoice · sample IRN','E-Way Bill · sample reference','Export shipment','Import shipment'].map((name,i)=>r.flags&(1<<i)?row(name,'SAMPLE-'+(i+1)+'-'+ref(r.i)):'').join('')+

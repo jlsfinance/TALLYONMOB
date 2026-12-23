@@ -46,6 +46,6 @@ export default function SyncHelpPage() {
         <PageSearch placeholder="अपना सवाल खोजें..." value={search} onValue={setSearch} label="Search help questions" />
         <div className="sync-help-heading"><h2>अक्सर पूछे जाने वाले सवाल</h2><span>{visible.length} सवाल</span></div>
         <div className="sync-help-faq">{visible.map(([question, answer]) => <details key={question}><summary>{question}<ChevronDown size={17} /></summary><p>{answer}</p></details>)}{visible.length === 0 && <p className="sync-help-empty">इस खोज से कोई सवाल नहीं मिला। दूसरे शब्दों से खोजें या नीचे संपर्क करें।</p>}</div>
-        <section className="sync-help-contact"><h2>अभी भी मदद चाहिए?</h2><p>हमें कॉल या ईमेल करें।</p><a href="tel:+919413821007"><Phone size={17} /> 9413821007</a><a href="mailto:lovneetrathhi@gmail.com"><Mail size={17} /> lovneetrathhi@gmail.com</a></section>
+        <section className="sync-help-contact"><h2>अभी भी मदद चाहिए?</h2><p>हमें कॉल या ईमेल करें।</p><a href="tel:+919413821007"><Phone size={17} /> 9413821007</a><a href="mailto:support@tallyonmob.com"><Mail size={17} /> support@tallyonmob.com</a></section>
     </div>;
 }

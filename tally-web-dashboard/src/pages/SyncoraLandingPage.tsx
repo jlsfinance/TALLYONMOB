@@ -27,7 +27,7 @@ function ScreenTour() {
                 <button key={id} aria-current={index===i ? 'true' : undefined} onClick={()=>choose(i)}>{name}<ArrowRight size={16}/></button>)}</div>
             <p>{body}</p><a href={path}>Read the {title.toLowerCase()} guide →</a>
         </div>
-        <div className="tour-preview"><a href={'/live-demo?view='+(image==='invoice'?'sales':image)}><img key={image} src={'/learn/'+image+'.png'} width="960" height="660" loading="lazy" alt={'Nova Traders demo showing '+title}/></a>
+        <div className="tour-preview"><a href={'/live-demo?view='+(image==='invoice'?'sales':image)}><img key={image} src={'/learn/'+image+'.png'} width="960" height="660" loading="lazy" alt={'Shaurya Traders demo showing '+title}/></a>
             <a href="/live-demo">Explore the demo company <ArrowUpRight size={16}/></a></div>
     </section>
 }

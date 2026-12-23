@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { ArrowRight, Boxes, FileText, Users } from 'lucide-react';
 
 const examples = [
-    { name: 'Collections', icon: Users, subject: 'Mehta Textiles', caption: 'Party ledger', field: 'Receipt amount', unit: '₹', initial: 12000,
+    { name: 'Collections', icon: Users, subject: 'Jenny Enterprises', caption: 'Party ledger', field: 'Receipt amount', unit: '₹', initial: 12000,
         rows: [['Opening balance', 8400], ['Invoice #104', 30000]], guide: 'Check customer dues', path: '/guides/tally-outstanding-on-mobile' },
     { name: 'Stock', icon: Boxes, subject: 'Cotton fabric', caption: 'Stock item', field: 'Order quantity', unit: 'm', initial: 125,
         rows: [['Opening stock', 260], ['Purchase #52', 80]], guide: 'Check stock on mobile', path: '/guides/tally-stock-on-mobile' },
-    { name: 'Invoice', icon: FileText, subject: 'Invoice #104', caption: 'Mehta Textiles', field: 'Show item details', unit: '₹', initial: 0,
+    { name: 'Invoice', icon: FileText, subject: 'Invoice #104', caption: 'Jenny Enterprises', field: 'Show item details', unit: '₹', initial: 0,
         rows: [['Cotton · 100 m × ₹180', 18000], ['Linen · 40 m × ₹300', 12000]], guide: 'Share an invoice PDF', path: '/guides/tally-invoice-pdf-on-mobile' },
 ] as const;
 
