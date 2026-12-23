@@ -359,16 +359,18 @@
                             <StackPanel Orientation="Horizontal">
                                 <Path Width="17" Height="17" Stretch="Uniform" Stroke="White" StrokeThickness="1.6" StrokeLineJoin="Round" Margin="0,0,9,0"
                                       Data="M 4 17 A 9 9 0 1 1 8 20 L 2 22 Z M 8 10 L 16 10 M 8 14 L 13 14"/>
-                                <TextBlock x:Name="SendOtpButtonText" Text="Send OTP on WhatsApp"/>
+                                <TextBlock x:Name="SendOtpButtonText" Text="Send code via WhatsApp"/>
                             </StackPanel>
                         </Button>
                         </StackPanel>
                         <StackPanel x:Name="OtpPanel" Visibility="Collapsed" Margin="0,12,0,0">
-                            <Viewbox Height="184" Margin="0,-6,0,8" IsHitTestVisible="False">
+                            <TextBlock x:Name="OtpSentText" TextAlignment="Center" Foreground="#64748B" FontSize="12"
+                                       Margin="0,0,0,6" TextWrapping="Wrap"/>
+                            <Viewbox Height="244" Margin="0,9,0,12" IsHitTestVisible="False">
                                 <Canvas Width="300" Height="236">
                                     <Grid x:Name="OtpTarget" Canvas.Left="115" Canvas.Top="1" Width="70" Height="70" RenderTransformOrigin=".5,.5">
-                                        <Grid.RenderTransform><ScaleTransform x:Name="TargetScale" ScaleX=".42" ScaleY=".42"/></Grid.RenderTransform>
-                                        <Ellipse Fill="#237169F2"/>
+                                        <Grid.RenderTransform><ScaleTransform x:Name="TargetScale" ScaleX=".8" ScaleY=".8"/></Grid.RenderTransform>
+                                        <Ellipse Fill="#237169F2"><Ellipse.Effect><DropShadowEffect Color="#7762F4" BlurRadius="14" ShadowDepth="2" Opacity="0.45"/></Ellipse.Effect></Ellipse>
                                         <Ellipse Margin="6" Stroke="#ADA5FF" StrokeThickness="2">
                                             <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#826BF2"/><GradientStop Offset="1" Color="#39307F"/></RadialGradientBrush></Ellipse.Fill>
                                         </Ellipse>
@@ -378,25 +380,23 @@
                                             <Path Stroke="White" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M26 26 L44 44 M44 26 L26 44"/>
                                         </Grid>
                                     </Grid>
-                                    <Line X1="150" Y1="74" X2="150" Y2="122" Stroke="#8B86C0" StrokeThickness="3" StrokeDashArray="0.2 3" StrokeDashCap="Round"/>
-                                    <Line x:Name="SlingLeft" X1="55" Y1="118" X2="150" Y2="150" Stroke="#7867EA" StrokeThickness="5"/>
-                                    <Line x:Name="SlingRight" X1="245" Y1="118" X2="150" Y2="150" Stroke="#7867EA" StrokeThickness="5"/>
-                                    <Ellipse Canvas.Left="46" Canvas.Top="109" Width="18" Height="18" Stroke="#7568EB" Fill="White" StrokeThickness="3"/>
-                                    <Ellipse Canvas.Left="236" Canvas.Top="109" Width="18" Height="18" Stroke="#7568EB" Fill="White" StrokeThickness="3"/>
-                                    <Grid Width="52" Height="52" Canvas.Left="124" Canvas.Top="124" RenderTransformOrigin=".5,.5">
+                                    <Line X1="150" Y1="84" X2="150" Y2="143" Stroke="#8B86C0" StrokeThickness="3" StrokeDashArray="0.2 3" StrokeDashCap="Round"/>
+                                    <Line x:Name="SlingLeft" X1="34" Y1="102" X2="150" Y2="150" Stroke="#7867EA" StrokeThickness="7"/>
+                                    <Line x:Name="SlingRight" X1="266" Y1="102" X2="150" Y2="150" Stroke="#7867EA" StrokeThickness="7"/>
+                                    <Ellipse Canvas.Left="23" Canvas.Top="91" Width="22" Height="22" Stroke="#7568EB" Fill="White" StrokeThickness="3"/>
+                                    <Ellipse Canvas.Left="255" Canvas.Top="91" Width="22" Height="22" Stroke="#7568EB" Fill="White" StrokeThickness="3"/>
+                                    <Grid Width="72" Height="72" Canvas.Left="114" Canvas.Top="114" RenderTransformOrigin=".5,.5">
                                         <Grid.RenderTransform>
                                             <TransformGroup><RotateTransform x:Name="AvatarTilt"/><TranslateTransform x:Name="AvatarPull"/></TransformGroup>
                                         </Grid.RenderTransform>
                                         <Ellipse Fill="White" Stroke="#CCBFFD" StrokeThickness="2"/>
                                         <Image Source="otp-avatar.png" Margin="2" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Grid>
-                                    <Border x:Name="VerifiedPill" Canvas.Left="93" Canvas.Top="73" Width="114" Height="32" Background="#087654" CornerRadius="16" Opacity="0">
+                                    <Border x:Name="VerifiedPill" Canvas.Left="93" Canvas.Top="111" Width="114" Height="32" Background="#087654" CornerRadius="16" Opacity="0">
                                         <TextBlock Text="✓  Verified" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
                                     </Border>
                                 </Canvas>
                             </Viewbox>
-                            <TextBlock x:Name="OtpSentText" Foreground="#64748B" FontSize="12"
-                                       Margin="0,0,0,6" TextWrapping="Wrap"/>
                             <Grid Margin="0,0,0,10">
                                 <TextBox x:Name="OtpBox" Style="{StaticResource AppleTextBox}" MaxLength="6"
                                          FontSize="18" HorizontalContentAlignment="Center"/>
@@ -406,16 +406,16 @@
                                            IsHitTestVisible="False"/>
                             </Grid>
                             <Button x:Name="VerifyOtpButton" Click="VerifyOtpButton_Click"
-                                    Style="{StaticResource ApplePrimaryButton}" Background="#087654" Foreground="White">
+                                    Style="{StaticResource ApplePrimaryButton}" Background="#604EDA" Foreground="White">
                                 <TextBlock x:Name="VerifyOtpButtonText" Text="Verify and sign in"/>
                             </Button>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
-                                <Button x:Name="ResendOtpButton" Click="ResendOtpButton_Click" Content="Resend OTP"
+                                <Button x:Name="ResendOtpButton" Click="ResendOtpButton_Click" Content="Resend code"
                                         Background="Transparent" BorderThickness="0" Foreground="#0F766E"
-                                        FontSize="12" FontWeight="SemiBold" Cursor="Hand" Padding="6,2"/>
+                                        FontSize="11.5" FontWeight="Medium" Cursor="Hand" Padding="7,3"/>
                                 <Button x:Name="ChangePhone" Click="ChangeNumberButton_Click" Content="Change number"
                                         Background="Transparent" BorderThickness="0" Foreground="#64748B"
-                                        FontSize="12" FontWeight="SemiBold" Cursor="Hand" Padding="6,2"/>
+                                        FontSize="11.5" FontWeight="Medium" Cursor="Hand" Padding="7,3"/>
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
@@ -573,6 +573,16 @@
                                    TextWrapping="Wrap"/>
                     </Border>
 
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=OtpPanel}" Value="Visible">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
                     <Grid Margin="0,20,0,20">
                         <Border Background="#DFE5EF" Height="1"/>
                         <TextBlock Text="or" Background="White" Padding="12,0" Foreground="#697890" HorizontalAlignment="Center"/>
@@ -600,6 +610,7 @@
                             <TextBlock x:Name="SwitchText" Text="Continue with email" FontWeight="SemiBold" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
+                    </StackPanel>
                 </StackPanel>
                 </ScrollViewer>
                 </Grid>

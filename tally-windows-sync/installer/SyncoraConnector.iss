@@ -3,7 +3,7 @@
 ; Needs:  dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o publish\installer-input
 
 #define AppName "SYNCORA Connector"
-#define AppVersion "3.2.57"
+#define AppVersion "3.2.58"
 #ifndef PublishDir
   #define PublishDir "..\publish\installer-input"
 #endif

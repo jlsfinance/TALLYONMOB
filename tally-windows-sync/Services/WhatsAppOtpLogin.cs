@@ -56,7 +56,7 @@ namespace TallySyncApp.Services
         public async Task<(bool Success, string? Error)> SendOtpAsync(string phone)
         {
             var ten = NormalizeIndianMobile(phone);
-            if (ten == null) return (false, "Sahi 10 ank ka mobile number daalein");
+            if (ten == null) return (false, "Enter a valid 10-digit mobile number.");
             try
             {
                 var (ok, error, _) = await PostOtpApiAsync(new { action = "send", phone = ten });
@@ -76,19 +76,19 @@ namespace TallySyncApp.Services
             VerifyOtpAsync(string phone, string otp)
         {
             var ten = NormalizeIndianMobile(phone);
-            if (ten == null) return (false, "Sahi 10 ank ka mobile number daalein", null, false);
-            if (!IsValidOtp(otp)) return (false, "6 ank ka OTP daalein", null, false);
+            if (ten == null) return (false, "Enter a valid 10-digit mobile number.", null, false);
+            if (!IsValidOtp(otp)) return (false, "Enter the 6-digit verification code.", null, false);
             try
             {
                 var (ok, error, body) = await PostOtpApiAsync(new { action = "verify", phone = ten, otp });
-                if (!ok || body == null) return (false, error ?? "OTP sahi nahi hai", null, false);
+                if (!ok || body == null) return (false, error ?? "Incorrect code. Please try again.", null, false);
 
                 using var doc = JsonDocument.Parse(body);
                 var root = doc.RootElement;
                 var tokenHash = root.TryGetProperty("token_hash", out var th) ? th.GetString() : null;
                 var isNew = root.TryGetProperty("is_new", out var isn) && isn.ValueKind == JsonValueKind.True;
                 if (string.IsNullOrEmpty(tokenHash))
-                    return (false, "Login nahi ho paya, phir koshish karein", null, false);
+                    return (false, "We could not sign you in. Please try again.", null, false);
 
                 // token_hash -> Supabase session (website par verifyOtp type magiclink)
                 var content = new StringContent(
@@ -102,11 +102,11 @@ namespace TallySyncApp.Services
                 var response = await _httpClient.SendAsync(request);
                 var responseBody = await response.Content.ReadAsStringAsync();
                 if (!response.IsSuccessStatusCode)
-                    return (false, "Login nahi ho paya, phir koshish karein", null, false);
+                    return (false, "We could not sign you in. Please try again.", null, false);
 
                 var session = JsonSerializer.Deserialize<WhatsAppSession>(responseBody);
                 if (session == null || string.IsNullOrEmpty(session.AccessToken))
-                    return (false, "Login nahi ho paya, phir koshish karein", null, false);
+                    return (false, "We could not sign you in. Please try again.", null, false);
                 return (true, null, session, isNew);
             }
             catch (Exception ex)
@@ -129,11 +129,11 @@ namespace TallySyncApp.Services
                     && okEl.ValueKind == JsonValueKind.True;
                 if (ok) return (true, null, body);
                 var error = root.TryGetProperty("error", out var errEl) ? errEl.GetString() : null;
-                return (false, string.IsNullOrEmpty(error) ? "OTP nahi bheja ja saka" : error, null);
+                return (false, string.IsNullOrEmpty(error) ? "We could not send the code. Please try again." : error, null);
             }
             catch
             {
-                return (false, "OTP nahi bheja ja saka, phir koshish karein", null);
+                return (false, "We could not send the code. Please try again.", null);
             }
         }
     }

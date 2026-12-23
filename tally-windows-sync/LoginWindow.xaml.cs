@@ -290,7 +290,7 @@ namespace TallySyncApp
             if (_otpLoading) return;
             if (WhatsAppOtpLogin.NormalizeIndianMobile(PhoneBox.Text) == null)
             {
-                ShowError("Sahi 10 ank ka mobile number daalein");
+                ShowError("Enter a valid 10-digit mobile number.");
                 PhoneBox.Focus();
                 return;
             }
@@ -302,7 +302,7 @@ namespace TallySyncApp
                 if (success)
                 {
                     var ten = WhatsAppOtpLogin.NormalizeIndianMobile(PhoneBox.Text)!;
-                    OtpSentText.Text = $"Code sent on WhatsApp to +91 ••••• ••{ten.Substring(7)}";
+                    OtpSentText.Text = $"Sent via WhatsApp to +91 ••••• ••{ten.Substring(7)}";
                     PhonePanel.Visibility = Visibility.Collapsed;
                     OtpPanel.Visibility = Visibility.Visible;
                     UpdateWhatsAppHeading();
@@ -312,7 +312,7 @@ namespace TallySyncApp
                     _resendTimer.Start();
                     OtpBox.Focus();
                 }
-                else ShowError(error ?? "OTP nahi bheja ja saka");
+                else ShowError(error ?? "We could not send the code. Please try again.");
             }
             catch (Exception ex) { ShowError($"Connection error: {ex.Message}"); }
             finally { SetOtpLoading(false); }
@@ -323,7 +323,7 @@ namespace TallySyncApp
             if (_otpLoading) return;
             if (!WhatsAppOtpLogin.IsValidOtp(OtpBox.Text.Trim()))
             {
-                ShowError("6 ank ka OTP daalein");
+                ShowError("Enter the 6-digit verification code.");
                 OtpBox.Focus();
                 return;
             }
@@ -342,7 +342,7 @@ namespace TallySyncApp
                 else
                 {
                     AnimateOtpResult(false);
-                    ShowError(error ?? "OTP sahi nahi hai");
+                    ShowError(error ?? "Incorrect code. Please try again.");
                 }
             }
             catch (Exception ex) { ShowError($"Connection error: {ex.Message}"); }
@@ -352,7 +352,7 @@ namespace TallySyncApp
         private void DrawOtpProgress()
         {
             int count = OtpBox.Text.Length;
-            double scale = .42 + count * .1;
+            double scale = .8 + count * .07;
             Play(TargetScale, ScaleTransform.ScaleXProperty, 240, scale);
             Play(TargetScale, ScaleTransform.ScaleYProperty, 240, scale);
             Play(AvatarPull, TranslateTransform.YProperty, 200, count * 8);
@@ -366,15 +366,15 @@ namespace TallySyncApp
         {
             if (accepted)
             {
-                MoveBands(400, 110, 123, 118);
+                MoveBands(400, 94, 107, 102);
                 Play(AvatarPull, TranslateTransform.YProperty, 340, -120, -114);
                 Play(VerifiedPill, OpacityProperty, 480, 0, 0, 1);
             }
             else
             {
-                MoveBands(600, 110, 119, 202, 198);
-                Play(AvatarPull, TranslateTransform.YProperty, 600, -82, -25, 55, 48);
-                Play(AvatarTilt, RotateTransform.AngleProperty, 600, 0, 74, 0);
+                MoveBands(650, 94, 103, 202, 198);
+                Play(AvatarPull, TranslateTransform.YProperty, 650, -112, -25, 55, 48);
+                Play(AvatarTilt, RotateTransform.AngleProperty, 650, 64, -24, 0);
                 Play(MissMark, OpacityProperty, 300, 0, 1);
             }
         }
@@ -400,7 +400,7 @@ namespace TallySyncApp
         {
             bool code = OtpPanel.Visibility == Visibility.Visible;
             HeaderText.Text = code ? "Enter your code" : "Welcome back";
-            SubHeaderText.Text = code ? "Use the six-digit code from WhatsApp." : "Sign in using your WhatsApp number.";
+            SubHeaderText.Text = code ? "Your 6-digit code is valid for 5 minutes." : "Sign in using your WhatsApp number.";
         }
 
         private void ChangeNumberButton_Click(object sender, RoutedEventArgs e)
@@ -417,7 +417,7 @@ namespace TallySyncApp
         private void UpdateResendButton()
         {
             ResendOtpButton.IsEnabled = _resendCooldown <= 0 && !_otpLoading;
-            ResendOtpButton.Content = _resendCooldown > 0 ? $"Resend OTP ({_resendCooldown}s)" : "Resend OTP";
+            ResendOtpButton.Content = _resendCooldown > 0 ? $"Resend code ({_resendCooldown}s)" : "Resend code";
         }
 
         private void SetOtpLoading(bool loading)
@@ -429,7 +429,7 @@ namespace TallySyncApp
             SwitchMethodButton.IsEnabled = !loading;
             SendOtpButton.IsEnabled = !loading;
             VerifyOtpButton.IsEnabled = !loading;
-            SendOtpButtonText.Text = loading ? "Sending..." : "Send OTP on WhatsApp";
+            SendOtpButtonText.Text = loading ? "Sending..." : "Send code via WhatsApp";
             VerifyOtpButtonText.Text = loading ? "Verifying..." : "Verify and sign in";
             UpdateResendButton();
         }
