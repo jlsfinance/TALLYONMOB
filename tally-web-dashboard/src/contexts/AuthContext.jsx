@@ -1,3 +1,4 @@
+import { requestRecovery } from '../lib/recovery';
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { auth, companyApi, clearLocalSession, supabase } from '../lib/insforge';
 import { Capacitor } from '@capacitor/core';
@@ -352,12 +353,7 @@ export const AuthProvider = ({ children }) => {
         return { error };
     };
 
-    const resetPasswordForEmail = async (email) => {
-        const { error } = await auth.resetPasswordForEmail(email, {
-            redirectTo: `${window.location.origin}/auth/reset-password`,
-        });
-        return { error };
-    };
+    const resetPasswordForEmail = requestRecovery;
 
     const signOut = async () => {
         await clearLocalSession();

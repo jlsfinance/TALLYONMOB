@@ -3,6 +3,35 @@
 
 <head>
     <meta charset="UTF-8" />
+    <script>
+      // Forward only a short-lived PKCE code to the Windows app in this browser tab.
+      (() => {
+        if (location.origin !== 'https://tallyonmob.com' || !['/auth/callback','/'].includes(location.pathname)) return;
+        const key = 'syncora-connector-pkce';
+        const start = new URLSearchParams(location.hash.slice(1)).get('connector');
+        if (location.pathname === '/auth/callback' && start && /^[A-Za-z0-9_-]{43}$/.test(start)) {
+          history.replaceState(null, '', location.pathname);
+          sessionStorage.setItem(key, JSON.stringify({challenge:start, until:Date.now()+180000}));
+          const url = new URL('https://pfqmqpboomwtxgyfqnsn.supabase.co/auth/v1/authorize');
+          url.search = new URLSearchParams({provider:'google', redirect_to:location.origin+'/auth/callback',
+            code_challenge:start, code_challenge_method:'s256'}).toString();
+          location.replace(url.href);
+          return;
+        }
+        const params = new URLSearchParams(location.search);
+        if (!params.has('code') && !params.has('error')) return;
+        const pending = JSON.parse(sessionStorage.getItem(key) || 'null');
+        if (!pending) return;
+        sessionStorage.removeItem(key);
+        if (!(pending.until > Date.now()) || !/^[A-Za-z0-9_-]{43}$/.test(pending.challenge)) return;
+        const code = params.get('code');
+        history.replaceState(null, '', location.pathname);
+        const callback = new URL('http://localhost:54321/auth/callback');
+        callback.searchParams.set('challenge', pending.challenge);
+        if (code && /^[A-Za-z0-9._~-]{1,512}$/.test(code)) callback.searchParams.set('code', code);
+        location.replace(callback.href);
+      })();
+    </script>
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description"

@@ -366,7 +366,7 @@ export default function LoginPage() {
                             onChange={e=>{setPassword(e.target.value);report('');}}/><span>Password</span>
                             <button type="button" aria-label={visible?"Hide password":"Show password"} onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></label>
                         <button type="button" data-network onClick={handleResetPassword}>Forgot password?</button>
-                        {resetPasswordSent && <p role="status">Check your email for a reset link.</p>}
+                        {resetPasswordSent && <p role="status">Check your email for a reset link. <button type="button" onClick={() => navigate('/auth/reset-password', {state:{email:email.trim()}})}>Enter an email code</button></p>}
                     </> : <>
                         <p>{twoFactorRequired ? "Enter your two-factor code." : "Check " + email + " for a verification link or code."}</p>
                         <label><input required autoComplete="one-time-code" inputMode="numeric" placeholder=" "

@@ -1,3 +1,4 @@
+import { verifiedEmail } from '../../../api/_lib/accountIdentity.js';
 import LinkWhatsApp from './LinkWhatsApp';
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -5,11 +6,20 @@ import { supabase } from '@/lib/insforge';
 import { contactMobile, mobileHint } from '@/lib/contactMobile.mjs';
 
 export default function ContactProfile({compact = false}: {compact?: boolean}) {
-    const {user} = useAuth() as {user: {id: string; user_metadata?: {contact_mobile?: string}} | null};
+    const {user} = useAuth() as {user: {id: string; email?: string; user_metadata?: {contact_mobile?: string}} | null};
     if (!user) return null;
     const stored = user.user_metadata?.contact_mobile;
     const number = typeof stored === 'string' ? stored : '';
-    const editor = <MobileEditor key={user.id} userId={user.id} initial={number}/>;
+    const editor = <>
+        <MobileEditor key={user.id} userId={user.id} initial={number}/>
+        <section className="my-4 rounded-xl border border-[var(--border)] p-4">
+            <h3 className="font-semibold">Sign in on your PC</h3>
+            {verifiedEmail(user) ? <>
+                <p className="my-2 text-sm">Use your Syncora password with <strong>{user.email}</strong>. Linking WhatsApp does not set or change that password.</p>
+                <a className="text-sm underline" href="https://tallyonmob.com/auth/reset-password">Set or reset your Syncora password</a>
+            </> : <p className="my-2 text-sm">Choose Continue with WhatsApp in Syncora Connector 3.2.52 or later. Use this same verified number to keep your company and subscription.</p>}
+        </section>
+    </>;
     if (!compact) return editor;
     return <details className="my-4">
         <summary className="cursor-pointer py-3 font-medium text-[var(--primary)]">

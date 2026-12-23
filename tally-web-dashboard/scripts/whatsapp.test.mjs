@@ -327,3 +327,18 @@ test('return during a stale pending request resumes verification without a manua
         assert.deepEqual(results,['verified']);
     } finally { watcher.stop(); }
 });
+
+test('WhatsApp-first account keeps its original ID after a personal email is verified', async () => {
+    const links = new Map();
+    let original;
+    const signup = fixture({ links, onCreate: user => { original = user; } });
+    assert.equal((await signup('status', await signup('start'))).status, 'verified');
+    const account = { ...original, email:'linked@example.test', email_confirmed_at:'2026-12-01' };
+    const desktop = fixture({ links, account, mustPreserve:true });
+    assert.equal((await desktop('status', await desktop('start'))).tokenHash, 'session-code');
+    assert.deepEqual([...links.values()], [original.id]);
+    const unconfirmed = fixture({ links, account:{ ...account, email_confirmed_at:null } });
+    assert.equal((await unconfirmed('status', await unconfirmed('start'))).tokenHash, undefined);
+    const wrongId = fixture({ links, account, mismatch:true });
+    assert.equal((await wrongId('status', await wrongId('start'))).tokenHash, undefined);
+});
