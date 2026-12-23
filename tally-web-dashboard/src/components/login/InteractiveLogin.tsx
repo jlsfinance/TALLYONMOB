@@ -67,6 +67,7 @@ const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export default function InteractiveLogin(props: Props) {
     const {last,expanded,toggleEmail,loading,pending,challenge,wait,message,busy} = props;
     const [notice, setNotice] = useState('');
+    const [waBusy, setWaBusy] = useState(false);
     const [slow, setSlow] = useState(false);
     const root = useRef<HTMLElement>(null);
     const compact = expanded || pending || !!challenge;
@@ -122,12 +123,12 @@ export default function InteractiveLogin(props: Props) {
             </div>
             <div className="il-content">
                 <div className="il-heading">
-                    <h1>{props.recovering ? 'Reset password' : pending ? 'Enter your code' : challenge ? 'Verify on WhatsApp' : 'Welcome'}</h1>
+                    <h1>{props.recovering ? 'Reset password' : pending ? 'Enter your code' : challenge ? 'Verify on WhatsApp' : expanded ? 'Sign in with email' : 'Welcome'}</h1>
                     {!pending && !challenge && <p>Sign in or start your 90-day free trial.</p>}
                 </div>
                 <div className="il-methods">
                     {!pending && !challenge && <>
-                        <WhatsAppLogin/>
+                        <div hidden={expanded}><WhatsAppLogin onBusy={setWaBusy}/></div>
                         {/* Purana text wala WhatsApp login hide hai (hataya nahi):
                             ab sirf OTP wala WhatsApp login dikhega. Wapas chahiye
                             to false ko true kar dein. */}
@@ -136,10 +137,11 @@ export default function InteractiveLogin(props: Props) {
                             <span>{loading && busy==='whatsapp'?'Opening WhatsApp…':'Continue with WhatsApp'}</span>
                             <ArrowRight size={19} aria-hidden/>
                         </button>}
-                        <button type="button" className="il-email" aria-expanded={expanded} aria-controls="il-fields"
-                            onClick={toggle} disabled={loading}>
-                            <Mail size={21} aria-hidden/><span>Sign in with email</span>
-                            {last==='email' && <small>Last used</small>}
+                        <button type="button" className="il-email il-switch" aria-expanded={expanded} aria-controls="il-fields"
+                            onClick={toggle} disabled={loading || waBusy}>
+                            {expanded ? <img src={whatsapp} width="18" height="18" alt=""/> : <Mail size={18} aria-hidden/>}
+                            <span>{expanded ? 'Use WhatsApp instead' : 'Continue with email'}</span>
+                            {!expanded && last==='email' && <small>Last used</small>}
                             <ChevronDown size={18} aria-hidden/>
                         </button>
                     </>}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { MessageCircle, ArrowRight, Check } from 'lucide-react';
+import { MessageCircle, ArrowRight } from 'lucide-react';
 import supabase from '../lib/supabase';
 
 // WhatsApp OTP login — first and largest option on the login page.
@@ -10,11 +10,8 @@ import supabase from '../lib/supabase';
 // (.il label span { position:absolute }) can never pull the number box
 // over the button again — that overlap is what broke tapping on phones.
 //
-// OTP screen: Lavneet's slingshot animation. The Syncora badge sits in an
-// elastic slingshot; every digit pulls it back a step, deleting releases
-// it, a wrong code launches it into a red glass bounce with a shake, and
-// a correct code launches it through with a verified tick.
-export default function WhatsAppLogin() {
+// Each digit draws the sling back. Only the verification response releases it.
+export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => void }) {
     const [phone, setPhone] = useState('');
     const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
     const [otpSent, setOtpSent] = useState(false);
@@ -25,6 +22,11 @@ export default function WhatsAppLogin() {
     const boxRefs = useRef<Array<HTMLInputElement | null>>([]);
     const phoneRef = useRef<HTMLInputElement | null>(null);
     const navigate = useNavigate();
+
+    useEffect(() => {
+        onBusy?.(loading || anim === 'success');
+        return () => onBusy?.(false);
+    }, [onBusy, loading, anim]);
 
     const otp = digits.join('');
     const filled = digits.filter(Boolean).length;
@@ -137,11 +139,11 @@ export default function WhatsAppLogin() {
         if (e.key === 'Enter') verify();
     };
 
-    const pull = anim === 'idle' ? filled * 4 : 24;
+    const pull = filled * 4;
     const masked = ten.length === 10 ? `+91 ••••• ••${ten.slice(-3)}` : '';
 
     return (
-        <div className={`wa-login${anim === 'wrong' ? ' wa-shake' : ''}`} data-anim={anim}>
+        <div className="wa-login" data-anim={anim} data-checking={loading && otpSent && otp.length === 6 && anim === 'idle'}>
             <style>{`
                 .wa-login { display: grid; gap: 12px; width: 100%; min-width: 0; margin-bottom: 6px; text-align: left; box-sizing: border-box; }
                 .wa-login *, .wa-login *::before, .wa-login *::after { box-sizing: border-box; }
@@ -161,33 +163,41 @@ export default function WhatsAppLogin() {
                 .wa-login .wa-change { justify-self: center; background: none; border: 0; min-height: 36px; padding: 4px 10px; font-size: 13px; font-weight: 700; cursor: pointer; color: #70efda; }
                 .wa-login .wa-resend { justify-self: center; background: none; border: 0; min-height: 40px; padding: 4px 10px; font-size: 13px; font-weight: 700; cursor: pointer; color: inherit; opacity: .85; }
                 .wa-login .wa-resend:disabled { opacity: .45; cursor: default; }
-                .wa-sling { position: relative; height: 118px; display: grid; place-items: start center; overflow: visible; }
-                .wa-sling svg.wa-bands { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-                .wa-sling .wa-band { stroke: rgba(112,239,218,.65); stroke-width: 2; fill: none; stroke-linecap: round; transition: opacity .25s ease; }
-                .wa-sling .wa-anchor { fill: rgba(112,239,218,.8); }
-                .wa-badge { position: relative; margin-top: 14px; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #2b4470, #101e34 72%); border: 1.5px solid rgba(112,239,218,.5); box-shadow: 0 12px 28px rgba(3,9,27,.45), 0 0 0 6px rgba(112,239,218,.07); transition: transform .45s cubic-bezier(.22,1.35,.36,1), opacity .3s ease; will-change: transform; }
-                .wa-badge img { width: 38px; height: 38px; display: block; }
-                .wa-badge .wa-tick { position: absolute; inset: 0; display: grid; place-items: center; color: #25d366; opacity: 0; transform: scale(.5); }
-                .wa-login[data-anim="success"] .wa-badge { transform: translateY(-64px) scale(.72) !important; opacity: 0; transition: transform .55s cubic-bezier(.5,0,.8,.4), opacity .45s ease .15s; }
-                .wa-login[data-anim="success"] .wa-band { opacity: 0; }
-                .wa-login[data-anim="success"] .wa-tick { opacity: 1; transform: scale(1); transition: opacity .3s ease .35s, transform .4s cubic-bezier(.22,1.5,.36,1) .35s; }
-                .wa-login[data-anim="wrong"] .wa-badge { animation: wa-bounce .65s cubic-bezier(.36,.07,.19,.97) both; }
-                .wa-login[data-anim="wrong"] .wa-glass { opacity: 1; }
-                .wa-glass { position: absolute; left: 12%; right: 12%; top: 2px; height: 10px; border-radius: 6px; background: linear-gradient(180deg, rgba(255,90,90,.5), rgba(255,90,90,.08)); opacity: 0; transition: opacity .2s ease; pointer-events: none; }
-                @keyframes wa-bounce {
-                    0% { transform: translateY(24px) scale(.91); }
-                    38% { transform: translateY(-34px) scale(1.02); }
-                    55% { transform: translateY(-22px) scale(.97); }
-                    75% { transform: translateY(10px) scale(.99); }
-                    100% { transform: translateY(24px) scale(.91); }
+                .wa-sling { --mint:#68f2cb; --spring:cubic-bezier(.2,1.38,.38,1); position:relative; margin:auto; width:100%; max-width:340px; height:110px; pointer-events:none; }
+                .wa-sling svg.wa-stage { display:block; width:100%; height:100%; overflow:visible; }
+                .wa-elastic, .wa-emblem { transition:transform .38s var(--spring); }
+                .wa-elastic { transform-origin:150px 18px; }
+                .wa-emblem { transform-origin:150px 43px; }
+                .wa-progress { stroke:var(--mint); transition:stroke-dashoffset .32s ease-out, stroke .15s; }
+                .wa-pin { fill:#8391c4; transition:fill .2s, r .25s var(--spring); }
+                .wa-pin[data-on=true] { fill:var(--mint); r:4px; }
+                .wa-check { stroke-dasharray:1; stroke-dashoffset:1; }
+                .wa-burst { opacity:0; transform-origin:150px 43px; }
+                .wa-login[data-anim=success] .wa-elastic { transform:scaleY(.08) !important; opacity:0; transition:transform .24s ease-out, opacity .28s; }
+                .wa-login[data-anim=success] .wa-emblem { animation:wa-release .56s ease-out both; }
+                .wa-login[data-anim=success] .wa-symbol { opacity:0; transition:opacity .12s; }
+                .wa-login[data-anim=success] .wa-check { stroke-dashoffset:0; transition:stroke-dashoffset .26s ease-out .16s; }
+                .wa-login[data-anim=success] .wa-burst { animation:wa-ripple .48s ease-out .16s both; }
+                .wa-login[data-anim=wrong] .wa-progress { stroke:#ff8f95; }
+                .wa-login[data-anim=wrong] .wa-emblem { animation:wa-rebound .55s ease-out; }
+                .wa-login[data-anim=wrong] .wa-boxes { animation:wa-shake .36s ease-out; }
+                .wa-login[data-checking=true] .wa-progress { stroke-dasharray:24 12; transform-origin:150px 43px; animation:wa-verify 1s linear infinite; }
+                @keyframes wa-verify { to { transform:rotate(360deg) } }
+                @keyframes wa-release {
+                    0% {transform:translateY(24px)}
+                    42% {transform:translateY(-7px) scale(.94)}
+                    73% {transform:translateY(3px) scale(1.05)}
+                    100% {transform:translateY(0)}
                 }
-                .wa-shake { animation: wa-shake .45s cubic-bezier(.36,.07,.19,.97) both; }
-                @keyframes wa-shake {
-                    10%, 90% { transform: translateX(-1px); }
-                    20%, 80% { transform: translateX(2px); }
-                    30%, 50%, 70% { transform: translateX(-4px); }
-                    40%, 60% { transform: translateX(4px); }
+                @keyframes wa-ripple { from {opacity:.9;transform:scale(.85)} to {opacity:0;transform:scale(1.48)} }
+                @keyframes wa-rebound {
+                    0%,100% {transform:translateY(24px)}
+                    32% {transform:translateY(12px) rotate(-8deg)}
+                    60% {transform:translateY(27px) rotate(5deg)}
                 }
+                @keyframes wa-shake { 25%,75% {transform:translateX(-3px)} 50% {transform:translateX(3px)} }
+                .il[data-keyboard=true] .wa-sling {height:78px}
+                @media(max-height:480px) { .wa-login .wa-sling {height:64px} .wa-login {gap:8px} }
                 .wa-boxes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; width: 100%; }
                 .wa-boxes input { position: static; width: 100%; min-width: 0; height: 56px; padding: 0; text-align: center; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: inherit; background: rgba(127,127,127,.08); border: 1.5px solid rgba(127,127,127,.45); border-radius: 14px; outline: 0; transform: none; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
                 .wa-boxes input:focus { border-color: #25d366; box-shadow: 0 0 0 3px rgba(37,211,102,.25); background: rgba(37,211,102,.1); }
@@ -195,8 +205,10 @@ export default function WhatsAppLogin() {
                 .wa-login[data-anim="wrong"] .wa-boxes input { border-color: rgba(255,90,90,.85); background: rgba(255,90,90,.1); }
                 .wa-login[data-anim="success"] .wa-boxes input { border-color: #25d366; background: rgba(37,211,102,.16); }
                 @media (prefers-reduced-motion: reduce) {
-                    .wa-badge, .wa-login .wa-submit { transition: none; }
-                    .wa-shake, .wa-login[data-anim="wrong"] .wa-badge { animation: none; }
+                    .wa-login .wa-sling *, .wa-login .wa-boxes, .wa-login .wa-submit {
+                        animation:none !important; transition:none !important;
+                    }
+                    .wa-login[data-anim=success] .wa-emblem { transform:none !important; }
                 }
             `}</style>
             {!otpSent ? (
@@ -227,20 +239,29 @@ export default function WhatsAppLogin() {
             ) : (
                 <>
                     <div className="wa-sling" aria-hidden="true">
-                        <svg className="wa-bands" viewBox="0 0 300 118" preserveAspectRatio="none">
-                            <path className="wa-band" d={`M18 26 Q 84 ${34 + pull} 150 ${43 + pull}`} />
-                            <path className="wa-band" d={`M282 26 Q 216 ${34 + pull} 150 ${43 + pull}`} />
-                            <circle className="wa-anchor" cx="18" cy="26" r="3.5" />
-                            <circle className="wa-anchor" cx="282" cy="26" r="3.5" />
+                        <svg className="wa-stage" viewBox="0 0 300 110" fill="none">
+                            <g className="wa-elastic" style={{ transform: 'scaleY(' + (1 + pull / 25) + ')' }}>
+                                <path d="M18 18 Q150 68 282 18" stroke="#899aea" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
+                                <path d="M18 18 Q150 68 282 18" stroke="#68f2cb" strokeWidth="2" pathLength="12"
+                                    strokeDasharray="12" strokeDashoffset={12 - filled * 2} vectorEffect="non-scaling-stroke"
+                                    style={{ transition: 'stroke-dashoffset .3s ease-out' }} />
+                            </g>
+                            {[18, 36, 54, 246, 264, 282].map((x, i) => (
+                                <circle key={x} className="wa-pin" cx={x} cy="18" r="2.75" data-on={Boolean(digits[i])}/>
+                            ))}
+                            <g className="wa-emblem" style={{ transform: 'translateY(' + pull + 'px)' }}>
+                                <circle className="wa-burst" cx="150" cy="43" r="34" stroke="#6df9d3" strokeWidth="2"/>
+                                <circle cx="150" cy="43" r="38" fill="#83baff" fillOpacity=".11"/>
+                                <circle cx="150" cy="43" r="32" fill="#101533" stroke="#566699" strokeWidth="2"/>
+                                <g transform="rotate(-90 150 43)">
+                                    <circle className="wa-progress" cx="150" cy="43" r="32" strokeWidth="3"
+                                        pathLength="100" strokeDasharray="100" strokeDashoffset={100 - filled * 100 / 6} strokeLinecap="round"/>
+                                </g>
+                                <image className="wa-symbol" href="/app_icon.svg" x="128" y="21" width="44" height="44" />
+                                <path className="wa-check" d="M136 43 L146 53 L165 33" pathLength="1" stroke="#68f2cb"
+                                    strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+                            </g>
                         </svg>
-                        <div className="wa-glass" />
-                        <div
-                            className="wa-badge"
-                            style={anim === 'idle' ? { transform: `translateY(${pull}px) scale(${1 - filled * 0.015})` } : undefined}
-                        >
-                            <img src="/app_icon.svg" alt="" />
-                            <span className="wa-tick"><Check size={30} strokeWidth={3.2} /></span>
-                        </div>
                     </div>
                     <p className="wa-hint">OTP {masked} ke WhatsApp par gaya hai. 5 minute tak valid hai.</p>
                     <div className="wa-boxes" role="group" aria-label="WhatsApp OTP">

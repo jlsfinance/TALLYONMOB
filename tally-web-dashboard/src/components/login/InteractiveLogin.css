@@ -136,3 +136,6 @@
 }
 .il[data-keyboard=true] fieldset {row-gap:6px}
 .il footer p,.il .il-trial {text-wrap:balance}
+
+.il .il-methods .il-switch {min-height:44px; padding:8px 14px; font-size:.88rem; border-radius:13px}
+.il .il-methods > [hidden] {display:none}

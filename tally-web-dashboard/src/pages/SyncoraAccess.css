@@ -81,3 +81,7 @@
 .access .recovery [role=alert] {color:#a92219}
 .access .recovery input {padding-right:14px}
 .recovery input[autocomplete=one-time-code] {font-variant-numeric:tabular-nums;letter-spacing:.18em}
+
+.access .access-method.email {min-height:44px; padding:8px 14px; font-size:.9rem; border-radius:12px}
+.access .access-method.email svg {width:18px; height:18px}
+.access section > [hidden] {display:none}

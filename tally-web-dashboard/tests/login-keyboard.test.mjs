@@ -13,8 +13,10 @@ const tsx = readFileSync(new URL('../src/components/login/InteractiveLogin.tsx',
 
 test('WhatsApp login .il-methods ke andar hai (isiliye use chhupana khatarnak hai)', () => {
     const methods = tsx.indexOf('className="il-methods"');
-    const wa = tsx.indexOf('<WhatsAppLogin/>');
-    assert.ok(methods !== -1 && wa > methods, 'WhatsAppLogin il-methods ke andar hona chahiye');
+    const fields = tsx.indexOf('id="il-fields"', methods);
+    assert.ok(methods !== -1 && fields > methods);
+    assert.match(tsx.slice(methods, fields), /<div hidden=\{expanded\}>\s*<WhatsAppLogin\b[^>]*\/>\s*<\/div>/,
+        'WhatsApp stays in il-methods and hides when email opens');
 });
 
 test('keyboard CSS .il-methods ko bina shart nahi chhupata', () => {

@@ -2,6 +2,7 @@ import type { RecoveryDelivery } from '../lib/recovery';
 import RecoveryForm from '../components/login/RecoveryForm';
 import { watchWhatsApp, progressText } from '../lib/watchWhatsApp';
 import InteractiveLogin from '../components/login/InteractiveLogin';
+import { Mail, MessageCircle } from 'lucide-react';
 import WhatsAppLogin from '../components/WhatsAppLogin';
 import { siteOrigin } from '../config/searchPages.mjs';
 
@@ -35,6 +36,7 @@ function restoreChallenge(): Challenge | null {
 }
 
 export default function LoginPage() {
+    const [waBusy, setWaBusy] = useState(false);
     const [expanded, expand] = useState(false);
     const [visible, show] = useState(false);
     const [message, report] = useState('');
@@ -408,10 +410,10 @@ export default function LoginPage() {
     function button(id: string, label: string, icon: React.ReactNode, click: () => void) {
         return <button type="button" className={'access-method ' + id} onClick={click}
             aria-expanded={id === 'email' ? expanded : undefined}
-            disabled={loading || !!challenge}>
+            disabled={loading || !!challenge || waBusy}>
             {icon}<span>{label}</span>
             {loading && busy === id ? <i className="access-spin" aria-label="Loading"/> :
-                last === id && <small>Last used</small>}
+                !expanded && last === id && <small>Last used</small>}
         </button>;
     }
     return <main className="access">
@@ -424,8 +426,10 @@ export default function LoginPage() {
             </header>
             <section aria-label="Sign in">
                 {!pending && <>
+                    <div hidden={expanded}>
                     <p style={{fontSize:14}}>WhatsApp needs no email. An unlinked number creates a new account. To keep an existing email account, sign in with email first and link WhatsApp.</p>
-                    <WhatsAppLogin/>
+                    <WhatsAppLogin onBusy={setWaBusy}/>
+                    </div>
                     {/* Purana text wala WhatsApp login hide hai (hataya nahi):
                         ab sirf OTP wala WhatsApp login dikhega. */}
                     {false && button('whatsapp','Continue with WhatsApp',
@@ -438,9 +442,9 @@ export default function LoginPage() {
                         <button disabled={loading} onClick={startWhatsApp}>Resend verification</button>}
                         <button disabled={loading} onClick={() => setChallenge(null)}>Cancel</button>
                     </div>}
-                    {button('email','Continue with email',null,() => {expand(!expanded); report('');})}
+                    {button('email', expanded ? 'Use WhatsApp instead' : 'Continue with email', expanded ? <MessageCircle/> : <Mail/>,() => {expand(!expanded); report('');})}
                 </>}
-                {emailForm}
+                {expanded && emailForm}
                 {busy !== 'whatsapp' && <div className="access-error" role="alert">{message}</div>}
                 <footer>
                     {!last && <p>90-day free trial · No card needed</p>}
