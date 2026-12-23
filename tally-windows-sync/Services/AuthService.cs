@@ -296,16 +296,45 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Refresh the access token if expired
         /// </summary>
-        public async Task<bool> RefreshTokenAsync()
-        {
-            if (CurrentSession == null || string.IsNullOrEmpty(CurrentSession.RefreshToken))
-                return false;
+        private readonly System.Threading.SemaphoreSlim _refreshLock = new(1, 1);
 
+        public async Task<bool> RefreshTokenAsync() =>
+            await RefreshTokenIfNeededAsync(force: true) != null;
+
+        public async Task<string?> RefreshTokenIfNeededAsync(bool force = false)
+        {
+            var session = CurrentSession;
+            if (session == null) return null;
+            var original = session.AccessToken;
+            // Supabase rotates refresh tokens. Never redeem the same token concurrently.
+            await _refreshLock.WaitAsync();
+            try
+            {
+                if (!ReferenceEquals(session, CurrentSession)) return null;
+                if ((!force || session.AccessToken != original) &&
+                    session.ExpiresAt > DateTime.UtcNow.AddMinutes(5))
+                    return session.AccessToken;
+                if (string.IsNullOrEmpty(session.RefreshToken)) return null;
+
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(2 * attempt));
+                    if (!ReferenceEquals(session, CurrentSession)) return null;
+                    if (await TryRefreshAsync(session)) return session.AccessToken;
+                    if (!ReferenceEquals(session, CurrentSession)) return null;
+                }
+                return null;
+            }
+            finally { _refreshLock.Release(); }
+        }
+
+        private async Task<bool> TryRefreshAsync(UserSession session)
+        {
             try
             {
                 var requestBody = new
                 {
-                    refresh_token = CurrentSession.RefreshToken
+                    refresh_token = session.RefreshToken
                 };
 
                 var content = new StringContent(
@@ -314,9 +343,10 @@ namespace TallySyncApp.Services
                     "application/json"
                 );
 
-                var response = await _httpClient.PostAsync(
+                using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(12));
+                using var response = await _httpClient.PostAsync(
                     $"{_supabaseUrl}/auth/v1/token?grant_type=refresh_token",
-                    content
+                    content, timeout.Token
                 );
 
                 if (response.IsSuccessStatusCode)
@@ -324,11 +354,12 @@ namespace TallySyncApp.Services
                     var responseBody = await response.Content.ReadAsStringAsync();
                     var authResponse = JsonSerializer.Deserialize<SupabaseAuthResponse>(responseBody);
                     
-                    if (authResponse != null)
+                    if (!ReferenceEquals(session, CurrentSession)) return false;
+                    if (authResponse != null && !string.IsNullOrWhiteSpace(authResponse.access_token) && authResponse.expires_in > 0)
                     {
-                        CurrentSession.AccessToken = authResponse.access_token ?? "";
-                        CurrentSession.RefreshToken = authResponse.refresh_token ?? CurrentSession.RefreshToken;
-                        CurrentSession.ExpiresAt = DateTime.UtcNow.AddSeconds(authResponse.expires_in);
+                        session.AccessToken = authResponse.access_token ?? "";
+                        session.RefreshToken = authResponse.refresh_token ?? session.RefreshToken;
+                        session.ExpiresAt = DateTime.UtcNow.AddSeconds(authResponse.expires_in);
                         
                         SaveSession();
                         return true;
@@ -340,7 +371,7 @@ namespace TallySyncApp.Services
                 // must keep the session so the next sync can retry.
                 var failCode = (int)response.StatusCode;
                 SyncLogger.Log($"⚠️ Token refresh failed: HTTP {failCode}");
-                if (failCode == 400 || failCode == 401)
+                if ((failCode == 400 || failCode == 401) && ReferenceEquals(session, CurrentSession))
                 {
                     SignOut();
                 }
@@ -351,37 +382,6 @@ namespace TallySyncApp.Services
                 SyncLogger.Log($"⚠️ Token refresh error: {rex.Message}");
                 return false;
             }
-        }
-
-        /// <summary>
-        /// Auto-refresh token if it's about to expire (within 5 minutes)
-        /// Returns the fresh access token or null
-        /// </summary>
-        public async Task<string?> RefreshTokenIfNeededAsync()
-        {
-            if (CurrentSession == null) return null;
-
-            // Refresh if token expires in less than 5 minutes
-            if (CurrentSession.ExpiresAt <= DateTime.UtcNow.AddMinutes(5))
-            {
-                // Two attempts: transient network blips were silently killing the
-                // session and leaving every upload with an expired JWT for an hour.
-                for (int attempt = 1; attempt <= 2; attempt++)
-                {
-                    var success = await RefreshTokenAsync();
-                    if (success)
-                    {
-                        SyncLogger.Log("🔑 Auth token refreshed");
-                        return CurrentSession.AccessToken;
-                    }
-                    if (CurrentSession == null) return null; // refresh token revoked
-                    if (attempt < 2) await Task.Delay(2000);
-                }
-                return null;
-            }
-
-            // Token is still valid
-            return CurrentSession.AccessToken;
         }
 
         /// <summary>

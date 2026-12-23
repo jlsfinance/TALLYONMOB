@@ -219,18 +219,34 @@ namespace TallySyncApp.Services
             _apiClient.TokenRefresher = async () =>
             {
                 if (App.AuthService == null) return null;
-                await App.AuthService.RefreshTokenAsync();
-                return App.AuthService.GetAccessToken();
+                return await App.AuthService.RefreshTokenIfNeededAsync(force: true);
             };
 
             _offlineQueue = new OfflineQueueService(_settings.Database.Path);
             _voucherJournal = new VoucherBatchJournal();
         }
 
+        private async Task<bool> PrepareCloudSessionAsync()
+        {
+            var auth = App.AuthService;
+            var session = auth?.CurrentSession;
+            if (auth == null || session == null) return false;
+            var token = await auth.RefreshTokenIfNeededAsync();
+            if (string.IsNullOrEmpty(token) || !ReferenceEquals(session, auth.CurrentSession)) return false;
+            _apiClient!.SetUserToken(token, session.UserId);
+            return true;
+        }
+
         /// <summary>
         /// Test connections to Tally and Server independently
         /// </summary>
         public async Task<(bool TallyConnected, bool ServerConnected, string? Error)> TestConnectionsAsync()
+        {
+            var result = await CheckConnectionsAsync();
+            return (result.Tally, result.Server, result.Error);
+        }
+
+        private async Task<(bool Tally, bool Server, bool AuthFailed, string? Error)> CheckConnectionsAsync()
         {
             UpdateStatus(SyncState.Connecting, "Testing connections...");
             StringBuilder errors = new StringBuilder();
@@ -267,7 +283,11 @@ namespace TallySyncApp.Services
             }
 
             // 2. Test Server (Always test server even if Tally is offline)
-            var serverResult = await _apiClient!.TestConnectionAsync();
+            (bool Success, bool AuthFailed, string? Message) serverResult = await PrepareCloudSessionAsync()
+                ? await _apiClient!.CheckCloudAsync()
+                : (false, true, App.AuthService?.IsLoggedIn == true
+                    ? "Session refresh unavailable. Will retry on the next sync."
+                    : "Session expired. Please sign in again.");
             Status.IsServerConnected = serverResult.Success;
             if (!serverResult.Success)
             {
@@ -294,7 +314,7 @@ namespace TallySyncApp.Services
                 UpdateStatus(SyncState.Error, msg, errors.ToString().Trim());
             }
 
-            return (Status.IsTallyConnected, Status.IsServerConnected, errors.Length > 0 ? errors.ToString().Trim() : null);
+            return (Status.IsTallyConnected, Status.IsServerConnected, serverResult.AuthFailed, errors.Length > 0 ? errors.ToString().Trim() : null);
         }
 
         /// <summary>
@@ -567,36 +587,11 @@ namespace TallySyncApp.Services
                     return;
                 }
 
-                // AUDIT FIX: Auto-refresh auth token before sync to prevent 401 expiry failures
-                if (App.AuthService != null && App.AuthService.IsLoggedIn)
-                {
-                    try
-                    {
-                        var freshToken = await App.AuthService.RefreshTokenIfNeededAsync();
-                        if (!string.IsNullOrEmpty(freshToken))
-                        {
-                            _apiClient!.SetUserToken(freshToken, App.AuthService.CurrentSession?.UserId);
-                        }
-                        else
-                        {
-                            AddLog("⚠️ Auth token unavailable (refresh failed) — uploads may fail with 401 this cycle");
-                        }
-                    }
-                    catch (Exception refreshEx)
-                    {
-                        AddLog($"⚠️ Token refresh failed: {refreshEx.Message} — continuing with existing token");
-                    }
-                }
-                else
-                {
-                    AddLog("⚠️ Not logged in — token refresh skipped (401s expected)");
-                }
-
                 if (masterPilotOnly)
                 {
                     try
                     {
-                        if (App.AuthService?.IsLoggedIn != true || string.IsNullOrEmpty(App.AuthService.CurrentSession?.UserId))
+                        if (!await PrepareCloudSessionAsync() || string.IsNullOrEmpty(App.AuthService.CurrentSession?.UserId))
                             throw new InvalidOperationException("Sign in to run the master pilot.");
                         UpdateStatus(SyncState.FetchingData, "Checking Mgs masters");
                         await RunMasterPilotOnlyAsync(runToken);
@@ -612,13 +607,16 @@ namespace TallySyncApp.Services
 
                 // Test connections first
                 AddLog("🔄 Testing connections...");
-                var (tallyOk, serverOk, error) = await TestConnectionsAsync();
+                var (tallyOk, serverOk, authFailed, error) = await CheckConnectionsAsync();
                 if (!tallyOk)
                 {
                     AddLog("❌ Tally not available. Ensure Tally Prime is open and running on localhost.");
                     Console.WriteLine("Tally not available, skipping sync");
                     return;
                 }
+
+                // Never send pending mappings or license requests with a rejected session.
+                if (authFailed) return;
 
                 // Retry any pending cloud identity mappings from a previous interrupted sync
                 if (App.AuthService?.IsLoggedIn == true && !string.IsNullOrEmpty(App.AuthService.CurrentSession?.UserId))
