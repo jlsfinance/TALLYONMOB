@@ -6,7 +6,13 @@ const router = express.Router();
 const service = new SubscriptionPayments({ db, userClient: token => createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
     global: { headers: { Authorization: 'Bearer ' + token } }, auth: { persistSession: false, autoRefreshToken: false }
 }) });
-router.get('/availability', (_req, res) => res.json({ enabled: !!db && service.configured() }));
+router.get('/availability', (_req, res) => res.json({ enabled: !!db && service.configured(), testMode: service.testMode }));
+router.post('/ampay-webhook-:mode', async (req,res) => {
+    try {
+        if (!db) return res.sendStatus(503);
+        res.json(await service.ampayWebhook(req.body,req.headers,req.params.mode));
+    } catch (error) { res.status(error.status || 503).json({error:'Webhook verification unavailable'}); }
+});
 router.post('/webhook', async (req, res) => {
     try { if (!db) return res.status(503).json({ error: 'Payments not configured' }); res.json(await service.webhook(req.rawBody, req.headers['x-razorpay-signature'])); }
     catch (error) { res.status(error.status || 503).json({ error: error.message }); }

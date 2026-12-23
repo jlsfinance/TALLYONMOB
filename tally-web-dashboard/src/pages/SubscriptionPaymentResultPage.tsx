@@ -37,7 +37,7 @@ export default function SubscriptionPaymentResultPage() {
                 if (data.orderId !== orderId || !['paid', 'pending', 'failed', 'cancelled', 'expired'].includes(data.status)) {
                     throw new Error('Could not verify this payment.');
                 }
-                return data as { status: PaymentStatus; orderId: string };
+                return data as { status: PaymentStatus; orderId: string; testMode?: boolean };
             } finally {
                 window.clearTimeout(timeout);
                 signal?.removeEventListener('abort', abort);
@@ -49,6 +49,7 @@ export default function SubscriptionPaymentResultPage() {
     });
     const status = result.data?.status;
     const paid = status === 'paid';
+    const simulated = paid && result.data?.testMode === true;
     const failed = status === 'failed' || status === 'cancelled' || status === 'expired';
     useEffect(() => {
         if (!user?.id || !status || status === 'pending' || status === 'failed') return;
@@ -56,14 +57,14 @@ export default function SubscriptionPaymentResultPage() {
         if (window.localStorage.getItem(key) === orderId) window.localStorage.removeItem(key);
     }, [user?.id, status, orderId]);
     useEffect(() => {
-        if (!paid) return;
+        if (!paid || simulated) return;
         let disposed = false;
         void refresh().catch(() => { if (!disposed) setLicenseNotice('Payment is confirmed. Reopen the dashboard to refresh subscription access.'); });
         return () => { disposed = true; };
-    }, [paid, refresh]);
+    }, [paid, simulated, refresh]);
 
-    const title = !validOrder ? 'Payment reference missing' : !user && !loading ? 'Sign in to check your payment' : paid ? 'Payment successful!' : status === 'cancelled' ? 'Payment cancelled' : status === 'expired' ? 'Payment link expired' : failed ? 'Payment failed' : result.isError ? 'Unable to confirm payment' : result.data ? 'Payment confirmation pending' : 'Checking your payment';
-    const description = paid ? 'Your payment is verified and your subscription has been activated. You’re ready to continue with SYNCORA.' : failed ? 'This payment was not completed. Your subscription has not been activated by this attempt. You can check again or choose a plan to retry.' : result.isError ? 'We could not reach payment verification. This does not mean your payment failed. Please check again before making another payment.' : !validOrder ? 'Open the payment result from your checkout to verify its status.' : 'We’re checking securely with Razorpay. If money was debited, please wait for confirmation before paying again.';
+    const title = !validOrder ? 'Payment reference missing' : !user && !loading ? 'Sign in to check your payment' : simulated ? 'Test payment successful' : paid ? 'Payment successful!' : status === 'cancelled' ? 'Payment cancelled' : status === 'expired' ? 'Payment link expired' : failed ? 'Payment failed' : result.isError ? 'Unable to confirm payment' : result.data ? 'Payment confirmation pending' : 'Checking your payment';
+    const description = simulated ? 'Simulation complete. No money moved and no subscription was activated.' : paid ? 'Your payment is verified and your subscription has been activated. You’re ready to continue with SYNCORA.' : failed ? 'This payment was not completed. Your subscription has not been activated by this attempt. You can check again or choose a plan to retry.' : result.isError ? 'We could not reach payment verification. This does not mean your payment failed. Please check again before making another payment.' : !validOrder ? 'Open the payment result from your checkout to verify its status.' : 'We’re checking securely with the payment provider. If money was debited, please wait for confirmation before paying again.';
     const Icon = paid ? CheckCircle2 : failed ? XCircle : Clock;
     return <main className="subscription-page payment-result-page">
         <section className={`payment-result-card ${paid ? 'is-success' : failed ? 'is-failed' : ''}`} aria-labelledby="payment-result-title">

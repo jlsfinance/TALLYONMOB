@@ -3,11 +3,22 @@ import payments from './_lib/subscriptionPayments.cjs';
 
 const { SubscriptionPayments } = payments;
 let cached;
+export function paymentDatabase(env) {
+    const preview = env.VERCEL_ENV === 'preview' && env.SUBSCRIPTION_PROVIDER === 'ampay';
+    const production = 'pfqmqpboomwtxgyfqnsn';
+    const ref = preview ? env.AMPAY_STAGING_PROJECT_REF : production;
+    const key = preview ? env.AMPAY_STAGING_SERVICE_ROLE_KEY : env.SUPABASE_SERVICE_ROLE_KEY;
+    if (preview && (!/^[a-z0-9]{20}$/.test(ref || '') || ref === production ||
+        (env.AMPAY_MODE ?? 'test') !== 'test' || key === env.SUPABASE_SERVICE_ROLE_KEY)) return null;
+    const url = preview ? 'https://' + ref + '.supabase.co' : env.SUPABASE_URL;
+    if (!url || !key || new URL(url).origin !== 'https://' + ref + '.supabase.co') return null;
+    return {url,key};
+}
 function dependencies() {
     if (cached) return cached;
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !key || new URL(url).hostname !== 'pfqmqpboomwtxgyfqnsn.supabase.co') return {};
+    const credentials = paymentDatabase(process.env);
+    if (!credentials) return {};
+    const {url,key} = credentials;
     const options = { auth: { persistSession: false, autoRefreshToken: false } };
     const db = createClient(url, key, options);
     const userClient = token => createClient(url, key, {
@@ -37,7 +48,12 @@ export function createSubscriptionHandler(getDependencies = dependencies) {
             const route = searchParams.get('route') || pathname.replace(/^\/api\/v1\/subscriptions\/?/, '');
             const { db, service } = getDependencies();
             if (route === 'availability' && req.method === 'GET') {
-                return res.status(200).json({ enabled: Boolean(db && service?.configured()), testMode: /^rzp_test_/i.test(process.env.RAZORPAY_KEY_ID || '') });
+                return res.status(200).json({ enabled: Boolean(db && service?.configured()), testMode: Boolean(service?.testMode) });
+            }
+            const ampayMode = /^ampay-webhook-(test|live)$/.exec(route)?.[1];
+            if (ampayMode && req.method === 'POST') {
+                if (!service) return res.status(503).json({error:'Payments not configured'});
+                return res.status(200).json(await service.ampayWebhook(await rawBody(req),req.headers,ampayMode));
             }
             const checkoutId = /^checkout\/([0-9a-f-]{36})$/i.exec(route)?.[1];
             if (!((route === 'webhook' || route === 'checkout') && req.method === 'POST') && !(checkoutId && req.method === 'GET')) {

@@ -20,6 +20,7 @@ app.use(cors({
     origin: (origin, callback) => callback(null, !origin || allowedOrigins.has(origin)),
 }));
 const webhooks = /^\/api\/v1\/(payments|subscriptions)\/webhook\/?$/i;
+app.post('/api/v1/subscriptions/ampay-webhook-:mode', express.raw({type:()=>true,limit:'64kb',inflate:false}));
 const parseJson = express.json({
     limit: '128kb',
     verify: (req, _res, buffer) => {
@@ -28,6 +29,7 @@ const parseJson = express.json({
 });
 const parseBatchJson = express.json({ limit: '5mb' });
 app.use((req, res, next) => {
+    if (Buffer.isBuffer(req.body)) return next();
     const largePayload = (req.method === 'POST' &&
         /^\/api\/v1\/(sync(?:\/batch|\/sync\/with-items)?|backup\/restore\/[^/]+)\/?$/i.test(req.path));
     return (largePayload ? parseBatchJson : parseJson)(req, res, next);

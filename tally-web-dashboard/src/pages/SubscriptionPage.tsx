@@ -42,21 +42,27 @@ export default function SubscriptionPage() {
         if(!session) throw new Error('Please sign in to continue.');
         const response=await fetch(apiBase+'/api/v1/subscriptions'+path, {method:body?'POST':'GET',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(45000)});
         const data=await response.json();
-        if(!response.ok) { if(response.status===409) checkoutRequest.current=null; throw new Error(data.error || 'Payment verification unavailable. Please retry.'); }
+        if(!response.ok) { if(response.status===409 && checkoutRequest.current) { sessionStorage.removeItem(checkoutRequest.current.key); checkoutRequest.current=null; } throw new Error(data.error || 'Payment verification unavailable. Please retry.'); }
         return data;
     };
     const beginCheckout=async()=>{
         if(!selectedPlan || checkoutBusy) return;
         setCheckoutBusy(true);setCheckoutError('');
         try {
-            const key=JSON.stringify([user?.id,selectedSlug,appliedCode]);
-            if(checkoutRequest.current?.key!==key) checkoutRequest.current={key,id:crypto.randomUUID()};
+            const key='syncora-attempt:'+JSON.stringify([user?.id,selectedSlug,appliedCode]);
+            // Preserve the same order after a timeout or reload until the server returns a checkout.
+            if(checkoutRequest.current?.key!==key) {
+                checkoutRequest.current={key,id:sessionStorage.getItem(key) || crypto.randomUUID()};
+                sessionStorage.setItem(key,checkoutRequest.current.id);
+            }
             const result=await subscriptionRequest('/checkout',{planSlug:selectedSlug,couponCode:appliedCode || null,requestId:checkoutRequest.current.id});
-            if(result.status==='paid') { navigate('/subscription/payment-result?checkout='+encodeURIComponent(result.orderId));return; }
+            if(result.status==='paid') { sessionStorage.removeItem(key); navigate('/subscription/payment-result?checkout='+encodeURIComponent(result.orderId));return; }
             const url=new URL(result.checkoutUrl);
-            if(url.protocol!=='https:' || url.hostname!=='rzp.io') throw new Error('Invalid payment destination');
+            const origin = result.provider === 'ampay' ? result.checkoutOrigin : 'https://rzp.io';
+            if(url.protocol!=='https:' || url.username || url.password || url.origin!==origin) throw new Error('Invalid payment destination');
             window.localStorage.setItem('syncora-pending-checkout:'+user.id,result.orderId);
-            window.location.assign(url.toString());
+            sessionStorage.removeItem(key);
+            window.location.assign(result.checkoutUrl);
         } catch(error) { setCheckoutError(error instanceof Error?error.message:'Could not start checkout'); }
         finally { setCheckoutBusy(false); }
     };
