@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, ChevronDown, Mail, RefreshCw } from 'lucide-react';
 import whatsapp from './whatsapp.svg'; // WhatsApp glyph from Simple Icons 14.15.0
+import WhatsAppLogin from '../WhatsAppLogin';
 import './InteractiveLogin.css';
 
 type Props = {
@@ -131,6 +132,7 @@ export default function InteractiveLogin(props: Props) {
                             <span>{loading && busy==='whatsapp'?'Opening WhatsApp…':'Continue with WhatsApp'}</span>
                             <ArrowRight size={19} aria-hidden/>
                         </button>
+                        <WhatsAppLogin/>
                         <button type="button" className="il-email" aria-expanded={expanded} aria-controls="il-fields"
                             onClick={toggle} disabled={loading}>
                             <Mail size={21} aria-hidden/><span>Sign in with email</span>

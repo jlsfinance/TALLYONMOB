@@ -2,6 +2,7 @@ import type { RecoveryDelivery } from '../lib/recovery';
 import RecoveryForm from '../components/login/RecoveryForm';
 import { watchWhatsApp, progressText } from '../lib/watchWhatsApp';
 import InteractiveLogin from '../components/login/InteractiveLogin';
+import WhatsAppLogin from '../components/WhatsAppLogin';
 import { siteOrigin } from '../config/searchPages.mjs';
 
 import { useEffect, useRef, useState } from 'react';
@@ -434,6 +435,7 @@ export default function LoginPage() {
                         <button disabled={loading} onClick={startWhatsApp}>Resend verification</button>}
                         <button disabled={loading} onClick={() => setChallenge(null)}>Cancel</button>
                     </div>}
+                    <WhatsAppLogin/>
                     {button('email','Continue with email',null,() => {expand(!expanded); report('');})}
                 </>}
                 {emailForm}

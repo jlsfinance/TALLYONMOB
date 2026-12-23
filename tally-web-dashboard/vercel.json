@@ -163,6 +163,10 @@
     ],
     "rewrites": [
         {
+            "source": "/api/whatsapp-otp",
+            "destination": "/api/contact?flow=whatsapp-otp"
+        },
+        {
             "source": "/api/recovery",
             "destination": "/api/handoff/create?flow=recovery"
         },

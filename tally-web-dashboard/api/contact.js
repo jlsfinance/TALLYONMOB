@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { isIP } from 'node:net';
+import { handleWhatsAppOtp } from './_lib/whatsappOtp.js';
 
 const WINDOW_MS = 15 * 60 * 1000;
 const PER_IP_LIMIT = 5;
@@ -38,6 +39,7 @@ function allowRequest(req) {
 }
 
 export default async function handler(req, res) {
+    if (req.query?.flow === 'whatsapp-otp') return handleWhatsAppOtp(req, res);
     if (req.method !== 'POST') {
         res.setHeader('Allow', 'POST');
         return res.status(405).json({ error: 'Method Not Allowed' });
