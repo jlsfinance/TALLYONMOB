@@ -49,6 +49,10 @@ jobs:
           cache: npm
           cache-dependency-path: tally-windows-sync/whatsapp-notifier/package-lock.json
 
+      - name: Test the connector on Windows
+        if: steps.release.outputs.published != 'true'
+        run: dotnet test tally-windows-sync/Tests/TallySyncApp.Tests.csproj --configuration Release
+
       - name: Build the bundled Windows installer
         if: steps.release.outputs.published != 'true'
         shell: pwsh
