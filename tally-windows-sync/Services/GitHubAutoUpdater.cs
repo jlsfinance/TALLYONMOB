@@ -275,6 +275,52 @@ namespace TallySyncApp.Services
             });
         }
 
+        internal const string SyncoraFeed = "https://tallyonmob.com/api/connector-download?format=json";
+
+        internal static async Task<GitHubReleaseInfo?> ResolveReleaseAsync(HttpClient client, string current, CancellationToken ct)
+        {
+            // Use the cached Windows feed, but bind the installer and checksum to the official tag.
+            try
+            {
+                var feed = JObject.Parse(await client.GetStringAsync(SyncoraFeed, ct).ConfigureAwait(false));
+                var version = feed["version"]?.ToString() ?? "";
+                if (Regex.IsMatch(version, @"\A[0-9]{1,8}(?:\.[0-9]{1,8}){2,3}\z") &&
+                    CompareVersions(version, current) >= 0)
+                {
+                    var name = $"SyncoraConnector-Setup-{version}.exe";
+                    var url = $"https://github.com/jlsfinance/TALLYONMOB/releases/download/v{version}/{name}";
+                    if (feed["downloadUrl"]?.ToString() == url)
+                    {
+                        if (CompareVersions(version, current) == 0)
+                            return new GitHubReleaseInfo(version, url, name, 0, "");
+                        var raw = await client.GetStringAsync(url + ".sha256", ct).ConfigureAwait(false);
+                        var hash = ExtractExpectedSha256(raw, null, name);
+                        if (hash != null) return new GitHubReleaseInfo(version, url, name, 0, "", hash);
+                    }
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested &&
+                (ex is HttpRequestException or JsonException or OperationCanceledException))
+            {
+                // Older releases and temporary site outages can use GitHub's asset digest.
+            }
+            ct.ThrowIfCancellationRequested();
+            var release = ParseLatestReleaseJson(await client.GetStringAsync(LatestReleaseApiUrl, ct).ConfigureAwait(false));
+            if (release != null && CompareVersions(release.Version, current) > 0 && release.ExpectedSha256 == null)
+                throw new InvalidDataException("Installer checksum unavailable. Please retry later.");
+            return release;
+        }
+
+        internal static async Task<HttpResponseMessage> GetInstallerAsync(HttpClient client, GitHubReleaseInfo release, CancellationToken ct)
+        {
+            var response = await client.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (response.StatusCode != System.Net.HttpStatusCode.NotFound || release.ExpectedSha256 == null)
+                return response;
+            response.Dispose();
+            var alternate = new Uri(new Uri(release.DownloadUrl), "TallyLinkSetup.exe");
+            return await client.GetAsync(alternate, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        }
+
         public static async Task<AutoUpdateStatus> CheckAndDownloadAsync(bool isManual = false, CancellationToken ct = default)
         {
             await _syncLock.WaitAsync(ct).ConfigureAwait(false);
@@ -290,26 +336,11 @@ namespace TallySyncApp.Services
                         0,
                         CurrentStatus.StagedInstallerPath,
                         CurrentStatus.ReleaseNotes,
-                        "Checking GitHub Releases for updates..."));
+                        "Checking for Syncora updates..."));
                 }
 
                 using var apiClient = CreateHttpClient(currentVer, TimeSpan.FromSeconds(15));
-                using var resp = await apiClient.GetAsync(LatestReleaseApiUrl, ct).ConfigureAwait(false);
-                if (!resp.IsSuccessStatusCode)
-                {
-                    var errMsg = $"Update check failed (HTTP {(int)resp.StatusCode}).";
-                    return Publish(new AutoUpdateStatus(
-                        isManual ? AutoUpdateState.Error : AutoUpdateState.Idle,
-                        currentVer,
-                        null,
-                        0,
-                        null,
-                        null,
-                        errMsg));
-                }
-
-                var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                var release = ParseLatestReleaseJson(json);
+                var release = await ResolveReleaseAsync(apiClient, currentVer, ct).ConfigureAwait(false);
                 if (release == null)
                 {
                     var errMsg = "Could not parse latest release metadata.";
@@ -386,7 +417,7 @@ namespace TallySyncApp.Services
                     $"Downloading v{release.Version} (0%)..."));
 
                 using var downloadClient = CreateHttpClient(currentVer, TimeSpan.FromMinutes(10));
-                using var dlResp = await downloadClient.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                using var dlResp = await GetInstallerAsync(downloadClient, release, ct).ConfigureAwait(false);
                 if (!dlResp.IsSuccessStatusCode)
                 {
                     return Publish(new AutoUpdateStatus(
