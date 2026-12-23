@@ -31,7 +31,28 @@ if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
                     registration.waiting?.postMessage({ type: 'SKIP_WAITING' });
                 }).catch(error => console.warn('Could not update localhost service worker:', error));
         } else {
-            navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {})
+            // A new deploy must reach the phone without the user clearing
+            // cache: check for an updated worker on every load and reload
+            // once when it takes over, so stale sign-in pages never linger.
+            navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+                .then(async registration => {
+                    const hadController = !!navigator.serviceWorker.controller;
+                    await registration.update().catch(() => {});
+                    registration.waiting?.postMessage({ type: 'SKIP_WAITING' });
+                    registration.addEventListener('updatefound', () => {
+                        registration.installing?.addEventListener('statechange', () => {
+                            if (registration.waiting) registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+                        });
+                    });
+                    if (hadController) {
+                        navigator.serviceWorker.addEventListener('controllerchange', () => {
+                            if (!sessionStorage.getItem('syncora-sw-refresh')) {
+                                sessionStorage.setItem('syncora-sw-refresh', '1');
+                                window.location.reload();
+                            }
+                        }, { once: true });
+                    }
+                }).catch(() => {})
         }
     })
 }

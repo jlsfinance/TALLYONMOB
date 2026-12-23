@@ -64,7 +64,10 @@ export default function WhatsAppLogin() {
     return (
         <div className="wa-login">
             <style>{`
-                .wa-login { margin-bottom: 6px; }
+                .wa-login { margin-bottom: 6px; text-align: left; }
+                .wa-login .login-field { display: flex; align-items: center; gap: 9px; min-height: 52px; padding: 0 14px; margin-top: 6px; border: 1.5px solid rgba(37,211,102,.55); border-radius: 12px; background: rgba(37,211,102,.08); }
+                .wa-login .login-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 16px; padding: 12px 0; }
+                .wa-login .login-field input::placeholder { color: inherit; opacity: .55; }
                 .wa-login .wa-submit { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 12px; background: #25d366; color: #06351c; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 10px 24px rgba(37,211,102,.28); transition: transform .15s ease, box-shadow .15s ease; }
                 .wa-login .wa-submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(37,211,102,.34); }
                 .wa-login .wa-submit:disabled { opacity: .6; cursor: default; }

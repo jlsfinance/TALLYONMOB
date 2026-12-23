@@ -425,6 +425,7 @@ export default function LoginPage() {
             <section aria-label="Sign in">
                 {!pending && <>
                     <p style={{fontSize:14}}>WhatsApp needs no email. An unlinked number creates a new account. To keep an existing email account, sign in with email first and link WhatsApp.</p>
+                    <WhatsAppLogin/>
                     {button('whatsapp','Continue with WhatsApp',
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#25D366" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Z"/><path fill="white" d="M8 6.2c-.5 0-1.9 1.1-1.9 2.9 0 2.6 4.2 8.3 9.2 8.3 1.2 0 2.6-1 2.7-2.5 0-.4-2.9-1.8-3.1-1.7l-1.3 1.5c-1.7-.6-3.4-2-4.1-3.6l1-1.4c.2-.3-.9-3.3-1.2-3.4Z"/></svg>,
                         startWhatsApp)}
@@ -435,7 +436,6 @@ export default function LoginPage() {
                         <button disabled={loading} onClick={startWhatsApp}>Resend verification</button>}
                         <button disabled={loading} onClick={() => setChallenge(null)}>Cancel</button>
                     </div>}
-                    <WhatsAppLogin/>
                     {button('email','Continue with email',null,() => {expand(!expanded); report('');})}
                 </>}
                 {emailForm}
