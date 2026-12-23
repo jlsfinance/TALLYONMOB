@@ -1,5 +1,5 @@
 ﻿import type { ReactNode } from 'react';
-import { ArrowLeft, ExternalLink, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { ExternalLink, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { getSearchPage } from '../../config/searchPages.mjs';
 import SEO from './SEO';
 import SafeLink from './SafeLink';
@@ -57,10 +57,10 @@ export default function PublicPageLayout({
                 <SafeLink to="/" className="pf-brand">
                     <SyncoraBrand theme="light" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={17} />
                 </SafeLink>
-                <SafeLink to="/" className="pf-back">
-                    <ArrowLeft size={15} />
-                    Back to app
-                </SafeLink>
+                <nav aria-label="Main navigation" className="pf-links">
+                    <a href="/live-demo">Demo</a><a href="/download">Download</a>
+                    <a href="/pricing">Pricing</a><a href="/support">Support</a><a href="/login">Sign in</a>
+                </nav>
             </header>
 
             <div className="pf-main">
@@ -93,7 +93,7 @@ export default function PublicPageLayout({
                                 <span>{APP_INFO.supportPhone}</span>
                                 <ExternalLink size={14} />
                             </a>
-                            <p className="pf-meta">Response window: {APP_INFO.supportHours}</p>
+                            <p className="pf-meta">Support hours · {APP_INFO.supportHours}</p>
                         </div>
 
                         <div className="pf-card">
@@ -109,7 +109,7 @@ export default function PublicPageLayout({
                             <div className="pf-meta">
                                 <ShieldCheck size={14} />
                                 <b>{APP_INFO.name}</b>
-                                Play Store aligned disclosure pages
+                                Android app
                             </div>
                         </div>
                     </aside>

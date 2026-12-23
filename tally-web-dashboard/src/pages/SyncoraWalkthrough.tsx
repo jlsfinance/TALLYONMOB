@@ -33,8 +33,8 @@ export default function SyncoraWalkthrough() {
     return <section id="try" aria-labelledby="try-title" className="sc-try landing-container sc-section">
         <div>
             <small>Interactive demo</small>
-            <h2 id="try-title">Try a day at <br/>Nova Traders.</h2>
-            <p>Change a receipt, check an order or preview an invoice. Explore sample data here without signing in or connecting Tally.</p>
+            <h2 id="try-title">Try the numbers yourself.</h2>
+            <p>Change the receipt from ₹12,000 to ₹18,000 and watch the balance change. Try stock or invoice calculations with the same sample company.</p>
             <div className="sc-examples" role="group" aria-label="Choose an example">
                 {examples.map(({ name, icon: Icon }, index) => (
                     <button key={name} type="button" aria-current={index === active ? 'true' : undefined}

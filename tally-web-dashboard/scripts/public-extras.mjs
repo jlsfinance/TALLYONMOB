@@ -6,8 +6,8 @@ import {escapeHtml as esc} from './seo-content.mjs'
 
 export const demoPath = '/live-demo'
 const link = (url,label,kind='')=>'<a class="'+kind+'" href="'+url+'">'+esc(label)+'</a>'
-const nav = '<header><nav><a class="brand" href="/"><img src="/app_icon.svg" width="34" height="34" alt="">SYNCORA</a>'+
-    link('/tools','Free tools')+link('/hindi','हिंदी')+link('/live-demo','Demo')+link('/pricing','Pricing','optional')+link('/login','Start free','btn optional')+'</nav></header>'
+const nav = '<header><nav><a class="brand" href="/"><img src="/app_icon.svg" width="34" height="34" alt=""><img src="/syncora-wordmark.svg" width="86" height="18" alt="Syncora" class="desk-logo"></a>'+
+    link('/live-demo','Demo')+link('/download','Download','optional')+link('/pricing','Pricing')+link('/support','Support','optional')+link('/tools','Tools','optional')+link('/hindi','हिंदी')+link('/login','Start free','btn optional')+'</nav></header>'
 const footer = '<footer><strong>Syncora · Tally on mobile and web</strong><p>Published by Syncora, an independent product for TallyPrime and Tally.ERP 9 users.</p><nav>'+
     link('/about','About')+link('/support','Support')+link('/privacy','Privacy')+link('/guides','Tally guides')+link('/resources','Resources')+link('/reviews','Reviews')+link('/download','Download')+link('/solutions','Businesses')+'</nav></footer>'
 

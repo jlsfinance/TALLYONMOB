@@ -1,6 +1,5 @@
 import reviews from '../config/reviews.json';
-import { pickReviews } from '../config/reviewRotation.mjs';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, BookOpen, MessageCircle, X } from 'lucide-react';
 import { APP_INFO } from '../config/appInfo';
 import { publishedReviews, publishedStories } from '../config/customerVoices';
@@ -8,15 +7,7 @@ import { publishedReviews, publishedStories } from '../config/customerVoices';
 type Kind = 'review' | 'story';
 
 export default function SyncoraCustomerVoices() {
-    const [toolReviews, setToolReviews] = useState([reviews[1], reviews[21], reviews[40], reviews[60]]);
-    const rotated = useRef(false);
-    useEffect(() => {
-        if (rotated.current) return;
-        rotated.current = true;
-        let storage: Storage | undefined;
-        try { storage = window.localStorage; } catch { /* blocked storage */ }
-        setToolReviews(pickReviews(reviews, storage));
-    }, []);
+    const toolReviews = [reviews[1], reviews[21]];
     const dialog = useRef<HTMLDialogElement>(null);
     const [kind, setKind] = useState<Kind>('review');
     const [draft, setDraft] = useState('');
@@ -59,7 +50,7 @@ export default function SyncoraCustomerVoices() {
     }
     return <section className="sc-voices landing-container sc-section" id="reviews" aria-labelledby="reviews-title">
         <div className="sc-intro">
-            <div><small>Feature reviews · By OpenAI Codex</small><h2 id="reviews-title">Tally on mobile with Syncora</h2></div>
+            <div><small>Customer feedback</small><h2 id="reviews-title">How do you use Syncora?</h2></div>
             <button className="sc-feedback-btn" type="button" onClick={() => open('review')}><MessageCircle size={17}/> Write a review</button>
         </div>
         {publishedReviews.length > 0 && <div className="sc-voice-grid">{publishedReviews.map(review =>
@@ -73,13 +64,17 @@ export default function SyncoraCustomerVoices() {
                 <article key={entry.id}><small>Customer story · {entry.byline || 'Anonymous'}</small><h3>{entry.title}</h3>
                     <p>{entry.before}</p><p>{entry.workflow}</p><p className="sc-outcome">{entry.result}</p>
                 </article>)}
+        </div>
+        <details className="example-checks"><summary>See sample ledger and invoice calculations</summary>
+        <small>Feature reviews · By OpenAI Codex</small>
+        <div className="sc-voice-grid">
             {toolReviews.map(entry =>
                 <article key={entry.title} lang={/[\u0900-\u097F]/.test(entry.title) ? "hi" : "en"}><small>{entry.label}</small><h3>{entry.title}</h3>
                     <p>{entry.text}</p>
                     <a href={entry.link}>{entry.link.startsWith('/tools/') ? 'Try the tool' : 'Explore this feature'} <ArrowRight size={16}/></a>
                 </article>)}
         </div>
-        <a className="sc-all-reviews" href="/reviews">View all 100 reviews <ArrowRight size={17}/></a>
+        <a className="sc-all-reviews" href="/reviews">Read all editorial reviews <ArrowRight size={17}/></a></details>
         <div className="sc-story-invite">
             <div><h3>Share your business story</h3><p>What did you do before Syncora? Tell us what changed and what could work better.</p></div>
             <button type="button" className="sc-feedback-btn" onClick={() => open('story')}><BookOpen size={17}/> Share your story</button>

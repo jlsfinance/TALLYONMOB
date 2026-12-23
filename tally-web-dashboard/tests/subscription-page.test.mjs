@@ -14,7 +14,7 @@ const bundle = await build({
     entryPoints: ['src/pages/SubscriptionPage.tsx'], bundle: true, platform: 'node',
     format: 'cjs', write: false, jsx: 'automatic',
     external: ['react', 'react/jsx-runtime', 'react-router-dom', 'lucide-react'],
-    loader: { '.css': 'empty' }, define: { 'import.meta.env.VITE_SUBSCRIPTION_API_URL': '""' },
+    loader: { '.css': 'empty' }, define: { 'import.meta.env': '{}' },
     plugins: [{ name: 'subscription-preview-state', setup(builder) {
         builder.onResolve({ filter: /^@\/(contexts|hooks|lib)\// }, args => ({ path: args.path, namespace: 'fixture' }));
         builder.onResolve({ filter: /^@tanstack\/react-query$/ }, args => ({ path: args.path, namespace: 'fixture' }));
@@ -27,7 +27,7 @@ const bundle = await build({
         ` }));
     } }],
 });
-const sandbox = { module: { exports: {} }, require: createRequire(import.meta.url), fixture: () => fixture, window: { localStorage: { getItem: () => null } } };
+const sandbox = { URL, module: { exports: {} }, require: createRequire(import.meta.url), fixture: () => fixture, window: { localStorage: { getItem: () => null } } };
 vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
 const Page = sandbox.module.exports.default;
 function render(status = 'active', signedIn = true) {

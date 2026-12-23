@@ -10,7 +10,7 @@ export const searchPages = {
     'Can you run Tally on a phone? Compare mobile access, TallyPrime and ERP 9 compatibility, voucher entry, pricing and data access in Syncora.',
   ],
   "/guides/tally-voucher-entry-on-mobile": [
-    "Tally Voucher Entry on Mobile — Sales, Purchase & Receipt | Syncora",
+    "Tally Voucher Entry on Mobile | Sales & Receipts | Syncora",
     "Enter sales, purchase and receipt vouchers on your phone. Check GST, sync through the Windows connector and verify the entry in Tally Day Book.",
   ],
   "/guides/tally-day-book-on-mobile": [
@@ -46,8 +46,8 @@ export const searchPages = {
     "Connect Tally.ERP 9 on Windows to your phone. Install Syncora Connector, sync your company and confirm your first ledger balance on mobile.",
   ],
   '/': [
-    "Tally on Mobile & Web for TallyPrime | Syncora",
-    "Access TallyPrime and Tally ERP 9 on mobile and web. Track sales, check ledgers, manage stock and share invoices on WhatsApp. Try Syncora free for 90 days.",
+    "Tally on Mobile & Web | TallyPrime and Tally ERP 9 | Syncora",
+    "Check Tally ledgers, outstanding balances and stock on Android or web. Send invoice PDFs on WhatsApp. Try the Syncora demo without signing in.",
   ],
   '/guides/tally-mobile-hindi': [
     "मोबाइल पर Tally कैसे चलाएँ? | Syncora हिंदी गाइड",
@@ -66,11 +66,11 @@ export const searchPages = {
     "Open a sales voucher on mobile, choose invoice fields, add a UPI QR code and download or share the PDF on WhatsApp. Learn how to check the recipient.",
   ],
   '/pricing': [
-    "Tally Mobile App Price — ₹159/month, 90-Day Free Trial | Syncora",
-    "Syncora Tally mobile app price: ₹159/month, ₹599/6 months, ₹999/year + GST per account. Start with a 90-day free trial, no card needed. TallyPrime & ERP 9 on mobile and web.",
+    "Tally Mobile App Price | ₹159/month & 90-Day Trial | Syncora",
+    "Syncora plans for Tally on mobile and web cost ₹159/month, ₹599 for 6 months or ₹999/year plus 18% GST per account. Try 90 days free without a card.",
   ],
   '/guides/tally-whatsapp-automation': [
-    'Tally to WhatsApp Automation | Send Invoice PDFs with Syncora',
+    'Tally to WhatsApp Automation | Invoice PDFs | Syncora',
     'Send invoices, receipts, payments and credit notes from Tally to WhatsApp automatically. See a sample party message, unsent PDFs and your sync summary.',
   ],
   '/guides/tally-reports-on-mobile': [
@@ -136,42 +136,14 @@ export function getSearchPage(pathname) {
 }
 
 export const homepageFaqs = [
-  {
-    question: 'What is Syncora and how does it work with TallyPrime?',
-    answer: 'Syncora is an independent Tally mobile app and web dashboard. Its Windows connector copies data from your selected TallyPrime or Tally.ERP 9 company to Syncora. You can review sales, stock and party balances on Android or in a browser. The last sync time tells you how current the figures are.',
-  },
-  {
-    question: 'Can I check Tally balances when the office PC is off?',
-    answer: 'With internet access you can view the last data synced to Syncora. For fresh figures, turn on the accounting PC, open the company in Tally and run the connector. Check the last successful sync before quoting a balance. Compare the latest receipt in Tally before chasing a payment.',
-  },
-  {
-    question: 'Can I add a UPI QR code to a Tally sales invoice?',
-    answer: 'Yes. A billing manager can add the company UPI ID in Company Payment Settings. Open a sales invoice, choose PDF fields and turn on Show UPI QR to include the invoice amount in the code. Check the payee and total using a sample invoice first.',
-  },
-  {
-    question: 'How do I access Tally on my mobile phone?',
-    answer: 'Install the Syncora Windows connector on your Tally computer, open the company and run the first sync. Sign in with the same account on Android or in a browser to view your dashboard. Compare one recent voucher with the original Day Book entry.',
-  },
-  {
-    question: 'Does Syncora work with both TallyPrime and Tally.ERP 9?',
-    answer: 'Yes. Syncora works alongside both TallyPrime and Tally.ERP 9, including single-user and multi-user setups. Keep the company open on the Windows PC while you sync. Test a familiar party ledger in the installed release before depending on the connection for daily work or mobile entry.',
-  },
-  {
-    question: 'Does viewing a report change my Tally books?',
-    answer: 'No. Viewing synced reports and ledgers does not edit Tally. Separate actions, such as sending a voucher or updating a party phone number, can write back through the Windows connector. Check the company and voucher reference before approving a change to the original books.',
-  },
-  {
-    question: 'Can I send bills from Tally to WhatsApp automatically?',
-    answer: 'Yes. Link WhatsApp in the Syncora Windows connector, select voucher types and enable party sending. Customers receive their PDFs automatically when new vouchers sync. You receive a summary with party names and voucher numbers, plus copies of the PDFs that could not be sent.',
-  },
-  {
-    question: 'Does Syncora support Tally data stored on a USB pen drive?',
-    answer: 'Yes. Syncora tracks the active company folder open in Tally and handles USB pen drive data paths safely so vouchers stay accurate when folders switch. Check the company name and confirm the latest voucher after changing drives before sending statements or recording new entries.',
-  },
-  {
-    question: 'How much does Syncora cost and is there a free trial?',
-    answer: `Syncora offers a ${pricingLine} Try the connector with your own company, check a statement and compare a month of Day Book entries before choosing a paid plan.`,
-  },
+  { question: 'How do I use Tally on my phone?', answer: 'Install the Syncora Windows connector on your Tally PC. Open the company in Tally, sync it, then sign in to Syncora on Android or in a browser with the same account.' },
+  { question: 'Can I check a balance when the office PC is off?', answer: 'Yes. You can see the last synced balance online. For new entries, the PC must be on with the company open in Tally.' },
+  { question: 'Which versions of Tally work with Syncora?', answer: 'The Windows connector works with TallyPrime and Tally.ERP 9. You can keep your existing Tally installation.' },
+  { question: 'Does reading a report change my books?', answer: 'No. Reading a synced report leaves Tally unchanged. Actions such as sending a voucher back to Tally can change your books.' },
+  { question: 'Can I send Tally invoices on WhatsApp?', answer: 'Yes. Scan the WhatsApp QR in the connector, check the mobile numbers in your party ledgers and enable party sending. You get a summary and copies of unsent PDFs.' },
+  { question: 'Can I include a UPI QR on a sales invoice?', answer: 'Yes. Add the company UPI ID in Company Payment Settings, open the sales invoice and select Show UPI QR before sharing the PDF.' },
+  { question: 'Can I use Tally data on a USB drive?', answer: 'Yes. The connector follows the active company folder. Check the company name and last voucher after switching drives.' },
+  { question: 'What does Syncora cost?', answer: pricingLine },
 ];
 
 export const pageFaqs = {

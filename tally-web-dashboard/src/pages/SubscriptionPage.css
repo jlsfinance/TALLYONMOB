@@ -156,3 +156,22 @@
 .subscription-wrap :is(td,th) {padding:12px 8px;border-bottom:1px solid var(--sub-border)}
 .subscription-wrap > section:has(table) ~ section {line-height:1.65;margin-top:32px}
 .subscription-wrap > section:has(table) ~ section h2 {font-size:22px;font-weight:600}
+.subscription-page.public-plans {--sub-bg:#f6f8fc;--sub-surface:#fff;--sub-text:#0c1b39;--sub-muted:#4a5e7a;--sub-border:#dce5f1;--sub-tint:#edf3ff;--sub-accent:#164fe7;--plan-accent:#164fe7;color-scheme:light;font-family:Inter,system-ui,sans-serif}
+.public-plans .plan-heading {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:32px 0 22px}
+.public-plans .plan-heading h1 {font-size:clamp(32px,5vw,52px);line-height:1.1;letter-spacing:-.05em;font-weight:740}
+.public-plans .plan-heading a {background:#164fe7;color:white;padding:13px 20px;border-radius:12px;font-weight:650}
+.public-nav{display:flex;flex-wrap:wrap;gap:18px;font-weight:600;font-size:14px}
+.public-plans .subscription-card-featured{border-color:#164fe7}
+.public-plans .subscription-card li,.public-plans .subscription-billing{font-size:14px}
+.public-plans .subscription-section-heading p{font-size:15px;line-height:1.6}
+.public-plans .subscription-swipe-hint,.public-plans .subscription-carousel-controls{display:none}
+.public-plans .subscription-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible}
+.public-plans .subscription-card{width:100%;min-width:0}
+@media(max-width:760px){
+ .public-plans .subscription-plans{grid-template-columns:minmax(0,1fr);gap:15px;margin:0}
+ .public-plans .subscription-card{padding:18px;max-width:none}
+ .public-plans .subscription-card ul{gap:6px;margin-bottom:16px}
+ .public-nav{font-size:13px;gap:12px}
+ .public-nav a:nth-child(2){display:none}
+ .public-plans .subscription-nav{flex-wrap:wrap}
+}

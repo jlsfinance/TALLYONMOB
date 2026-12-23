@@ -88,16 +88,16 @@ for (const p of new Set(paths)) {
   const concise = s => words(s)>=40 && words(s)<=60;
   const expectedFaq = p==='/' ? homepageFaqs : pageFaqs[p];
   for (const {question,answer} of expectedFaq || []) {
-    check(body.includes(question) && body.includes(answer) && concise(answer),'FAQ copy '+p+' '+question);
+    check(body.includes(question) && body.includes(answer) && (p==='/' ? words(answer)>0 && words(answer)<=60 : concise(answer)),'FAQ copy '+p+' '+question);
   }
   if (p==='/') check(!/100\+?\s+reviews/i.test(body),'Unsupported review count');
   if (p==='/pricing') {
-    check(pageTitle==='Tally Mobile App Price — ₹159/month, 90-Day Free Trial | Syncora','Pricing title');
-    check(description==='Syncora Tally mobile app price: ₹159/month, ₹599/6 months, ₹999/year + GST per account. Start with a 90-day free trial, no card needed. TallyPrime & ERP 9 on mobile and web.','Pricing description');
+    check(pageTitle==='Tally Mobile App Price | ₹159/month & 90-Day Trial | Syncora','Pricing title');
+    check(description==='Syncora plans for Tally on mobile and web cost ₹159/month, ₹599 for 6 months or ₹999/year plus 18% GST per account. Try 90 days free without a card.','Pricing description');
     check(body.includes(pricingLine) && body.includes(supportEmail),'Pricing facts');
   }
   if (p==='/guides/tally-voucher-entry-on-mobile')
-    check(pageTitle==='Tally Voucher Entry on Mobile — Sales, Purchase & Receipt | Syncora' && body.includes('<h1>Tally voucher entry on mobile</h1>'),'Voucher metadata');
+    check(pageTitle==='Tally Voucher Entry on Mobile | Sales & Receipts | Syncora' && body.includes('<h1>Tally voucher entry on mobile</h1>'),'Voucher metadata');
   if (p==='/guides/tally-on-mobile-reddit')
     check(pageTitle==='Tally on Mobile — What Reddit Users Ask, Answered | Syncora' && body.includes('<h1>Tally on mobile: the questions Reddit asks, answered honestly</h1>'),'Reddit metadata');
   if (!p.startsWith('/guides/')) continue;

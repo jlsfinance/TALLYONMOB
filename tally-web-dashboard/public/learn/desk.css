@@ -84,3 +84,4 @@ footer{border-top:1px solid var(--line);padding:22px 0 48px}
 .review-grid p{color:var(--sub)}
 .review-grid a{margin-top:auto}
 #find-review .actions{justify-content:space-between}
+.brand .desk-logo{border-radius:0;object-fit:contain}header nav{gap:clamp(9px,2vw,22px)}@media(max-width:480px){header nav{font-size:13px}.brand .desk-logo{width:71px}}

@@ -24,18 +24,18 @@ export default function AboutUsPage() {
     return (
         <PublicPageLayout
             badge="About Syncora"
-            title="About SYNCORA TallyOnMobile"
-            description="We are on a mission to make Tally data accessible to every business owner, accountant and decision-maker — anytime, anywhere."
+            title="About Syncora"
+            description="Syncora connects the Tally computer in your office to the phone you carry on customer visits. It works with TallyPrime and Tally.ERP 9."
             canonicalPath="/about"
             icon={Info}
         >
             <section className="pf-card">
-                <h2>Our mission</h2>
-                <p>Tally is the backbone of Indian accounting, but reaching your financial data has meant sitting at one desktop. SYNCORA TallyOnMobile bridges that gap: your original books stay in Tally, the Windows connector syncs the selected company, and you open it in Syncora on your phone or browser.</p>
+                <h2>Before you ask a customer to pay</h2>
+                <p>Open their ledger, check when the company last synced and look for the latest receipt. If someone at the office just recorded a payment, run the connector again before quoting the balance. You can practice with the sample company in our <a href="/live-demo?view=ledger">ledger demo</a>.</p>
             </section>
 
             <section className="pf-card">
-                <h2>Why SYNCORA TallyOnMobile?</h2>
+                <h2>What you can check</h2>
                 <div className="pf-about-grid">
                     {FEATURES.map(({ icon: Icon, title, desc }) => (
                         <div key={title} className="pf-about-tile">

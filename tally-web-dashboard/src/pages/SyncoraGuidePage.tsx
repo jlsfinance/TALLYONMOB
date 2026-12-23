@@ -551,9 +551,9 @@ export default function SyncoraGuidePage() {
       canonicalPath={path} icon={BookOpen}>
       <div className="mx-auto max-w-3xl space-y-6">
         {path.startsWith('/guides/') && <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/guides">Guides</a> / {guide.title}</nav>}
-        {path === '/guides/tally-whatsapp-automation'
-          ? <a href="/#whatsapp">Watch the Tally to WhatsApp demo →</a>
-          : <a href="/live-demo">Open the sample company</a>}
+        {path === '/guides/tally-whatsapp-automation' &&
+          <a href="/#whatsapp">Watch the Tally to WhatsApp demo →</a>}
+        <a href="/live-demo">Open the sample company</a>
         {guide.table && (
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 overflow-x-auto">
             <h2 className="text-xl font-bold mb-3">{guide.table.caption}</h2>

@@ -92,3 +92,13 @@
     .pf-card { padding:21px; border-radius:18px; }
     .pf-footer { padding:20px 16px; flex-direction:column; }
 }
+.pf-page{--primary:#164fe7;--primary-container:#eaf1ff;--on-primary-container:#0c316a;--on-surface:#0c1b39;--on-surface-variant:#4a5e7a;--border:#dce5f1;background:#f6f8fc;color:#0c1b39}
+.pf-header{background:#f6f8fcfa;flex-wrap:wrap}
+.pf-links{display:flex;align-items:center;gap:22px;font-size:14px;font-weight:600}
+.pf-links a{color:#0c1b39;text-decoration:none}
+.pf-links a:hover{color:#164fe7}
+.pf-hero{background:#0c2044;border-radius:20px}
+.pf-hero h1{font-weight:740}
+.pf-hero p{color:#e1eaff}
+.pf-hero-icon,.pf-kicker{color:#a2ceff}
+@media(max-width:660px){.pf-links{font-size:13px;gap:13px}.pf-links a:nth-child(2),.pf-links a:nth-child(4){display:none}.pf-header{gap:9px}}

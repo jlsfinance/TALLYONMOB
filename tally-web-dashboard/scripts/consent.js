@@ -14,16 +14,16 @@
     const ui = host.attachShadow({mode:'open'})
     ui.innerHTML = `<style>
         :host{display:block;color:#162940;font:14px/1.45 system-ui;text-align:center}
-        button{cursor:pointer;font:inherit;font-weight:600;padding:10px 15px;border-radius:11px;color:#1749b9;border:1px solid #d3dff5;background:#f1f6ff}
-        aside{position:fixed;bottom:16px;left:16px;z-index:900;background:white;text-align:left;box-sizing:border-box;width:min(400px,calc(100vw - 32px));padding:17px;border-radius:16px;border:1px solid #dce4ef;box-shadow:0 8px 34px #10284622}
-        a{color:#1649bc} p{margin:6px 0 14px} nav{display:flex;gap:10px} nav button{flex:1}
+        button{cursor:pointer;font:inherit;font-weight:600;padding:8px 12px;border-radius:11px;color:#1749b9;border:1px solid #d3dff5;background:#f1f6ff}
+        aside{position:fixed;bottom:10px;left:10px;z-index:900;background:white;text-align:left;box-sizing:border-box;width:min(345px,calc(100vw - 20px));padding:12px;border-radius:16px;border:1px solid #dce4ef;box-shadow:0 8px 34px #10284622}
+        a{color:#1649bc} p{margin:3px 0 8px;font-size:12px} nav{display:flex;gap:10px} nav button{flex:1}
         #settings{font-size:13px;margin:8px 0;background:white}
         @media print{ :host{display:none} }
     </style>
     <button id="settings">Analytics preferences</button>
     <aside aria-label="Analytics preferences" hidden>
         <strong>Allow analytics cookies?</strong>
-        <p>Google Analytics helps us measure visits, demo use, download clicks and email signups. You can change this choice below. <a href="/privacy">Privacy policy</a></p>
+        <p>Measure visits, demo use and signups with Google Analytics. <a href="/privacy">Privacy policy</a></p>
         <nav><button id="decline">Decline</button><button id="allow">Allow</button></nav>
     </aside>`
     document.body.append(host)
