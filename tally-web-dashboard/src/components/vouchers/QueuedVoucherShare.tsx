@@ -1,3 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
+import { useCompanyPayments } from '../../hooks/useCompanyPayments';
+import { supabase } from '../../lib/insforge';
+import { fetchPdfDefaults, preferenceKey, readPreferences } from '../../lib/invoicePreferences.mjs';
+import { shareVoucherPdf } from '../../lib/shareVoucherPdf.mjs';
+import { savePdf } from '../../lib/savePdf';
+import type { jsPDF } from 'jspdf';
 import { useEffect, useRef, useState } from 'react';
 import { Check, Clock3, Copy, Share2 } from 'lucide-react';
 
@@ -48,19 +55,57 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
         return () => node.close();
     }, []);
 
+    const pay = useCompanyPayments();
+    const companyId = pay.company?.id;
+    const userId = pay.user?.id;
+    const defaults = useQuery(['company-pdf-defaults', userId, companyId],
+        () => fetchPdfDefaults(supabase,companyId), {enabled: !!companyId && !!userId, retry: 1, refetchOnMount: 'always'});
+    const [pdf,setPdf] = useState<{doc:jsPDF;filename:string;key:string}>();
+    const [failed,setFailed] = useState(false);
+    const [attempt,setAttempt] = useState(0);
+    // Prepare before the tap so Web Share retains the browser's user activation.
+    const key = JSON.stringify([companyId,userId,company,voucher,status]);
+    useEffect(() => {
+        setPdf(undefined);
+        setFailed(false);
+        if (!defaults.data || defaults.isFetching || defaults.isError || pay.loading) return;
+        let stale = false;
+        async function prepare() {
+            const [{buildQueuedPdf},{renderStyledInvoicePDF},{generateQrDataUrl}] = await Promise.all([
+                import('../../lib/queuedVoucherPdf.mjs'),import('../../pages/InvoiceStyledDocument'),import('../../lib/qrCodeDataUrl')
+            ]);
+            const prefs = (kind:'invoice'|'voucher') => defaults.data?.[kind] ??
+                readPreferences(localStorage,preferenceKey(userId,companyId,kind==='voucher'),localStorage.getItem('syncora_invoice_style_'+companyId));
+            const info = {...pay.details,name:company,gstin:pay.details.gstin || pay.details.gst_number};
+            const result = await buildQueuedPdf(voucher,info,status,{invoice:prefs('invoice'),voucher:prefs('voucher')},
+                renderStyledInvoicePDF,generateQrDataUrl);
+            if (!stale) setPdf({...result,key});
+        }
+        prepare().catch(()=>{if (!stale) setFailed(true);});
+        return () => {stale = true;};
+    },[key,defaults.data,defaults.isFetching,defaults.isError,pay.loading,pay.details,attempt]);
+
+    const retry = failed || defaults.isError;
+    const ready = pdf?.key === key && !defaults.isFetching && !pay.loading;
     async function share(copy = false) {
         setFeedback('');
         setBusy(true);
         try {
-            if (!copy && navigator.share) {
-                await navigator.share({ title: voucher.voucher_type + ' voucher', text });
-            } else {
+            if (!copy && retry) {
+                if (defaults.isError) await defaults.refetch();
+                setAttempt(n=>n+1);
+            } else if (!copy && pdf && ready) {
+                if (!await shareVoucherPdf(pdf.doc,pdf.filename)) {
+                    await savePdf(pdf.doc,pdf.filename);
+                    setFeedback('PDF downloaded. Attach it in your chat.');
+                }
+            } else if (copy) {
                 await navigator.clipboard.writeText(text);
                 setFeedback('Voucher copied. Paste it in your chat.');
             }
         } catch (error) {
             if ((error as Error).name !== 'AbortError') {
-                setFeedback('Select and copy the details above to share.');
+                setFeedback(copy ? 'Select and copy the details above.' : 'Unable to share the PDF. Please try again.');
             }
         } finally {
             setBusy(false);
@@ -85,9 +130,9 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
                 </p>
             </div>
             <div className="flex gap-2">
-                <button type="button" disabled={busy} onClick={() => share()}
+                <button type="button" disabled={busy || (!retry && !ready)} onClick={() => share()}
                     className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 font-semibold text-white disabled:opacity-60">
-                    <Share2 size={18} /> Share voucher
+                    <Share2 size={18} /> {retry ? 'Retry PDF' : ready ? 'Share PDF' : 'Preparing PDF…'}
                 </button>
                 <button type="button" disabled={busy} aria-label="Copy voucher" onClick={() => share(true)}
                     className="rounded-xl border border-slate-300 px-4"><Copy size={18} /></button>

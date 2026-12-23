@@ -3,7 +3,7 @@ import WhatsAppDemo from './WhatsAppDemo';
 import { guideDirectory } from '../config/guideDirectory.mjs';
 import { useState } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Check, Download, Menu, Monitor, Smartphone, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Download, LayoutGrid, MessageCircle, PlayCircle, Tags, ListChecks, ArrowLeftRight, BookOpen, Settings2, Library, Wrench, Languages, HelpCircle, Headphones, Menu, Monitor, Smartphone, X } from 'lucide-react';
 import { APP_INFO } from '../config/appInfo';
 import { homepageFaqs, supportEmail } from '../config/searchPages.mjs';
 import SyncoraBrand from '../components/common/SyncoraBrand';
@@ -46,8 +46,31 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
             <a href="#top" className="landing-logo"><SyncoraBrand theme="light" subtitle="TALLY ON MOBILE" iconSize={36} wordmarkHeight={17} /></a>
             <div className="landing-nav-links"><a href="#features">Features</a><a href="#how-it-works">How it works</a><a href="/live-demo">Demo</a><a href="#whatsapp">WhatsApp</a><Link to="/pricing">Pricing</Link><Link to="/support">Support</Link></div>
             <div className="landing-nav-actions"><a href={APP_INFO.pcDownloadUrl} className="landing-button landing-button--small"><Download size={17}/> Download Connector</a><Link to="/login" className="landing-login">Sign in</Link></div>
-            <button type="button" className="landing-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20}/> : <Menu size={20}/>}</button>
-        </nav>{menuOpen && <div className="landing-mobile-menu"><a href="#features" onClick={() => setMenuOpen(false)}>Features</a><a href="#whatsapp" onClick={()=>setMenuOpen(false)}>WhatsApp</a><a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a><a href="/guides" onClick={() => setMenuOpen(false)}>Tally guides</a><a href="#faq" onClick={() => setMenuOpen(false)}>FAQs</a><Link to="/pricing" onClick={() => setMenuOpen(false)}>Pricing</Link><Link to="/guides/tallyprime-setup" onClick={() => setMenuOpen(false)}>Guides</Link><a href="/resources" onClick={() => setMenuOpen(false)}>Resources</a><a href="/live-demo">Live demo</a><a href="/tools">Free tools</a><a href="/hindi">हिंदी</a><Link to="/vs/livekeeping" onClick={() => setMenuOpen(false)}>Compare</Link><Link to="/support">Support</Link><a href={APP_INFO.pcDownloadUrl}>Download for Windows</a><Link to="/login">Sign in / Get started <ArrowRight size={15}/></Link></div>}</header>
+            <button type="button" className="landing-menu" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-controls={menuOpen ? "mobile-navigation" : undefined} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={20}/> : <Menu size={20}/>}</button>
+        </nav>
+        {menuOpen && <nav id="mobile-navigation" className="landing-mobile-menu" aria-label="Explore Syncora"
+            onClick={event => { if ((event.target as Element).closest('a')) setMenuOpen(false); }}>
+            <h2>Explore</h2>
+            <div>
+                <a href="#features"><LayoutGrid/>Features</a>
+                <a href="#how-it-works"><ListChecks/>How it works</a>
+                <a href="/live-demo"><PlayCircle/>Live demo</a>
+                <Link to="/pricing"><Tags/>Pricing</Link>
+                <a href="#whatsapp"><MessageCircle/>WhatsApp</a>
+                <Link to="/vs/livekeeping"><ArrowLeftRight/>Compare</Link>
+            </div>
+            <h2>Learn &amp; support</h2>
+            <div>
+                <a href="/guides"><BookOpen/>Tally guides</a>
+                <Link to="/guides/tallyprime-setup"><Settings2/>Setup guide</Link>
+                <a href="/resources"><Library/>Resources</a>
+                <a href="/tools"><Wrench/>Free tools</a>
+                <a href="#faq"><HelpCircle/>FAQs</a>
+                <Link to="/support"><Headphones/>Support</Link>
+                <a href="/hindi"><Languages/>हिंदी</a>
+            </div>
+            <a className="mobile-download" href={APP_INFO.pcDownloadUrl}><Download/>Download for Windows</a>
+        </nav>}</header>
         <main id="overview">
             <section className="sc-hero" aria-labelledby="sc-title">
                 <div className="landing-container sc-grid">

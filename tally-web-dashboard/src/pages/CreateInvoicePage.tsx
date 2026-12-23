@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import '../styles/MobileEntry.css';
 import {loadEntryMasters} from '../lib/voucherMasters.mjs';
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -73,6 +74,7 @@ export default function CreateInvoicePage() {
 }
 
 function InvoiceEntry() {
+    const queryClient = useQueryClient();
     const { selectedCompany, can } = useAuth() as any;
     const canCreateVoucher = typeof can === 'function' ? can('Vouchers:Create') : true;
     const navigate = useNavigate();
@@ -376,6 +378,7 @@ function InvoiceEntry() {
             );
             if (queueError) throw queueError;
 
+            void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
             setQueued(invoiceData);
         } catch (error) {
             console.error('Error saving invoice:', error);

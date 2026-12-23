@@ -76,11 +76,28 @@ body:has(.landing){margin:0}
   .landing-footer-top {flex-direction:column;gap:40px}
 }
 @media(max-width:960px){
-  .landing-nav-links,.landing-nav-actions {display:none}
+  .landing-nav-links {display:none}
+  .landing-nav-actions {margin-left:auto;margin-right:10px}
+  .landing-nav-actions a.landing-login {display:grid;place-items:center;min-height:42px;padding:0 17px;border-radius:22px;background:var(--blue);color:white;font-weight:600}
+  .landing-nav-actions a.landing-login:hover {background:#103ec1;color:white}
+  body:has(.landing-mobile-menu) {overflow:hidden}
   .landing-nav {height:66px}
   .landing-menu {display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#eff4ff}
-  .landing-mobile-menu {position:absolute;display:grid;top:100%;left:0;right:0;background:white;max-height:calc(100dvh - 66px);overflow:auto;padding:12px 5% 24px;box-shadow:none}
-  .landing-mobile-menu a {display:flex;align-items:center;gap:8px;padding:10px 0}
+  .landing-mobile-menu {position:absolute;top:100%;left:0;right:0;display:block;background:white;
+    max-height:calc(100vh - 67px);max-height:calc(100dvh - 67px);overflow-y:auto;overscroll-behavior:contain;
+    padding:0 5% calc(22px + env(safe-area-inset-bottom));box-shadow:0 20px 32px #0c1b391a,0 100vh 0 100vh #0c1b3933;clip-path:inset(0 0 -100vh)}
+  .landing-mobile-menu h2 {font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--body);padding:18px 0 10px}
+  .landing-mobile-menu div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px}
+  .landing-mobile-menu div:first-of-type {padding-bottom:14px;border-bottom:1px solid var(--edge)}
+  .landing-mobile-menu a {display:flex;align-items:center;gap:9px;padding:8px 4px;min-height:46px;font-size:14px;font-weight:550;border-radius:10px}
+  .landing-mobile-menu a svg {width:18px;height:18px;flex:none;color:var(--blue);stroke-width:1.8}
+  .landing-mobile-menu a:is(:hover,:active),.landing-mobile-menu a.mobile-download {background:#eff4ff;color:var(--blue)}
+  .landing-mobile-menu a.mobile-download {margin-top:14px;justify-content:center}
+  @media(max-width:350px){
+    .landing-nav-actions {margin-right:6px}
+    .landing-nav-actions a.landing-login {padding:0 12px}
+    .landing-mobile-menu a {gap:6px;font-size:13px}
+  }
   .sc-actions {gap:8px}
   .sc-actions a.landing-button {padding:0 11px;gap:6px}
   .sc-copy p {max-width:95%}

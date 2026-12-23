@@ -481,6 +481,7 @@ function EntryForm({userId}:{userId?:string}) {
             );
             if (error) throw error;
 
+            void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
             await queryClient.invalidateQueries(['vouchers-all']);
             setQueued(voucherData);
         } catch (err: any) {

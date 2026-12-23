@@ -132,6 +132,7 @@ if (args.listing) {
   const language = langs.includes('en-IN') ? 'en-IN' : langs.find((l) => l.startsWith('en')) || 'en-US';
   console.log(`listing language ${language} (existing: ${langs.join(',') || 'none'})`);
 
+  if (!L.imagesOnly) {
   await call(tok, 'PUT', `/applications/${PACKAGE}/edits/${edit.id}/listings/${language}`, {
     language,
     title: L.title,
@@ -140,6 +141,7 @@ if (args.listing) {
   });
   console.log(`text updated: "${L.title}"`);
 
+  }
   const putImage = async (imageType, file) => {
     const p = path.join(dir, file);
     if (!fs.existsSync(p)) fail(`image not found: ${p}`);

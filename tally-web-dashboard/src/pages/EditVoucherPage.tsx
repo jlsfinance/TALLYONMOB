@@ -578,6 +578,7 @@ export default function EditVoucherPage() {
                     .eq('id', voucher.id).eq('company_id', selectedCompany.id).eq('status', 'pending').select('id').single();
 
                 if (error) throw error;
+                void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
                 await queryClient.invalidateQueries(['vouchers-all']);
                 toast.success('Pending entry updated!');
             } else {
@@ -631,6 +632,7 @@ export default function EditVoucherPage() {
                 const { error } = await request;
                 if (error) throw error;
 
+                void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
                 await queryClient.invalidateQueries(['vouchers-all']);
                 toast.success('Edit queued. Connector will alter this voucher in Tally on next sync.');
             }
@@ -1351,14 +1353,15 @@ function savedShareData(saved: any, type: string): QueuedVoucher {
     const data = hydratePendingVoucher({ voucher_data: saved, transaction_type: type });
     const ledgerOnly = ['Contra', 'Journal'].includes(data.voucherType);
     return {
+        ...saved,
         voucher_type: data.voucherType,
         voucher_number: String(saved.voucher_number || saved.invoiceNumber || ''),
         voucher_date: data.voucherDate,
         party_name: ledgerOnly ? '' : data.partyName,
         grand_total: Number(saved.grand_total ?? saved.total ?? data.amount),
-        items: data.items,
+        items: saved.items?.length ? saved.items : data.items,
         ledger_entries: ledgerOnly ? data.accountingEntries.map(entry => ({
             ledger_name: entry.ledger_name, amount: entry.amount, type: entry.is_debit ? 'Dr' : 'Cr',
-        })) : [],
+        })) : saved.ledger_entries || [],
     };
 }

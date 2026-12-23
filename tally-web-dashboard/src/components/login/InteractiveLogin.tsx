@@ -118,35 +118,14 @@ export default function InteractiveLogin(props: Props) {
         <div className="il-stack">
             <div className="il-intro">
                 <div className="il-word"><img src="/syncora-mark.svg" width="36" height="36" alt=""/>Syncora<span>.</span></div>
-                <svg className="il-sky" viewBox="0 0 390 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-                    <defs>
-                        <linearGradient id="sky" x2="0" y2="1"><stop stopColor="#e6eaff"/><stop offset=".56" stopColor="#fae4d9"/><stop offset="1" stopColor="#ffbd92"/></linearGradient>
-                        <linearGradient id="water" x2="0" y2="1"><stop stopColor="#f8c8b3"/><stop offset="1" stopColor="#908deb"/></linearGradient>
-                    </defs>
-                    <path fill="url(#sky)" d="M0 0H390V190H0Z"/>
-                    <circle cx="288" cy="98" r="36" fill="#fff8d9"/>
-                    <path d="M0 84Q40 73 112 109T223 114Q270 86 325 108L390 70V150H0Z" fill="#cfafc5"/>
-                    <path d="M0 110L53 97L146 131Q187 116 241 127T390 92V151H0Z" fill="#978bc1"/>
-                    <path fill="url(#water)" d="M0 138H390V190H0Z"/>
-                    <path d="M258 141h54m-47 4h33m-18 5h33m-70 5h49m-13 5h35m-59 6h37" stroke="#ffe5c5" strokeWidth="2" strokeLinecap="round"/>
-                    <g fill="#534d92">
-                        <path d="M0 142V77H20V96H42V82H64V114H96V107H118V119H152V127H178V133H201V142ZM311 142V132H331V116H359V102H390V142Z"/>
-                        {[24,68,106,342,376].map((x,i)=><g key={x} transform={'translate('+x+' '+[83,99,108,112,96][i]+')'}>
-                            <path d="M-12 32V0H12V32ZM-15 0Q-14-8 0-14Q14-8 15 0Z"/><path d="M0-10v-10" stroke="#534d92" strokeWidth="2"/>
-                            <path fill="#ffd9b7" d="M-8 12V6Q-6 1-4 6V12ZM4 12V6Q6 1 8 6V12Z"/>
-                        </g>)}
-                    </g>
-                    <path fill="#262957" d="M0 112H32V123H76V132H107V140H143V148H176V154H204V161H227V190H0ZM314 166H345V153H368V136H390V190H314Z"/>
-                    <path d="M59 139h44m-18 8h53m-26 7h60m-39 7h67" stroke="#8981ce" strokeWidth="2"/>
-                    <path d="M210 76q5-2 10 3q2-6 8-7m-30 17q4-2 7 2q1-4 5-5m108-29q4-2 7 2q2-4 6-5" stroke="#373967" fill="none" strokeWidth="1.5" strokeLinecap="round"/>
-                </svg>
+
                 <LedgerArt/>
                 <p>Your Tally accounts, on your phone.</p>
             </div>
             <div className="il-content">
                 <div className="il-heading">
                     <h1>{props.recovering ? 'Reset password' : pending ? 'Enter your code' : challenge ? 'Verify on WhatsApp' : expanded ? 'Sign in with email' : 'Sign in to Syncora'}</h1>
-                    {!compact && <p>New number? Verification creates your account with a 90-day free trial.</p>}
+                    {!compact && <p>New accounts include a 90-day free trial.</p>}
                 </div>
                 <div className="il-methods">
                     {!pending && !challenge && <>

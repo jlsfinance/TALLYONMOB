@@ -163,39 +163,39 @@
     .il-stack:has(.il-methods > :not([hidden]) .wa-sling) {display:flex;max-width:480px;justify-content:flex-start}
 }
 
-.il-word img,.il-sky {display:none}
+.il-word img {display:none}
 @media(max-width:859px){
     .il[data-compact=false]:has(.wa-field) {
-        color-scheme:light;background:#fff;color:#181c3b;
-        & .il-stack {width:100%;padding:0;gap:0;justify-content:flex-start}
-        & .il-intro {position:relative;display:block;background:#e6eaff;padding-top:env(safe-area-inset-top)}
-        & .il-sky {display:block;width:100%;height:clamp(165px,29svh,300px)}
-        & :is(.il-art,.il-intro p,.il-word span,.il-switch svg:last-child,.wa-field svg) {display:none}
-        & .il-word {position:absolute;top:calc(22px + env(safe-area-inset-top));left:7%;display:flex;gap:9px;align-items:center;font-size:24px;letter-spacing:-1px}
-        & .il-word img {display:block}
-        & .il-content {position:relative;background:white;border:none;box-shadow:none;flex:1;border-radius:26px 26px 0 0;margin-top:-20px;padding:clamp(22px,4svh,38px) max(6.5%,calc((100% - 412px)/2)) max(18px,env(safe-area-inset-bottom));text-align:left}
-        & .il-heading h1 {font-size:clamp(25px,7vw,31px);letter-spacing:-.045em}
-        & :is(.il-heading p,.il-trial,footer) {color:#565d76;font-size:14px;line-height:1.5;text-wrap:pretty}
-        & .il-methods {margin-top:22px;gap:10px}
-        & .wa-login {gap:10px;margin:0}
-        & .wa-login .wa-field {background:#f8f9fe;border:1px solid #cfd4e4;border-radius:14px;color:#161933;gap:10px}
-        & .wa-login .wa-field:focus-within {border-color:#6558de;box-shadow:0 0 0 3px #6558de18}
-        & .wa-prefix {border-right:1px solid #ced3e2;padding-right:12px;opacity:1}
-        & .wa-field input::placeholder {color:#697087;opacity:1}
-        & .wa-field input:focus {outline:0}
-        & .wa-login .wa-submit {margin-top:6px;background:#087858;color:white;box-shadow:none;font:600 16px/1.35 Roboto,Arial,sans-serif;border-radius:14px;min-height:52px}
-        & .il-methods .il-switch {background:white;border:1px solid #dae0ef;color:#343659;min-height:48px;font-size:15px}
-        & :is(.il-switch small,footer a,.il-reload) {color:#4438aa}
-        & :is(.il-message,.wa-error) {color:#b3213e}
-        & .il-trial {display:none}
-        & footer {margin:24px auto 0;text-align:center;font-size:12px;max-width:100%}
-        @media(max-height:690px) {
-            & .il-sky {height:160px}
-            & .il-word {top:calc(13px + env(safe-area-inset-top));font-size:21px}
-            & .il-content {padding-block:18px}
-            & :is(footer,.il-methods) {margin-top:12px}
-        }
+        background:#fff;color:#171719;color-scheme:light;
+        font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+        & .il-stack {padding: max(24px,env(safe-area-inset-top)) 7% max(18px,env(safe-area-inset-bottom));gap:0}
+        & .il-intro {display:block;margin-top:auto}
+        & :is(.il-art,.il-intro p,.il-word span,.il-trial,.il-switch svg:last-child,.wa-field svg) {display:none}
+        & .il-word {font-size:0}
+        & .il-word img {display:block;width:68px;height:68px;margin:0 auto 22px}
+        & .il-content {display:flex;flex-direction:column;padding:0;background:none;box-shadow:none;border:0;flex:1}
+        & .il-heading h1 {font-size:clamp(26px,7vw,32px);letter-spacing:-.045em;font-weight:650}
+        & .il-heading p {color:#64646b;font-size:14px;line-height:1.5;margin-top:8px;text-wrap:balance}
+        & .il-methods {margin:34px auto auto;width:100%;max-width:360px;gap:12px}
+        & .wa-login {gap:12px;margin:0}
+        & .wa-login .wa-label {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+        & .wa-login .wa-field {background:#fafafa;border:1px solid #c9cad1;border-radius:14px;min-height:54px;gap:12px}
+        & .wa-login .wa-field:focus-within {border-color:#0673e2;box-shadow:0 0 0 3px #087bfa20}
+        & .wa-prefix {border-right:1px solid #d8d8de;padding-right:12px;font-weight:500;opacity:1}
+        & .wa-field input::placeholder {color:#6e7076;opacity:1}
+        & .wa-field input:focus {outline:none}
+        & .wa-login .wa-submit {background:#0767ce;color:white;box-shadow:none;font-family:inherit;font-size:16px;font-weight:600;min-height:52px;border-radius:14px}
+        & .il-methods .il-switch {background:transparent;border:none;color:#065fbf;min-height:46px;font-size:15px;font-weight:500;gap:8px}
+        & :is(.il-switch small,footer a,.il-reload) {color:#065fbf}
+        & :is(button,a):focus-visible {outline-color:#0876de}
+        & :is(.il-message,.wa-error) {color:#ad1534}
+        & footer {margin:36px auto 0;text-align:center;font-size:12px;color:#64646b;max-width:32ch}
         &[data-keyboard=true] .il-intro {display:none}
-        &[data-keyboard=true] .il-content {margin:0;padding-block:8px}
+        &[data-keyboard=true] .il-methods {margin-top:10px}
+    }
+    .il[data-compact=false]:has(.wa-field) .il-stack::before {content:"";flex:0 0 clamp(12px,15svh,160px)}
+    .il[data-keyboard=true]:has(.wa-field) .il-stack::before {display:none}
+    @media(max-height:590px){
+        .il[data-compact=false]:has(.wa-field) .il-stack::before {display:none}
     }
 }

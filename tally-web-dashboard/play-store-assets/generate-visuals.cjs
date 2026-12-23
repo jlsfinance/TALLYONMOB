@@ -1,17 +1,61 @@
-const sharp = require('C:/Users/Admin/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/sharp');
-const fs = require('fs');
-const path = require('path');
-const root = __dirname;
-const screens = [
-  { name: '01-dashboard', title: 'Your business,\nat a glance', subtitle: 'See your financial summary in one place', page: 'FINANCIAL SUMMARY', tabs: ['Sales', 'Receivables', 'Purchases', 'Payables', 'Debit notes', 'Credit notes'] },
-  { name: '02-vouchers', title: 'Vouchers,\nwithin reach', subtitle: 'Find your transactions when you need them', page: 'VOUCHERS', tabs: ['Sales', 'Receipt', 'Purchase', 'Payment'] },
-  { name: '03-ledgers', title: 'Stay close to\nyour parties', subtitle: 'View ledgers and track outstanding balances', page: 'PARTIES', tabs: ['All parties', 'Debtors', 'Creditors'] },
-  { name: '04-reports', title: 'Insights for\nbetter decisions', subtitle: 'Explore reports from your Tally data', page: 'REPORTS', tabs: ['Day Book', 'Ledger Report', 'Sales Overview', 'Stock Reports'] },
-];
-function screen(s, i) {
- const title=s.title.split('\n').map((line,n)=>`<text x="90" y="${205+n*90}" class="title">${line}</text>`).join('');
- const small=i===0? `<g>${s.tabs.map((v,j)=>{let x=285+(j%2)*255,y=730+Math.floor(j/2)*145;return `<rect x="${x}" y="${y}" width="248" height="138" fill="${j%3===0?'#ecf8f2':j%3===1?'#f1f8fa':'#fff8f4'}"/><text x="${x+20}" y="${y+45}" class="label">${v.toUpperCase()}</text><rect x="${x+20}" y="${y+70}" width="100" height="15" rx="7" fill="#c2d8d1"/>`}).join('')}</g>`:
- `<g>${s.tabs.map((v,j)=>{let y=746+j*115;return `<rect x="285" y="${y}" width="500" height="100" rx="16" fill="white" stroke="#e3eceb"/><rect x="304" y="${y+22}" width="54" height="54" rx="14" fill="#e2f5ee"/><text x="378" y="${y+43}" class="row">${v}</text><rect x="378" y="${y+59}" width="150" height="9" rx="4" fill="#e2eeea"/><path d="M752 ${y+38}l10 10-10 10" fill="none" stroke="#8daaa1" stroke-width="4"/>`}).join('')}</g>`;
- return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920"><defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0d263e"/><stop offset="1" stop-color="#13594d"/></linearGradient><style>.title{font:750 74px 'Segoe UI',Arial,sans-serif;fill:#fff;letter-spacing:-2px}.sub{font:400 30px 'Segoe UI',Arial,sans-serif;fill:#bddbd4}.label{font:700 17px 'Segoe UI',Arial,sans-serif;fill:#668d85}.row{font:700 23px 'Segoe UI',Arial,sans-serif;fill:#1c403a}</style></defs><rect width="1080" height="1920" fill="url(#bg)"/><circle cx="950" cy="180" r="260" fill="#55d1ae" opacity=".06"/><text x="90" y="83" style="font:800 24px 'Segoe UI',Arial,sans-serif;fill:#bceede;letter-spacing:6px">SYNCORA</text>${title}<text x="92" y="${s.title.includes('\n')?335:250}" class="sub">${s.subtitle}</text><rect x="242" y="450" width="596" height="1280" rx="75" fill="#091a20" stroke="#9fbbb3" stroke-width="4"/><rect x="260" y="470" width="560" height="1240" rx="58" fill="#f3f7f7"/><rect x="450" y="487" width="180" height="20" rx="10" fill="#091a20"/><rect x="260" y="530" width="560" height="125" fill="#0e3434"/><text x="292" y="608" style="font:700 29px 'Segoe UI',Arial,sans-serif;fill:white">${s.page}</text><rect x="285" y="681" width="190" height="14" rx="7" fill="#a6c5bc"/>${small}<rect x="260" y="1580" width="560" height="130" fill="#fff"/><g style="font:600 19px 'Segoe UI',Arial,sans-serif;fill:#698880"><text x="300" y="1654">Home</text><text x="415" y="1654">Vouchers</text><text x="570" y="1654">Parties</text><text x="690" y="1654">Reports</text></g><text x="540" y="1815" text-anchor="middle" style="font:500 22px 'Segoe UI',Arial,sans-serif;fill:#bcd8d1">Tally on Mobile</text></svg>`;
+const fs = require('node:fs');
+const path = require('node:path');
+const esbuild = require('esbuild');
+const root = path.resolve(__dirname,'..');
+process.chdir(root);
+const out = process.argv[2] || 'dist/store-preview';
+fs.mkdirSync(out,{recursive:true});
+const layout = fs.readFileSync('src/components/layout/AppLayout.tsx','utf8');
+const slice = (a,b)=>layout.slice(layout.indexOf(a),layout.indexOf(b,layout.indexOf(a)));
+const header = slice('<header className={`standard-mobile-header','</header>')+'</header>';
+const nav = (slice('<nav className="app-bottom-nav','</nav>')+'</nav>').replace(/const prefetchOnHover[^]*?return \(\s*<SafeLink/,'const prefetchOnHover=()=>{}; return (<SafeLink');
+const links = slice('const bottomNavItems','[homePath]);')+'[homePath]);';
+const entry = `
+import React,{useMemo} from 'react';
+import {createRoot} from 'react-dom/client';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {MemoryRouter,Link as SafeLink,useLocation} from 'react-router-dom';
+import {Menu,Plus,LayoutDashboard,FileText,Users,TrendingUp,BarChart3} from 'lucide-react';
+import Vouchers from './src/pages/VouchersPage';
+import Reports from './src/pages/ReportsPage';
+import DayBook from './src/pages/DayBookPage';
+import Parties from './src/pages/LedgersPage';
+import {useAuth} from './src/contexts/AuthContext';
+function App(){
+ const location=useLocation(),homePath='/dashboard',pendingOffline=0,{selectedCompany}=useAuth();
+ ${links}
+ const Page={'/vouchers':Vouchers,'/ledgers':Parties,'/reports':Reports,'/day-book':DayBook}[location.pathname];
+ return <div className="app-shell ledger-layout flex min-h-screen relative overflow-x-hidden bg-[var(--background)]"><main className="flex-1 min-w-0">
+ ${header}
+ <div className="app-content app-content-standard px-[2px] py-1 pb-24 md:pb-6"><Page/></div></main>${nav}</div>
 }
-(async()=>{for(let i=0;i<screens.length;i++){const s=screens[i];await sharp(Buffer.from(screen(s,i))).png().toFile(path.join(root,s.name+'.png'));console.log(s.name)}})().catch(e=>{console.error(e);process.exit(1)});
+createRoot(document.getElementById('app')).render(<MemoryRouter initialEntries={[window.location.hash.slice(1)]}><QueryClientProvider client={new QueryClient()}><App/></QueryClientProvider></MemoryRouter>);
+`;
+// The capture bundle uses offline example rows. Never open a real account to make store art.
+const fixtures = `
+const names=['Orchid Paper Co.','Maple Stationery','Cedar Books','Indigo Prints','Sunrise Supplies','Birch Traders','Amber Office','Lakeview Stores','Evergreen Paper','Lotus Packaging'];
+const today = new Date().toLocaleDateString('sv-SE');
+const amounts=[18250,12000,9400,8350,7200,6500,5350,4210,3300,1750];
+const vouchers=names.map((party_name,i)=>({id:'v'+i,party_name,voucher_number:'10'+i,voucher_type:['Sales','Receipt','Purchase','Payment'][i%4],total_amount:amounts[i],grand_total:amounts[i],voucher_date:today,created_at:today+'T1'+(9-i)+':00:00Z'}));
+const ledgers=names.map((name,i)=>({id:'l'+i,master_id:i+1,name,parent:i%3?'Sundry Creditors':'Sundry Debtors',parent_group:i%3?'Sundry Creditors':'Sundry Debtors',current_balance:amounts[i]*(i%3?-1:1),closing_balance:amounts[i]*(i%3?-1:1)}));
+const rows={vouchers,ledgers,pending_transactions:location.hash==='#/vouchers'?[{id:'q1',status:'pending',transaction_type:'Sales',created_at:today,voucher_data:{party_name:'Pine Books',grand_total:2400,voucher_date:today}}]:[]};
+export const supabase={from:t=>{const data=rows[t]||[];const q=new Proxy({},{get:(_,k)=>k==='then'?cb=>cb({data,count:data.length,error:null}):()=>q});return q}};
+const auth={selectedCompany:{id:'demo',name:'Sample Books'},user:{id:'preview'},can:()=>true};
+export const useAuth=()=>auth;
+const y=new Date().getFullYear()-(new Date().getMonth()<3?1:0);
+export const getFYDates=()=>({from:y+'-04-01',to:(y+1)+'-03-31'});
+export const useFY=()=>({selectedFY:'FY '+y+'-'+String(y+1).slice(-2),fyDates:getFYDates()});
+export const pendingTransactionApi={},voucherApi={},ledgerApi={};
+`;
+esbuild.build({stdin:{contents:entry,resolveDir:root,loader:'tsx'},outfile:path.join(out,'app.js'),bundle:true,jsx:'automatic',minify:true,define:{'import.meta.env':'{}','process.env.NODE_ENV':'"production"'},plugins:[{name:'offline',setup(b){
+ b.onResolve({filter:/\/(contexts\/(AuthContext|FYContext)|lib\/(supabase|insforge))$/},()=>({path:'fixtures',namespace:'demo'}));
+ b.onLoad({filter:/.*/,namespace:'demo'},()=>({contents:fixtures}));
+}}]}).then(()=>{
+ const dir='dist/assets',css=fs.readdirSync(dir).find(n=>/^index-.*css$/.test(n));
+ fs.copyFileSync(path.join(dir,css),path.join(out,'index.css'));
+ const html='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="index.css"><link rel="stylesheet" href="app.css"><style>::-webkit-scrollbar{display:none} *{animation-duration:0s!important;animation-delay:0s!important;transition:none!important} [style*="opacity: 0"]{opacity:1!important;transform:none!important}</style><div id="app"></div><script>window.onerror=m=>document.body.innerText=m</script><script src="app.js"></script>';
+ fs.writeFileSync(path.join(out,'screen.html'),html);
+ for(const route of ['vouchers','ledgers','reports','day-book']) fs.writeFileSync(path.join(out,route+'.html'),'<!doctype html><body style="margin:0;overflow:hidden"><iframe style="border:0;transform-origin:top left;transform:scale(3)" width="360" height="640" src="screen.html#/'+route+'"></iframe>');
+ const icon=fs.readFileSync('public/app_icon.svg','utf8').replace('clip-path="url(#syncoraSquircle)"','').replace(/<rect x="25".*\/>/,'').replaceAll('="1024"','="512"');
+ fs.writeFileSync(path.join(out,'icon.html'),'<!doctype html><body style="margin:0;overflow:hidden">'+icon);
+});

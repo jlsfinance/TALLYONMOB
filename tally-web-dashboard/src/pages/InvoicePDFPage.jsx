@@ -1,3 +1,4 @@
+import {shareVoucherPdf} from '../lib/shareVoucherPdf.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import {useCompanyPayments} from '../hooks/useCompanyPayments';
 import {PaymentQr} from '../components/shared/PaymentQr';
@@ -14,9 +15,9 @@ import { useAuth } from '../contexts/AuthContext';
 import { queryClient } from '../lib/queryClient';
 import { invoiceScope, readInvoiceLines, invoiceStockLookup, invoiceItemName } from '../lib/invoiceLoading.mjs';
 import { supabase } from '../lib/insforge';
-import { createInvoicePdf } from '../lib/invoicePdfDocument.mjs';
+import { buildVoucherPdf, pdfColumns } from '../lib/buildVoucherPdf.mjs';
 import { useQuery } from '@tanstack/react-query';
-import {renderPersonalInvoice} from '../lib/personalInvoice.mjs';
+
 import {savePdf} from '../lib/savePdf';
 import { HeaderPortal } from '../components/layout/HeaderPortal';
 import { shareVoucherOnWhatsApp, formatFullWhatsAppMessage } from '../lib/whatsappInvoice';
@@ -31,11 +32,11 @@ import {
 } from 'lucide-react';
 import '../styles/Material3.css';
 import './InvoicePreview.css';
-import { VoucherNotes, InvoiceStyledDocument, renderStyledInvoicePDF, addSyncoraPDFFooter } from './InvoiceStyledDocument';
+import { VoucherNotes, InvoiceStyledDocument, renderStyledInvoicePDF } from './InvoiceStyledDocument';
 import { extractVoucherExtendedDetails, buildInvoiceMetaPairs, extractItemMeta, formatItemSubLine, formatShortDate } from '../lib/tallyDetails.mjs';
 import { generateQrDataUrl, useQrDataUrl } from '../lib/qrCodeDataUrl';
 import { numberToWords } from '../lib/amountInWords.mjs';
-import { renderAccountingVoucher, voucherSummary } from '../lib/accountingVoucher.mjs';
+import { voucherSummary } from '../lib/accountingVoucher.mjs';
 import { classifyVoucherDocument, getInvoiceTheme } from '../lib/invoiceThemes.mjs';
 
 const toNumber = (value) => {
@@ -672,22 +673,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     const columnVisibility = useMemo(() => {
         if (!items || !invoice) return {};
 
-        const hasHSN = items.some(i => resolveHsn(i.hsn_code));
-        const hasGST = !hidden.includes('gst') && items.some(i => Number(i.gst_rate) > 0);
-        const hasCess = items.some(i => Number(i.cess_rate ?? i.raw_data?.cess_rate ?? 0) > 0) || Number(invoice?.cess_amount) > 0;
-        const hasDiscount = items.some(i => absNumber(i.discount_percent) > 0 || absNumber(i.discount) > 0);
-        const hasUnit = items.some(i => i.unit && i.unit.trim() !== '');
-        const hasRate = items.some(i => Number(i.rate) > 0);
-        const hasQty = items.some(i => Number(i.quantity) > 0);
-        const isIGST = Number(invoice?.igst_amount) > 0;
-        const hasCGST = Number(invoice?.cgst_amount) > 0;
-        const hasSGST = Number(invoice?.sgst_amount) > 0;
-        const hasRoundOff = Math.abs(Number(invoice?.round_off)) > 0.001;
-
-        // Critical Fix: Use companyInfo instead of invoice.selectedCompany
-        const hasBankDetails = !!(companyInfo?.bank_name || companyInfo?.bank_account);
-
-        return { hasHSN, hasGST, hasCess, hasDiscount, hasUnit, hasRate, hasQty, isIGST, hasCGST, hasSGST, hasRoundOff, hasBankDetails };
+        return pdfColumns(items, invoice, companyInfo, hidden);
     }, [items, invoice, companyInfo, hidden]);
 
     const hsnSummary = useMemo(() => columnVisibility.hasGST
@@ -731,20 +717,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     gstRate: Number(i.gst_rate) || 0, hsnCode: i.hsn_code || '', discount: Number(i.discount_percent || i.discount) || 0 }))
             }, { ...sharePayment, name: companyInfo?.name || selectedCompany?.name, gstin: companyInfo?.gstin || selectedCompany?.gstin,
                 phone: companyInfo?.phone || companyInfo?.phone_number || selectedCompany?.phone });
-            if (Capacitor.getPlatform() === 'android') {
-                const [{ Filesystem, Directory }, { Share }] = await Promise.all([import('@capacitor/filesystem'), import('@capacitor/share')]);
-                const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-                const data = doc.output('datauristring').split(',')[1];
-                if (!data) throw new Error('Could not prepare invoice PDF');
-                const file = await Filesystem.writeFile({ path: `invoice-share/${safeName}`, data, directory: Directory.Cache, recursive: true });
-                await Share.share({ title: filename, text: message, files: [file.uri], dialogTitle: 'Share invoice PDF' });
-                return;
-            }
-            const file = new File([doc.output('blob')], filename, { type: 'application/pdf' });
-            if (navigator.share && navigator.canShare?.({ files: [file] })) {
-                await navigator.share({ files: [file], title: filename, text: message });
-                return;
-            }
+            if (await shareVoucherPdf(doc,filename,message)) return;
         }
         const url = await savePdf(doc, filename);
         if (url) {
@@ -754,20 +727,8 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
         } else toast.success('PDF saved to Downloads');
     };
 
-    const buildDocument = async () => {
-        const doc = createInvoicePdf();
-        const options = {invoice,company:companyInfo,items,visibility:columnVisibility,hsnSummary,hidden,
-            qr:generateQrDataUrl,upiId,formatDate,numberToWords,theme:activeTemplate,themeId:template};
-        if (classifyVoucherDocument(invoice,items).isAccountingVoucher) {
-            renderAccountingVoucher(doc,{...options,ledgerEntries:ledgerLineEntries});
-        } else if (template === 'classic') {
-            await renderPersonalInvoice(doc,options);
-        } else {
-            await renderStyledInvoicePDF(doc,{...options,ledgerEntries:ledgerLineEntries.filter(l => l.ledger_name && Math.abs(Number(l.amount)) > 0)});
-        }
-        if (!hidden.includes('footer')) addSyncoraPDFFooter(doc);
-        return doc;
-    };
+    const buildDocument = () => buildVoucherPdf({invoice, companyInfo, items, ledgerLineEntries, columnVisibility,
+        hsnSummary, hidden, generateQrDataUrl, upiId, formatDate, activeTemplate, template, renderStyledInvoicePDF});
     const [exporting,setExporting] = useState(false);
     const generatePDF = async (action) => {
         if (settingsBusy || loading || loadFailed || exporting) return;

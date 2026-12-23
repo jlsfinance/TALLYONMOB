@@ -1,7 +1,8 @@
+import { mergeVoucherQueue } from '../lib/voucherQueue.mjs';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase, pendingTransactionApi } from '../lib/insforge';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
@@ -129,7 +130,7 @@ export default function VouchersPage() {
     }, [selectedFy]);
 
     // ── LOAD ALL VOUCHERS ONCE FOR THE FY ──
-    const { data: rawVouchers = [], isLoading } = useQuery(
+    const { data: synced, isLoading: loadingHistory } = useQuery(
         ['vouchers-all', selectedCompany?.id, selectedFy],
         async () => {
             const companyId = selectedCompany?.id;
@@ -161,96 +162,38 @@ export default function VouchersPage() {
                 if (batch.length < 1000) break;
             }
 
-            const mappedSynced = rows.map((v: any) => ({
-                ...v,
-                total_amount: Number(v.total_amount ?? v.grand_total ?? 0),
-                sync_status: 'synced',
-            }));
-            const syncedById = new Map(mappedSynced.map((v: any) => [String(v.id), v]));
-
-            const { data: pendingRows, error: pendingError } = await supabase
-                .from('pending_transactions')
-                .select('id, transaction_type, status, voucher_data, created_at, error_message')
-                .eq('company_id', companyId)
-                .in('status', ['pending', 'processing', 'failed'])
-                .order('created_at', { ascending: false });
-            if (pendingError) {
-                console.warn('[VouchersPage] failed loading pending_transactions', pendingError);
-            }
-
-            const NON_VOUCHER_TX_TYPES = new Set([
-                'LEDGER_CREATE', 'PARTY_CREATE', 'LEDGER_ALTER', 'LEDGER_UPDATE',
-                'PARTY_PHONE_UPDATE', 'LEDGER_PHONE_UPDATE',
-                'STOCK_ITEM_CREATE', 'ITEM_CREATE', 'STOCK_ITEM_ALTER', 'STOCK_ITEM_UPDATE',
-                'VOUCHER_DELETE',
-            ]);
-            const pendingCreates: any[] = [];
-            const seenEditTargets = new Set<string>();
-            for (const p of (pendingRows || [])) {
-                const rawTxType = String(p.transaction_type || '').toUpperCase();
-                if (NON_VOUCHER_TX_TYPES.has(rawTxType)) continue;
-                const vData = (p.voucher_data && typeof p.voucher_data === 'object') ? p.voucher_data : {};
-                if (vData.master_type) continue;
-                const derivedStatus = p.status === 'failed' ? 'failed' : 'pending';
-                if (p.transaction_type === 'VOUCHER_EDIT') {
-                    const targetId = String(vData.voucherId || vData.voucher_id || '');
-                    if (!targetId || seenEditTargets.has(targetId)) continue;
-                    seenEditTargets.add(targetId);
-                    const target = syncedById.get(targetId);
-                    if (target) {
-                        target.sync_status = derivedStatus;
-                        target.pending_status = p.status;
-                        target.has_pending_edit = true;
-                        target.error_message = p.error_message || target.error_message;
-                        if (vData.voucherNumber || vData.voucher_number) {
-                            target.voucher_number = vData.voucherNumber || vData.voucher_number;
-                        }
-                        if (vData.date || vData.voucher_date) {
-                            target.voucher_date = String(vData.date || vData.voucher_date).slice(0, 10);
-                        }
-                        if (vData.customerName || vData.party_name || vData.partyName) {
-                            target.party_name = vData.customerName || vData.party_name || vData.partyName;
-                        }
-                        const editedTotal = vData.grandTotal ?? vData.total_amount ?? vData.total ?? vData.amount;
-                        if (editedTotal !== undefined && editedTotal !== null && editedTotal !== '') {
-                            target.total_amount = Number(editedTotal) || 0;
-                        }
-                        if (vData.narration !== undefined) {
-                            target.narration = vData.narration;
-                        }
-                    }
-                    continue;
-                }
-
-                const vType = p.transaction_type || vData.voucherType || vData.voucher_type || 'Sales';
-                const vDate = String(vData.voucher_date || vData.date || p.created_at || '').slice(0, 10);
-                if (vDate && (vDate < start || vDate > end)) continue;
-                pendingCreates.push({
-                    id: p.id,
-                    voucher_number: vData.voucher_number || vData.voucherNumber || vData.invoiceNumber || 'PENDING',
-                    party_name: vData.party_name || vData.customerName || vData.partyName || (['Journal', 'Contra'].includes(vType) ? vType : 'Party'),
-                    voucher_type: vType,
-                    voucher_date: vDate || start,
-                    total_amount: Number(vData.grand_total ?? vData.grandTotal ?? vData.total_amount ?? vData.total ?? vData.amount ?? 0),
-                    narration: vData.narration || '',
-                    created_at: p.created_at,
-                    sync_status: derivedStatus,
-                    pending_status: p.status,
-                    error_message: p.error_message,
-                    is_pending_create: true,
-                });
-            }
-
-            const combined = [...pendingCreates, ...mappedSynced];
-            combined.sort((a: any, b: any) => {
-                const dateCmp = String(b.voucher_date || '').localeCompare(String(a.voucher_date || ''));
-                if (dateCmp !== 0) return dateCmp;
-                return String(b.created_at || b.id || '').localeCompare(String(a.created_at || a.id || ''));
-            });
-            return combined;
+            return rows;
         },
         { enabled: !!selectedCompany?.id && !!selectedFy, staleTime: 60 * 1000, refetchInterval: 60 * 1000, refetchOnWindowFocus: true }
     );
+
+    // Fetch the queue independently, even when the dashboard prefetched the FY.
+    const queryClient = useQueryClient();
+    const queue = useQuery(
+        ['voucher-queue', selectedCompany?.id],
+        async () => {
+            const { data, error } = await supabase.from('pending_transactions')
+                .select('id, transaction_type, status, voucher_data, created_at, error_message')
+                .eq('company_id', selectedCompany.id)
+                .in('status', ['pending', 'processing', 'failed'])
+                .order('created_at', { ascending: false });
+            if (error) throw error;
+            const previous = queryClient.getQueryData<any[]>(['voucher-queue', selectedCompany.id]);
+            if (previous?.length) {
+                const ids = new Set((data || []).map(row => row.id));
+                if (previous.some(row => !ids.has(row.id))) {
+                    void queryClient.invalidateQueries({queryKey:['vouchers-all', selectedCompany.id]}, {cancelRefetch:false});
+                }
+            }
+            return data || [];
+        },
+        { enabled: !!selectedCompany?.id && !!selectedFy, staleTime: 0, refetchOnMount: 'always',
+          refetchOnWindowFocus: true, refetchInterval: 15000, retry: 1 }
+    );
+    const rawVouchers = useMemo<any[]>(() => selectedFy
+        ? mergeVoucherQueue(synced || [], queue.data || [], getFyRange(selectedFy)) : [],
+        [synced, queue.data, selectedFy]);
+    const isLoading = !rawVouchers.length && (loadingHistory || queue.isLoading);
 
     // ── Compute month aggregates ──
     const monthAggs = useMemo(() => {
@@ -477,15 +420,15 @@ export default function VouchersPage() {
 
             <HeaderPortal type="filters">
                 <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-wider whitespace-nowrap">{selectedFy}</span>
+                    <span className="hidden md:inline text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-wider whitespace-nowrap">{selectedFy}</span>
                     {canCreateVoucher && (
                         <button
                             type="button"
-                            onClick={() => navigate('/create-voucher')}
+                            aria-label="New voucher" onClick={() => navigate('/create-voucher')}
                             className="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--primary)] text-white rounded-lg text-[10px] font-bold uppercase tracking-wider hover:opacity-90 transition-opacity whitespace-nowrap"
                         >
                             <Plus size={12} />
-                            New Voucher
+                            New<span className="hidden sm:inline"> Voucher</span>
                         </button>
                     )}
                     {canExportReport && (
@@ -670,6 +613,8 @@ export default function VouchersPage() {
 
             {/* ── VOUCHER LIST ── */}
             <div className="px-[2px]">
+                {queue.isError && <button type="button" className="py-2 text-sm text-amber-700" onClick={() => queue.refetch()}>Queue unavailable · Retry</button>}
+                {loadingHistory && rawVouchers.length > 0 && <p role="status" className="pb-2 text-xs text-[var(--text-muted)]">Loading synced vouchers…</p>}
                 {isLoading ? (
                     <SkeletonTable rows={10} cols={3} />
                 ) : filteredVouchers.length === 0 ? (
