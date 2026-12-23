@@ -276,3 +276,61 @@ body:has(.sc-voice-dialog[open]) {overflow:hidden}
 @media(max-width:1100px){.landing-nav-actions>a.landing-button:first-child{display:none}}
 @media(max-width:960px){.landing .sc-actions a.sc-get-connector{width:100%}}
 @media(max-width:760px){.sc-actions{max-width:430px;margin-inline:auto}.sc-actions a.sc-secondary{width:100%}.sc-note{flex-wrap:wrap}}
+
+/* Tally to WhatsApp walkthrough */
+.wa-demo {border-top:1px solid var(--edge)}
+.wa-grid {display:grid;grid-template-columns: 42% 54%;gap:4%;align-items:center}
+.wa-steps {display:grid;gap:8px}
+.wa-steps button {display:flex;gap:18px;text-align:left;padding:20px;border-radius:18px;border:1px solid transparent}
+.wa-steps button[aria-pressed=true] {background:#eff9f6;border-color:#b9e5d8}
+.wa-steps b {color:#047458;font-size:14px;font-variant-numeric:tabular-nums;padding-top:4px}
+.wa-steps strong {font-size:19px;letter-spacing:-.025em}
+.wa-steps span span {display:block;color:var(--body);font-size:15px;margin-top:5px}
+.wa-stage {position:relative;background:radial-gradient(ellipse at 85% 110%,#126054,transparent 70%),#092439;color:white;border-radius:26px;padding:20px 26px;display:grid;grid-template-rows:auto 1fr auto;min-height:484px;overflow:hidden;isolation:isolate}
+.wa-stage:before {content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(#fff2 1px,transparent 1px) 0 0/19px 19px}
+.wa-controls,.wa-controls span,.wa-head,.wa-doc,.wa-line {display:flex;align-items:center;gap:10px}
+.wa-controls {justify-content:space-between;font-size:13px;color:#d1eee8}
+.wa-controls i {background:#70efbf;width:7px;height:7px;border-radius:50%}
+.wa-controls button {display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff61;background:#153b4b}
+.wa-scene {width:min(100%,400px);align-self:center;margin:16px auto;background:#fff;color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 12px 36px #031a3040;animation:wa-enter .48s ease-out both}
+.wa-head {background:#096758;padding:16px 20px;color:#fff;font-size:15px;font-weight:650}
+.wa-head svg,.wa-line svg {width:20px;height:20px;flex:none}
+.wa-count {padding:12px 20px;font-weight:600;color:#3d5672;background:#f1f6fa;font-size:14px}
+.wa-line {margin:0 20px;padding:9px 0;font-size:15px;font-weight:600;animation:wa-enter .42s both}
+.wa-line+.wa-line {border-top:1px solid #e6edf4}
+.wa-line em {display:block;color:#516781;font:400 13px/1.4 Inter,sans-serif}
+.wa-line b {margin-left:auto;font-size:14px}
+.wa-line .wa-error {color:#a72a21;font-size:12px}
+.wa-bubble {padding:20px;display:grid;gap:12px;font-size:16px;line-height:1.55;background:#effcf5}
+.wa-bubble>* {animation:wa-enter .5s .65s both}
+.wa-bubble .wa-doc {animation:wa-file .85s both;transform-origin:top left;padding:14px;border-radius:12px;background:white;color:#13443c;font-weight:650;font-size:15px}
+.wa-doc svg {color:#c84238}
+.wa-footer {text-align:center;font-size:14px;color:#c9fff0;animation:wa-enter .45s 1.1s both}
+.wa-demo .wa-note {font-size:13px;margin-top:18px}
+@keyframes wa-enter {from {opacity:0;transform:translateY(14px)}}
+@keyframes wa-file {from {opacity:0;transform:translate(30px,60px) scale(.65) rotate(-6deg)} 70% {transform:scale(1.03)}}
+@media(max-width:850px){
+ .wa-grid {grid-template-columns:minmax(0,1fr);gap:20px}
+ .wa-steps {grid-template-columns:repeat(3,1fr);gap:6px}
+ .wa-steps button {display:block;padding:10px;font-size:13px;line-height:1.4;border-radius:12px;border-color:var(--edge)}
+ .wa-steps b {display:block;margin-bottom:4px}
+ .wa-steps strong {font-size:14px}
+ .wa-steps span span {display:none}
+ .wa-stage {padding:14px;min-height:472px}
+ .wa-line {margin:0 12px;font-size:14px;gap:6px}
+ .wa-head,.wa-count {padding:12px;font-size:13px}
+ .wa-bubble {padding:14px;font-size:15px}
+}
+@media(prefers-reduced-motion:reduce){.wa-stage * {animation:none!important}}
+.wa-caption {display:none}
+.wa-route {position:absolute;top:28px;left:50%;transform:translateX(-50%);display:flex;align-items:center;color:#a4f3d7;gap:10px}
+.wa-route svg {width:19px;height:19px}
+.wa-route span {position:relative;width:110px;height:1px;border-top:2px dotted #71bead}
+.wa-route span svg {position:absolute;top:-13px;width:25px;height:25px;padding:4px;border-radius:6px;background:#e6fff7;color:#086755;animation:wa-transfer 3s ease-in-out infinite}
+.wa-progress {position:absolute;bottom:0;left:0;height:4px;width:100%;background:#55e8bb;transform-origin:left;animation:wa-progress linear both}
+.wa-stage[data-moving=false] .wa-progress {display:none}
+.wa-stage[data-moving=false] .wa-route span svg {animation-play-state:paused}
+@keyframes wa-transfer {0%{left:0;opacity:0;transform:scale(.65) rotate(-12deg)}20%,75%{opacity:1;transform:scale(1)}95%,100%{left:calc(100% - 25px);opacity:0;transform:scale(.75) rotate(8deg)}}
+@keyframes wa-progress {from{transform:scaleX(0)}}
+@media(max-width:850px){.wa-route {top:24px;left:56%;gap:5px}.wa-route span{width:54px}.wa-demo .wa-caption{display:block;font-size:15px;margin-top:16px}}
+@media(max-width:360px){.wa-route span{width:34px}.wa-route{left:57%}}

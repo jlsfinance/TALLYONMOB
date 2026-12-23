@@ -70,8 +70,8 @@ export const searchPages = {
     "Syncora Tally mobile app price: ₹159/month, ₹599/6 months, ₹999/year + GST per account. Start with a 90-day free trial, no card needed. TallyPrime & ERP 9 on mobile and web.",
   ],
   '/guides/tally-whatsapp-automation': [
-    'Tally WhatsApp Automation & Auto Bill PDFs | Syncora',
-    'Automatically send Sales, Receipt, Payment & Credit Note PDFs on WhatsApp from TallyPrime & ERP 9 plus daily 8 PM business summaries with Syncora.',
+    'Tally to WhatsApp Automation | Send Invoice PDFs with Syncora',
+    'Send invoices, receipts, payments and credit notes from Tally to WhatsApp automatically. See a sample party message, unsent PDFs and your sync summary.',
   ],
   '/guides/tally-reports-on-mobile': [
     'Tally P&L, Balance Sheet & Trial Balance on Mobile',
@@ -161,8 +161,8 @@ export const homepageFaqs = [
     answer: 'No. Viewing synced reports and ledgers does not edit Tally. Separate actions, such as sending a voucher or updating a party phone number, can write back through the Windows connector. Check the company and voucher reference before approving a change to the original books.',
   },
   {
-    question: 'Can Syncora send automatic WhatsApp bill PDFs and daily reports?',
-    answer: 'Yes. Configure WhatsApp delivery in the Windows connector to send voucher PDFs to selected recipients and daily business summaries to the owner. Start with a test invoice for your own number. Check the company, document type and destination before enabling delivery to customers.',
+    question: 'Can I send bills from Tally to WhatsApp automatically?',
+    answer: 'Yes. Link WhatsApp in the Syncora Windows connector, select voucher types and enable party sending. Customers receive their PDFs automatically when new vouchers sync. You receive a summary with party names and voucher numbers, plus copies of the PDFs that could not be sent.',
   },
   {
     question: 'Does Syncora support Tally data stored on a USB pen drive?',
@@ -310,8 +310,12 @@ export const pageFaqs = {
   ],
   '/guides/tally-whatsapp-automation': [
     {
-      question: 'Which Tally vouchers trigger automatic WhatsApp PDFs in Syncora?',
-      answer: 'Syncora Connector can automatically send formatted invoice and receipt PDFs on WhatsApp for enabled sales, receipt, payment and credit note entries. Check the owner and party settings separately. Verify the recipient number before enabling delivery for a party with confidential invoices.',
+      question: 'Which Tally vouchers can I send to WhatsApp?',
+      answer: 'The default types are Sales, Receipt, Payment and Credit Note. Edit the voucher types in the Windows connector and verify the mobile number on each party ledger before sending. Try a sample voucher with a number you control before enabling automatic messages for your customers.',
+    },
+    {
+      question: 'How do I know which WhatsApp messages were sent?',
+      answer: 'With party sending enabled, Syncora lists the party name, voucher type, number and send status after sync. A tick means WhatsApp accepted the message. Delivery to the phone and read receipts are not tracked. You also receive copies of unsent vouchers so you can follow up.',
     },
     {
       question: 'Do I need WhatsApp Business API approval to use Syncora WhatsApp alerts?',
@@ -366,7 +370,7 @@ const softwareAppNode = {
   featureList: [
     'TallyPrime and Tally.ERP 9 sync via the Windows connector',
     'Period-accurate Trial Balance, Profit & Loss, Balance Sheet, and full-range Day Book',
-    'Automatic WhatsApp bill PDFs and daily 8 PM business summaries',
+    'Tally to WhatsApp voucher PDFs and itemized send summaries',
     'Party ledgers, receivables/payables aging, stock summary, and USB data path tracking',
   ],
   offers: [

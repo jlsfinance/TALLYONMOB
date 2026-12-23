@@ -280,7 +280,7 @@ const guides: Record<string, GuideEntry> = {
       { title: 'Where does my data come from?', text: 'Syncora Connector runs on the Windows PC that can reach TallyPrime or Tally.ERP 9. The connector syncs the selected company over read-only XML/ODBC to your Syncora account. Sign in on Android or in a web browser and open that company.' },
       { title: 'What can I check on my phone?', text: 'Open Day Book for multi-date vouchers, Parties for customer or supplier ledgers and aging, Stock for item summaries, and financial statements including Trial Balance, period-accurate Profit & Loss, and Balance Sheet.' },
       { title: 'Do I need TallyPrime on my phone?', text: 'The phone uses synced data through Syncora. TallyPrime and the Windows connector are needed on the accounting side to send new changes. Check the last successful sync to see how recent the dashboard data is.' },
-      { title: 'Automatic WhatsApp bill PDFs and daily summary', text: 'When Sales, Receipt, Payment, or Credit Note vouchers sync, Syncora Connector can automatically send voucher PDFs on WhatsApp and deliver an 8 PM daily closing summary.' },
+      { title: 'Tally to WhatsApp automation', text: 'Send new vouchers as WhatsApp PDFs. With party sending enabled, you receive a summary by party and voucher number plus copies of unsent PDFs.' },
       { title: 'Which Tally versions are supported?', text: 'Syncora reads companies from TallyPrime and Tally.ERP 9 through the Windows connector, including local folders, LAN setups, and USB pen-drive data paths.' },
       { title: 'Can I send an entry back to Tally?', text: 'Viewing a report leaves your books unchanged. Sending a voucher or changing a party phone number can update Tally through the connector. Check the company and party first. Verify the entry in Tally before submitting it again.' },
       { title: 'What Syncora does not do', text: 'Syncora does not replace Tally and stays read-only against your local books by default. Statutory filing, GST portal uploads, and primary accounting entry remain in Tally.' },
@@ -310,13 +310,23 @@ const guides: Record<string, GuideEntry> = {
     ],
   },
   '/guides/tally-whatsapp-automation': {
-    title: "How do I send Tally invoice PDFs automatically on WhatsApp?",
-    description: "Pair WhatsApp in the Syncora Windows connector, choose the voucher types and check the destination numbers. Send a sample invoice to a number you control before enabling automatic delivery. We recommend reviewing individual bills manually when different branches of a customer share a ledger.",
+    title: "Tally to WhatsApp automation for invoices and receipts",
+    description: "Send new voucher PDFs from TallyPrime or Tally.ERP 9 to the mobile number in each party ledger. Syncora gives you a WhatsApp summary showing which messages went out and which need attention. You also get a copy of each unsent PDF so you can follow up.",
+    table: {
+      caption: 'Example owner summary · 3 sent, 1 unsent',
+      headers: ['Party', 'Voucher', 'WhatsApp status'],
+      rows: [
+        ['Sharma Store', 'Sales #101', '✅ Sent'],
+        ['Gupta Agency', 'Receipt #42', '✅ Sent'],
+        ['Verma Traders', 'Payment #18', '❌ No mobile number'],
+        ['Jain Brothers', 'Credit Note #7', '✅ Sent'],
+      ],
+    },
     sections: [
-      { title: 'Choose which PDFs to send', text: 'In the Windows connector, check the WhatsApp connection, enabled voucher types and recipients. An owner copy goes to the linked number. For customer delivery, enable party sending and verify the mobile number on the matching ledger.' },
-      { title: 'Daily 8 PM closing business summary', text: 'When scheduled, owners receive an automated evening WhatsApp digest covering day sales, receipts collected, purchases, payments made, cash/bank snapshot, and key outstandings without opening a laptop.' },
-      { title: 'Simple QR pairing inside the Windows Connector', text: 'Pair your business WhatsApp inside the Syncora Connector using the built-in local QR notifier on Windows — party mobile numbers synced from Tally ledger masters are matched automatically.' },
-      { title: 'Manual or reminder follow-ups from mobile', text: 'Trigger payment reminders and share customer ledger PDFs directly from your phone dashboard when following up on overdue bills.' },
+      { title: 'Connect Tally and link WhatsApp', text: 'Install the Syncora Windows connector on the PC running Tally. Open your company and complete the first sync. In the connector, choose Open WhatsApp QR. On your phone, open WhatsApp, select Linked devices and scan the code.' },
+      { title: 'Choose the vouchers to send', text: 'Verify the mobile numbers in your party ledgers. Under WhatsApp settings, select the voucher types you want to send and enable auto-send to parties. Test with a number you control. The connector processes new vouchers during incremental syncs, so it will not send your entire invoice history.' },
+      { title: 'What does the party receive?', text: 'Sharma Store receives a Hindi message with the sales bill number, date, amount and the attached PDF. For example, “श्री गणेश ट्रेडर्स की तरफ से आपका बिल (Sales) #101 तैयार है और हमने PDF साथ में भेज दी है।”' },
+      { title: 'What if a message fails?', text: 'In the example above, Verma Traders has no mobile number. You get the Payment #18 PDF on your linked WhatsApp, followed by the itemized summary. Correct the number in Tally and share the missed PDF manually. If a PDF cannot be created, you get a text alert instead.' },
     ],
     extraLinks: [
       { to: '/guides/tally-invoice-pdf-on-mobile', label: "Share one invoice manually" },
@@ -541,7 +551,9 @@ export default function SyncoraGuidePage() {
       canonicalPath={path} icon={BookOpen}>
       <div className="mx-auto max-w-3xl space-y-6">
         {path.startsWith('/guides/') && <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/guides">Guides</a> / {guide.title}</nav>}
-        <a href="/live-demo">Open the sample company</a>
+        {path === '/guides/tally-whatsapp-automation'
+          ? <a href="/#whatsapp">Watch the Tally to WhatsApp demo →</a>
+          : <a href="/live-demo">Open the sample company</a>}
         {guide.table && (
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 overflow-x-auto">
             <h2 className="text-xl font-bold mb-3">{guide.table.caption}</h2>

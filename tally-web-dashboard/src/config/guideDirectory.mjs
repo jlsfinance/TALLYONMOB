@@ -14,7 +14,7 @@ const directory = heading => `
       <a style="display:block;color:#1655ae;line-height:1.55;padding:8px 0" href="/guides/tally-ledger-on-mobile">Check a party ledger balance</a>
       <a style="display:block;color:#1655ae;line-height:1.55;padding:8px 0" href="/guides/tally-outstanding-on-mobile">Review outstanding invoices</a>
       <a style="display:block;color:#1655ae;line-height:1.55;padding:8px 0" href="/guides/tally-payment-reminder">Send a payment reminder</a>
-      <a style="display:block;color:#1655ae;line-height:1.55;padding:8px 0" href="/guides/tally-whatsapp-automation">Automate WhatsApp delivery</a>
+      <a style="display:block;color:#1655ae;line-height:1.55;padding:8px 0" href="/guides/tally-whatsapp-automation">Tally to WhatsApp automation</a>
     </section>
     <section>
       <h3 style="font-size:16px;margin:20px 0 8px">Reports on Mobile</h3>

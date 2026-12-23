@@ -1,3 +1,4 @@
+import WhatsAppDemo from './WhatsAppDemo';
 import { guideDirectory } from '../config/guideDirectory.mjs';
 import { useState } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router-dom';
@@ -13,7 +14,7 @@ const features = [
     [Users, 'Party ledgers', 'Check who owes you money. Open a customer ledger to see invoices, receipts and the balance due.', '/guides/tally-ledger-on-mobile'],
     [FileText, 'Invoice PDFs', 'Find a sales voucher, choose the fields to print and share the invoice with a UPI payment QR.', '/guides/tally-invoice-pdf-on-mobile'],
     [Boxes, 'Stock on hand', 'Check available quantities and review recent purchases before you confirm an order.', '/guides/tally-stock-on-mobile'],
-    [MessageCircle, 'WhatsApp billing', 'Share voucher PDFs with customers and set up reports for the business owner.', '/guides/tally-whatsapp-automation'],
+    [MessageCircle, 'WhatsApp billing', 'Send new Tally vouchers on WhatsApp and see a party-by-party summary after sync.', '/guides/tally-whatsapp-automation'],
     [BarChart3, 'Financial reports', 'Review your day book, trial balance, profit and loss statement or balance sheet for a selected period.', '/guides/tally-reports-on-mobile'],
     [Monitor, 'Multiple companies', 'Switch between connected Tally companies and review each set of books separately.', '/for-accountants'],
 ] as const;
@@ -61,6 +62,7 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
                 <div className="sc-features">{features.map(([Icon,title,body,path])=>
                     <Link to={path} key={title}><Icon/><ArrowUpRight size={18}/><h3>{title}</h3><p>{body}</p></Link>)}</div>
             </section>
+            <WhatsAppDemo/>
             <section id="how-it-works" className="sc-setup">
                 <div className="landing-container sc-section sc-columns">
                     <div><small>How it works</small><h2>From your Tally PC<br/>to your phone.</h2>
