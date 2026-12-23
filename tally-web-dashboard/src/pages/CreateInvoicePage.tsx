@@ -8,6 +8,7 @@ import { pendingTransactionApi, supabase } from '@/lib/supabase';
 import { checkCreditLimit } from '@/lib/creditLimit';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
+import QueuedVoucherShare, { type QueuedVoucher } from '../components/vouchers/QueuedVoucherShare';
 import {
     Plus, Trash2, Save, Eye, X, Banknote, ArrowLeft,
     AlertCircle, Calculator, Package, UserPlus, User,
@@ -78,6 +79,7 @@ function InvoiceEntry() {
 
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    const [queued, setQueued] = useState<QueuedVoucher | null>(null);
     const [ledgers, setLedgers] = useState<any[]>([]);
     const [stockItems, setStockItems] = useState<any[]>([]);
 
@@ -286,6 +288,7 @@ function InvoiceEntry() {
     const { subtotal, cgst, sgst, igst, total, billDiscount } = totals();
 
     const handleSubmit = async () => {
+        if (submitting || queued) return;
         if (!canCreateVoucher) {
             toast.error('You do not have permission to create invoices');
             return;
@@ -373,8 +376,7 @@ function InvoiceEntry() {
             );
             if (queueError) throw queueError;
 
-            toast.success('Invoice saved successfully! Queued for Tally sync.');
-            navigate('/sales');
+            setQueued(invoiceData);
         } catch (error) {
             console.error('Error saving invoice:', error);
             alert('Failed to save invoice');
@@ -433,6 +435,9 @@ function InvoiceEntry() {
         }
         setSmartCalcInput('');
     };
+
+    if (queued) return <QueuedVoucherShare voucher={queued} company={selectedCompany?.name || selectedCompany?.company_name}
+        onDone={() => navigate('/sales', { replace: true })} />;
 
     if (loading) return (
         <div className="min-h-screen flex flex-col items-center justify-center bg-[#0B1118] text-slate-300">

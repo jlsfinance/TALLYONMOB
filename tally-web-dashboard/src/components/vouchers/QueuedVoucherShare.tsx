@@ -1,0 +1,95 @@
+import { useEffect, useRef, useState } from 'react';
+import { Check, Clock3, Copy, Share2 } from 'lucide-react';
+
+export interface QueuedVoucher {
+    voucher_type: string;
+    voucher_date: string;
+    voucher_number?: string;
+    party_name?: string;
+    grand_total: number;
+    items?: { stock_item_name: string; quantity: number; rate: number }[];
+    stock_entries?: QueuedVoucher['items'];
+    ledger_entries?: { ledger_name: string; type: string; amount: number }[];
+}
+
+const money = (amount: number) => Number(amount).toLocaleString('en-IN', {
+    style: 'currency', currency: 'INR', minimumFractionDigits: 2,
+});
+
+export function queuedSummary(company: string, voucher: QueuedVoucher) {
+    const number = voucher.voucher_number;
+    const label = number && !number.startsWith('MOBILE-') ? ' #' + number : '';
+    return [
+        company,
+        voucher.voucher_type + label + ' · ' + voucher.voucher_date,
+        voucher.party_name,
+        ...(voucher.stock_entries ?? voucher.items ?? []).map(item =>
+            item.stock_item_name + ' · ' + item.quantity + ' × ' + money(item.rate)),
+        ...(voucher.ledger_entries ?? []).filter(row => !voucher.party_name && row.ledger_name)
+            .map(row => row.ledger_name + ' · ' + row.type + ' ' + money(row.amount)),
+        'Total: ' + money(voucher.grand_total),
+        'Pending queue · Awaiting Tally sync',
+    ].filter(Boolean).join('\n');
+}
+
+export default function QueuedVoucherShare({ voucher, company, onDone }: {
+    voucher: QueuedVoucher; company: string; onDone: () => void;
+}) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const [feedback, setFeedback] = useState('');
+    const [busy, setBusy] = useState(false);
+    const text = queuedSummary(company, voucher);
+    useEffect(() => {
+        const node = dialog.current!;
+        node.showModal();
+        return () => node.close();
+    }, []);
+
+    async function share(copy = false) {
+        setFeedback('');
+        setBusy(true);
+        try {
+            if (!copy && navigator.share) {
+                await navigator.share({ title: voucher.voucher_type + ' voucher', text });
+            } else {
+                await navigator.clipboard.writeText(text);
+                setFeedback('Voucher copied. Paste it in your chat.');
+            }
+        } catch (error) {
+            if ((error as Error).name !== 'AbortError') {
+                setFeedback('Select and copy the details above to share.');
+            }
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    return (
+        <dialog ref={dialog} aria-labelledby="queued-heading" onCancel={onDone}
+            className="fixed inset-0 mx-auto mb-0 mt-auto w-full max-w-md max-h-[90dvh] overflow-auto rounded-t-3xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-950/50 sm:my-auto sm:rounded-3xl"
+            style={{ paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+            <div className="flex items-center gap-3">
+                <span className="rounded-full bg-emerald-100 p-2 text-emerald-800"><Check size={20} /></span>
+                <h2 id="queued-heading" className="text-lg font-bold">{voucher.voucher_type} saved</h2>
+            </div>
+            <div className="my-4 rounded-2xl bg-slate-50 p-4">
+                <div className="max-h-[30dvh] overflow-auto whitespace-pre-line break-words text-sm leading-6 select-text">
+                    {text.slice(0, text.lastIndexOf('\n'))}
+                </div>
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
+                    <Clock3 size={14} /> Pending queue · Awaiting Tally sync
+                </p>
+            </div>
+            <div className="flex gap-2">
+                <button type="button" disabled={busy} onClick={() => share()}
+                    className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 font-semibold text-white disabled:opacity-60">
+                    <Share2 size={18} /> Share voucher
+                </button>
+                <button type="button" disabled={busy} aria-label="Copy voucher" onClick={() => share(true)}
+                    className="rounded-xl border border-slate-300 px-4"><Copy size={18} /></button>
+            </div>
+            <p role="status" className="mt-2 text-center text-sm text-slate-600">{feedback}</p>
+            <button type="button" onClick={onDone} className="min-h-11 w-full font-semibold text-slate-700">Done</button>
+        </dialog>
+    );
+}

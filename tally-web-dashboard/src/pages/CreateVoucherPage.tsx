@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import QueuedVoucherShare, { type QueuedVoucher } from '../components/vouchers/QueuedVoucherShare';
 import { VOUCHER_TYPES, type VoucherType } from '../lib/voucherTypes';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
 import { resolvePartyStateKey, resolvePartyStateName, stateNameFromGstin } from '../lib/invoiceMasterFields.mjs';
@@ -146,6 +147,7 @@ function EntryForm({userId}:{userId?:string}) {
     const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
     const [stockEntries, setStockEntries] = useState<StockEntry[]>([]);
     const [saving, setSaving] = useState(false);
+    const [queued, setQueued] = useState<QueuedVoucher | null>(null);
     const [showPartyDropdown, setShowPartyDropdown] = useState(false);
     const [showItemDropdown, setShowItemDropdown] = useState<number | null>(null);
 
@@ -360,6 +362,7 @@ function EntryForm({userId}:{userId?:string}) {
     const partyRequired = !isLedgerVoucher;
 
     const handleSave = async () => {
+        if (saving || queued) return;
         if (!canCreateVoucher) {
             toast.error('You do not have permission to create vouchers');
             return;
@@ -408,7 +411,7 @@ function EntryForm({userId}:{userId?:string}) {
 
             const normalizedItems = hasStockEntries
                 ? (calculation.totals?.lines || []).map((line: any) => {
-                    const out: Record<string, any> = {
+                    const out = {
                         ...line,
                         stock_item_name: line.stock_item_name || line.item_name,
                         stock_item: line.stock_item_name || line.item_name,
@@ -479,8 +482,7 @@ function EntryForm({userId}:{userId?:string}) {
             if (error) throw error;
 
             await queryClient.invalidateQueries(['vouchers-all']);
-            toast.success(`${voucherType} queued for Tally sync.`);
-            navigate('/vouchers');
+            setQueued(voucherData);
         } catch (err: any) {
             toast.error(err.message || 'Failed to save voucher');
         } finally {
@@ -490,6 +492,9 @@ function EntryForm({userId}:{userId?:string}) {
 
     const formatCurrency = (val: number) =>
         new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(val) || 0);
+
+    if (queued) return <QueuedVoucherShare voucher={queued} company={selectedCompany?.name || selectedCompany?.company_name}
+        onDone={() => navigate('/vouchers', { replace: true })} />;
 
     // Step 1: Voucher Type Selection
     if (step === 'type') {
