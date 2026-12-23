@@ -14,6 +14,7 @@ import { clearUserAiTraining, getUserAiTraining, saveUserAiTraining } from '@/li
 import { APP_INFO } from '@/config/appInfo';
 
 import ContactProfile from '@/components/shared/ContactProfile';
+import AccountLinkSettings from '@/components/shared/AccountLinkSettings';
 
 export default function SettingsPage() {
     const { selectedCompany, user, selectCompany } = useAuth() as any;
@@ -289,6 +290,7 @@ export default function SettingsPage() {
         <div className="max-w-4xl mx-auto space-y-6 animate-in fade-in duration-500">
             <h1 className="text-2xl font-bold text-[var(--on-surface)] mb-6">{t('nav.settings')}</h1>
             <ContactProfile />
+            <AccountLinkSettings />
 
             <div className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 shadow-sm space-y-4">
                 <div className="flex items-center gap-3">
