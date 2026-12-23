@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -600,9 +601,45 @@ namespace TallySyncApp.Services
             }
         }
 
-        private static HttpClient CreateHttpClient(string version, TimeSpan timeout)
+        internal static HttpClient CreateHttpClient(string version, TimeSpan timeout)
         {
-            var client = new HttpClient { Timeout = timeout };
+            // Some dual-stack networks advertise IPv6 but stall on GitHub asset hosts.
+            // Limit this preference to updater sockets. HttpClient still handles HTTPS and proxies.
+            var handler = new SocketsHttpHandler
+            {
+                ConnectCallback = async (context, ct) =>
+                {
+                    if (Socket.OSSupportsIPv4)
+                    {
+                        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        attempt.CancelAfter(TimeSpan.FromSeconds(4));
+                        var ipv4 = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                        try
+                        {
+                            await ipv4.ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, attempt.Token).ConfigureAwait(false);
+                            return new NetworkStream(ipv4, ownsSocket: true);
+                        }
+                        catch (Exception ex)
+                        {
+                            ipv4.Dispose();
+                            if (ex is not (SocketException or OperationCanceledException or NotSupportedException)) throw;
+                            ct.ThrowIfCancellationRequested();
+                        }
+                    }
+                    var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        await socket.ConnectAsync(context.DnsEndPoint, ct).ConfigureAwait(false);
+                        return new NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch
+                    {
+                        socket.Dispose();
+                        throw;
+                    }
+                }
+            };
+            var client = new HttpClient(handler) { Timeout = timeout };
             client.DefaultRequestHeaders.UserAgent.ParseAdd($"SyncoraConnector/{version}");
             client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             return client;
