@@ -106,7 +106,14 @@
 .il-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @keyframes il-arrive {from {opacity:0;transform:translateY(26px)} to {opacity:1;transform:none}}
 @keyframes il-fields {from {opacity:0;transform:translateY(-14px) scaleY(.94)} to {opacity:1;transform:none}}
-.il[data-keyboard=true] :is(.il-intro,.il-heading,.il-methods,.il-help) {display:none}
+/* Keyboard khulne par sirf sajawat chhupao. .il-methods ko bina shart
+   display:none karne se uske andar wala WhatsApp number/OTP box bhi gayab
+   ho jata tha — focus gaya, keyboard turant band. Isliye methods tabhi
+   chhupe jab focus uske bahar ho (email form me likhte samay). */
+.il[data-keyboard=true] :is(.il-intro,.il-heading,.il-help,.il-trial) {display:none}
+.il[data-keyboard=true] .il-methods:not(:focus-within) {display:none}
+.il[data-keyboard=true] .il-methods {margin-top:6px}
+.il[data-keyboard=true] .il-methods:has(.wa-login:focus-within) .il-email {display:none}
 .il[data-keyboard=true] .il-stack {display:block;max-width:480px;padding-block:4px}
 .il[data-keyboard=true] .il-content {padding-block:6px}
 .il[data-keyboard=true] fieldset label {margin-top:4px}
