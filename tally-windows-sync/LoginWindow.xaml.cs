@@ -14,6 +14,10 @@ namespace TallySyncApp
         private bool _isLoginMode = true;
         private bool _isPasswordVisible;
         private bool _syncingPassword;
+        private bool _otpLoading;
+        private int _resendCooldown;
+        private readonly System.Windows.Threading.DispatcherTimer _resendTimer =
+            new() { Interval = TimeSpan.FromSeconds(1) };
 
         public bool LoginSuccessful { get; private set; }
 
@@ -22,20 +26,33 @@ namespace TallySyncApp
             InitializeComponent();
             WindowIconHelper.Apply(this);
             _authService = authService;
-            Closed += (_, _) => _pending?.Cancel();
 
             var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?";
             VersionText.Text = $"v{ver}";
 
+            _resendTimer.Tick += (_, _) =>
+            {
+                if (_resendCooldown > 0) _resendCooldown--;
+                UpdateResendButton();
+                if (_resendCooldown <= 0) _resendTimer.Stop();
+            };
+            OtpBox.TextChanged += (_, _) =>
+                OtpPlaceholder.Visibility = string.IsNullOrEmpty(OtpBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+
             Loaded += (_, _) =>
             {
                 UpdatePlaceholders();
-                EmailBox.Focus();
+                PhoneBox.Focus();
             };
 
             KeyDown += (_, e) =>
             {
-                if (e.Key == Key.Enter && LoginButton.IsEnabled)
+                if (e.Key != Key.Enter) return;
+                if (OtpPanel.Visibility == Visibility.Visible && OtpBox.IsKeyboardFocusWithin)
+                    VerifyOtpButton_Click(this, new RoutedEventArgs());
+                else if (PhoneBox.IsKeyboardFocusWithin)
+                    SendOtpButton_Click(this, new RoutedEventArgs());
+                else if (LoginButton.IsEnabled)
                     LoginButton_Click(this, new RoutedEventArgs());
             };
         }
@@ -205,8 +222,6 @@ namespace TallySyncApp
             }
         }
 
-        private CancellationTokenSource? _pending;
-
         private void CompleteLogin()
         {
             if (!IsVisible) return;
@@ -234,34 +249,96 @@ namespace TallySyncApp
             catch { ShowError("Open tallyonmob.com/auth/reset-password in your browser."); }
         }
 
-        private void Cancel_Click(object sender, RoutedEventArgs e) => _pending?.Cancel();
-        private async void GoogleLoginButton_Click(object sender, RoutedEventArgs e) => await ProviderLogin(false);
-        private async void WhatsApp_Click(object sender, RoutedEventArgs e) => await ProviderLogin(true);
+        private void PhoneBox_TextChanged(object sender, TextChangedEventArgs e) =>
+            PhonePlaceholder.Visibility = string.IsNullOrEmpty(PhoneBox.Text) ? Visibility.Visible : Visibility.Collapsed;
 
-        private async Task ProviderLogin(bool whatsapp)
+        private async void SendOtpButton_Click(object sender, RoutedEventArgs e) => await SendOtpAsync();
+
+        private async void ResendOtpButton_Click(object sender, RoutedEventArgs e)
         {
-            if (_pending != null) return;
-            using var pending = new CancellationTokenSource();
-            _pending = pending;
-            SetLoading(true);
+            if (_resendCooldown > 0) return;
+            await SendOtpAsync();
+        }
+
+        private async System.Threading.Tasks.Task SendOtpAsync()
+        {
+            if (_otpLoading) return;
+            if (WhatsAppOtpLogin.NormalizeIndianMobile(PhoneBox.Text) == null)
+            {
+                ShowError("Sahi 10 ank ka mobile number daalein");
+                PhoneBox.Focus();
+                return;
+            }
+            SetOtpLoading(true);
             HideError();
-            WaitingPanel.Visibility = Visibility.Visible;
-            WaitingText.Text = whatsapp
-                ? "Send the prefilled message from your linked WhatsApp number, then return here. An unlinked number creates a new account."
-                : "Finish signing in with Google in your browser, then return here.";
             try
             {
-                var result = whatsapp ? await _authService.SignInWithWhatsAppAsync(pending.Token)
-                                      : await _authService.SignInWithGoogleAsync(pending.Token);
-                if (result.Success) CompleteLogin();
-                else if (!pending.IsCancellationRequested) ShowError(result.Error ?? "Please sign in again.");
+                var (success, error) = await _authService.SendWhatsAppOtpAsync(PhoneBox.Text);
+                if (success)
+                {
+                    var ten = WhatsAppOtpLogin.NormalizeIndianMobile(PhoneBox.Text)!;
+                    OtpSentText.Text = $"OTP +91 {ten.Substring(0, 5)}••••• par WhatsApp par bheja gaya hai";
+                    OtpPanel.Visibility = Visibility.Visible;
+                    OtpBox.Text = string.Empty;
+                    _resendCooldown = 30;
+                    UpdateResendButton();
+                    _resendTimer.Start();
+                    OtpBox.Focus();
+                }
+                else ShowError(error ?? "OTP nahi bheja ja saka");
             }
-            finally
+            catch (Exception ex) { ShowError($"Connection error: {ex.Message}"); }
+            finally { SetOtpLoading(false); }
+        }
+
+        private async void VerifyOtpButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_otpLoading) return;
+            if (!WhatsAppOtpLogin.IsValidOtp(OtpBox.Text.Trim()))
             {
-                _pending = null;
-                WaitingPanel.Visibility = Visibility.Collapsed;
-                SetLoading(false);
+                ShowError("6 ank ka OTP daalein");
+                OtpBox.Focus();
+                return;
             }
+            SetOtpLoading(true);
+            HideError();
+            try
+            {
+                var (success, error, _) = await _authService.SignInWithWhatsAppOtpAsync(PhoneBox.Text, OtpBox.Text.Trim());
+                if (success)
+                {
+                    Log("WhatsApp OTP login successful!");
+                    CompleteLogin();
+                }
+                else ShowError(error ?? "OTP sahi nahi hai");
+            }
+            catch (Exception ex) { ShowError($"Connection error: {ex.Message}"); }
+            finally { SetOtpLoading(false); }
+        }
+
+        private void ChangeNumberButton_Click(object sender, RoutedEventArgs e)
+        {
+            OtpPanel.Visibility = Visibility.Collapsed;
+            OtpBox.Text = string.Empty;
+            HideError();
+            PhoneBox.Focus();
+            PhoneBox.SelectAll();
+        }
+
+        private void UpdateResendButton()
+        {
+            ResendOtpButton.IsEnabled = _resendCooldown <= 0 && !_otpLoading;
+            ResendOtpButton.Content = _resendCooldown > 0 ? $"OTP phir bhejo ({_resendCooldown}s)" : "OTP phir bhejo";
+        }
+
+        private void SetOtpLoading(bool loading)
+        {
+            _otpLoading = loading;
+            SendOtpButton.IsEnabled = !loading;
+            VerifyOtpButton.IsEnabled = !loading;
+            SendOtpButtonText.Text = loading ? "Bhej rahe hain..." : "WhatsApp par OTP bhejo";
+            VerifyOtpButtonText.Text = loading ? "Jaanch rahe hain..." : "OTP daalkar login karo";
+            UpdateResendButton();
         }
 
         private void SetMode(bool isLogin)
@@ -330,8 +407,6 @@ namespace TallySyncApp
         private void SetLoading(bool isLoading)
         {
             LoginButton.IsEnabled = !isLoading;
-            GoogleLoginButton.IsEnabled = !isLoading;
-            WhatsAppButton.IsEnabled = !isLoading;
             ForgotButton.IsEnabled = !isLoading;
             SignInTabButton.IsEnabled = !isLoading;
             SignUpTabButton.IsEnabled = !isLoading;

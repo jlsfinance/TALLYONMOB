@@ -100,6 +100,29 @@ namespace TallySyncApp.Services
             catch (Exception) { return (false, "Could not reach Syncora. Check your internet connection and try again."); }
         }
 
+        /// <summary>WhatsApp par OTP bhejo (website wala hi system).</summary>
+        public Task<(bool Success, string? Error)> SendWhatsAppOtpAsync(string phone) =>
+            new WhatsAppOtpLogin(_httpClient, _supabaseUrl, _supabaseAnonKey).SendOtpAsync(phone);
+
+        /// <summary>WhatsApp OTP verify karke wahi account kholo; naya number ho to account + 90 din trial server banata hai.</summary>
+        public async Task<(bool Success, string? Error, bool IsNew)> SignInWithWhatsAppOtpAsync(string phone, string otp)
+        {
+            var (success, error, session, isNew) =
+                await new WhatsAppOtpLogin(_httpClient, _supabaseUrl, _supabaseAnonKey).VerifyOtpAsync(phone, otp);
+            if (!success || session == null) return (false, error, false);
+            CurrentSession = new UserSession
+            {
+                UserId = session.User?.Id ?? "",
+                Email = session.User?.Email ?? "",
+                AccessToken = session.AccessToken ?? "",
+                RefreshToken = session.RefreshToken ?? "",
+                ExpiresAt = DateTime.UtcNow.AddSeconds(session.ExpiresIn)
+            };
+            SaveSession();
+            SessionChanged?.Invoke(this, CurrentSession);
+            return (true, null, isNew);
+        }
+
         /// <summary>
         /// Sign up new user
         /// </summary>
