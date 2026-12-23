@@ -235,31 +235,22 @@ namespace TallySyncApp.Services
                 .ToArray();
         }
 
-        public static string BuildApplyUpdateScript(
-            string installerPath,
-            string appExePath,
-            int currentPid,
-            bool relaunchAfterInstall,
-            string pendingMarkerPath)
+        internal static ProcessStartInfo CreateInstallerStartInfo(string installerPath, bool restart)
         {
-            var relaunchLine = relaunchAfterInstall && !string.IsNullOrWhiteSpace(appExePath)
-                ? $"start \"\" \"{appExePath}\""
-                : string.Empty;
-
-            return string.Join("\r\n", new[]
+            // Setup waits for the app mutex and knows the actual install directory.
+            var info = new ProcessStartInfo
             {
-                "@echo off",
-                "timeout /t 2 /nobreak >nul",
-                $"taskkill /F /PID {currentPid} >nul 2>&1",
-                "timeout /t 1 /nobreak >nul",
-                $"\"{installerPath}\" /VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART",
-                "if %ERRORLEVEL% EQU 0 (",
-                $"  del /F /Q \"{pendingMarkerPath}\" >nul 2>&1",
-                $"  del /F /Q \"{installerPath}\" >nul 2>&1",
-                ")",
-                relaunchLine,
-                "del /F /Q \"%~f0\" >nul 2>&1",
-            }.Where(line => line != null)) + "\r\n";
+                FileName = installerPath,
+                WorkingDirectory = GetUpdatesDirectory(),
+                UseShellExecute = false
+            };
+            info.ArgumentList.Add("/VERYSILENT");
+            info.ArgumentList.Add("/SUPPRESSMSGBOXES");
+            info.ArgumentList.Add("/CLOSEAPPLICATIONS");
+            info.ArgumentList.Add("/NORESTART");
+            info.ArgumentList.Add(restart ? "/SYNCORARESTART=1" : "/SYNCORARESTART=0");
+            info.ArgumentList.Add("/LOG=" + Path.Combine(GetUpdatesDirectory(), "install.log"));
+            return info;
         }
 
         public static void StartBackgroundUpdater()
@@ -567,23 +558,8 @@ namespace TallySyncApp.Services
             {
                 var updatesDir = GetUpdatesDirectory();
                 Directory.CreateDirectory(updatesDir);
-                var scriptPath = Path.Combine(updatesDir, "apply-update.cmd");
-                var appExePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "SyncoraConnector.exe");
-                var markerPath = GetPendingMarkerPath();
-                var pid = Process.GetCurrentProcess().Id;
-
-                File.WriteAllText(
-                    scriptPath,
-                    BuildApplyUpdateScript(installerPath, appExePath, pid, relaunchAfterInstall, markerPath));
-
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "cmd.exe",
-                    Arguments = $"/c \"{scriptPath}\"",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                });
+                using var installer = Process.Start(CreateInstallerStartInfo(installerPath, relaunchAfterInstall));
+                if (installer == null) throw new InvalidOperationException("Installer did not start.");
                 return true;
             }
             catch
