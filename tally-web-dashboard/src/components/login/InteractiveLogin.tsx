@@ -128,11 +128,14 @@ export default function InteractiveLogin(props: Props) {
                 <div className="il-methods">
                     {!pending && !challenge && <>
                         <WhatsAppLogin/>
-                        <button type="button" className="il-hero" onClick={start} disabled={loading}>
+                        {/* Purana text wala WhatsApp login hide hai (hataya nahi):
+                            ab sirf OTP wala WhatsApp login dikhega. Wapas chahiye
+                            to false ko true kar dein. */}
+                        {false && <button type="button" className="il-hero" onClick={start} disabled={loading}>
                             <img src={whatsapp} alt="" width="26" height="26"/>
                             <span>{loading && busy==='whatsapp'?'Opening WhatsApp…':'Continue with WhatsApp'}</span>
                             <ArrowRight size={19} aria-hidden/>
-                        </button>
+                        </button>}
                         <button type="button" className="il-email" aria-expanded={expanded} aria-controls="il-fields"
                             onClick={toggle} disabled={loading}>
                             <Mail size={21} aria-hidden/><span>Sign in with email</span>
