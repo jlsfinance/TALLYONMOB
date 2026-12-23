@@ -60,6 +60,7 @@
     <Compile Include="..\Services\TallyProcessLauncher.cs" />
     <Compile Include="..\Services\CompanyCardMerger.cs" />
     <Compile Include="..\Services\CommandLineOptions.cs" />
+    <Compile Include="..\Services\WhatsAppOtpLogin.cs" />
   </ItemGroup>
 
 </Project>
