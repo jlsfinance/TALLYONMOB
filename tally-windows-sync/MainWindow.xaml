@@ -943,7 +943,7 @@
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Text="Auto-sends live sync alerts, 8 PM closing report &amp; desi Hindi voucher PDFs (Owner + Party)."
+                                    <TextBlock Text="Party sending on: receive one itemized summary and copies of unsent vouchers only."
                                                Foreground="#64748B" FontSize="12.5" Margin="0,4,0,8" TextWrapping="Wrap"/>
                                     <CheckBox Content="Auto-send new voucher PDF to Party WhatsApp (when mobile is saved in Tally)"
                                               IsChecked="{Binding Settings.SyncSettings.AutoSendPartyWhatsApp, Mode=TwoWay}"
@@ -1286,7 +1286,7 @@
                                        FontWeight="SemiBold"
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,8"/>
-                            <TextBlock Text="Scan QR once via WhatsApp Linked Devices to receive Sync alerts and Voucher PDFs (same as Telegram). Commands supported in WhatsApp chat: /status, /link email license-key, /help."
+                            <TextBlock Text="Link WhatsApp via QR. With party sending on, you receive a summary and only unsent copies for the selected voucher types. Commands supported in WhatsApp chat: /status, /link email license-key, /help."
                                        Foreground="#6B7280"
                                        FontSize="12"
                                        TextWrapping="Wrap"
