@@ -14,8 +14,11 @@ async function deliver(client, email, transport, sender) {
     try {
         // Keep the existing Supabase mail channel available if SMTP is offline.
         try { await transport.verify(); }
-        catch {
-            console.warn('Recovery using standard Supabase email');
+        catch (failure) {
+            // Log only the transport category. SMTP responses can include private details.
+            const kind = ['EAUTH','ETIMEDOUT','EDNS','ESOCKET','ECONNECTION','ETLS'].includes(failure?.code)
+                ? failure.code : 'unavailable';
+            console.warn('Recovery using standard Supabase email: ' + kind);
             const {error} = await client.auth.resetPasswordForEmail(email, {redirectTo:callback});
             if (error) console.warn('Recovery mail provider unavailable');
             return;
@@ -78,10 +81,12 @@ export function recoveryHandler({env = process.env, defer = waitUntil, mail = no
                 res.setHeader('Retry-After',String(data));
                 return res.status(429).end();
             }
-            const transport = mail({service:'gmail',auth:{user:env.MAIL_USER,pass:env.MAIL_PASS},
-                connectionTimeout:5000,greetingTimeout:5000,socketTimeout:10000});
+            // Google displays app passwords in groups. Accept copied spaces and line breaks.
+            const transport = mail({host:'smtp.gmail.com',port:587,secure:false,requireTLS:true,
+                auth:{user:env.MAIL_USER.trim(),pass:env.MAIL_PASS.replace(/\s/g,'')},
+                connectionTimeout:8000,greetingTimeout:8000,socketTimeout:12000});
             // Respond before account lookup, identically for known and unknown addresses.
-            defer(deliver(client,email,transport,env.MAIL_USER));
+            defer(deliver(client,email,transport,env.MAIL_USER.trim()));
             return res.status(202).json({accepted:true});
         } catch { return res.status(503).end(); }
     };
