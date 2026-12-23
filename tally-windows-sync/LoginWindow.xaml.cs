@@ -52,7 +52,7 @@ namespace TallySyncApp
                     VerifyOtpButton_Click(this, new RoutedEventArgs());
                 else if (PhoneBox.IsKeyboardFocusWithin)
                     SendOtpButton_Click(this, new RoutedEventArgs());
-                else if (LoginButton.IsEnabled)
+                else if (EmailPanel.IsVisible && LoginButton.IsEnabled && !SwitchMethodButton.IsKeyboardFocusWithin)
                     LoginButton_Click(this, new RoutedEventArgs());
             };
         }
@@ -75,6 +75,27 @@ namespace TallySyncApp
             LoginSuccessful = false;
             DialogResult = false;
             Close();
+        }
+
+        private void SwitchMethod_Click(object sender, RoutedEventArgs e)
+        {
+            bool email = EmailPanel.Visibility != Visibility.Visible;
+            EmailPanel.Visibility = email ? Visibility.Visible : Visibility.Collapsed;
+            WhatsAppPanel.Visibility = email ? Visibility.Collapsed : Visibility.Visible;
+            MailIcon.Visibility = WhatsAppPanel.Visibility;
+            ChatIcon.Visibility = EmailPanel.Visibility;
+            SwitchText.Text = email ? "Continue with WhatsApp" : "Continue with email";
+            HideError();
+            if (email)
+            {
+                SetMode(_isLoginMode);
+                if (_isLoginMode) EmailBox.Focus(); else FullNameBox.Focus();
+            }
+            else
+            {
+                UpdateWhatsAppHeading();
+                if (OtpPanel.Visibility == Visibility.Visible) OtpBox.Focus(); else PhoneBox.Focus();
+            }
         }
 
         private void SignInTabButton_Click(object sender, RoutedEventArgs e) => SetMode(isLogin: true);
@@ -277,8 +298,10 @@ namespace TallySyncApp
                 if (success)
                 {
                     var ten = WhatsAppOtpLogin.NormalizeIndianMobile(PhoneBox.Text)!;
-                    OtpSentText.Text = $"OTP +91 {ten.Substring(0, 5)}••••• par WhatsApp par bheja gaya hai";
+                    OtpSentText.Text = $"Code sent on WhatsApp to +91 ••••• ••{ten.Substring(7)}";
+                    PhonePanel.Visibility = Visibility.Collapsed;
                     OtpPanel.Visibility = Visibility.Visible;
+                    UpdateWhatsAppHeading();
                     OtpBox.Text = string.Empty;
                     _resendCooldown = 30;
                     UpdateResendButton();
@@ -316,9 +339,18 @@ namespace TallySyncApp
             finally { SetOtpLoading(false); }
         }
 
+        private void UpdateWhatsAppHeading()
+        {
+            bool code = OtpPanel.Visibility == Visibility.Visible;
+            HeaderText.Text = code ? "Enter your code" : "Welcome back";
+            SubHeaderText.Text = code ? "Use the six-digit code from WhatsApp." : "Sign in using your WhatsApp number.";
+        }
+
         private void ChangeNumberButton_Click(object sender, RoutedEventArgs e)
         {
+            PhonePanel.Visibility = Visibility.Visible;
             OtpPanel.Visibility = Visibility.Collapsed;
+            UpdateWhatsAppHeading();
             OtpBox.Text = string.Empty;
             HideError();
             PhoneBox.Focus();
@@ -328,16 +360,17 @@ namespace TallySyncApp
         private void UpdateResendButton()
         {
             ResendOtpButton.IsEnabled = _resendCooldown <= 0 && !_otpLoading;
-            ResendOtpButton.Content = _resendCooldown > 0 ? $"OTP phir bhejo ({_resendCooldown}s)" : "OTP phir bhejo";
+            ResendOtpButton.Content = _resendCooldown > 0 ? $"Resend OTP ({_resendCooldown}s)" : "Resend OTP";
         }
 
         private void SetOtpLoading(bool loading)
         {
             _otpLoading = loading;
+            SwitchMethodButton.IsEnabled = !loading;
             SendOtpButton.IsEnabled = !loading;
             VerifyOtpButton.IsEnabled = !loading;
-            SendOtpButtonText.Text = loading ? "Bhej rahe hain..." : "WhatsApp par OTP bhejo";
-            VerifyOtpButtonText.Text = loading ? "Jaanch rahe hain..." : "OTP daalkar login karo";
+            SendOtpButtonText.Text = loading ? "Sending..." : "Send OTP on WhatsApp";
+            VerifyOtpButtonText.Text = loading ? "Verifying..." : "Verify and sign in";
             UpdateResendButton();
         }
 
@@ -355,8 +388,8 @@ namespace TallySyncApp
 
             if (_isLoginMode)
             {
-                HeaderText.Text = "Sign in to SYNCORA";
-                SubHeaderText.Text = "Sync TallyPrime seamlessly across your devices";
+                HeaderText.Text = "Welcome back";
+                SubHeaderText.Text = "Sign in with your email and password.";
                 ButtonText.Text = "Sign In";
                 FullNamePanel.Visibility = Visibility.Collapsed;
 
@@ -370,8 +403,8 @@ namespace TallySyncApp
             }
             else
             {
-                HeaderText.Text = "Create your SYNCORA ID";
-                SubHeaderText.Text = "Get started with real-time Tally cloud sync";
+                HeaderText.Text = "Create your account";
+                SubHeaderText.Text = "Set up your Syncora ID with email.";
                 ButtonText.Text = "Create Account";
                 FullNamePanel.Visibility = Visibility.Visible;
 
@@ -406,6 +439,7 @@ namespace TallySyncApp
 
         private void SetLoading(bool isLoading)
         {
+            SwitchMethodButton.IsEnabled = !isLoading;
             LoginButton.IsEnabled = !isLoading;
             ForgotButton.IsEnabled = !isLoading;
             SignInTabButton.IsEnabled = !isLoading;
