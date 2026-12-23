@@ -1,3 +1,4 @@
+import type { RecoveryDelivery } from '../lib/recovery';
 import RecoveryForm from '../components/login/RecoveryForm';
 import { watchWhatsApp, progressText } from '../lib/watchWhatsApp';
 import InteractiveLogin from '../components/login/InteractiveLogin';
@@ -66,8 +67,8 @@ export default function LoginPage() {
     const [tempToken, setTempToken] = useState('');
     const [tempUserId, setTempUserId] = useState('');
     const [tempEmail, setTempEmail] = useState('');
-    const [reset, setReset] = useState<{email:string; sent:boolean} | null>(null);
-    const { signIn, signUp, verifyOtp, sendVerificationEmail, resetPasswordForEmail, verify2FALogin } = useAuth() as AuthContextType & { verifyOtp: any; sendVerificationEmail: any; resetPasswordForEmail: any; verify2FALogin: (token: string, userId: string, email: string, code: string) => Promise<{ error?: Error }> };
+    const [reset, setReset] = useState<{email:string; delivery?:RecoveryDelivery} | null>(null);
+    const { signIn, signUp, verifyOtp, sendVerificationEmail, resetPasswordForEmail, verify2FALogin } = useAuth() as AuthContextType & { verifyOtp: any; sendVerificationEmail: any; resetPasswordForEmail: typeof import('../lib/recovery').requestRecovery; verify2FALogin: (token: string, userId: string, email: string, code: string) => Promise<{ error?: Error }> };
 
     const navigate = useNavigate();
     const { search } = useLocation();
@@ -220,7 +221,7 @@ export default function LoginPage() {
         if (!targetEmail) {
             setPassword('');
             show(false);
-            setReset({email:'',sent:false});
+            setReset({email:''});
             return;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
@@ -229,11 +230,11 @@ export default function LoginPage() {
         }
         setLoading(true);
         try {
-            const { error } = await resetPasswordForEmail(targetEmail);
-            if (error) throw error;
+            const result = await resetPasswordForEmail(targetEmail);
+            if (!('delivery' in result)) return report(result.error.message);
             setPassword('');
             show(false);
-            setReset({email:targetEmail,sent:true});
+            setReset({email:targetEmail,delivery:result.delivery});
         } catch (error: any) {
             fail(error);
         } finally {
@@ -364,7 +365,7 @@ export default function LoginPage() {
 
     const pending = !!reset || otpSent || twoFactorRequired;
     const emailForm = reset ? (
-        <RecoveryForm initialEmail={reset.email} sent={reset.sent} onBack={address => {
+        <RecoveryForm initialEmail={reset.email} delivery={reset.delivery} onBack={address => {
             setEmail(address);setPassword('');show(false);setReset(null);report('');
         }}/>
     ) : (

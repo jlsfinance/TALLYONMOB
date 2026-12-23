@@ -12,17 +12,6 @@ const callback = site + '/auth/reset-password';
 // responses (including links, hashes or account details) to the caller.
 async function deliver(client, email, transport, sender) {
     try {
-        // Keep the existing Supabase mail channel available if SMTP is offline.
-        try { await transport.verify(); }
-        catch (failure) {
-            // Log only the transport category. SMTP responses can include private details.
-            const kind = ['EAUTH','ETIMEDOUT','EDNS','ESOCKET','ECONNECTION','ETLS'].includes(failure?.code)
-                ? failure.code : 'unavailable';
-            console.warn('Recovery using standard Supabase email: ' + kind);
-            const {error} = await client.auth.resetPasswordForEmail(email, {redirectTo:callback});
-            if (error) console.warn('Recovery mail provider unavailable');
-            return;
-        }
         const {data, error} = await client.auth.admin.generateLink({
             type:'recovery', email, options:{redirectTo:callback}
         });
@@ -66,7 +55,7 @@ export function recoveryHandler({env = process.env, defer = waitUntil, mail = no
             return res.status(400).end();
         const url = env.SUPABASE_URL || env.VITE_SUPABASE_URL;
         const key = env.SUPABASE_SERVICE_ROLE_KEY;
-        if (!url || !key || !env.MAIL_USER || !env.MAIL_PASS) return res.status(503).end();
+        if (!url || !key) return res.status(503).end();
         const fingerprint = value => createHmac('sha256', key).update('recovery:'+value).digest('hex');
         const recipient = fingerprint('email:'+email);
         if (!enforceRateLimit(req,res,{bucket:'reset-ip',limit:10}) ||
@@ -81,13 +70,24 @@ export function recoveryHandler({env = process.env, defer = waitUntil, mail = no
                 res.setHeader('Retry-After',String(data));
                 return res.status(429).end();
             }
-            // Google displays app passwords in groups. Accept copied spaces and line breaks.
-            const transport = mail({host:'smtp.gmail.com',port:587,secure:false,requireTLS:true,
-                auth:{user:env.MAIL_USER.trim(),pass:env.MAIL_PASS.replace(/\s/g,'')},
-                connectionTimeout:8000,greetingTimeout:8000,socketTimeout:12000});
-            // Respond before account lookup, identically for known and unknown addresses.
-            defer(deliver(client,email,transport,env.MAIL_USER.trim()));
-            return res.status(202).json({accepted:true});
+            // Choose the channel before responding. Never switch from code to
+            // link in the background after the device has displayed a code field.
+            if (!env.SUPABASE_RECOVERY_TEMPLATE && env.MAIL_USER && env.MAIL_PASS) {
+                const transport = mail({host:'smtp.gmail.com',port:587,secure:false,requireTLS:true,
+                    auth:{user:env.MAIL_USER.trim(),pass:env.MAIL_PASS.replace(/\s/g,'')},
+                    connectionTimeout:4000,greetingTimeout:4000,socketTimeout:5000});
+                const ready = await transport.verify().then(() => true, () => false);
+                if (ready) {
+                    defer(deliver(client,email,transport,env.MAIL_USER.trim()));
+                    return res.status(202).json({accepted:true,delivery:'code'});
+                }
+            }
+
+            const {error:resetError} = await client.auth.resetPasswordForEmail(email, {redirectTo:callback});
+            if (resetError?.status === 429) return res.status(429).end();
+            if (resetError && resetError.code !== 'user_not_found') return res.status(502).end();
+            const delivery = env.SUPABASE_RECOVERY_TEMPLATE === 'code' ? 'code' : 'link';
+            return res.status(202).json({accepted:true,delivery});
         } catch { return res.status(503).end(); }
     };
 }

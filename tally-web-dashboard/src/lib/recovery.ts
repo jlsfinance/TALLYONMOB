@@ -20,18 +20,26 @@ function createRecoveryClient() {
 let client: ReturnType<typeof createRecoveryClient> | undefined;
 function auth() { return client ??= createRecoveryClient(); }
 
-export async function requestRecovery(email: string) {
+export type RecoveryDelivery = 'code' | 'link';
+
+export async function requestRecovery(email: string): Promise<
+    {delivery: RecoveryDelivery; error: null} | {error: {status: number; message: string}}
+> {
     const endpoint = location.hostname === 'localhost' ? 'https://tallyonmob.com/api/recovery' : '/api/recovery';
     const response = await fetch(endpoint, {
         method: 'POST', cache: 'no-store', credentials: 'omit',
         headers: {'Content-Type':'application/json'}, body: JSON.stringify({email: email.trim()}),
-        signal: AbortSignal.timeout(15000)
+        signal: AbortSignal.timeout(25000)
     });
-    if (response.status === 202) return {error:null};
-    if (response.status === 429) return {error:{status:429, message:'Too many attempts. Please wait before requesting another code.'}};
-    if (response.status === 400) return {error:{status:400, message:'Enter a valid email address.'}};
-    // Older deployments or unavailable server mail must not block recovery.
-    return auth().resetPasswordForEmail(email.trim(), {redirectTo: 'https://tallyonmob.com' + route});
+    if (response.status === 202) {
+        const result = await response.json();
+        if (result.accepted && (result.delivery === 'code' || result.delivery === 'link')) {
+            return {error:null, delivery:result.delivery};
+        }
+    }
+    const message = response.status === 429 ? 'Too many attempts. Please wait before requesting another email.'
+        : response.status === 400 ? 'Enter a valid email address.' : 'Could not send a reset email. Please try again.';
+    return {error:{status:response.status,message}};
 }
 
 export function verifyRecoveryCode(email: string, token: string) {

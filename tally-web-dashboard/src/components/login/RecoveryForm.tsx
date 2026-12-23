@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { requestRecovery, savePassword, verifyRecoveryCode } from '../../lib/recovery';
+import { type RecoveryDelivery, requestRecovery, savePassword, verifyRecoveryCode } from '../../lib/recovery';
 
 type Props = {
     initialEmail?: string;
-    sent?: boolean;
+    delivery?: RecoveryDelivery;
     callback?: Promise<boolean> | null;
     onBack?: (email: string) => void;
 };
 
-export default function RecoveryForm({initialEmail = '', sent, callback, onBack}: Props) {
-    const [step, setStep] = useState(callback ? 'checking' : sent ? 'code' : 'request');
+export default function RecoveryForm({initialEmail = '', delivery, callback, onBack}: Props) {
+    const [step, setStep] = useState(callback ? 'checking' : delivery ?? 'request');
     const [email, setEmail] = useState(initialEmail);
     const [code, setCode] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const [resendIn, setResendIn] = useState(sent ? 60 : 0);
+    const [resendIn, setResendIn] = useState(delivery ? 60 : 0);
     const input = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -22,13 +22,13 @@ export default function RecoveryForm({initialEmail = '', sent, callback, onBack}
         callback?.then(valid => {
             if (!active) return;
             setStep(valid ? 'password' : 'request');
-            if (!valid) setError('This link is invalid, expired or already used. Request a new code.');
+            if (!valid) setError('This link is invalid, expired or already used. Request another reset email.');
         });
         return () => { active = false; };
     }, [callback]);
 
     useEffect(() => {
-        if (step !== 'code' || resendIn <= 0) return;
+        if ((step !== 'code' && step !== 'link') || resendIn <= 0) return;
         const timer = window.setTimeout(() => setResendIn(n => n - 1), 1000);
         return () => clearTimeout(timer);
     }, [step, resendIn]);
@@ -43,11 +43,11 @@ export default function RecoveryForm({initialEmail = '', sent, callback, onBack}
         setError('');
         try {
             const result = await requestRecovery(email);
-            if (result.error) throw result.error;
+            if (!('delivery' in result)) throw result.error;
             setEmail(email.trim());
             setCode('');
             setResendIn(60);
-            setStep('code');
+            setStep(result.delivery);
         } catch (e: any) {
             setError(e?.status === 429 ? 'Too many requests. Please wait before trying again.' : 'Could not send a reset email. Please try again.');
         } finally { setBusy(false); }
@@ -57,6 +57,7 @@ export default function RecoveryForm({initialEmail = '', sent, callback, onBack}
         event.preventDefault();
         if (busy) return;
         if (step === 'request') return send();
+        if (step === 'link') return;
         const form = new FormData(event.currentTarget);
         setBusy(true);
         setError('');
@@ -84,7 +85,7 @@ export default function RecoveryForm({initialEmail = '', sent, callback, onBack}
                 setError('Choose a stronger password different from the old one.');
             } else {
                 setStep('request');
-                setError('Your reset session expired. Request a new code.');
+                setError('Your reset session expired. Request another reset email.');
             }
         } finally { setBusy(false); }
     }
@@ -95,11 +96,16 @@ export default function RecoveryForm({initialEmail = '', sent, callback, onBack}
             {step === 'checking' && <p role="status">Checking your link…</p>}
             {step === 'request' && <label><input type="email" ref={input} autoComplete="email" required placeholder=" " value={email} onChange={e => setEmail(e.target.value)}/><span>Email</span></label>}
             {step === 'code' && <>
-                <p role="status">Enter the code from the email sent to <strong>{email}</strong>. If you received a reset link instead, open it to continue.</p>
+                <p role="status">Enter the one-time code sent to <strong>{email}</strong>.</p>
                 <label><input ref={input} type="text" aria-label="Email code" autoComplete="one-time-code" inputMode="numeric" required
                     placeholder=" " pattern="[0-9]{6,10}" value={code} onChange={e => {setCode(e.target.value.replace(/\D/g,'').slice(0,10));setError('');}}/>
                     <span>Email code</span></label>
             </>}
+            {step === 'link' && <div role="status" className="reset-link-sent">
+                <p><strong>Check your inbox</strong></p>
+                <p>Open the reset link in the latest email to <strong>{email}</strong>. Choose your new password on the page that opens.</p>
+                <p>Can’t find the email? Check spam or double-check your email address.</p>
+            </div>}
             {step === 'password' && <>
                 <p>Choose a new password with at least 8 characters.</p>
                 <label><input ref={input} type="password" name="password" autoComplete="new-password" required minLength={8} placeholder=" "/><span>New password</span></label>
@@ -110,9 +116,9 @@ export default function RecoveryForm({initialEmail = '', sent, callback, onBack}
                 <p role="status">Password updated. Use your new password to sign in.</p>
                 <button className="access-submit" type="button" onClick={back}>Sign in</button>
             </> : step !== 'checking' && <>
-                <button className="access-submit" type="submit">{busy ? 'Please wait…' : step === 'code' ? 'Verify code' : step === 'password' ? 'Save new password' : 'Send reset code'}</button>
-                {step === 'code' && <>
-                    <button type="button" disabled={resendIn > 0} onClick={send}>{resendIn ? 'Resend code in '+resendIn+'s' : 'Resend code'}</button>
+                {step !== 'link' && <button className="access-submit" type="submit">{busy ? 'Please wait…' : step === 'code' ? 'Verify code' : step === 'password' ? 'Save new password' : 'Send reset email'}</button>}
+                {(step === 'code' || step === 'link') && <>
+                    <button type="button" disabled={busy || resendIn > 0} onClick={send}>{busy ? 'Please wait…' : (step === 'link' ? 'Resend link' : 'Resend code') + (resendIn ? ' in '+resendIn+'s' : '')}</button>
                     <button type="button" onClick={() => {setStep('request');setCode('');setError('');}}>Change email</button>
                 </>}
                 <button type="button" onClick={back}>Back to sign in</button>
