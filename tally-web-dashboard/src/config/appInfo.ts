@@ -6,7 +6,6 @@ export const APP_INFO = {
     packageName: 'com.syncoraa.app',
     company: 'Shaurya Ltd',
     siteUrl,
-    playStoreUrl: 'https://play.google.com/store/apps/details?id=com.syncoraa.app',
     supportEmail,
     supportPhone: import.meta.env.VITE_SUPPORT_PHONE || '+91 9413821007',
     supportHours: 'Monday to Saturday, 10:00 AM to 7:00 PM IST',

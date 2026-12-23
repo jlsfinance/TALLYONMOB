@@ -272,7 +272,7 @@ body:has(.sc-voice-dialog[open]) {overflow:hidden}
 .landing .sc-copy h1{font-size:clamp(44px,5.5vw,76px)}
 .landing .sc-copy p{font-size:clamp(16px,1.28vw,19px)}
 .landing .sc-actions a {padding:0 18px}
-.landing .sc-actions .sc-android {display:none}
+.landing .sc-actions .sc-mobile-web {display:none}
 .receipt-story {margin:0;min-width:0;container-type:inline-size;font-variant-numeric:tabular-nums}
 .receipt-set {position:relative;height:66cqw;border-radius:5cqw;isolation:isolate;background:linear-gradient(125deg,#dae8ff,#e1efff 55%,#b8dded);overflow:hidden}
 .receipt-set:before {content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#ffffff50 1px,transparent 1px),linear-gradient(#ffffff50 1px,transparent 1px);background-size:5cqw 5cqw;mask-image:linear-gradient(140deg,black,transparent)}
@@ -333,7 +333,7 @@ body:has(.sc-voice-dialog[open]) {overflow:hidden}
  .landing .sc-actions{margin:20px auto 10px;display:grid;grid-template-columns:1fr 1fr}
  .landing .sc-actions a{padding:0 5px;font-size:14px;min-height:48px;line-height:1.25}
  .landing .sc-actions .sc-windows{display:none}
- .landing .sc-actions .sc-android{display:flex}
+ .landing .sc-actions .sc-mobile-web{display:flex}
  .sc-shortcuts{margin-top:6px}
  .proof>div{justify-content:center;flex-wrap:wrap;font-size:13px;gap:12px 18px;padding:14px 0}
  .receipt-story figcaption{font-size:12px;padding-top:4px;line-height:1.4}
@@ -352,6 +352,4 @@ body:has(.sc-voice-dialog[open]) {overflow:hidden}
 .sc-voices .sc-voice-grid:empty{display:none}
 .landing summary:focus-visible{outline:3px solid var(--blue)}
 .landing .sc-voice-dialog .sc-feedback-btn{white-space:normal}
-.landing .sc-actions a.sc-ios {display:none}
-@media(max-width:780px){.landing .sc-actions[data-ios=true] a.sc-android{display:none}.landing .sc-actions[data-ios=true] a.sc-ios{display:flex}}
 @media(max-width:450px){.receipt-sheet,.receipt-bar,.receipt-phone,.receipt-phone div,.receipt-phone span:last-child{font-size:2.85cqw}.receipt-sheet>span{font-size:2.4cqw}.receipt-phone{width:35cqw;right:4cqw}}

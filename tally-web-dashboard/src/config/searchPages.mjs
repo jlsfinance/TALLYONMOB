@@ -314,7 +314,6 @@ const organizationNode = {
   url: siteOrigin + '/',
   logo: siteOrigin + '/syncora-mark.svg',
   sameAs: [
-    'https://play.google.com/store/apps/details?id=com.syncoraa.app',
     'https://github.com/jlsfinance/TALLYONMOB',
   ],
 };
@@ -335,7 +334,7 @@ const softwareAppNode = {
   applicationCategory: 'BusinessApplication',
   alternateName: 'TallyOnMob',
   image: socialImage,
-  installUrl: 'https://play.google.com/store/apps/details?id=com.syncoraa.app',
+  installUrl: siteOrigin + '/api/connector-download',
   operatingSystem: 'Web, Android, Windows',
   downloadUrl: siteOrigin + '/api/connector-download',
   description: searchPages['/'][1],

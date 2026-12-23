@@ -1,7 +1,7 @@
 import SyncoraCustomerVoices from './SyncoraCustomerVoices';
 import WhatsAppDemo from './WhatsAppDemo';
 import { guideDirectory } from '../config/guideDirectory.mjs';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Check, Download, Menu, Monitor, Smartphone, X } from 'lucide-react';
 import { APP_INFO } from '../config/appInfo';
@@ -39,9 +39,6 @@ function PublicLink({to, ...props}: LinkProps) {
 
 export default function SyncoraLandingPage({ standalone = false } = {}) {
     const Link = standalone ? PublicLink : RouterLink;
-    const [ios, setIOS] = useState(false);
-    useEffect(() => setIOS(/iPhone|iPad|iPod/.test(navigator.userAgent) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)), []);
     const [menuOpen, setMenuOpen] = useState(false);
     return <div className="landing" id="top" onKeyDown={e=>{if(e.key==='Escape')setMenuOpen(false)}}>
         <a href="#overview" className="sc-skip">Skip to content</a>
@@ -58,10 +55,9 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
                         <div className="sc-label"><span/> For TallyPrime &amp; Tally.ERP 9</div>
                         <h1 id="sc-title">Tally on mobile <span>and web.</span></h1>
                         <p>Has a customer paid? Open their ledger on your phone. Syncora brings receipts, invoices and stock from your Tally PC to Android and the web.</p>
-                        <div className="sc-actions" data-ios={ios}>
+                        <div className="sc-actions">
                             <a className="landing-button sc-windows" href={APP_INFO.pcDownloadUrl}><Download size={18}/> Download Connector</a>
-                            <a className="landing-button sc-ios" href="/login">Open web app</a>
-                            <a className="landing-button sc-android" href={APP_INFO.playStoreUrl}>Get the Android app</a>
+                            <a className="landing-button sc-mobile-web" href="/login">Open web app</a>
                             <a href="/live-demo" className="landing-button sc-secondary">Try live demo <ArrowRight size={17}/></a>
                         </div>
                         <div className="sc-note"><Check size={16}/><Link to="/login">Start a 90-day free trial</Link> · No card required</div>
@@ -85,7 +81,7 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
                     <ol>
                         <li><Monitor/><div><h3>Install the Windows connector</h3><p><a href={APP_INFO.pcDownloadUrl}>Download Syncora</a> on the PC running TallyPrime or Tally.ERP 9.</p></div></li>
                         <li><Check/><div><h3>Connect your company</h3><p>Open your company in Tally, sign in to the connector and complete the first sync.</p></div></li>
-                        <li><Smartphone/><div><h3>Open your dashboard</h3><p>Sign in on <a href={APP_INFO.playStoreUrl}>Android</a> or in your <Link to="/login">browser</Link> and select the same company.</p></div></li>
+                        <li><Smartphone/><div><h3>Open your dashboard</h3><p>Open Syncora in your <Link to="/login">phone browser</Link> and select the same company. <a href="/download#mobile">Add a home screen shortcut</a>.</p></div></li>
                     </ol>
                 </div>
             </section>

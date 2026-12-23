@@ -50,8 +50,8 @@ export default function SecurityPage() {
                     <a href={`mailto:${APP_INFO.supportEmail}?subject=SYNCORA%20Security%20Report`} className="inline-flex items-center justify-center rounded-full bg-[var(--primary)] px-5 py-3 text-sm font-black uppercase tracking-[0.16em] text-[var(--on-primary)] transition-transform hover:scale-[1.01]">
                         Report a security issue
                     </a>
-                    <a href={APP_INFO.playStoreUrl} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center rounded-full border border-[var(--border)] px-5 py-3 text-sm font-black uppercase tracking-[0.16em] text-[var(--on-surface)] transition-colors hover:bg-[var(--surface-hover)]">
-                        View Play Store listing
+                    <a href="/download" target="_blank" rel="noreferrer" className="inline-flex items-center justify-center rounded-full border border-[var(--border)] px-5 py-3 text-sm font-black uppercase tracking-[0.16em] text-[var(--on-surface)] transition-colors hover:bg-[var(--surface-hover)]">
+                        View setup instructions
                     </a>
                 </>
             }

@@ -47,12 +47,12 @@ export default function TrustCenterPage() {
         <PublicPageLayout
             badge="Trust Center"
             title="All public disclosure and compliance pages in one place"
-            description="This hub brings together the pages that users, reviewers, and Play Store policy teams usually look for: privacy, terms, refund handling, support, security, and account deletion."
+            description="Find out what Syncora syncs, how to reach support and how to request a refund or delete an account."
             canonicalPath={APP_INFO.trustCenterPath}
             icon={ShieldCheck}
             actions={
-                <a href={APP_INFO.playStoreUrl} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center rounded-full bg-[var(--primary)] px-5 py-3 text-sm font-black uppercase tracking-[0.16em] text-[var(--on-primary)] transition-transform hover:scale-[1.01]">
-                    Open Play Store listing
+                <a href="/download" target="_blank" rel="noreferrer" className="inline-flex items-center justify-center rounded-full bg-[var(--primary)] px-5 py-3 text-sm font-black uppercase tracking-[0.16em] text-[var(--on-primary)] transition-transform hover:scale-[1.01]">
+                    Get Syncora
                 </a>
             }
         >
