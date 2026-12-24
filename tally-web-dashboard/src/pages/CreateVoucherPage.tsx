@@ -599,7 +599,7 @@ function EntryForm({userId}:{userId?:string}) {
 
     // Step 2: Voucher Form
     return (
-        <div className="mobile-entry-form min-h-screen bg-[var(--background)] pb-32 font-sans">
+        <div className="mobile-entry-form min-h-screen bg-[var(--background)] pb-32 font-sans" data-voucher-type={voucherType}>
             <header className="sticky top-0 z-40 bg-[var(--background)]/90 backdrop-blur-xl border-b border-[var(--border)] px-3 sm:px-6 py-3">
                 <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -752,13 +752,13 @@ function EntryForm({userId}:{userId?:string}) {
                         <div>
                             <label className={LABEL_CLS}>Date</label>
                             <div className="relative">
-                                <Calendar size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
+                                {!isSale && <Calendar size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />}
                                 <input
                                     type="date"
                                     aria-label="Voucher Date"
                                     value={voucherDate}
                                     onChange={(e) => {series.reset();setVoucherDate(e.target.value);}}
-                                    className={`${INPUT_CLS} pl-10`}
+                                    className={isSale ? INPUT_CLS : `${INPUT_CLS} pl-10`}
                                 />
                             </div>
                         </div>
