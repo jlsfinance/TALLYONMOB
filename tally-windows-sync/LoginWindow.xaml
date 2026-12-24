@@ -2,8 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="SYNCORA Connector - Sign In"
-        Width="448"
-        SizeToContent="Height"
+        Width="864" MaxWidth="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Width}"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
+        Height="664" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Icon="pack://application:,,,/app_icon.ico"
@@ -42,7 +43,7 @@
                                 <Setter Property="Foreground" Value="#0F172A"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="ChromeBg" Property="Background" Value="#E2E8F0"/>
+                                <Setter TargetName="ChromeBg" Property="Background" Value="#D1DAE8"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -80,8 +81,8 @@
             <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="Foreground" Value="#0F172A"/>
             <Setter Property="CaretBrush" Value="#0F172A"/>
-            <Setter Property="Background" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="#F7F9FC"/>
+            <Setter Property="BorderBrush" Value="#D1DAE8"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Template">
@@ -91,7 +92,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="10">
+                                CornerRadius="8">
                             <ScrollViewer x:Name="PART_ContentHost"
                                           Background="Transparent"
                                           BorderThickness="0"
@@ -106,7 +107,7 @@
                             </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="InputBorder" Property="Background" Value="#FFFFFF"/>
-                                <Setter TargetName="InputBorder" Property="BorderBrush" Value="#0F172A"/>
+                                <Setter TargetName="InputBorder" Property="BorderBrush" Value="#4254CA"/>
                                 <Setter TargetName="InputBorder" Property="BorderThickness" Value="1.5"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -121,8 +122,8 @@
             <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="Foreground" Value="#0F172A"/>
             <Setter Property="CaretBrush" Value="#0F172A"/>
-            <Setter Property="Background" Value="#F8FAFC"/>
-            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="#F7F9FC"/>
+            <Setter Property="BorderBrush" Value="#D1DAE8"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Template">
@@ -132,7 +133,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="10">
+                                CornerRadius="8">
                             <ScrollViewer x:Name="PART_ContentHost"
                                           Background="Transparent"
                                           BorderThickness="0"
@@ -147,7 +148,7 @@
                             </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="InputBorder" Property="Background" Value="#FFFFFF"/>
-                                <Setter TargetName="InputBorder" Property="BorderBrush" Value="#0F172A"/>
+                                <Setter TargetName="InputBorder" Property="BorderBrush" Value="#4254CA"/>
                                 <Setter TargetName="InputBorder" Property="BorderThickness" Value="1.5"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -170,7 +171,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="BtnBorder"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="10">
+                                CornerRadius="8">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -182,7 +183,7 @@
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="BtnBorder" Property="Background" Value="#CBD5E1"/>
-                                <Setter Property="Foreground" Value="#F8FAFC"/>
+                                <Setter Property="Foreground" Value="#F7F9FC"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -190,14 +191,14 @@
             </Setter>
         </Style>
 
-        <!-- White secondary Google button -->
+        <!-- White secondary button -->
         <Style x:Key="AppleSecondaryButton" TargetType="Button">
             <Setter Property="Height" Value="44"/>
             <Setter Property="Background" Value="#FFFFFF"/>
             <Setter Property="Foreground" Value="#0F172A"/>
             <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+            <Setter Property="BorderBrush" Value="#D1DAE8"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -207,19 +208,19 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="10">
+                                CornerRadius="8">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="#F8FAFC"/>
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#F7F9FC"/>
                                 <Setter TargetName="BtnBorder" Property="BorderBrush" Value="#CBD5E1"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="BtnBorder" Property="Background" Value="#F1F5F9"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="BtnBorder" Property="Background" Value="#F8FAFC"/>
+                                <Setter TargetName="BtnBorder" Property="Background" Value="#F7F9FC"/>
                                 <Setter Property="Opacity" Value="0.6"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -250,42 +251,76 @@
         </Style>
     </Window.Resources>
 
-    <!-- Outer shadow margin -->
-    <Grid Margin="18">
-        <Border Background="#FFFFFF"
-                BorderBrush="#E2E8F0"
-                BorderThickness="1"
-                CornerRadius="20">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="32" ShadowDepth="10" Direction="270" Color="#0F172A" Opacity="0.18"/>
-            </Border.Effect>
-
+    <Grid Margin="14">
+        <Border Background="White" CornerRadius="18">
+            <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="3" Color="#0F172A" Opacity=".24"/></Border.Effect>
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="44"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <!-- Draggable Apple-style Title Bar -->
-                <Border Grid.Row="0"
-                        Background="Transparent"
-                        MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
-                        Padding="16,0,12,0">
-                    <Grid>
-                        <Border HorizontalAlignment="Left"
-                                VerticalAlignment="Center"
-                                Background="#F8FAFC"
-                                BorderBrush="#E2E8F0"
-                                BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="9,3">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="6" Height="6" Fill="#10B981" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                <TextBlock Text="SYNCORA" FontSize="10.5" FontWeight="SemiBold" Foreground="#475569" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="VersionText" Text="" FontSize="10.5" Foreground="#94A3B8" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="454" MaxWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Grid}}"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="BrandPanel" CornerRadius="18,0,0,18" ClipToBounds="True" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Offset="0" Color="#0A122D"/>
+                            <GradientStop Offset=".65" Color="#172461"/>
+                            <GradientStop Offset="1" Color="#23388C"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Grid Margin="32,32,32,26">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <Image Source="syncora-connector.png" Width="42" Height="42" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Syncora" FontSize="21" FontWeight="SemiBold" Foreground="White"/>
+                                <TextBlock Text="TALLY CONNECTOR" FontSize="10" FontWeight="SemiBold" Foreground="#94CFF9"/>
                             </StackPanel>
-                        </Border>
-
+                        </StackPanel>
+                        <Viewbox Grid.Row="1" Margin="-20,8" Stretch="Uniform">
+                            <Canvas Width="360" Height="330">
+                                <Ellipse Width="358" Height="326">
+                                    <Ellipse.Fill><RadialGradientBrush>
+                                        <GradientStop Offset="0" Color="#995870FF"/><GradientStop Offset="1" Color="#005870FF"/>
+                                    </RadialGradientBrush></Ellipse.Fill>
+                                </Ellipse>
+                                <Path Stroke="#45639C" StrokeThickness="1" StrokeDashArray="3 5"
+                                      Data="M0 128 L344 300 M16 30 L360 202 M0 205 L343 33 M16 300 L360 128"/>
+                                <Path Stroke="#6586C8" StrokeThickness="1.2" Data="M24 96 L178 20 L328 94 M22 232 L180 311 L336 233"/>
+                                <Ellipse Canvas.Left="174" Canvas.Top="16" Width="8" Height="8" Fill="#89E9FA"/>
+                                <Ellipse Canvas.Left="20" Canvas.Top="92" Width="8" Height="8" Fill="#90A6FF"/>
+                                <Ellipse Canvas.Left="324" Canvas.Top="90" Width="8" Height="8" Fill="#90A6FF"/>
+                                <Ellipse Canvas.Left="176" Canvas.Top="307" Width="8" Height="8" Fill="#89E9FA"/>
+                                <Path Fill="#253998" Stroke="#6878F9" StrokeThickness="2"
+                                      Data="M54 207 L167 150 Q180 144 193 150 L306 207 Q320 214 306 221 L193 278 Q180 284 167 278 L54 221 Q40 214 54 207Z"/>
+                                <Path Fill="#434EE4" Stroke="#94A3FF" StrokeThickness="2"
+                                      Data="M54 167 L167 110 Q180 104 193 110 L306 167 Q320 174 306 181 L193 238 Q180 244 167 238 L54 181 Q40 174 54 167Z"/>
+                                <Path Stroke="#71E5FF" StrokeThickness="2" Fill="#223A95"
+                                      Data="M54 127 L167 70 Q180 64 193 70 L306 127 Q320 134 306 141 L193 198 Q180 204 167 198 L54 141 Q40 134 54 127Z"/>
+                                <Path Data="M54 115 L167 58 Q180 52 193 58 L306 115 Q320 122 306 129 L193 186 Q180 192 167 186 L54 129 Q40 122 54 115Z" Stroke="#E4FAFF" StrokeThickness="2">
+                                    <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Offset="0" Color="#FFFFFF"/><GradientStop Offset="1" Color="#96CDFF"/>
+                                    </LinearGradientBrush></Path.Fill>
+                                </Path>
+                                <Path Stroke="#3444C5" StrokeThickness="9" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Data="M116 121 L172 93 M139 133 L195 105 M162 145 L195 129"/>
+                                <Ellipse Canvas.Left="234" Canvas.Top="142" Width="64" Height="64" Fill="#0D1B49" Stroke="#83EFDA" StrokeThickness="2"/>
+                                <Path Stroke="#83EFDA" StrokeThickness="3.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M252 173 A14 14 0 0 1 278 167 L278 159 M278 167 L270 167 M280 176 A14 14 0 0 1 254 181 L254 189 M254 181 L262 181"/>
+                            </Canvas>
+                        </Viewbox>
+                        <StackPanel Grid.Row="2">
+                            <TextBlock Text="Your books,&#10;in sync." FontSize="36" FontWeight="SemiBold" Foreground="White" LineHeight="42"/>
+                            <TextBlock Text="Connect TallyPrime on this PC to your Syncora workspace." TextWrapping="Wrap" Margin="0,12,0,20" FontSize="14" LineHeight="21" Foreground="#CAD9FF"/>
+                            <TextBlock x:Name="VersionText" Foreground="#AFC1FA" FontSize="11"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <Border Background="Transparent" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown" Padding="12,0">
+                    <Grid>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                             <Button Click="MinimizeButton_Click"
                                     Style="{StaticResource WindowChromeButton}"
@@ -303,39 +338,91 @@
                 </Border>
 
                 <!-- Content -->
-                <StackPanel Grid.Row="1" Margin="32,2,32,24">
-                    <!-- Brand Header -->
-                    <StackPanel HorizontalAlignment="Center" Margin="0,0,0,18">
-                        <Border Width="58" Height="58" CornerRadius="14" HorizontalAlignment="Center">
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Color="#0F172A" Opacity="0.14"/>
-                            </Border.Effect>
-                            <Image Source="syncora-connector.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
-                        </Border>
-
-                        <Image Source="syncora-wordmark.png"
-                               Height="22"
-                               HorizontalAlignment="Center"
-                               Margin="0,12,0,8"
-                               Stretch="Uniform"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
-
-                        <TextBlock x:Name="HeaderText"
-                                   Text="Sign in to SYNCORA"
-                                   Foreground="#0F172A"
-                                   FontSize="20"
-                                   FontWeight="SemiBold"
-                                   HorizontalAlignment="Center"/>
-                        <TextBlock x:Name="SubHeaderText"
-                                   Text="Sync TallyPrime seamlessly across your devices"
-                                   Foreground="#64748B"
-                                   FontSize="12.5"
-                                   Margin="0,4,0,0"
-                                   HorizontalAlignment="Center"/>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="38,4,38,24" VerticalAlignment="Center">
+                    <TextBlock x:Name="HeaderText" Text="Welcome back" Foreground="#101C3A" FontSize="27" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="SubHeaderText" Text="Sign in using your WhatsApp number." Foreground="#566780" FontSize="14" TextWrapping="Wrap" Margin="0,4,0,22"/>
+                    <!-- WhatsApp OTP login (sabse upar, website wala hi system) -->
+                    <StackPanel x:Name="WhatsAppPanel" Margin="0,0,0,0">
+                        <StackPanel x:Name="PhonePanel">
+                        <TextBlock Text="WhatsApp number"
+                                   Foreground="#334155" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6"/>
+                        <Grid Margin="0,0,0,10">
+                            <TextBox x:Name="PhoneBox" Style="{StaticResource AppleTextBox}"
+                                     MaxLength="13" TextChanged="PhoneBox_TextChanged"/>
+                            <TextBlock x:Name="PhonePlaceholder" Text="10-digit mobile number"
+                                       Foreground="#68788F" FontSize="13.5" Margin="14,0"
+                                       VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        </Grid>
+                        <Button x:Name="SendOtpButton" Click="SendOtpButton_Click"
+                                Style="{StaticResource ApplePrimaryButton}" Background="#087654" Foreground="White">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Width="17" Height="17" Stretch="Uniform" Stroke="White" StrokeThickness="1.6" StrokeLineJoin="Round" Margin="0,0,9,0"
+                                      Data="M 4 17 A 9 9 0 1 1 8 20 L 2 22 Z M 8 10 L 16 10 M 8 14 L 13 14"/>
+                                <TextBlock x:Name="SendOtpButtonText" Text="Send code via WhatsApp"/>
+                            </StackPanel>
+                        </Button>
+                        </StackPanel>
+                        <StackPanel x:Name="OtpPanel" Visibility="Collapsed" Margin="0,12,0,0">
+                            <TextBlock x:Name="OtpSentText" TextAlignment="Center" Foreground="#64748B" FontSize="12"
+                                       Margin="0,0,0,6" TextWrapping="Wrap"/>
+                            <Viewbox Height="244" Margin="0,9,0,12" IsHitTestVisible="False">
+                                <Canvas Width="300" Height="236">
+                                    <Grid x:Name="OtpTarget" Canvas.Left="115" Canvas.Top="1" Width="70" Height="70" RenderTransformOrigin=".5,.5">
+                                        <Grid.RenderTransform><ScaleTransform x:Name="TargetScale" ScaleX=".8" ScaleY=".8"/></Grid.RenderTransform>
+                                        <Ellipse Fill="#237169F2"><Ellipse.Effect><DropShadowEffect Color="#7762F4" BlurRadius="14" ShadowDepth="2" Opacity="0.45"/></Ellipse.Effect></Ellipse>
+                                        <Ellipse Margin="6" Stroke="#ADA5FF" StrokeThickness="2">
+                                            <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#826BF2"/><GradientStop Offset="1" Color="#39307F"/></RadialGradientBrush></Ellipse.Fill>
+                                        </Ellipse>
+                                        <Path Fill="#AB9FFF" Data="M27 30 A8 8 0 1 0 43 30 A8 8 0 1 0 27 30 M19 49 Q35 28 51 49 Q35 66 19 49" Stretch="None"/>
+                                        <Grid x:Name="MissMark" Opacity="0">
+                                            <Ellipse Margin="6" Fill="#CF304A"/>
+                                            <Path Stroke="White" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M26 26 L44 44 M44 26 L26 44"/>
+                                        </Grid>
+                                    </Grid>
+                                    <Line X1="150" Y1="84" X2="150" Y2="143" Stroke="#8B86C0" StrokeThickness="3" StrokeDashArray="0.2 3" StrokeDashCap="Round"/>
+                                    <Line x:Name="SlingLeft" X1="34" Y1="102" X2="150" Y2="150" Stroke="#7867EA" StrokeThickness="7"/>
+                                    <Line x:Name="SlingRight" X1="266" Y1="102" X2="150" Y2="150" Stroke="#7867EA" StrokeThickness="7"/>
+                                    <Ellipse Canvas.Left="23" Canvas.Top="91" Width="22" Height="22" Stroke="#7568EB" Fill="White" StrokeThickness="3"/>
+                                    <Ellipse Canvas.Left="255" Canvas.Top="91" Width="22" Height="22" Stroke="#7568EB" Fill="White" StrokeThickness="3"/>
+                                    <Grid Width="72" Height="72" Canvas.Left="114" Canvas.Top="114" RenderTransformOrigin=".5,.5">
+                                        <Grid.RenderTransform>
+                                            <TransformGroup><RotateTransform x:Name="AvatarTilt"/><TranslateTransform x:Name="AvatarPull"/></TransformGroup>
+                                        </Grid.RenderTransform>
+                                        <Ellipse Fill="White" Stroke="#CCBFFD" StrokeThickness="2"/>
+                                        <Image Source="otp-avatar.png" Margin="2" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Grid>
+                                    <Border x:Name="VerifiedPill" Canvas.Left="93" Canvas.Top="111" Width="114" Height="32" Background="#087654" CornerRadius="16" Opacity="0">
+                                        <TextBlock Text="✓  Verified" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
+                                    </Border>
+                                </Canvas>
+                            </Viewbox>
+                            <Grid Margin="0,0,0,10">
+                                <TextBox x:Name="OtpBox" Style="{StaticResource AppleTextBox}" MaxLength="6"
+                                         FontSize="18" HorizontalContentAlignment="Center"/>
+                                <TextBlock x:Name="OtpPlaceholder" Text="6-digit code"
+                                           Foreground="#68788F" FontSize="13.5"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           IsHitTestVisible="False"/>
+                            </Grid>
+                            <Button x:Name="VerifyOtpButton" Click="VerifyOtpButton_Click"
+                                    Style="{StaticResource ApplePrimaryButton}" Background="#604EDA" Foreground="White">
+                                <TextBlock x:Name="VerifyOtpButtonText" Text="Verify and sign in"/>
+                            </Button>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+                                <Button x:Name="ResendOtpButton" Click="ResendOtpButton_Click" Content="Resend code"
+                                        Background="Transparent" BorderThickness="0" Foreground="#0F766E"
+                                        FontSize="11.5" FontWeight="Medium" Cursor="Hand" Padding="7,3"/>
+                                <Button x:Name="ChangePhone" Click="ChangeNumberButton_Click" Content="Change number"
+                                        Background="Transparent" BorderThickness="0" Foreground="#64748B"
+                                        FontSize="11.5" FontWeight="Medium" Cursor="Hand" Padding="7,3"/>
+                            </StackPanel>
+                        </StackPanel>
                     </StackPanel>
 
+                    <StackPanel x:Name="EmailPanel" Visibility="Collapsed">
                     <!-- Segmented Mode Switcher -->
-                    <Border Background="#F1F5F9" CornerRadius="10" Padding="3" Margin="0,0,0,18">
+                    <Border Background="#F1F5F9" CornerRadius="8" Padding="3" Margin="0,0,0,18">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -373,7 +460,7 @@
                                      TextChanged="InputField_Changed"/>
                             <TextBlock x:Name="FullNamePlaceholder"
                                        Text="Your full name"
-                                       Foreground="#94A3B8"
+                                       Foreground="#68788F"
                                        FontSize="13.5"
                                        Margin="14,0"
                                        VerticalAlignment="Center"
@@ -394,7 +481,7 @@
                                      TextChanged="InputField_Changed"/>
                             <TextBlock x:Name="EmailPlaceholder"
                                        Text="name@company.com"
-                                       Foreground="#94A3B8"
+                                       Foreground="#68788F"
                                        FontSize="13.5"
                                        Margin="14,0"
                                        VerticalAlignment="Center"
@@ -420,7 +507,7 @@
                                      TextChanged="VisiblePasswordBox_TextChanged"/>
                             <TextBlock x:Name="PasswordPlaceholder"
                                        Text="Enter your password"
-                                       Foreground="#94A3B8"
+                                       Foreground="#68788F"
                                        FontSize="13.5"
                                        Margin="14,0"
                                        VerticalAlignment="Center"
@@ -441,23 +528,10 @@
                         </Grid>
                     </StackPanel>
 
-                    <!-- Error Banner -->
-                    <Border x:Name="ErrorBorder"
-                            Background="#FFF1F2"
-                            BorderBrush="#FECDD3"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="12,10"
-                            Margin="0,0,0,14"
-                            Visibility="Collapsed">
-                        <TextBlock x:Name="ErrorText"
-                                   Foreground="#BE123C"
-                                   FontSize="12.5"
-                                   TextWrapping="Wrap"/>
-                    </Border>
-
+                    <Button x:Name="ForgotButton" Content="Set or reset password" Click="Forgot_Click"
+                            HorizontalAlignment="Right" Margin="0,-8,0,10" Background="Transparent" Foreground="#1552BC" BorderThickness="0" Cursor="Hand" Padding="4"/>
                     <!-- Primary Action Button with inline spinner -->
-                    <Button x:Name="LoginButton"
+                    <Button x:Name="LoginButton" Background="#3246BA"
                             Click="LoginButton_Click"
                             Style="{StaticResource ApplePrimaryButton}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -483,42 +557,63 @@
                         </StackPanel>
                     </Button>
 
-                    <!-- Hairline Divider -->
-                    <Grid Margin="0,16,0,16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Height="1" Background="#E2E8F0" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="or" Foreground="#94A3B8" FontSize="12" Margin="12,0"/>
-                        <Border Grid.Column="2" Height="1" Background="#E2E8F0" VerticalAlignment="Center"/>
-                    </Grid>
+                    </StackPanel>
+                    <!-- Error Banner -->
+                    <Border x:Name="ErrorBorder"
+                            Background="#FFF1F2"
+                            BorderBrush="#FECDD3"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,10"
+                            Margin="0,12,0,0"
+                            Visibility="Collapsed">
+                        <TextBlock x:Name="ErrorText"
+                                   Foreground="#BE123C"
+                                   FontSize="12.5"
+                                   TextWrapping="Wrap"/>
+                    </Border>
 
-                    <!-- Google SSO Button with authentic 4-color SVG G -->
-                    <Button x:Name="GoogleLoginButton"
-                            Click="GoogleLoginButton_Click"
-                            Style="{StaticResource AppleSecondaryButton}">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Viewbox Width="17" Height="17" Margin="0,0,10,0">
-                                <Canvas Width="24" Height="24">
-                                    <Path Fill="#4285F4" Data="M22.56,12.25 C22.56,11.47 22.49,10.72 22.36,10 L12,10 L12,14.26 L17.92,14.26 C17.66,15.63 16.88,16.79 15.71,17.57 L15.71,20.34 L19.28,20.34 C21.36,18.42 22.56,15.6 22.56,12.25 Z"/>
-                                    <Path Fill="#34A853" Data="M12,23 C14.97,23 17.46,22.02 19.28,20.34 L15.71,17.57 C14.73,18.23 13.48,18.63 12,18.63 C9.14,18.63 6.71,16.7 5.84,14.1 L2.18,14.1 L2.18,16.94 C3.99,20.53 7.7,23 12,23 Z"/>
-                                    <Path Fill="#FBBC05" Data="M5.84,14.09 C5.62,13.43 5.49,12.73 5.49,12 C5.49,11.27 5.62,10.57 5.84,9.91 L5.84,7.07 L2.18,7.07 C1.43,8.55 1,10.22 1,12 C1,13.78 1.43,15.45 2.18,16.93 L5.84,14.09 Z"/>
-                                    <Path Fill="#EA4335" Data="M12,5.38 C13.62,5.38 15.06,5.94 16.21,7.02 L19.36,3.87 C17.45,2.09 14.97,1 12,1 C7.7,1 3.99,3.47 2.18,7.07 L5.84,9.91 C6.71,7.31 9.14,5.38 12,5.38 Z"/>
-                                </Canvas>
-                            </Viewbox>
-                            <TextBlock Text="Continue with Google" VerticalAlignment="Center"/>
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=OtpPanel}" Value="Visible">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                    <Grid Margin="0,20,0,20">
+                        <Border Background="#DFE5EF" Height="1"/>
+                        <TextBlock Text="or" Background="White" Padding="12,0" Foreground="#697890" HorizontalAlignment="Center"/>
+                    </Grid>
+                    <Button x:Name="SwitchMethodButton" Click="SwitchMethod_Click" Height="46" Cursor="Hand"
+                            Background="#F8FAFD" BorderBrush="#D3DCEC" BorderThickness="1" Foreground="#223454">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Tile" CornerRadius="9" Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                                    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#EDF1FF"/></Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="#394ED3"/></Trigger>
+                                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Tile" Property="Opacity" Value=".5"/></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <StackPanel Orientation="Horizontal">
+                            <Path x:Name="MailIcon" Stroke="#4054B7" StrokeThickness="1.5" StrokeLineJoin="Round" VerticalAlignment="Center"
+                                  Data="M1 2 H19 V15 H1 Z M1 3 L10 10 L19 3"/>
+                            <Path x:Name="ChatIcon" Visibility="Collapsed" Stroke="#087654" StrokeThickness="1.6" StrokeLineJoin="Round"
+                                  Data="M 4 17 A 9 9 0 1 1 8 20 L 2 22 Z M 8 10 L 16 10 M 8 14 L 13 14"/>
+                            <TextBlock x:Name="SwitchText" Text="Continue with email" FontWeight="SemiBold" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-
-                    <!-- Clean security caption -->
-                    <TextBlock Text="End-to-end encrypted Tally cloud sync"
-                               Foreground="#94A3B8"
-                               FontSize="11"
-                               HorizontalAlignment="Center"
-                               Margin="0,16,0,0"/>
+                    </StackPanel>
                 </StackPanel>
+                </ScrollViewer>
+                </Grid>
             </Grid>
         </Border>
     </Grid>

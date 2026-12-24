@@ -49,6 +49,10 @@ jobs:
           cache: npm
           cache-dependency-path: tally-windows-sync/whatsapp-notifier/package-lock.json
 
+      - name: Test the connector on Windows
+        if: steps.release.outputs.published != 'true'
+        run: dotnet test tally-windows-sync/Tests/TallySyncApp.Tests.csproj --configuration Release
+
       - name: Build the bundled Windows installer
         if: steps.release.outputs.published != 'true'
         shell: pwsh
@@ -90,7 +94,9 @@ jobs:
             gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title "SYNCORA Connector $tag" --generate-notes
             if ($LASTEXITCODE) { throw 'Could not create the draft release' }
           }
-          gh release upload $tag $installer $legacyInstaller --repo $env:GITHUB_REPOSITORY --clobber
+          $checksum = "$installer.sha256"
+          (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash | Set-Content -LiteralPath $checksum -Encoding ascii
+          gh release upload $tag $installer $legacyInstaller $checksum --repo $env:GITHUB_REPOSITORY --clobber
           if ($LASTEXITCODE) { throw 'Could not upload the installers' }
           gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
           if ($LASTEXITCODE) { throw 'Could not publish the release' }

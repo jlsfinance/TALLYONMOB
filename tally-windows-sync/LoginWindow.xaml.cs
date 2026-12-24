@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using TallySyncApp.Services;
 
@@ -14,6 +15,10 @@ namespace TallySyncApp
         private bool _isLoginMode = true;
         private bool _isPasswordVisible;
         private bool _syncingPassword;
+        private bool _otpLoading;
+        private int _resendCooldown;
+        private readonly System.Windows.Threading.DispatcherTimer _resendTimer =
+            new() { Interval = TimeSpan.FromSeconds(1) };
 
         public bool LoginSuccessful { get; private set; }
 
@@ -26,15 +31,32 @@ namespace TallySyncApp
             var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?";
             VersionText.Text = $"v{ver}";
 
+            _resendTimer.Tick += (_, _) =>
+            {
+                if (_resendCooldown > 0) _resendCooldown--;
+                UpdateResendButton();
+                if (_resendCooldown <= 0) _resendTimer.Stop();
+            };
+            OtpBox.TextChanged += (_, _) =>
+            {
+                DrawOtpProgress();
+                OtpPlaceholder.Visibility = string.IsNullOrEmpty(OtpBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+            };
+
             Loaded += (_, _) =>
             {
                 UpdatePlaceholders();
-                EmailBox.Focus();
+                PhoneBox.Focus();
             };
 
             KeyDown += (_, e) =>
             {
-                if (e.Key == Key.Enter && LoginButton.IsEnabled)
+                if (e.Key != Key.Enter) return;
+                if (OtpPanel.Visibility == Visibility.Visible && OtpBox.IsKeyboardFocusWithin)
+                    VerifyOtpButton_Click(this, new RoutedEventArgs());
+                else if (PhoneBox.IsKeyboardFocusWithin)
+                    SendOtpButton_Click(this, new RoutedEventArgs());
+                else if (EmailPanel.IsVisible && LoginButton.IsEnabled && !SwitchMethodButton.IsKeyboardFocusWithin)
                     LoginButton_Click(this, new RoutedEventArgs());
             };
         }
@@ -57,6 +79,27 @@ namespace TallySyncApp
             LoginSuccessful = false;
             DialogResult = false;
             Close();
+        }
+
+        private void SwitchMethod_Click(object sender, RoutedEventArgs e)
+        {
+            bool email = EmailPanel.Visibility != Visibility.Visible;
+            EmailPanel.Visibility = email ? Visibility.Visible : Visibility.Collapsed;
+            WhatsAppPanel.Visibility = email ? Visibility.Collapsed : Visibility.Visible;
+            MailIcon.Visibility = WhatsAppPanel.Visibility;
+            ChatIcon.Visibility = EmailPanel.Visibility;
+            SwitchText.Text = email ? "Continue with WhatsApp" : "Continue with email";
+            HideError();
+            if (email)
+            {
+                SetMode(_isLoginMode);
+                if (_isLoginMode) EmailBox.Focus(); else FullNameBox.Focus();
+            }
+            else
+            {
+                UpdateWhatsAppHeading();
+                if (OtpPanel.Visibility == Visibility.Visible) OtpBox.Focus(); else PhoneBox.Focus();
+            }
         }
 
         private void SignInTabButton_Click(object sender, RoutedEventArgs e) => SetMode(isLogin: true);
@@ -153,20 +196,14 @@ namespace TallySyncApp
 
             try
             {
-                Log($"Login attempt: {email}");
+                Log("Email sign-in attempt");
                 if (_isLoginMode)
                 {
                     var (success, error) = await _authService.SignInAsync(email, password);
 
                     if (success)
                     {
-                        var currentUserId = _authService.CurrentSession?.UserId;
-                        var apiClient = App.GetSyncManager().GetApiClient();
-                        apiClient.SetUserToken(_authService.CurrentSession?.AccessToken ?? "", currentUserId);
-
-                        Log("Login successful!");
-                        LoginSuccessful = true;
-                        DialogResult = true;
+                        CompleteLogin();
                     }
                     else
                     {
@@ -210,37 +247,191 @@ namespace TallySyncApp
             }
         }
 
-        private async void GoogleLoginButton_Click(object sender, RoutedEventArgs e)
+        private void CompleteLogin()
         {
-            SetLoading(true);
-            HideError();
-
+            if (!IsVisible) return;
             try
             {
-                Log("Google sign-in attempt...");
-                var (success, error) = await _authService.SignInWithGoogleAsync();
-
-                if (success)
-                {
-                    Log("Google sign-in successful!");
-                    LoginSuccessful = true;
-                    DialogResult = true;
-                }
-                else
-                {
-                    Log($"Google sign-in failed: {error}");
-                    ShowError(error ?? "Google sign-in failed. Please try again.");
-                }
+                var session = _authService.CurrentSession!;
+                App.GetSyncManager().GetApiClient().SetUserToken(session.AccessToken, session.UserId);
+                LoginSuccessful = true;
+                DialogResult = true;
             }
             catch (Exception ex)
             {
-                Log($"EXCEPTION: {ex.GetType().Name}: {ex.Message}");
-                ShowError($"Connection error: {ex.Message}");
+                Log($"Sync initialization failed: {ex.GetType().Name}");
+                ShowError("Signed in, but the sync engine could not start. Restart Syncora or contact support.");
             }
-            finally
+        }
+
+        private void Forgot_Click(object sender, RoutedEventArgs e)
+        {
+            try
             {
-                SetLoading(false);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    "https://tallyonmob.com/auth/reset-password") { UseShellExecute = true });
             }
+            catch { ShowError("Open tallyonmob.com/auth/reset-password in your browser."); }
+        }
+
+        private void PhoneBox_TextChanged(object sender, TextChangedEventArgs e) =>
+            PhonePlaceholder.Visibility = string.IsNullOrEmpty(PhoneBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+
+        private async void SendOtpButton_Click(object sender, RoutedEventArgs e) => await SendOtpAsync();
+
+        private async void ResendOtpButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_resendCooldown > 0) return;
+            await SendOtpAsync();
+        }
+
+        private async System.Threading.Tasks.Task SendOtpAsync()
+        {
+            if (_otpLoading) return;
+            if (WhatsAppOtpLogin.NormalizeIndianMobile(PhoneBox.Text) == null)
+            {
+                ShowError("Enter a valid 10-digit mobile number.");
+                PhoneBox.Focus();
+                return;
+            }
+            SetOtpLoading(true);
+            HideError();
+            try
+            {
+                var (success, error) = await _authService.SendWhatsAppOtpAsync(PhoneBox.Text);
+                if (success)
+                {
+                    var ten = WhatsAppOtpLogin.NormalizeIndianMobile(PhoneBox.Text)!;
+                    OtpSentText.Text = $"Sent via WhatsApp to +91 ••••• ••{ten.Substring(7)}";
+                    PhonePanel.Visibility = Visibility.Collapsed;
+                    OtpPanel.Visibility = Visibility.Visible;
+                    UpdateWhatsAppHeading();
+                    OtpBox.Text = string.Empty;
+                    _resendCooldown = 30;
+                    UpdateResendButton();
+                    _resendTimer.Start();
+                    OtpBox.Focus();
+                }
+                else ShowError(error ?? "We could not send the code. Please try again.");
+            }
+            catch (Exception ex) { ShowError($"Connection error: {ex.Message}"); }
+            finally { SetOtpLoading(false); }
+        }
+
+        private async void VerifyOtpButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_otpLoading) return;
+            if (!WhatsAppOtpLogin.IsValidOtp(OtpBox.Text.Trim()))
+            {
+                ShowError("Enter the 6-digit verification code.");
+                OtpBox.Focus();
+                return;
+            }
+            SetOtpLoading(true);
+            HideError();
+            try
+            {
+                var (success, error, _) = await _authService.SignInWithWhatsAppOtpAsync(PhoneBox.Text, OtpBox.Text.Trim());
+                if (success)
+                {
+                    Log("WhatsApp OTP login successful!");
+                    AnimateOtpResult(true);
+                    if (SystemParameters.ClientAreaAnimation) await System.Threading.Tasks.Task.Delay(640);
+                    CompleteLogin();
+                }
+                else
+                {
+                    AnimateOtpResult(false);
+                    ShowError(error ?? "Incorrect code. Please try again.");
+                }
+            }
+            catch (Exception ex) { ShowError($"Connection error: {ex.Message}"); }
+            finally { SetOtpLoading(false); }
+        }
+
+        private void DrawOtpProgress()
+        {
+            int count = OtpBox.Text.Length;
+            double scale = .8 + count * .07;
+            Play(TargetScale, ScaleTransform.ScaleXProperty, 240, scale);
+            Play(TargetScale, ScaleTransform.ScaleYProperty, 240, scale);
+            Play(AvatarPull, TranslateTransform.YProperty, 200, count * 8);
+            Play(AvatarTilt, RotateTransform.AngleProperty, 160, 0);
+            MoveBands(200, 150 + count * 8);
+            Play(MissMark, OpacityProperty, 120, 0);
+            Play(VerifiedPill, OpacityProperty, 120, 0);
+        }
+
+        private void AnimateOtpResult(bool accepted)
+        {
+            if (accepted)
+            {
+                MoveBands(400, 94, 107, 102);
+                Play(AvatarPull, TranslateTransform.YProperty, 340, -120, -114);
+                Play(VerifiedPill, OpacityProperty, 480, 0, 0, 1);
+            }
+            else
+            {
+                MoveBands(650, 94, 103, 202, 198);
+                Play(AvatarPull, TranslateTransform.YProperty, 650, -112, -25, 55, 48);
+                Play(AvatarTilt, RotateTransform.AngleProperty, 650, 64, -24, 0);
+                Play(MissMark, OpacityProperty, 300, 0, 1);
+            }
+        }
+
+        private void MoveBands(int ms, params double[] heights)
+        {
+            Play(SlingLeft, System.Windows.Shapes.Line.Y2Property, ms, heights);
+            Play(SlingRight, System.Windows.Shapes.Line.Y2Property, ms, heights);
+        }
+
+        private static void Play(IAnimatable target, DependencyProperty property, int ms, params double[] values)
+        {
+            var animation = new DoubleAnimationUsingKeyFrames();
+            for (int i = 0; i < values.Length; i++)
+            {
+                var time = TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? ms * (i + 1d) / values.Length : 0);
+                animation.KeyFrames.Add(new SplineDoubleKeyFrame(values[i], KeyTime.FromTimeSpan(time), new KeySpline(.22, .6, .4, 1)));
+            }
+            target.BeginAnimation(property, animation);
+        }
+
+        private void UpdateWhatsAppHeading()
+        {
+            bool code = OtpPanel.Visibility == Visibility.Visible;
+            HeaderText.Text = code ? "Enter your code" : "Welcome back";
+            SubHeaderText.Text = code ? "Your 6-digit code is valid for 5 minutes." : "Sign in using your WhatsApp number.";
+        }
+
+        private void ChangeNumberButton_Click(object sender, RoutedEventArgs e)
+        {
+            PhonePanel.Visibility = Visibility.Visible;
+            OtpPanel.Visibility = Visibility.Collapsed;
+            UpdateWhatsAppHeading();
+            OtpBox.Text = string.Empty;
+            HideError();
+            PhoneBox.Focus();
+            PhoneBox.SelectAll();
+        }
+
+        private void UpdateResendButton()
+        {
+            ResendOtpButton.IsEnabled = _resendCooldown <= 0 && !_otpLoading;
+            ResendOtpButton.Content = _resendCooldown > 0 ? $"Resend code ({_resendCooldown}s)" : "Resend code";
+        }
+
+        private void SetOtpLoading(bool loading)
+        {
+            _otpLoading = loading;
+            ChangePhone.IsEnabled = !loading;
+            OtpBox.IsReadOnly = loading;
+            PhoneBox.IsReadOnly = loading;
+            SwitchMethodButton.IsEnabled = !loading;
+            SendOtpButton.IsEnabled = !loading;
+            VerifyOtpButton.IsEnabled = !loading;
+            SendOtpButtonText.Text = loading ? "Sending..." : "Send code via WhatsApp";
+            VerifyOtpButtonText.Text = loading ? "Verifying..." : "Verify and sign in";
+            UpdateResendButton();
         }
 
         private void SetMode(bool isLogin)
@@ -257,8 +448,8 @@ namespace TallySyncApp
 
             if (_isLoginMode)
             {
-                HeaderText.Text = "Sign in to SYNCORA";
-                SubHeaderText.Text = "Sync TallyPrime seamlessly across your devices";
+                HeaderText.Text = "Welcome back";
+                SubHeaderText.Text = "Sign in with your email and password.";
                 ButtonText.Text = "Sign In";
                 FullNamePanel.Visibility = Visibility.Collapsed;
 
@@ -272,8 +463,8 @@ namespace TallySyncApp
             }
             else
             {
-                HeaderText.Text = "Create your SYNCORA ID";
-                SubHeaderText.Text = "Get started with real-time Tally cloud sync";
+                HeaderText.Text = "Create your account";
+                SubHeaderText.Text = "Set up your Syncora ID with email.";
                 ButtonText.Text = "Create Account";
                 FullNamePanel.Visibility = Visibility.Visible;
 
@@ -308,8 +499,9 @@ namespace TallySyncApp
 
         private void SetLoading(bool isLoading)
         {
+            SwitchMethodButton.IsEnabled = !isLoading;
             LoginButton.IsEnabled = !isLoading;
-            GoogleLoginButton.IsEnabled = !isLoading;
+            ForgotButton.IsEnabled = !isLoading;
             SignInTabButton.IsEnabled = !isLoading;
             SignUpTabButton.IsEnabled = !isLoading;
             LoadingSpinner.Visibility = isLoading ? Visibility.Visible : Visibility.Collapsed;

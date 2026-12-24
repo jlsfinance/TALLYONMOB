@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -235,31 +236,22 @@ namespace TallySyncApp.Services
                 .ToArray();
         }
 
-        public static string BuildApplyUpdateScript(
-            string installerPath,
-            string appExePath,
-            int currentPid,
-            bool relaunchAfterInstall,
-            string pendingMarkerPath)
+        internal static ProcessStartInfo CreateInstallerStartInfo(string installerPath, bool restart)
         {
-            var relaunchLine = relaunchAfterInstall && !string.IsNullOrWhiteSpace(appExePath)
-                ? $"start \"\" \"{appExePath}\""
-                : string.Empty;
-
-            return string.Join("\r\n", new[]
+            // Setup waits for the app mutex and knows the actual install directory.
+            var info = new ProcessStartInfo
             {
-                "@echo off",
-                "timeout /t 2 /nobreak >nul",
-                $"taskkill /F /PID {currentPid} >nul 2>&1",
-                "timeout /t 1 /nobreak >nul",
-                $"\"{installerPath}\" /VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART",
-                "if %ERRORLEVEL% EQU 0 (",
-                $"  del /F /Q \"{pendingMarkerPath}\" >nul 2>&1",
-                $"  del /F /Q \"{installerPath}\" >nul 2>&1",
-                ")",
-                relaunchLine,
-                "del /F /Q \"%~f0\" >nul 2>&1",
-            }.Where(line => line != null)) + "\r\n";
+                FileName = installerPath,
+                WorkingDirectory = GetUpdatesDirectory(),
+                UseShellExecute = false
+            };
+            info.ArgumentList.Add("/VERYSILENT");
+            info.ArgumentList.Add("/SUPPRESSMSGBOXES");
+            info.ArgumentList.Add("/CLOSEAPPLICATIONS");
+            info.ArgumentList.Add("/NORESTART");
+            info.ArgumentList.Add(restart ? "/SYNCORARESTART=1" : "/SYNCORARESTART=0");
+            info.ArgumentList.Add("/LOG=" + Path.Combine(GetUpdatesDirectory(), "install.log"));
+            return info;
         }
 
         public static void StartBackgroundUpdater()
@@ -284,6 +276,52 @@ namespace TallySyncApp.Services
             });
         }
 
+        internal const string SyncoraFeed = "https://tallyonmob.com/api/connector-download?format=json";
+
+        internal static async Task<GitHubReleaseInfo?> ResolveReleaseAsync(HttpClient client, string current, CancellationToken ct)
+        {
+            // Use the cached Windows feed, but bind the installer and checksum to the official tag.
+            try
+            {
+                var feed = JObject.Parse(await client.GetStringAsync(SyncoraFeed, ct).ConfigureAwait(false));
+                var version = feed["version"]?.ToString() ?? "";
+                if (Regex.IsMatch(version, @"\A[0-9]{1,8}(?:\.[0-9]{1,8}){2,3}\z") &&
+                    CompareVersions(version, current) >= 0)
+                {
+                    var name = $"SyncoraConnector-Setup-{version}.exe";
+                    var url = $"https://github.com/jlsfinance/TALLYONMOB/releases/download/v{version}/{name}";
+                    if (feed["downloadUrl"]?.ToString() == url)
+                    {
+                        if (CompareVersions(version, current) == 0)
+                            return new GitHubReleaseInfo(version, url, name, 0, "");
+                        var raw = await client.GetStringAsync(url + ".sha256", ct).ConfigureAwait(false);
+                        var hash = ExtractExpectedSha256(raw, null, name);
+                        if (hash != null) return new GitHubReleaseInfo(version, url, name, 0, "", hash);
+                    }
+                }
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested &&
+                (ex is HttpRequestException or JsonException or OperationCanceledException))
+            {
+                // Older releases and temporary site outages can use GitHub's asset digest.
+            }
+            ct.ThrowIfCancellationRequested();
+            var release = ParseLatestReleaseJson(await client.GetStringAsync(LatestReleaseApiUrl, ct).ConfigureAwait(false));
+            if (release != null && CompareVersions(release.Version, current) > 0 && release.ExpectedSha256 == null)
+                throw new InvalidDataException("Installer checksum unavailable. Please retry later.");
+            return release;
+        }
+
+        internal static async Task<HttpResponseMessage> GetInstallerAsync(HttpClient client, GitHubReleaseInfo release, CancellationToken ct)
+        {
+            var response = await client.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (response.StatusCode != System.Net.HttpStatusCode.NotFound || release.ExpectedSha256 == null)
+                return response;
+            response.Dispose();
+            var alternate = new Uri(new Uri(release.DownloadUrl), "TallyLinkSetup.exe");
+            return await client.GetAsync(alternate, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        }
+
         public static async Task<AutoUpdateStatus> CheckAndDownloadAsync(bool isManual = false, CancellationToken ct = default)
         {
             await _syncLock.WaitAsync(ct).ConfigureAwait(false);
@@ -299,26 +337,11 @@ namespace TallySyncApp.Services
                         0,
                         CurrentStatus.StagedInstallerPath,
                         CurrentStatus.ReleaseNotes,
-                        "Checking GitHub Releases for updates..."));
+                        "Checking for Syncora updates..."));
                 }
 
                 using var apiClient = CreateHttpClient(currentVer, TimeSpan.FromSeconds(15));
-                using var resp = await apiClient.GetAsync(LatestReleaseApiUrl, ct).ConfigureAwait(false);
-                if (!resp.IsSuccessStatusCode)
-                {
-                    var errMsg = $"Update check failed (HTTP {(int)resp.StatusCode}).";
-                    return Publish(new AutoUpdateStatus(
-                        isManual ? AutoUpdateState.Error : AutoUpdateState.Idle,
-                        currentVer,
-                        null,
-                        0,
-                        null,
-                        null,
-                        errMsg));
-                }
-
-                var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                var release = ParseLatestReleaseJson(json);
+                var release = await ResolveReleaseAsync(apiClient, currentVer, ct).ConfigureAwait(false);
                 if (release == null)
                 {
                     var errMsg = "Could not parse latest release metadata.";
@@ -395,7 +418,7 @@ namespace TallySyncApp.Services
                     $"Downloading v{release.Version} (0%)..."));
 
                 using var downloadClient = CreateHttpClient(currentVer, TimeSpan.FromMinutes(10));
-                using var dlResp = await downloadClient.GetAsync(release.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                using var dlResp = await GetInstallerAsync(downloadClient, release, ct).ConfigureAwait(false);
                 if (!dlResp.IsSuccessStatusCode)
                 {
                     return Publish(new AutoUpdateStatus(
@@ -567,23 +590,8 @@ namespace TallySyncApp.Services
             {
                 var updatesDir = GetUpdatesDirectory();
                 Directory.CreateDirectory(updatesDir);
-                var scriptPath = Path.Combine(updatesDir, "apply-update.cmd");
-                var appExePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "SyncoraConnector.exe");
-                var markerPath = GetPendingMarkerPath();
-                var pid = Process.GetCurrentProcess().Id;
-
-                File.WriteAllText(
-                    scriptPath,
-                    BuildApplyUpdateScript(installerPath, appExePath, pid, relaunchAfterInstall, markerPath));
-
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "cmd.exe",
-                    Arguments = $"/c \"{scriptPath}\"",
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                });
+                using var installer = Process.Start(CreateInstallerStartInfo(installerPath, relaunchAfterInstall));
+                if (installer == null) throw new InvalidOperationException("Installer did not start.");
                 return true;
             }
             catch
@@ -593,9 +601,45 @@ namespace TallySyncApp.Services
             }
         }
 
-        private static HttpClient CreateHttpClient(string version, TimeSpan timeout)
+        internal static HttpClient CreateHttpClient(string version, TimeSpan timeout)
         {
-            var client = new HttpClient { Timeout = timeout };
+            // Some dual-stack networks advertise IPv6 but stall on GitHub asset hosts.
+            // Limit this preference to updater sockets. HttpClient still handles HTTPS and proxies.
+            var handler = new SocketsHttpHandler
+            {
+                ConnectCallback = async (context, ct) =>
+                {
+                    if (Socket.OSSupportsIPv4)
+                    {
+                        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        attempt.CancelAfter(TimeSpan.FromSeconds(4));
+                        var ipv4 = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                        try
+                        {
+                            await ipv4.ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, attempt.Token).ConfigureAwait(false);
+                            return new NetworkStream(ipv4, ownsSocket: true);
+                        }
+                        catch (Exception ex)
+                        {
+                            ipv4.Dispose();
+                            if (ex is not (SocketException or OperationCanceledException or NotSupportedException)) throw;
+                            ct.ThrowIfCancellationRequested();
+                        }
+                    }
+                    var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        await socket.ConnectAsync(context.DnsEndPoint, ct).ConfigureAwait(false);
+                        return new NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch
+                    {
+                        socket.Dispose();
+                        throw;
+                    }
+                }
+            };
+            var client = new HttpClient(handler) { Timeout = timeout };
             client.DefaultRequestHeaders.UserAgent.ParseAdd($"SyncoraConnector/{version}");
             client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             return client;

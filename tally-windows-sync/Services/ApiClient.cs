@@ -87,24 +87,50 @@ namespace TallySyncApp.Services
         /// </summary>
         public async Task<(bool Success, string? Message)> TestConnectionAsync()
         {
-            string url = $"{_supabaseUrl}/rest/v1/companies?select=count&limit=0";
-            try
-            {
-                AddAuthHeader();
-                // Simple health check: Try to fetch count of companies (limit 0)
-                // This validates URL and Key
-                var request = new HttpRequestMessage(HttpMethod.Get, url);
-                var response = await _httpClient.SendAsync(request);
+            var result = await CheckCloudAsync();
+            return (result.Success, result.Message);
+        }
 
-                if (response.IsSuccessStatusCode)
-                {
-                    return (true, "Connected to Supabase successfully");
-                }
-                return (false, $"Supabase error: {response.StatusCode} ({url})");
-            }
-            catch (Exception ex)
+        internal async Task<(bool Success, bool AuthFailed, string? Message)> CheckCloudAsync()
+        {
+            string url = $"{_supabaseUrl}/rest/v1/companies?select=count&limit=0";
+            bool refreshed = false;
+            int transientRetries = 0;
+            while (true)
             {
-                return (false, $"Connection error to {url}: {ex.Message}");
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",
+                        string.IsNullOrEmpty(_userToken) ? _apiKey : _userToken);
+                    using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(12));
+                    using var response = await _httpClient.SendAsync(request, timeout.Token);
+                    if (response.IsSuccessStatusCode)
+                        return (true, false, "Connected to Supabase successfully");
+
+                    if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                    {
+                        if (refreshed || TokenRefresher == null)
+                            return (false, true, "Session rejected. Please sign in again.");
+                        refreshed = true;
+                        var fresh = await TokenRefresher();
+                        if (string.IsNullOrEmpty(fresh))
+                            return (false, true, "Session refresh failed. Check connectivity or sign in again.");
+                        SetUserToken(fresh);
+                        continue;
+                    }
+                    if ((int)response.StatusCode < 500 || transientRetries >= 2)
+                        return (false, false, $"Supabase error: {response.StatusCode}");
+                }
+                catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException)
+                {
+                    if (transientRetries >= 2) return (false, false, "Supabase unreachable. Check internet connection.");
+                }
+                catch (Exception ex)
+                {
+                    return (false, false, $"Connection error: {ex.Message}");
+                }
+                await Task.Delay(TimeSpan.FromSeconds(2 * ++transientRetries));
             }
         }
 

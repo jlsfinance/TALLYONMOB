@@ -110,23 +110,7 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Load settings from appsettings.json
         /// </summary>
-        private AppSettings LoadSettings()
-        {
-            try
-            {
-                var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
-                if (File.Exists(path))
-                {
-                    var json = File.ReadAllText(path);
-                    return JsonConvert.DeserializeObject<AppSettings>(json) ?? new AppSettings();
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Failed to load settings: {ex.Message}");
-            }
-            return new AppSettings();
-        }
+        private AppSettings LoadSettings() => ConnectorSettings.Load(AppDomain.CurrentDomain.BaseDirectory);
 
         /// <summary>
         /// Save settings to appsettings.json
@@ -219,18 +203,34 @@ namespace TallySyncApp.Services
             _apiClient.TokenRefresher = async () =>
             {
                 if (App.AuthService == null) return null;
-                await App.AuthService.RefreshTokenAsync();
-                return App.AuthService.GetAccessToken();
+                return await App.AuthService.RefreshTokenIfNeededAsync(force: true);
             };
 
             _offlineQueue = new OfflineQueueService(_settings.Database.Path);
             _voucherJournal = new VoucherBatchJournal();
         }
 
+        private async Task<bool> PrepareCloudSessionAsync()
+        {
+            var auth = App.AuthService;
+            var session = auth?.CurrentSession;
+            if (auth == null || session == null) return false;
+            var token = await auth.RefreshTokenIfNeededAsync();
+            if (string.IsNullOrEmpty(token) || !ReferenceEquals(session, auth.CurrentSession)) return false;
+            _apiClient!.SetUserToken(token, session.UserId);
+            return true;
+        }
+
         /// <summary>
         /// Test connections to Tally and Server independently
         /// </summary>
         public async Task<(bool TallyConnected, bool ServerConnected, string? Error)> TestConnectionsAsync()
+        {
+            var result = await CheckConnectionsAsync();
+            return (result.Tally, result.Server, result.Error);
+        }
+
+        private async Task<(bool Tally, bool Server, bool AuthFailed, string? Error)> CheckConnectionsAsync()
         {
             UpdateStatus(SyncState.Connecting, "Testing connections...");
             StringBuilder errors = new StringBuilder();
@@ -267,7 +267,11 @@ namespace TallySyncApp.Services
             }
 
             // 2. Test Server (Always test server even if Tally is offline)
-            var serverResult = await _apiClient!.TestConnectionAsync();
+            (bool Success, bool AuthFailed, string? Message) serverResult = await PrepareCloudSessionAsync()
+                ? await _apiClient!.CheckCloudAsync()
+                : (false, true, App.AuthService?.IsLoggedIn == true
+                    ? "Session refresh unavailable. Will retry on the next sync."
+                    : "Session expired. Please sign in again.");
             Status.IsServerConnected = serverResult.Success;
             if (!serverResult.Success)
             {
@@ -294,7 +298,7 @@ namespace TallySyncApp.Services
                 UpdateStatus(SyncState.Error, msg, errors.ToString().Trim());
             }
 
-            return (Status.IsTallyConnected, Status.IsServerConnected, errors.Length > 0 ? errors.ToString().Trim() : null);
+            return (Status.IsTallyConnected, Status.IsServerConnected, serverResult.AuthFailed, errors.Length > 0 ? errors.ToString().Trim() : null);
         }
 
         /// <summary>
@@ -567,36 +571,11 @@ namespace TallySyncApp.Services
                     return;
                 }
 
-                // AUDIT FIX: Auto-refresh auth token before sync to prevent 401 expiry failures
-                if (App.AuthService != null && App.AuthService.IsLoggedIn)
-                {
-                    try
-                    {
-                        var freshToken = await App.AuthService.RefreshTokenIfNeededAsync();
-                        if (!string.IsNullOrEmpty(freshToken))
-                        {
-                            _apiClient!.SetUserToken(freshToken, App.AuthService.CurrentSession?.UserId);
-                        }
-                        else
-                        {
-                            AddLog("⚠️ Auth token unavailable (refresh failed) — uploads may fail with 401 this cycle");
-                        }
-                    }
-                    catch (Exception refreshEx)
-                    {
-                        AddLog($"⚠️ Token refresh failed: {refreshEx.Message} — continuing with existing token");
-                    }
-                }
-                else
-                {
-                    AddLog("⚠️ Not logged in — token refresh skipped (401s expected)");
-                }
-
                 if (masterPilotOnly)
                 {
                     try
                     {
-                        if (App.AuthService?.IsLoggedIn != true || string.IsNullOrEmpty(App.AuthService.CurrentSession?.UserId))
+                        if (!await PrepareCloudSessionAsync() || string.IsNullOrEmpty(App.AuthService.CurrentSession?.UserId))
                             throw new InvalidOperationException("Sign in to run the master pilot.");
                         UpdateStatus(SyncState.FetchingData, "Checking Mgs masters");
                         await RunMasterPilotOnlyAsync(runToken);
@@ -612,13 +591,16 @@ namespace TallySyncApp.Services
 
                 // Test connections first
                 AddLog("🔄 Testing connections...");
-                var (tallyOk, serverOk, error) = await TestConnectionsAsync();
+                var (tallyOk, serverOk, authFailed, error) = await CheckConnectionsAsync();
                 if (!tallyOk)
                 {
                     AddLog("❌ Tally not available. Ensure Tally Prime is open and running on localhost.");
                     Console.WriteLine("Tally not available, skipping sync");
                     return;
                 }
+
+                // Never send pending mappings or license requests with a rejected session.
+                if (authFailed) return;
 
                 // Retry any pending cloud identity mappings from a previous interrupted sync
                 if (App.AuthService?.IsLoggedIn == true && !string.IsNullOrEmpty(App.AuthService.CurrentSession?.UserId))
@@ -758,6 +740,7 @@ namespace TallySyncApp.Services
 
                 // Pending uploads survive application restarts and manual syncs.
 
+                var waReport = _settings.SyncSettings.AutoSendPartyWhatsApp ? new WhatsAppVoucherReport() : null;
                 var failedCompanies = new List<string>();
                 var partialCompanies = new List<string>();
                 string? lastCompanyError = null;
@@ -799,7 +782,7 @@ namespace TallySyncApp.Services
                         try
                         {
                             var uid = App.AuthService?.CurrentSession?.UserId;
-                            if (!string.IsNullOrEmpty(uid))
+                            if (waReport == null && !string.IsNullOrEmpty(uid))
                             {
                                 var waPhone = await _apiClient!.GetConnectedWhatsAppNumberAsync();
                                 if (!string.IsNullOrEmpty(waPhone))
@@ -1736,7 +1719,7 @@ namespace TallySyncApp.Services
                         try
                         {
                             var currentUserId = App.AuthService?.CurrentSession?.UserId;
-                            if (!string.IsNullOrEmpty(currentUserId))
+                            if (waReport == null && !string.IsNullOrEmpty(currentUserId))
                             {
                                 var waPhone = await _apiClient!.GetConnectedWhatsAppNumberAsync();
                                 if (!string.IsNullOrEmpty(waPhone))
@@ -1818,7 +1801,7 @@ namespace TallySyncApp.Services
                         {
                             try
                             {
-                                await SendNewVoucherPdfsAsync(company);
+                                await SendNewVoucherPdfsAsync(company, waReport);
                             }
                             catch (Exception pdfEx)
                             {
@@ -1879,6 +1862,17 @@ namespace TallySyncApp.Services
                 }
 
                 runToken.ThrowIfCancellationRequested();
+
+                if (waReport != null && waReport.Sent + waReport.Failed > 0)
+                {
+                    AddLog($"WhatsApp: {waReport.Sent} sent, {waReport.Failed} unsent, {waReport.CopyFailures} owner notifications failed.");
+                    foreach (var message in waReport.Messages())
+                    {
+                        if (string.IsNullOrWhiteSpace(waReport.Owner) ||
+                            !await _apiClient!.SendWhatsAppNotificationAsync(waReport.Owner, message))
+                            AddLog("WhatsApp summary could not be sent. Check the linked device.");
+                    }
+                }
 
                 // Update final status to avoid "1 records" confusion
                 Status.NextSyncTime = DateTime.Now.AddMinutes(_settings.SyncSettings.SyncIntervalMinutes);
@@ -2821,11 +2815,9 @@ namespace TallySyncApp.Services
         }
 
         /// <summary>
-        /// Renders every voucher created by this incremental scan, sends it to the linked Telegram
-        /// chat, owner WhatsApp QR session, and (when enabled) the party's WhatsApp number,
-        /// then deletes the temp PDF the moment the send finishes.
+        /// Telegram remains independent. In party mode the owner only gets exceptions.
         /// </summary>
-        private async Task SendNewVoucherPdfsAsync(Company company)
+        private async Task SendNewVoucherPdfsAsync(Company company, WhatsAppVoucherReport? report)
         {
             if (_vouchersToPdf.Count == 0) return;
 
@@ -2839,7 +2831,7 @@ namespace TallySyncApp.Services
 
             var chatId = await _apiClient!.GetTelegramChatIdAsync(userId);
             var waPhone = await _apiClient!.GetConnectedWhatsAppNumberAsync();
-            bool sendToParties = _settings.SyncSettings.AutoSendPartyWhatsApp;
+            bool sendToParties = report != null;
             string allowedPartyTypes = _settings.SyncSettings.PartyWhatsAppVoucherTypes;
 
             if (string.IsNullOrWhiteSpace(chatId) && string.IsNullOrWhiteSpace(waPhone) && !sendToParties)
@@ -2851,8 +2843,7 @@ namespace TallySyncApp.Services
 
             int tgSent = 0, tgFailed = 0;
             int waSent = 0, waFailed = 0;
-            int partySent = 0, partyFailed = 0, partyMissing = 0;
-            int renderFailures = 0;
+            int partyAttempts = 0;
             var partyPhoneCache = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
             var sentPartySet = sendToParties ? LoadSentPartyVouchers() : new HashSet<string>();
             var bankDetails = _vouchersToPdf.Any(VoucherPdfHtml.IsInvoice)
@@ -2862,129 +2853,107 @@ namespace TallySyncApp.Services
 
             foreach (var voucher in _vouchersToPdf)
             {
+                string key = $"{company.Id}|{voucher.VoucherId}";
+                bool eligible = report != null &&
+                    WhatsAppMessageFormatter.ShouldSendToParty(voucher.VoucherType, allowedPartyTypes) &&
+                    !sentPartySet.Contains(key) && report.Begin(key, waPhone);
+                if (!eligible && string.IsNullOrWhiteSpace(chatId) && report != null) continue;
+
                 string? pdfPath = null;
                 try
                 {
-                    pdfPath = await VoucherPdfRenderer.RenderAsync(company, voucher, CancellationToken.None, bankDetails);
-                    var caption = $"{company.Name}\n{voucher.VoucherType} #{voucher.VoucherNumber} · {voucher.VoucherDate:dd-MM-yyyy}" +
-                                  (string.IsNullOrWhiteSpace(voucher.PartyName) ? string.Empty : $"\n{voucher.PartyName}") +
-                                  $"\n₹{voucher.TotalAmount:N2}";
-
+                    try
+                    {
+                        pdfPath = await VoucherPdfRenderer.RenderAsync(company, voucher, CancellationToken.None, bankDetails);
+                    }
+                    catch (Exception ex)
+                    {
+                        SyncLogger.Log($"PDF failed for #{voucher.VoucherNumber}: {ex.Message}");
+                    }
                     if (!string.IsNullOrWhiteSpace(chatId))
                     {
-                        if (await _apiClient.SendTelegramDocumentAsync(chatId, pdfPath, caption)) tgSent++;
-                        else tgFailed++;
-                    }
-                    bool ownerAccepted = false;
-                    if (!string.IsNullOrWhiteSpace(waPhone))
-                    {
-                        var ownerWaCaption = WhatsAppMessageFormatter.BuildOwnerVoucherCaption(
-                            company.Name,
-                            voucher.VoucherType,
-                            voucher.VoucherNumber,
-                            voucher.VoucherDate,
-                            voucher.PartyName,
-                            voucher.TotalAmount);
-                        ownerAccepted = await _apiClient.SendWhatsAppDocumentAsync(waPhone, pdfPath, ownerWaCaption, ownerCopy: true);
-                        if (ownerAccepted)
+                        var caption = $"{company.Name}\n{voucher.VoucherType} #{voucher.VoucherNumber} · {voucher.VoucherDate:dd-MM-yyyy}" +
+                            (string.IsNullOrWhiteSpace(voucher.PartyName) ? string.Empty : $"\n{voucher.PartyName}") +
+                            $"\n₹{voucher.TotalAmount:N2}";
+                        try
                         {
-                            waSent++;
-                            await SaveWhatsAppVoucherReceiptAsync(company, voucher, userId);
+                            if (pdfPath != null && await _apiClient.SendTelegramDocumentAsync(chatId, pdfPath, caption)) tgSent++;
+                            else tgFailed++;
                         }
-                        else waFailed++;
+                        catch (Exception ex) { tgFailed++; SyncLogger.Log($"Telegram PDF failed: {ex.Message}"); }
                     }
 
-                    if (sendToParties &&
-                        WhatsAppMessageFormatter.ShouldSendToParty(voucher.VoucherType, allowedPartyTypes))
+                    async Task<bool> SendOwnerAsync(string reason)
                     {
-                        string sentKey = $"{company.Id}|{voucher.VoucherId}";
-                        if (!sentPartySet.Contains(sentKey))
-                        {
-                            string pName = voucher.PartyName?.Trim() ?? "";
-                            if (pName.Length == 0)
-                            {
-                                partyMissing++;
-                                LogPartyPdfOutcome(voucher, "Skipped: bill has no party name");
-                                continue;
-                            }
-                            if (!partyPhoneCache.TryGetValue(pName, out var partyPhone))
-                            {
-                                partyPhone = await _apiClient.GetPartyPhoneAsync(company.Id, pName);
-                                if (string.IsNullOrWhiteSpace(partyPhone))
-                                    partyPhone = await _tallyConnector!.GetPartyPhoneAsync(company.Name, pName);
-                                partyPhoneCache[pName] = partyPhone;
-                            }
-
-                            if (string.IsNullOrWhiteSpace(partyPhone))
-                            {
-                                partyMissing++;
-                                LogPartyPdfOutcome(voucher, "Skipped: no usable mobile in the matched party ledger");
-                            }
-                            else if (ownerAccepted && string.Equals(partyPhone, waPhone, StringComparison.Ordinal))
-                            {
-                                MarkPartyVoucherSent(sentPartySet, sentKey);
-                                partySent++;
-                                LogPartyPdfOutcome(voucher, "Accepted on shared owner/party number");
-                            }
-                            else
-                            {
-                                if (partySent > 0)
-                                    await Task.Delay(2500);
-
-                                var partyCaption = WhatsAppMessageFormatter.BuildPartyVoucherCaption(
-                                    company.Name,
-                                    voucher.VoucherType,
-                                    voucher.VoucherNumber,
-                                    voucher.VoucherDate,
-                                    pName,
-                                    voucher.TotalAmount);
-
-                                if (await _apiClient.SendWhatsAppDocumentAsync(partyPhone, pdfPath, partyCaption))
-                                {
-                                    MarkPartyVoucherSent(sentPartySet, sentKey);
-                                    partySent++;
-                                    if (!ownerAccepted) await SaveWhatsAppVoucherReceiptAsync(company, voucher, userId);
-                                    LogPartyPdfOutcome(voucher, "Accepted by WhatsApp helper");
-                                }
-                                else
-                                {
-                                    partyFailed++;
-                                    LogPartyPdfOutcome(voucher, "Send failed (see WhatsApp helper error)");
-                                }
-                            }
-                        }
+                        if (string.IsNullOrWhiteSpace(waPhone) || (report != null && waPhone != report.Owner)) return false;
+                        var caption = WhatsAppMessageFormatter.BuildOwnerVoucherCaption(company.Name,
+                            voucher.VoucherType, voucher.VoucherNumber, voucher.VoucherDate, voucher.PartyName, voucher.TotalAmount, pdfAttached: pdfPath != null);
+                        if (reason.Length > 0) caption = $"❌ पार्टी को नहीं भेजा गया · {reason}\n\n" + caption;
+                        if (pdfPath == null)
+                            return await _apiClient.SendWhatsAppNotificationAsync(waPhone, caption);
+                        return await _apiClient.SendWhatsAppDocumentAsync(waPhone, pdfPath, caption, ownerCopy: true);
                     }
+
+                    if (report == null)
+                    {
+                        if (pdfPath != null && !string.IsNullOrWhiteSpace(waPhone))
+                        {
+                            if (await SendOwnerAsync(""))
+                            {
+                                waSent++;
+                                await SaveWhatsAppVoucherReceiptAsync(company, voucher, userId);
+                            }
+                            else waFailed++;
+                        }
+                        continue;
+                    }
+                    if (!eligible) continue;
+
+                    var party = voucher.PartyName?.Trim() ?? "";
+                    async Task<string?> ResolvePhoneAsync()
+                    {
+                        if (!partyPhoneCache.TryGetValue(party, out var phone))
+                        {
+                            phone = await _apiClient.GetPartyPhoneAsync(company.Id, party);
+                            if (string.IsNullOrWhiteSpace(phone))
+                                phone = await _tallyConnector!.GetPartyPhoneAsync(company.Name, party);
+                            partyPhoneCache[party] = phone;
+                        }
+                        return phone;
+                    }
+
+                    async Task<bool> SendPartyAsync(string phone)
+                    {
+                        if (partyAttempts++ > 0) await Task.Delay(2500);
+                        var caption = WhatsAppMessageFormatter.BuildPartyVoucherCaption(company.Name,
+                            voucher.VoucherType, voucher.VoucherNumber, voucher.VoucherDate, party, voucher.TotalAmount);
+                        return await _apiClient.SendWhatsAppDocumentAsync(phone, pdfPath!, caption);
+                    }
+
+                    if (await report.RouteAsync(company.Name, voucher, pdfPath != null,
+                        ResolvePhoneAsync, SendPartyAsync, SendOwnerAsync))
+                    {
+                        MarkPartyVoucherSent(sentPartySet, key);
+                        LogPartyPdfOutcome(voucher, "Accepted by WhatsApp helper");
+                        await SaveWhatsAppVoucherReceiptAsync(company, voucher, userId);
+                    }
+                    else LogPartyPdfOutcome(voucher, "Unsent to party. See owner summary.");
                 }
                 catch (Exception ex)
                 {
-                    renderFailures++;
-                    if (!string.IsNullOrWhiteSpace(chatId)) tgFailed++;
-                    if (!string.IsNullOrWhiteSpace(waPhone)) waFailed++;
-                    SyncLogger.Log($"📄 PDF failed for {voucher.VoucherType} #{voucher.VoucherNumber}: {ex.Message}");
-                    if (tgSent == 0 && waSent == 0 && partySent == 0 && renderFailures >= 3)
-                    {
-                        SyncLogger.Log("📄 Voucher PDF rendering failed 3 times — aborting this batch.");
-                        break;
-                    }
+                    SyncLogger.Log($"Voucher notification error for #{voucher.VoucherNumber}: {ex.Message}");
                 }
                 finally
                 {
-                    if (pdfPath != null)
-                    {
-                        try { File.Delete(pdfPath); } catch { /* temp file */ }
-                    }
+                    if (pdfPath != null) { try { File.Delete(pdfPath); } catch { } }
                 }
             }
-
             _vouchersToPdf.Clear();
             if (!string.IsNullOrWhiteSpace(chatId))
                 AddLog($"📄 Voucher PDFs → Telegram: {tgSent} sent, {tgFailed} failed.");
-            if (!string.IsNullOrWhiteSpace(waPhone))
+            if (report == null && !string.IsNullOrWhiteSpace(waPhone))
                 AddLog($"📄 Voucher PDFs → Owner WhatsApp: {waSent} sent, {waFailed} failed.");
-            if (sendToParties)
-                AddLog($"📄 Voucher PDFs → Party WhatsApp: {partySent} accepted, {partyFailed} failed, {partyMissing} missing contact.");
         }
-
 
         private void LogPartyPdfOutcome(Voucher voucher, string outcome)
         {

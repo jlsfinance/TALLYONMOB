@@ -126,7 +126,8 @@ namespace TallySyncApp.Services
             string voucherNumber,
             DateTime voucherDate,
             string? partyName,
-            decimal totalAmount)
+            decimal totalAmount,
+            bool pdfAttached = true)
         {
             var copy = GetDesiHindiVoucherCopy(voucherType);
             var partyLine = string.IsNullOrWhiteSpace(partyName)
@@ -137,7 +138,7 @@ namespace TallySyncApp.Services
                    $"🔢 *नंबर:* #{voucherNumber}\n" +
                    $"📅 *तारीख:* {voucherDate:dd-MM-yyyy}\n" +
                    $"💰 *कुल रकम:* *₹{totalAmount:N2}*\n\n" +
-                   "PDF कॉपी साथ में भेज दी है। ✅" + VoucherFooter;
+                   (pdfAttached ? "PDF कॉपी साथ में भेज दी है। ✅" : "PDF उपलब्ध नहीं है।") + VoucherFooter;
         }
 
         public static string ConvertHtmlToWhatsApp(string? html)

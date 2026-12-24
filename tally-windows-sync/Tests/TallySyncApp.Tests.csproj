@@ -53,14 +53,18 @@
     <Compile Include="..\Services\InvoiceMasters.cs" />
     <Compile Include="..\Services\MasterPushXmlBuilder.cs" />
     <Compile Include="..\Models\SyncModels.cs" />
+    <Compile Include="..\Services\AuthService.cs" />
+    <Compile Include="..\Services\ConnectorSettings.cs" />
     <Compile Include="..\Models\CompanyCardItem.cs" />
     <Compile Include="..\Services\OfflineQueueService.cs" />
     <Compile Include="..\Services\WhatsAppMessageFormatter.cs" />
+    <Compile Include="..\Services\WhatsAppVoucherReport.cs" />
     <Compile Include="..\Services\WhatsAppHelperManager.cs" />
     <Compile Include="..\Services\GitHubAutoUpdater.cs" />
     <Compile Include="..\Services\TallyProcessLauncher.cs" />
     <Compile Include="..\Services\CompanyCardMerger.cs" />
     <Compile Include="..\Services\CommandLineOptions.cs" />
+    <Compile Include="..\Services\WhatsAppOtpLogin.cs" />
   </ItemGroup>
 
 </Project>

@@ -250,16 +250,11 @@ namespace TallySyncApp.Tests
             Assert.Equal(0, GitHubAutoUpdater.CompareVersions("v3.2.26", "3.2.26"));
             Assert.True(GitHubAutoUpdater.CompareVersions("3.2.25", "3.2.26") < 0);
 
-            var script = GitHubAutoUpdater.BuildApplyUpdateScript(
-                @"C:\Temp\SyncoraConnector-Setup-3.2.26.exe",
-                @"C:\App\SyncoraConnector.exe",
-                4321,
-                relaunchAfterInstall: true,
-                @"C:\Temp\pending-update.json");
-
-            Assert.Contains("taskkill /F /PID 4321", script);
-            Assert.Contains("/VERYSILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART", script);
-            Assert.Contains("start \"\" \"C:\\App\\SyncoraConnector.exe\"", script);
+            var setup = GitHubAutoUpdater.CreateInstallerStartInfo("setup.exe", true);
+            Assert.Contains("/SYNCORARESTART=1", setup.ArgumentList);
+            Assert.Contains("/VERYSILENT", setup.ArgumentList);
+            Assert.Contains("/SYNCORARESTART=0",
+                GitHubAutoUpdater.CreateInstallerStartInfo("setup.exe", false).ArgumentList);
         }
 
         [Fact]
