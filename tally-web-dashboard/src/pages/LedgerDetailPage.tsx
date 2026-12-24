@@ -1,3 +1,4 @@
+import {familyOf} from '../lib/voucherFamilies.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -138,11 +139,11 @@ function LedgerDetail() {
         const amounts: Record<string, number> = {};
         let salesCount = 0, receiptsCount = 0, purchasesCount = 0, paymentsCount = 0;
         for (const v of transactions) {
-            amounts[v.voucher_type] = (amounts[v.voucher_type] || 0) + Math.max(v.ledgerDebit, v.ledgerCredit);
-            if (v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice') salesCount++;
-            if (v.voucher_type === 'Receipt') receiptsCount++;
-            if (v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice') purchasesCount++;
-            if (v.voucher_type === 'Payment') paymentsCount++;
+            amounts[familyOf(v)] = (amounts[familyOf(v)] || 0) + Math.max(v.ledgerDebit, v.ledgerCredit);
+            if (familyOf(v) === 'Sales') salesCount++;
+            if (familyOf(v) === 'Receipt') receiptsCount++;
+            if (familyOf(v) === 'Purchase') purchasesCount++;
+            if (familyOf(v) === 'Payment') paymentsCount++;
         }
         return {voucherSummary: amounts, salesCount, receiptsCount, purchasesCount, paymentsCount};
     }, [transactions]);
@@ -223,7 +224,7 @@ function LedgerDetail() {
             const purchasedMap: Record<string, PartyTransactedItem> = {};
 
             voucherRows.forEach(v => {
-                const vType = String(v.voucher_type || '').toLowerCase();
+                const vType = String(familyOf(v) || '').toLowerCase();
                 const isSales = vType.includes('sale') || vType.includes('delivery');
                 const isPurchase = vType.includes('purchase') || vType.includes('receipt note');
 
@@ -367,13 +368,13 @@ function LedgerDetail() {
 
             // Type filters
             if (typeFilter === 'sales') {
-                if (v.voucher_type !== 'Sales' && v.voucher_type !== 'Sales Invoice') return false;
+                if (familyOf(v) !== 'Sales') return false;
             } else if (typeFilter === 'receipts') {
-                if (v.voucher_type !== 'Receipt') return false;
+                if (familyOf(v) !== 'Receipt') return false;
             } else if (typeFilter === 'purchases') {
-                if (v.voucher_type !== 'Purchase' && v.voucher_type !== 'Purchase Invoice') return false;
+                if (familyOf(v) !== 'Purchase') return false;
             } else if (typeFilter === 'payments') {
-                if (v.voucher_type !== 'Payment') return false;
+                if (familyOf(v) !== 'Payment') return false;
             }
 
             // Custom Date Range filter
@@ -872,10 +873,10 @@ function LedgerDetail() {
                         <div className="ledger-detail-list pb-6">
                             {!desktop && waitingRows}
                             {!desktop && list.visible.map(v => {
-                                const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
-                                const isReceipt = v.voucher_type === 'Receipt';
-                                const isPurchase = v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice';
-                                const isPayment = v.voucher_type === 'Payment';
+                                const isSale = familyOf(v) === 'Sales';
+                                const isReceipt = familyOf(v) === 'Receipt';
+                                const isPurchase = familyOf(v) === 'Purchase';
+                                const isPayment = familyOf(v) === 'Payment';
                                 const amt = Math.max(v.ledgerDebit, v.ledgerCredit);
 
                                 return (
@@ -1410,9 +1411,9 @@ function LedgerDetail() {
                         <div className="space-y-2.5">
                             {desktop && waitingRows}
                             {desktop && list.visible.map(v => {
-                                const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
-                                const isReceipt = v.voucher_type === 'Receipt';
-                                const isPurchase = v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice';
+                                const isSale = familyOf(v) === 'Sales';
+                                const isReceipt = familyOf(v) === 'Receipt';
+                                const isPurchase = familyOf(v) === 'Purchase';
                                 const amt = Math.max(v.ledgerDebit, v.ledgerCredit);
 
                                 return (

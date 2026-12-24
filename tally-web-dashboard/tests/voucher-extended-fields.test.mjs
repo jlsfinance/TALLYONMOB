@@ -11,7 +11,7 @@ import {
   countFilledInGroup,
 } from '../src/lib/voucherExtendedFields.mjs';
 import { hydratePendingVoucher, hydrateSyncedVoucher } from '../src/lib/voucherEditHydration.mjs';
-import { voucherSnapshot, makeEditAudit } from '../src/lib/voucherEditAudit.mjs';
+import { revisePendingVoucher, voucherSnapshot, makeEditAudit } from '../src/lib/voucherEditAudit.mjs';
 
 test('extractEditableExtendedFields extracts text, dates, bools, allocations and legacy bank fallbacks', () => {
   const fields = extractEditableExtendedFields(
@@ -236,4 +236,22 @@ test('voucherSnapshot and makeEditAudit capture extended columns and per-item Ta
   assert.ok(changedFields.includes('bill_allocations'));
   assert.ok(changedFields.includes('inventory_entries'));
   assert.ok(!changedFields.includes('narration'));
+});
+
+test('transport document dates survive independent LR dates, edits and clearing', () => {
+  const existing = {
+    lr_date: '2026-12-05',
+    tally_invoice_details: { eway_doc_date: '20261204', party_state: 'Rajasthan' }
+  };
+  const original = extractEditableExtendedFields(existing);
+  assert.equal(original.eway_doc_date, '2026-12-04');
+  assert.equal(original.lr_date, '2026-12-05');
+  for (const date of ['2026-12-06', '']) {
+    const patch = serializeExtendedFieldsForPayload({...original, eway_doc_date: date}, original);
+    const saved = revisePendingVoucher(existing, patch);
+    assert.equal(saved.eway_doc_date, date);
+    assert.equal(saved.tally_invoice_details.eway_doc_date, date);
+    assert.equal(saved.tally_invoice_details.party_state, 'Rajasthan');
+    assert.equal(saved.lr_date, '2026-12-05');
+  }
 });

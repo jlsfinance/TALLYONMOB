@@ -1,3 +1,4 @@
+import {loadFamilies, familyOf, postedVoucher} from '../lib/voucherFamilies.mjs';
 import { mergeVoucherQueue } from '../lib/voucherQueue.mjs';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useProgressiveList } from '@/hooks/useProgressiveList';
@@ -78,7 +79,7 @@ interface MonthAgg {
     end: string;
 }
 
-const VOUCHER_FIELDS = 'id, voucher_number, party_name, voucher_type, voucher_date, total_amount, grand_total, narration, created_at';
+const VOUCHER_FIELDS = 'id, voucher_number, party_name, voucher_type, voucher_date, total_amount, grand_total, narration, created_at, is_cancelled, is_optional';
 
 // ── Main Component ─────────────────────────────────────────
 export default function VouchersPage() {
@@ -136,6 +137,7 @@ export default function VouchersPage() {
             const companyId = selectedCompany?.id;
             if (!companyId || !selectedFy) return [];
             const { start, end } = getFyRange(selectedFy);
+            const types = await loadFamilies(supabase, companyId);
             const rows: any[] = [];
             let fields = `${VOUCHER_FIELDS}, whatsapp_sent_at`;
             const fetchPage = (fromIndex: number) =>
@@ -143,7 +145,7 @@ export default function VouchersPage() {
                     .from('vouchers')
                     .select(fields)
                     .eq('company_id', companyId)
-                    .eq('is_deleted', false)
+                    .or('is_deleted.eq.false,is_deleted.is.null')
                     .gte('voucher_date', start)
                     .lte('voucher_date', end)
                     .order('voucher_date', { ascending: false })
@@ -162,7 +164,7 @@ export default function VouchersPage() {
                 if (batch.length < 1000) break;
             }
 
-            return rows;
+            return rows.map(types.classify);
         },
         { enabled: !!selectedCompany?.id && !!selectedFy, staleTime: 60 * 1000, refetchInterval: 60 * 1000, refetchOnWindowFocus: true }
     );
@@ -227,7 +229,7 @@ export default function VouchersPage() {
 
         // 2. Voucher type filter
         if (selectedType !== 'all') {
-            result = result.filter((v: any) => v.voucher_type === selectedType);
+            result = result.filter((v: any) => familyOf(v) === selectedType && !v.is_cancelled && !v.is_optional);
         }
 
         // 3. Month filter
@@ -293,7 +295,8 @@ export default function VouchersPage() {
     // ── Summary ──
     const summary = useMemo(() => {
         const total = filteredVouchers.length;
-        const totalAmount = filteredVouchers.reduce((s: number, v: any) => s + (Number(v.total_amount) || 0), 0);
+        const totalAmount = filteredVouchers.filter(postedVoucher).reduce((s: number, v: any) =>
+            s + Math.round(100 * Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0)), 0) / 100;
         return { total, totalAmount };
     }, [filteredVouchers]);
 

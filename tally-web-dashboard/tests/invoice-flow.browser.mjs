@@ -62,6 +62,25 @@ await page.exposeFunction('queueBill',async v=>{
 try {
  await page.goto('https://mock.invalid/');
  await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
+ const documents = {
+  eway_bill_number:'123456789012', eway_bill_date:'2026-12-24', eway_doc_type:'Tax Invoice',
+  eway_sub_type:'Supply', eway_distance_km:'135', eway_transport_mode:'1 - Road',
+  eway_transporter_name:'A & B', eway_transporter_id:'08ABCDE1234F1Z5', eway_doc_no:'TR-51',
+  eway_doc_date:'2026-12-23', eway_vehicle_number:'RJ14AB1234', eway_vehicle_type:'Regular',
+  eway_consignor_place:'Jaipur', eway_consignor_pincode:'302022', eway_consignee_place:'Ajmer',
+  eway_consignee_pincode:'305001', irn:'a'.repeat(64), irn_ack_no:'123456789012345', irn_ack_date:'2026-12-24'
+ };
+ const fillDocuments=async()=>{
+  await click('E-Way Bill & Transport Details');
+  await click('e-Invoice Details');
+  for(const [key,value] of Object.entries(documents)) await page.locator('input[name="'+key+'"]').fill(value);
+ };
+ const checkDocuments=data=>{
+  for(const [key,value] of Object.entries(documents)){
+   assert.equal(data[key],value,key);
+   assert.equal(data.tally_invoice_details[key],value,key);
+  }
+ };
  const click=async text=>page.getByText(text,{exact:true}).first().click();
  const ledger=page.getByLabel('Sales Ledger',{exact:true});
  await ledger.waitFor();
@@ -138,9 +157,11 @@ try {
  assert.equal(await ledger.inputValue(),'Export Sales');
  assert.equal(await number.inputValue(),'WH/0027/26-27');
  assert.equal(await ship.getByLabel('Address').inputValue(),'Depot Street');
+ await fillDocuments();
  await click('Save Invoice');
  await page.getByText('Invoice saved').waitFor();
  const bill=(await rows('select voucher_data from pending_transactions where id=$1',[id]))[0].voucher_data;
+ checkDocuments(bill);
  assert.equal(bill.consignee_gstin,desktop?'07ABCDE1234F1Z5':'');
  assert.equal(bill.consignee_name,desktop?'Warehouse':'Test depot');
  assert.equal(bill.party_ledger_name,'Mock Buyer');
@@ -189,6 +210,7 @@ try {
     await ship.getByLabel('State').fill('Delhi');
  }
  await ship.getByLabel('Address').fill('Second depot');
+ await fillDocuments();
  await click('Add Item');
  await page.getByRole('button',{name:'Item 1',exact:true}).click();
  await page.getByRole('button',{name:/Test Widget/}).click();
@@ -208,6 +230,7 @@ try {
  await click('Save');
  await page.getByText('Invoice saved').waitFor();
  const voucher=(await rows('select voucher_data from pending_transactions where id=$1',[id]))[0].voucher_data;
+ checkDocuments(voucher);
  assert.equal(voucher.party_ledger_name,'Mock Debtor');
  assert.equal(voucher.consignee_gstin,desktop?'':'07ABCDE1234F1Z5');
  assert.equal(voucher.consignee_pincode,'110001');

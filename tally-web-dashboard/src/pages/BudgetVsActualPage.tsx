@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/insforge';
@@ -53,13 +54,14 @@ export default function BudgetVsActualPage() {
 
             if (error) throw error;
 
+            const families = await loadFamilies(supabase, selectedCompany.id);
             const enriched = await Promise.all(
                 (budgetData || []).map(async (b) => {
                     const { data: vouchers } = await supabase
                         .from('vouchers')
                         .select('grand_total')
                         .eq('company_id', selectedCompany.id)
-                        .eq('voucher_type', 'Payment')
+                        .in('voucher_type', families.names('Payment')).not('is_cancelled','is',true).not('is_optional','is',true)
                         .eq('is_deleted', false)
                         .gte('voucher_date', `${currentYear}-04-01`)
                         .lte('voucher_date', `${currentYear}-03-31`);

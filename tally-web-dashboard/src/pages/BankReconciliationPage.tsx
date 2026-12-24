@@ -1,3 +1,4 @@
+import {loadFamilies, familyOf} from '../lib/voucherFamilies.mjs';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import toast from "react-hot-toast";
@@ -69,6 +70,7 @@ export default function BankReconciliationPage() {
         if (!selectedBank) return;
         setLoading(true);
         try {
+            const families = await loadFamilies(supabase, selectedCompany.id);
             // Get Receipt vouchers for this bank
             let query = supabase
                 .from('vouchers')
@@ -77,11 +79,13 @@ export default function BankReconciliationPage() {
                 .eq('is_deleted', false)
                 .gte('voucher_date', dateRange.from)
                 .lte('voucher_date', dateRange.to)
-                .in('voucher_type', ['Receipt', 'Payment', 'Contra', 'Journal'])
+                .in('voucher_type', families.names('Receipt', 'Payment', 'Contra', 'Journal')).not('is_cancelled','is',true).not('is_optional','is',true)
                 .order('voucher_date', { ascending: false })
                 .limit(5000);
 
-            const { data: vouchers } = await query;
+            const { data, error } = await query;
+            if (error) throw error;
+            const vouchers = (data || []).map(families.classify);
 
             // Also try to get ledger entries to find entries involving this bank
             const { data: ledgerEntries } = await supabase
@@ -104,8 +108,8 @@ export default function BankReconciliationPage() {
                 return {
                     ...v,
                     bankAmount: entry ? Math.abs(Number(entry.amount)) : Math.abs(amount),
-                    isDebit: entry ? entry.is_debit : v.voucher_type === 'Receipt',
-                    txnType: v.voucher_type === 'Receipt' ? 'credit' : 'debit'
+                    isDebit: entry ? entry.is_debit : familyOf(v) === 'Receipt',
+                    txnType: familyOf(v) === 'Receipt' ? 'credit' : 'debit'
                 };
             });
 
@@ -114,23 +118,23 @@ export default function BankReconciliationPage() {
                 bankTxns = (vouchers || []).map(v => ({
                     ...v,
                     bankAmount: Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0),
-                    isDebit: v.voucher_type === 'Payment',
-                    txnType: v.voucher_type === 'Receipt' ? 'credit' : 'debit'
+                    isDebit: familyOf(v) === 'Payment',
+                    txnType: familyOf(v) === 'Receipt' ? 'credit' : 'debit'
                 }));
             }
 
             // Apply type filter
             if (filterType === 'receipt') {
-                bankTxns = bankTxns.filter(t => t.voucher_type === 'Receipt');
+                bankTxns = bankTxns.filter(t => familyOf(t) === 'Receipt');
             } else if (filterType === 'payment') {
-                bankTxns = bankTxns.filter(t => t.voucher_type === 'Payment');
+                bankTxns = bankTxns.filter(t => familyOf(t) === 'Payment');
             }
 
             setTransactions(bankTxns);
 
             // Calculate stats
-            const totalReceipts = bankTxns.filter(t => t.voucher_type === 'Receipt').reduce((s, t) => s + t.bankAmount, 0);
-            const totalPayments = bankTxns.filter(t => t.voucher_type === 'Payment').reduce((s, t) => s + t.bankAmount, 0);
+            const totalReceipts = bankTxns.filter(t => familyOf(t) === 'Receipt').reduce((s, t) => s + t.bankAmount, 0);
+            const totalPayments = bankTxns.filter(t => familyOf(t) === 'Payment').reduce((s, t) => s + t.bankAmount, 0);
 
             setStats({
                 totalReceipts,
@@ -469,7 +473,7 @@ export default function BankReconciliationPage() {
                                 </thead>
                                 <tbody>
                                     {filteredTxns.map((t, idx) => {
-                                        const isReceipt = t.voucher_type === 'Receipt';
+                                        const isReceipt = familyOf(t) === 'Receipt';
                                         return (
                                             <motion.tr
                                                 key={idx}

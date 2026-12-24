@@ -9,6 +9,7 @@ interface Props {
     voucherType: string;
     values: Record<string, any>;
     onChange: (patch: Record<string, any>) => void;
+    invoiceOnly?: boolean;
     separateContacts?: boolean;
     partyDefaults?: {
         name?: string;
@@ -29,7 +30,7 @@ const BILL_TYPES = ['New Ref', 'Agst Ref', 'Advance', 'On Account'];
 const BANK_TX_TYPES = ['Inter Bank Transfer', 'e-Fund Transfer', 'Cheque', 'Cheque/DD', 'ATM', 'Card', 'Others'];
 const GST_REG_TYPES = ['Regular', 'Composition', 'Unregistered/Consumer', 'Overseas', 'SEZ', 'Deemed Export'];
 
-export function TallyExtendedSections({ voucherType, values, onChange, separateContacts, partyDefaults, ledgerOptions = [] }: Props) {
+export function TallyExtendedSections({ invoiceOnly, voucherType, values, onChange, separateContacts, partyDefaults, ledgerOptions = [] }: Props) {
     const registration = <label className={LABEL_CLS}>GST Registration Type
                         <select aria-label="GST Registration Type" value={values.gst_registration_type || ''} onChange={e => onChange({gst_registration_type:e.target.value})} className={INPUT_CLS}>
                             <option value="">Default (Regular)</option>
@@ -48,6 +49,7 @@ export function TallyExtendedSections({ voucherType, values, onChange, separateC
         consignee: countFilledInGroup(values, SECTION_FIELD_GROUPS.consignee),
         dispatch: countFilledInGroup(values, SECTION_FIELD_GROUPS.dispatch),
         order: countFilledInGroup(values, SECTION_FIELD_GROUPS.order),
+        einvoice: countFilledInGroup(values, SECTION_FIELD_GROUPS.einvoice),
         eway: countFilledInGroup(values, SECTION_FIELD_GROUPS.eway),
         statutory: countFilledInGroup(values, SECTION_FIELD_GROUPS.statutory),
         bills: Array.isArray(values.bill_allocations) ? values.bill_allocations.length : 0,
@@ -66,6 +68,7 @@ export function TallyExtendedSections({ voucherType, values, onChange, separateC
             consignee: prev.consignee ?? counts.consignee > 0,
             dispatch: prev.dispatch ?? counts.dispatch > 0,
             order: prev.order ?? counts.order > 0,
+            einvoice: prev.einvoice ?? counts.einvoice > 0,
             eway: prev.eway ?? counts.eway > 0,
             statutory: prev.statutory ?? counts.statutory > 0,
             bills: prev.bills ?? counts.bills > 0,
@@ -74,7 +77,7 @@ export function TallyExtendedSections({ voucherType, values, onChange, separateC
         }));
     }, [
         counts.party > 0, counts.consignee > 0, counts.dispatch > 0,
-        counts.order > 0, counts.eway > 0, counts.statutory > 0,
+        counts.order > 0, counts.einvoice > 0, counts.eway > 0, counts.statutory > 0,
         counts.bills > 0, counts.banks > 0, counts.costCentres > 0,
     ]);
 
@@ -88,6 +91,7 @@ export function TallyExtendedSections({ voucherType, values, onChange, separateC
             consignee: next || counts.consignee > 0,
             dispatch: next || counts.dispatch > 0,
             order: next || counts.order > 0,
+            einvoice: next || counts.einvoice > 0,
             eway: next || counts.eway > 0,
             statutory: next || counts.statutory > 0,
             bills: next || counts.bills > 0,
@@ -132,6 +136,87 @@ export function TallyExtendedSections({ voucherType, values, onChange, separateC
             </div>
         );
     };
+
+    const invoiceSections = (
+        <>
+            {isItemVoucher && renderSection(
+                'eway',
+                'E-Way Bill & Transport Details',
+                FileCheck2,
+                counts.eway,
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <label className={LABEL_CLS}>e-Way Bill No.
+                        <input name="eway_bill_number" type="text" aria-label="E-Way Bill Number" value={values.eway_bill_number || ''} onChange={e => setField('eway_bill_number', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>e-Way Bill Date
+                        <input name="eway_bill_date" type="date" aria-label="E-Way Bill Date" value={values.eway_bill_date || ''} onChange={e => setField('eway_bill_date', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Document Type
+                        <input name="eway_doc_type" type="text" aria-label="EWB Document Type" value={values.eway_doc_type || ''} onChange={e => setField('eway_doc_type', e.target.value)} placeholder="Tax Invoice" className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Sub Type
+                        <input name="eway_sub_type" type="text" aria-label="EWB Sub Type" value={values.eway_sub_type || ''} onChange={e => setField('eway_sub_type', e.target.value)} placeholder="Supply" className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Distance (km)
+                        <input name="eway_distance_km" type="text" aria-label="EWB Distance" value={values.eway_distance_km || ''} onChange={e => setField('eway_distance_km', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Transport Mode
+                        <input name="eway_transport_mode" type="text" aria-label="EWB Transport Mode" value={values.eway_transport_mode || ''} onChange={e => setField('eway_transport_mode', e.target.value)} placeholder="1 - Road" className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Transporter Name
+                        <input name="eway_transporter_name" type="text" aria-label="EWB Transporter Name" value={values.eway_transporter_name || ''} onChange={e => setField('eway_transporter_name', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Transporter ID / GSTIN
+                        <input name="eway_transporter_id" type="text" aria-label="EWB Transporter ID" value={values.eway_transporter_id || ''} onChange={e => setField('eway_transporter_id', e.target.value.toUpperCase())} className={`${INPUT_CLS} uppercase`} />
+                    </label>
+                    <label className={LABEL_CLS}>Transporter Doc No.
+                        <input name="eway_doc_no" type="text" aria-label="EWB Doc No." value={values.eway_doc_no || ''} onChange={e => setField('eway_doc_no', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Transport Document Date
+                        <input name="eway_doc_date" type="date" aria-label="EWB Document Date" value={values.eway_doc_date || ''} onChange={e => setField('eway_doc_date', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Vehicle Number
+                        <input name="eway_vehicle_number" type="text" aria-label="EWB Vehicle Number" value={values.eway_vehicle_number || ''} onChange={e => setField('eway_vehicle_number', e.target.value.toUpperCase())} className={`${INPUT_CLS} uppercase`} />
+                    </label>
+                    <label className={LABEL_CLS}>Vehicle Type
+                        <input name="eway_vehicle_type" type="text" aria-label="EWB Vehicle Type" value={values.eway_vehicle_type || ''} onChange={e => setField('eway_vehicle_type', e.target.value)} placeholder="R - Regular" className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Consignor Place
+                        <input name="eway_consignor_place" type="text" aria-label="EWB Consignor Place" value={values.eway_consignor_place || ''} onChange={e => setField('eway_consignor_place', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Consignor Pincode
+                        <input name="eway_consignor_pincode" type="text" aria-label="EWB Consignor Pincode" value={values.eway_consignor_pincode || ''} onChange={e => setField('eway_consignor_pincode', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Consignee Place
+                        <input name="eway_consignee_place" type="text" aria-label="EWB Consignee Place" value={values.eway_consignee_place || ''} onChange={e => setField('eway_consignee_place', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>Consignee Pincode
+                        <input name="eway_consignee_pincode" type="text" aria-label="EWB Consignee Pincode" value={values.eway_consignee_pincode || ''} onChange={e => setField('eway_consignee_pincode', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                </div>
+            )}
+
+            {isItemVoucher && renderSection(
+                'einvoice',
+                'e-Invoice Details',
+                FileCheck2,
+                counts.einvoice,
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label className={LABEL_CLS}>e-Invoice IRN
+                        <input name="irn" type="text" aria-label="e-Invoice IRN" value={values.irn || ''} onChange={e => setField('irn', e.target.value)} className={`${INPUT_CLS} font-mono`} />
+                    </label>
+                    <label className={LABEL_CLS}>IRN Ack No.
+                        <input name="irn_ack_no" type="text" aria-label="IRN Ack No." value={values.irn_ack_no || ''} onChange={e => setField('irn_ack_no', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                    <label className={LABEL_CLS}>IRN Ack Date
+                        <input name="irn_ack_date" type="date" aria-label="IRN Ack Date" value={values.irn_ack_date || ''} onChange={e => setField('irn_ack_date', e.target.value)} className={INPUT_CLS} />
+                    </label>
+                </div>
+            )}
+        </>
+    );
+
+    if (invoiceOnly) return <section className="space-y-3" aria-label="Invoice documents">{invoiceSections}</section>;
 
     return (
         <section className="space-y-3" aria-label="Tally Extended Columns">
@@ -300,63 +385,11 @@ export function TallyExtendedSections({ voucherType, values, onChange, separateC
                 </div>
             )}
 
-            {isItemVoucher && renderSection(
-                'eway',
-                'E-Way Bill Details',
-                FileCheck2,
-                counts.eway,
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    <label className={LABEL_CLS}>e-Way Bill No.
-                        <input type="text" aria-label="E-Way Bill Number" value={values.eway_bill_number || ''} onChange={e => setField('eway_bill_number', e.target.value)} className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>e-Way Bill Date
-                        <input type="date" aria-label="E-Way Bill Date" value={values.eway_bill_date || ''} onChange={e => setField('eway_bill_date', e.target.value)} className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Document Type
-                        <input type="text" aria-label="EWB Document Type" value={values.eway_doc_type || ''} onChange={e => setField('eway_doc_type', e.target.value)} placeholder="Tax Invoice" className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Sub Type
-                        <input type="text" aria-label="EWB Sub Type" value={values.eway_sub_type || ''} onChange={e => setField('eway_sub_type', e.target.value)} placeholder="Supply" className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Distance (km)
-                        <input type="text" aria-label="EWB Distance" value={values.eway_distance_km || ''} onChange={e => setField('eway_distance_km', e.target.value)} className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Transport Mode
-                        <input type="text" aria-label="EWB Transport Mode" value={values.eway_transport_mode || ''} onChange={e => setField('eway_transport_mode', e.target.value)} placeholder="1 - Road" className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Transporter Name
-                        <input type="text" aria-label="EWB Transporter Name" value={values.eway_transporter_name || ''} onChange={e => setField('eway_transporter_name', e.target.value)} className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Transporter ID / GSTIN
-                        <input type="text" aria-label="EWB Transporter ID" value={values.eway_transporter_id || ''} onChange={e => setField('eway_transporter_id', e.target.value.toUpperCase())} className={`${INPUT_CLS} uppercase`} />
-                    </label>
-                    <label className={LABEL_CLS}>Transporter Doc No.
-                        <input type="text" aria-label="EWB Doc No." value={values.eway_doc_no || ''} onChange={e => setField('eway_doc_no', e.target.value)} className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Vehicle Number
-                        <input type="text" aria-label="EWB Vehicle Number" value={values.eway_vehicle_number || ''} onChange={e => setField('eway_vehicle_number', e.target.value.toUpperCase())} className={`${INPUT_CLS} uppercase`} />
-                    </label>
-                    <label className={LABEL_CLS}>Vehicle Type
-                        <input type="text" aria-label="EWB Vehicle Type" value={values.eway_vehicle_type || ''} onChange={e => setField('eway_vehicle_type', e.target.value)} placeholder="R - Regular" className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Consignor Place
-                        <input type="text" aria-label="EWB Consignor Place" value={values.eway_consignor_place || ''} onChange={e => setField('eway_consignor_place', e.target.value)} className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Consignor Pincode
-                        <input type="text" aria-label="EWB Consignor Pincode" value={values.eway_consignor_pincode || ''} onChange={e => setField('eway_consignor_pincode', e.target.value)} className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Consignee Place
-                        <input type="text" aria-label="EWB Consignee Place" value={values.eway_consignee_place || ''} onChange={e => setField('eway_consignee_place', e.target.value)} className={INPUT_CLS} />
-                    </label>
-                    <label className={LABEL_CLS}>Consignee Pincode
-                        <input type="text" aria-label="EWB Consignee Pincode" value={values.eway_consignee_pincode || ''} onChange={e => setField('eway_consignee_pincode', e.target.value)} className={INPUT_CLS} />
-                    </label>
-                </div>
-            )}
+            {invoiceSections}
 
             {isItemVoucher && renderSection(
                 'statutory',
-                'GST Statutory, Origin, Export & e-Invoice',
+                'GST Statutory, Origin & Export',
                 ShieldCheck,
                 counts.statutory,
                 <div className="space-y-3">
@@ -412,15 +445,6 @@ export function TallyExtendedSections({ voucherType, values, onChange, separateC
                         </label>
                         <label className={LABEL_CLS}>Bill of Entry Date
                             <input type="date" aria-label="Bill of Entry Date" value={values.bill_of_entry_date || ''} onChange={e => setField('bill_of_entry_date', e.target.value)} className={INPUT_CLS} />
-                        </label>
-                        <label className={LABEL_CLS}>e-Invoice IRN
-                            <input type="text" aria-label="e-Invoice IRN" value={values.irn || ''} onChange={e => setField('irn', e.target.value)} className={`${INPUT_CLS} font-mono`} />
-                        </label>
-                        <label className={LABEL_CLS}>IRN Ack No.
-                            <input type="text" aria-label="IRN Ack No." value={values.irn_ack_no || ''} onChange={e => setField('irn_ack_no', e.target.value)} className={INPUT_CLS} />
-                        </label>
-                        <label className={LABEL_CLS}>IRN Ack Date
-                            <input type="date" aria-label="IRN Ack Date" value={values.irn_ack_date || ''} onChange={e => setField('irn_ack_date', e.target.value)} className={INPUT_CLS} />
                         </label>
                     </div>
                 </div>

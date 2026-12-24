@@ -1,3 +1,4 @@
+import {loadTrade, tradeReport} from '../lib/tradeReports.mjs';
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -52,23 +53,21 @@ export default function SalesDashboardPage() {
         setLoading(true);
         try {
             const { start, end } = getPeriodDates();
-            const { data: analytics } = await supabase.rpc('get_sales_dashboard_data', {
-                p_company_id: selectedCompany.id,
-                p_start_date: start,
-                p_end_date: end
-            });
-
-            const stats = analytics || { total_sales: 0, total_invoices: 0, total_tax: 0, taxable_amount: 0, top_customers: [], top_products: [], daily_trend: [] };
+            const rows = await loadTrade(supabase, selectedCompany.id, start, end, 'Sales', true);
+            const daily = new Map<string, number>();
+            let paise = 0;
+            for (const row of rows) {
+                const amount = Math.round(Math.abs(Number(row.grand_total) || Number(row.total_amount) || Number(row.amount) || 0) * 100);
+                paise += amount;
+                daily.set(row.voucher_date, (daily.get(row.voucher_date) || 0) + amount);
+            }
             setSalesData({
-                totalSales: stats.total_sales || 0,
-                totalInvoices: stats.total_invoices || 0,
-                avgInvoice: stats.total_invoices > 0 ? (stats.total_sales / stats.total_invoices) : 0,
-                totalTax: stats.total_tax || 0,
+                totalSales: paise / 100, totalInvoices: rows.length,
+                avgInvoice: rows.length ? paise / 100 / rows.length : 0,
             });
-
-            setTopCustomers(stats.top_customers || []);
-            setTopProducts(stats.top_products || []);
-            setDailySales(stats.daily_trend || []);
+            setTopCustomers(tradeReport(rows, 'top-customer').map(r => ({name:r.label, amount:r.value})));
+            setTopProducts(tradeReport(rows, 'sales-item').map(r => ({name:r.label, amount:r.value, qty:r.count})));
+            setDailySales([...daily.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([date,total]) => ({date,amount:total/100})));
         } catch (error) {
             console.error('Error loading sales data:', error);
         }
@@ -135,7 +134,7 @@ export default function SalesDashboardPage() {
                         </div>
                         <div className="bg-[var(--surface-variant)] rounded-2xl p-4 border border-[var(--border)]">
                             <p className="text-[8px] font-black text-[var(--text-muted)] uppercase tracking-widest">Tax Component</p>
-                            <p className="text-lg font-black text-[var(--on-surface)] mt-1">{formatCurrency(salesData?.totalTax)}</p>
+                            <p className="text-lg font-black text-[var(--on-surface)] mt-1">{salesData?.totalTax == null ? '—' : formatCurrency(salesData.totalTax)}</p>
                         </div>
                     </div>
 

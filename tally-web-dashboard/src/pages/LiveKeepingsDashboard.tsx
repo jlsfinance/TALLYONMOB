@@ -1,3 +1,4 @@
+import {loadFamilies, familyOf, postedVoucher} from '../lib/voucherFamilies.mjs';
 import {warmLedger} from '../lib/ledgerQueries';
 import {useCompanyPayments} from '../hooks/useCompanyPayments';
 import { PageSearch } from '@/components/shared/PageSearch';
@@ -142,7 +143,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
             if (!selectedCompany?.id) return null;
             const today = format(new Date(), 'yyyy-MM-dd');
 
-            const [fyVouchers, ledgers, stockResult] = await Promise.all([
+            const [rawVouchers, ledgers, stockResult, types] = await Promise.all([
                 readDashboardPages(count => supabase.from('vouchers')
                     .select('id, voucher_type, voucher_number, party_name, grand_total, total_amount, voucher_date, is_cancelled, is_optional', count ? {count:'exact'} : {})
                     .eq('company_id', selectedCompany.id).or('is_deleted.eq.false,is_deleted.is.null')
@@ -150,14 +151,17 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                     .order('voucher_date', { ascending: false }).order('id', { ascending: false })),
                 queryClient.fetchQuery({...directoryQuery(supabase, user?.id, selectedCompany.id), staleTime:0}),
                 dashboardStock(supabase, selectedCompany.id),
+                loadFamilies(supabase, selectedCompany.id),
             ]);
-            const sales = fyVouchers.filter(activeSale);
-            const receipts = fyVouchers.filter(v => v.voucher_type === 'Receipt');
-            const payments = fyVouchers.filter(v => v.voucher_type === 'Payment');
+            const fyVouchers = rawVouchers.map(types.classify);
+            const posted = fyVouchers.filter(postedVoucher);
+            const sales = posted.filter(activeSale);
+            const receipts = posted.filter(v => familyOf(v) === 'Receipt');
+            const payments = posted.filter(v => familyOf(v) === 'Payment');
             const stockItems: any[] = stockResult.items;
-            const purchases = fyVouchers.filter((v: any) => ['purchase', 'purchase invoice', 'purchase voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
-            const debitNotes = fyVouchers.filter((v: any) => ['debit note', 'debit note voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
-            const creditNotes = fyVouchers.filter((v: any) => ['credit note', 'credit note voucher'].includes(String(v.voucher_type || '').trim().toLowerCase()));
+            const purchases = posted.filter(v => familyOf(v) === 'Purchase');
+            const debitNotes = posted.filter(v => familyOf(v) === 'Debit Note');
+            const creditNotes = posted.filter(v => familyOf(v) === 'Credit Note');
             const sumAmounts = (rows: any[]) => rows.reduce((sum, v) => sum + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
 
             const totalSales = salesFigures(sales).total;
@@ -212,17 +216,13 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                 return [...totals.values()].sort ( (a, b) => b.total - a.total );
             };
             const topCustomers = rankParties(sales);
-            const supplierPurchases = fyVouchers.filter((v: any) =>
-                ['purchase', 'purchase invoice', 'purchase voucher'].includes(String(v.voucher_type || '').trim().toLowerCase())
-            );
-            const purchasedSuppliers = rankParties(supplierPurchases).map(p => ({ ...p, basis: 'purchases' }));
+            const purchasedSuppliers = rankParties(purchases).map(p => ({ ...p, basis: 'purchases' }));
             const purchasedNames = new Set(purchasedSuppliers.map(p => p.name.toLowerCase()));
             const creditorNames = new Set(creditors.map(l => String(l.name || '').trim().toLowerCase()));
             // If a supplier has payments but no purchase voucher, show those payments separately.
             // Never add payments to purchase turnover, which would count the same trade twice.
-            const supplierPayments = fyVouchers.filter((v: any) =>
-                String(v.voucher_type || '').trim().toLowerCase() === 'payment'
-                && creditorNames.has(String(v.party_name || '').trim().toLowerCase())
+            const supplierPayments = payments.filter((v: any) =>
+                creditorNames.has(String(v.party_name || '').trim().toLowerCase())
                 && !purchasedNames.has(String(v.party_name || '').trim().toLowerCase())
             );
             const paidSuppliers = rankParties(supplierPayments).map(p => ({ ...p, basis: 'payments' }));
@@ -259,7 +259,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
     // Recent Vouchers card filter (overview tab)
     const recentFiltered = useMemo(() =>
         (dashboard?.recentVouchers || [])
-            .filter((v: any) => recentVoucherFilter === 'All' || v.voucher_type === recentVoucherFilter)
+            .filter((v: any) => recentVoucherFilter === 'All' || familyOf(v) === recentVoucherFilter)
             .slice(0, 6),
     [dashboard?.recentVouchers, recentVoucherFilter]);
 
@@ -270,7 +270,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                 v.party_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 v.voucher_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 v.voucher_type?.toLowerCase().includes(searchQuery.toLowerCase());
-            const matchesType = voucherTypeFilter === 'All' || v.voucher_type === voucherTypeFilter;
+            const matchesType = voucherTypeFilter === 'All' || familyOf(v) === voucherTypeFilter;
             return matchesSearch && matchesType;
         });
     }, [dashboard?.recentVouchers, searchQuery, voucherTypeFilter]);
@@ -297,10 +297,10 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
     const mobileVouchersList = useMemo(() => {
         const list = dashboard?.recentVouchers || [];
         if (mobileVoucherFilter === 'customers') {
-            return list.filter((v: any) => ['Sales', 'Sales Invoice', 'Receipt'].includes(v.voucher_type));
+            return list.filter((v: any) => ['Sales', 'Receipt'].includes(familyOf(v)));
         }
         if (mobileVoucherFilter === 'suppliers') {
-            return list.filter((v: any) => ['Purchase', 'Purchase Invoice', 'Payment'].includes(v.voucher_type));
+            return list.filter((v: any) => ['Purchase', 'Payment'].includes(familyOf(v)));
         }
         return list;
     }, [dashboard?.recentVouchers, mobileVoucherFilter]);
@@ -598,9 +598,9 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                         ) : (
                             mobileVouchersList.slice(0, 10).map((v: any) => {
                                 const amt = Number(v.grand_total) || Number(v.total_amount) || 0;
-                                const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
-                                const isReceipt = v.voucher_type === 'Receipt';
-                                const isPurchase = v.voucher_type === 'Purchase' || v.voucher_type === 'Purchase Invoice';
+                                const isSale = familyOf(v) === 'Sales';
+                                const isReceipt = familyOf(v) === 'Receipt';
+                                const isPurchase = familyOf(v) === 'Purchase';
                                 const openVoucher = () => navigate(`/invoice/${v.id}`, { state: { voucher: v, from: '/dashboard' } });
                                 const avatarTone = isSale
                                     ? 'g-activity-avatar--sale'
@@ -920,7 +920,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                         )}
                                         {recentFiltered.map((v: any) => {
                                             const amt = Number(v.grand_total) || Number(v.total_amount) || 0;
-                                            const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
+                                            const isSale = familyOf(v) === 'Sales';
                                             return (
                                                 <div
                                                     key={v.id}
@@ -1081,7 +1081,7 @@ export default memo(function LiveKeepingsDashboard({quickCreate}: {quickCreate?:
                                         {waiting && <tr><td colSpan={8}>{loadingList}</td></tr>}
                                         {filteredVouchers.map(v => {
                                             const amt = Number(v.grand_total) || Number(v.total_amount) || 0;
-                                            const isSale = v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice';
+                                            const isSale = familyOf(v) === 'Sales';
                                             return (
                                                 <tr key={v.id} className="hover:bg-[#182330] transition-colors">
                                                     <td className="px-4 py-3">

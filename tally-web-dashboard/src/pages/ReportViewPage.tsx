@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 import { StatementPeriod } from '../components/shared/StatementPeriod';
 import { loadTrade, tradeReport } from '../lib/tradeReports.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
@@ -54,12 +55,16 @@ function group(rows: any[], keyOf: (r: any) => string, valueOf: (r: any) => numb
 const byValue = (rows: Row[]) => rows.sort((a, b) => b.value - a.value);
 const byLabel = (rows: Row[]) => rows.sort((a, b) => a.label.localeCompare(b.label));
 
-const voucherRows = (cid: string, from: string, to: string) => fetchAll((i, j) =>
+const voucherRows = async (cid: string, from: string, to: string) => {
+    const types = await loadFamilies(supabase, cid);
+    return fetchAll((i, j) =>
     supabase.from('vouchers')
         .select('voucher_type,voucher_date,party_name,grand_total,total_amount')
-        .eq('company_id', cid).eq('is_deleted', false)
+        .eq('company_id', cid).in('voucher_type', types.names('Payment','Purchase'))
+        .not('is_deleted','is',true).not('is_optional','is',true).not('is_cancelled','is',true)
         .gte('voucher_date', from).lte('voucher_date', to)
         .order('id').range(i, j));
+};
 
 function trade(report:string):ReportDef['load'] {
     const family = report.includes('purchased') || report === 'top-supplier' ? 'Purchase' : 'Sales';
@@ -93,7 +98,7 @@ const REPORTS: Record<string, ReportDef> = {
     expenses: {
         title: 'Expenses', columns: ['Ledger', 'Payments', 'Amount'],
         load: async (cid, from, to) => byValue(group(
-            (await voucherRows(cid, from, to)).filter(r => ['payment', 'purchase'].includes(String(r.voucher_type || '').toLowerCase())),
+            await voucherRows(cid, from, to),
             r => r.party_name, amount)),
     },
     'trial-balance': {

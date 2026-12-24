@@ -769,11 +769,25 @@ export default function VoucherDetailPage() {
                                 <div className="grid grid-cols-2 gap-2 text-xs">
                                     {ext.ewayBill.billNumber && <div><span className="text-[10px] text-[var(--text-muted)] block">EWB No</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.ewayBill.billNumber}</span></div>}
                                     {ext.ewayBill.billDate && <div><span className="text-[10px] text-[var(--text-muted)] block">EWB Date</span><span className="font-bold text-[var(--on-surface)]">{formatShortDate(ext.ewayBill.billDate)}</span></div>}
+                                    {ext.ewayBill.docNo && <div><span className="text-[10px] text-[var(--text-muted)] block">Transport Doc No.</span><span className="font-bold text-[var(--on-surface)]">{ext.ewayBill.docNo}</span></div>}
+                                    {ext.ewayBill.docDate && <div><span className="text-[10px] text-[var(--text-muted)] block">Transport Doc Date</span><span className="font-bold text-[var(--on-surface)]">{formatShortDate(ext.ewayBill.docDate)}</span></div>}
                                     {ext.ewayBill.distanceKm && <div><span className="text-[10px] text-[var(--text-muted)] block">Distance</span><span className="font-bold text-[var(--on-surface)]">{ext.ewayBill.distanceKm} km</span></div>}
                                     {ext.ewayBill.transportMode && <div><span className="text-[10px] text-[var(--text-muted)] block">Mode</span><span className="font-bold text-[var(--on-surface)]">{ext.ewayBill.transportMode}</span></div>}
                                     {ext.ewayBill.transporterName && <div><span className="text-[10px] text-[var(--text-muted)] block">Transporter</span><span className="font-bold text-[var(--on-surface)]">{ext.ewayBill.transporterName}</span></div>}
                                     {ext.ewayBill.transporterId && <div><span className="text-[10px] text-[var(--text-muted)] block">Transporter ID</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.ewayBill.transporterId}</span></div>}
                                     {ext.ewayBill.vehicleNumber && <div><span className="text-[10px] text-[var(--text-muted)] block">Vehicle No</span><span className="font-mono font-bold text-[var(--on-surface)]">{ext.ewayBill.vehicleNumber}</span></div>}
+                                    {[
+                                        ['Document type', ext.ewayBill.docType],
+                                        ['Sub type', ext.ewayBill.subType],
+                                        ['Vehicle type', ext.ewayBill.vehicleType],
+                                        ['Dispatch from', [ext.ewayBill.consignorPlace, ext.ewayBill.consignorPincode].filter(Boolean).join(' · ')],
+                                        ['Delivery to', [ext.ewayBill.consigneePlace, ext.ewayBill.consigneePincode].filter(Boolean).join(' · ')],
+                                    ].map(([label, value]) => value && (
+                                        <div key={label}>
+                                            <span className="text-[10px] text-[var(--text-muted)] block">{label}</span>
+                                            <span className="font-bold break-words text-[var(--on-surface)]">{value}</span>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
                         )}

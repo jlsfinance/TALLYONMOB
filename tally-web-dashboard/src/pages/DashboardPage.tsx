@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
 ﻿import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
@@ -140,6 +141,7 @@ export default function DashboardPage() {
         try {
             let sales = 0, purchases = 0, salesCount = 0, purchaseCount = 0, receivables = 0, payables = 0;
             const sixMonthsAgo = format(subMonths(new Date(), 6), 'yyyy-MM-dd');
+            const families = await loadFamilies(supabase, selectedCompany.id);
             const todayStr = format(new Date(), 'yyyy-MM-dd');
             const last30DaysFrom = format(subDays(new Date(), 30), 'yyyy-MM-dd');
             const lastMonth = subMonths(new Date(), 1);
@@ -165,7 +167,7 @@ export default function DashboardPage() {
                         .from('vouchers')
                         .select('id, total_amount, grand_total, voucher_date')
                         .eq('company_id', selectedCompany.id)
-                        .eq('voucher_type', 'Sales')
+                        .in('voucher_type', families.names('Sales')).not('is_cancelled','is',true).not('is_optional','is',true)
                         .gte('voucher_date', from)
                         .lte('voucher_date', to)
                         .eq('is_deleted', false)
@@ -177,7 +179,7 @@ export default function DashboardPage() {
                         .from('vouchers')
                         .select('id, total_amount, grand_total, voucher_date')
                         .eq('company_id', selectedCompany.id)
-                        .eq('voucher_type', 'Purchase')
+                        .in('voucher_type', families.names('Purchase')).not('is_cancelled','is',true).not('is_optional','is',true)
                         .gte('voucher_date', from)
                         .lte('voucher_date', to)
                         .eq('is_deleted', false)
@@ -207,7 +209,7 @@ export default function DashboardPage() {
                         .from('vouchers')
                         .select('id, total_amount')
                         .eq('company_id', selectedCompany.id)
-                        .eq('voucher_type', 'Receipt')
+                        .in('voucher_type', families.names('Receipt')).not('is_cancelled','is',true).not('is_optional','is',true)
                         .gte('voucher_date', from)
                         .lte('voucher_date', to)
                         .eq('is_deleted', false)
@@ -219,7 +221,7 @@ export default function DashboardPage() {
                         .from('vouchers')
                         .select('id, voucher_type, total_amount, grand_total')
                         .eq('company_id', selectedCompany.id)
-                        .in('voucher_type', ['Credit Note', 'Debit Note'])
+                        .in('voucher_type', families.names('Credit Note', 'Debit Note')).not('is_cancelled','is',true).not('is_optional','is',true)
                         .gte('voucher_date', from)
                         .lte('voucher_date', to)
                         .eq('is_deleted', false)
@@ -231,7 +233,7 @@ export default function DashboardPage() {
                         .from('vouchers')
                         .select('id, total_amount, grand_total, voucher_date')
                         .eq('company_id', selectedCompany.id)
-                        .eq('voucher_type', 'Sales')
+                        .in('voucher_type', families.names('Sales')).not('is_cancelled','is',true).not('is_optional','is',true)
                         .gte('voucher_date', sixMonthsAgo)
                         .eq('is_deleted', false)
                         .order('id', { ascending: true })
@@ -251,7 +253,7 @@ export default function DashboardPage() {
                         .from('vouchers')
                         .select('id, voucher_date, voucher_type, total_amount, grand_total')
                         .eq('company_id', selectedCompany.id)
-                        .in('voucher_type', ['Receipt', 'Payment'])
+                        .in('voucher_type', families.names('Receipt', 'Payment')).not('is_cancelled','is',true).not('is_optional','is',true)
                         .gte('voucher_date', last30DaysFrom)
                         .eq('is_deleted', false)
                         .order('id', { ascending: true })
@@ -262,7 +264,7 @@ export default function DashboardPage() {
                         .from('vouchers')
                         .select('id, total_amount, grand_total')
                         .eq('company_id', selectedCompany.id)
-                        .eq('voucher_type', 'Sales')
+                        .in('voucher_type', families.names('Sales')).not('is_cancelled','is',true).not('is_optional','is',true)
                         .eq('voucher_date', todayStr)
                         .eq('is_deleted', false)
                         .order('id', { ascending: true })
@@ -273,7 +275,7 @@ export default function DashboardPage() {
                         .from('vouchers')
                         .select('id, total_amount, grand_total')
                         .eq('company_id', selectedCompany.id)
-                        .eq('voucher_type', 'Sales')
+                        .in('voucher_type', families.names('Sales')).not('is_cancelled','is',true).not('is_optional','is',true)
                         .gte('voucher_date', lmStart)
                         .lte('voucher_date', lmEnd)
                         .eq('is_deleted', false)
@@ -306,12 +308,12 @@ export default function DashboardPage() {
 
             const notes = noteRows || [];
             const noteSum = (type: string) => notes
-                .filter((n: any) => n.voucher_type === type)
+                .filter((n: any) => families.family(n.voucher_type) === type)
                 .reduce((s: number, n: any) => s + Math.abs(Number(n.grand_total) || Number(n.total_amount) || 0), 0);
             const creditNote = noteSum('Credit Note');
             const debitNote = noteSum('Debit Note');
-            const creditNoteCount = notes.filter((n: any) => n.voucher_type === 'Credit Note').length;
-            const debitNoteCount = notes.filter((n: any) => n.voucher_type === 'Debit Note').length;
+            const creditNoteCount = notes.filter((n: any) => families.family(n.voucher_type) === 'Credit Note').length;
+            const debitNoteCount = notes.filter((n: any) => families.family(n.voucher_type) === 'Debit Note').length;
 
             const receipts = (vReceipts || []).reduce((sum, v) => sum + Math.abs(Number(v.total_amount) || 0), 0);
             const collectionRate = sales > 0 ? (receipts / sales) * 100 : 0;
@@ -341,7 +343,7 @@ export default function DashboardPage() {
                     .from('vouchers')
                     .select('id')
                     .eq('company_id', selectedCompany.id)
-                    .in('voucher_type', ['Payment', 'Purchase'])
+                    .in('voucher_type', families.names('Payment', 'Purchase')).not('is_cancelled','is',true).not('is_optional','is',true)
                     .gte('voucher_date', from)
                     .lte('voucher_date', to)
                     .eq('is_deleted', false)
@@ -383,7 +385,7 @@ export default function DashboardPage() {
                 const dateKey = format(new Date(v.voucher_date), 'MMM dd');
                 if (dailyFlow[dateKey]) {
                     const amt = Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0);
-                    if (v.voucher_type === 'Receipt') dailyFlow[dateKey].income += amt;
+                    if (families.family(v.voucher_type) === 'Receipt') dailyFlow[dateKey].income += amt;
                     else dailyFlow[dateKey].expense += amt;
                 }
             });

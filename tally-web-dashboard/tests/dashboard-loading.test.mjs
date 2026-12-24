@@ -26,6 +26,7 @@ const bundle = await build({
             export const HeaderPortal=({children})=>children, PageSearch=()=>null;
             export const warmLedger=()=>{}, shareVoucherOnWhatsApp=()=>{};
             export const supabase={},pendingTransactionApi={},queryClient={};
+            export const loadFamilies=()=>{},familyOf=v=>v.voucher_type,postedVoucher=()=>true;
             export const activeSale=()=>{},salesFigures=()=>{},dashboardStock=()=>{},directoryQuery=()=>{},readDashboardPages=()=>{};
             export default {};
         `}));

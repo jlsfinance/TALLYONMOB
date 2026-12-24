@@ -1,8 +1,8 @@
+import {postedVoucher, familyOf} from './voucherFamilies.mjs';
 import { masterNameKey } from './invoiceMasterFields.mjs';
 
 export function activeSale(v) {
-    return ['sales','sales invoice','sales voucher'].includes(masterNameKey(v.voucher_type))
-        && !v.is_cancelled && !v.is_optional && !v.is_deleted && !['pending','processing','failed'].includes(v.sync_status);
+    return familyOf(v) === 'Sales' && postedVoucher(v);
 }
 
 export function salesFigures(rows) {

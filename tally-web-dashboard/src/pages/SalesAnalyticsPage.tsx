@@ -1,3 +1,5 @@
+import {loadTrade} from '../lib/tradeReports.mjs';
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 ﻿import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -63,56 +65,22 @@ export default function SalesAnalyticsPage() {
         const { from, to } = getDateRange();
 
         try {
-            // Fetch all sales vouchers for this period
-            const { data: sales } = await supabase
-                .from('vouchers')
-                .select('id, voucher_date, party_name, total_amount, grand_total, voucher_number')
-                .eq('company_id', selectedCompany.id)
-                .eq('voucher_type', 'Sales')
-                .eq('is_deleted', false)
-                .gte('voucher_date', from)
-                .lte('voucher_date', to)
-                .order('voucher_date', { ascending: false })
-                .limit(50000);
-
-            // Fetch purchases
-            const { data: purchases } = await supabase
-                .from('vouchers')
-                .select('voucher_date, total_amount, grand_total')
-                .eq('company_id', selectedCompany.id)
-                .eq('voucher_type', 'Purchase')
-                .eq('is_deleted', false)
-                .gte('voucher_date', from)
-                .lte('voucher_date', to)
-                .limit(50000);
-
-            // Fetch stock entries from vouchers for product analysis
-            const { data: stockEntries } = await supabase
-                .from('voucher_stock_entries')
-                .select('stock_item_name, quantity, amount').eq('is_deleted', false)
-                .eq('company_id', selectedCompany.id)
-                .limit(10000);
-
-            const sData = sales || [];
-            const pData = purchases || [];
+            const cid = selectedCompany.id;
+            const types = await loadFamilies(supabase, cid);
+            const prevFrom = format(subMonths(new Date(from), period === 'month' ? 1 : period === 'quarter' ? 3 : 12), 'yyyy-MM-dd');
+            const prevEnd = format(subDays(new Date(from), 1), 'yyyy-MM-dd');
+            const [sData, pData, prevSales] = await Promise.all([
+                loadTrade(supabase,cid,from,to,'Sales',true,types),
+                loadTrade(supabase,cid,from,to,'Purchase',false,types),
+                loadTrade(supabase,cid,prevFrom,prevEnd,'Sales',false,types),
+            ]);
+            const stockEntries = sData.flatMap(v => v.voucher_stock_entries || []);
             setSalesData(sData);
             setPurchaseData(pData);
 
             // Calculate totals
             const totalSales = sData.reduce((sum, v) => sum + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
             const totalPurchase = pData.reduce((sum, v) => sum + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
-
-            // Previous period for growth calc
-            const prevFrom = format(subMonths(new Date(from), period === 'month' ? 1 : period === 'quarter' ? 3 : 12), 'yyyy-MM-dd');
-            const { data: prevSales } = await supabase
-                .from('vouchers')
-                .select('grand_total, total_amount')
-                .eq('company_id', selectedCompany.id)
-                .eq('voucher_type', 'Sales')
-                .eq('is_deleted', false)
-                .gte('voucher_date', prevFrom)
-                .lt('voucher_date', from)
-                .limit(50000);
 
             const prevTotal = (prevSales || []).reduce((sum, v) => sum + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
             const growth = prevTotal > 0 ? ((totalSales - prevTotal) / prevTotal) * 100 : 0;

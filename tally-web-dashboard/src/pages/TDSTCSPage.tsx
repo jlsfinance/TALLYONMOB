@@ -1,3 +1,4 @@
+import {loadFamilies, familyOf} from '../lib/voucherFamilies.mjs';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useMemo, useCallback, useEffect } from "react";
 import {
@@ -506,7 +507,7 @@ export default function TDSTCSPage() {
           .from("vouchers")
           .select("id, company_id, voucher_type, voucher_number, voucher_date, party_name, grand_total, total_amount, is_deleted")
           .eq("company_id", selectedCompany.id)
-          .eq("is_deleted", false)
+          .eq("is_deleted", false).not("is_optional","is",true).not("is_cancelled","is",true)
           .gte("voucher_date", from)
           .lte("voucher_date", to),
         supabase
@@ -525,7 +526,8 @@ export default function TDSTCSPage() {
         console.warn('tds_tcs_entries table not found — running without filed entries');
       }
 
-      const allVouchers: VoucherRow[] = voucherRes.data || [];
+      const types = await loadFamilies(supabase, selectedCompany.id);
+      const allVouchers: VoucherRow[] = (voucherRes.data || []).map(types.classify);
       setVouchers(allVouchers);
 
       // Separate filed entries from tds_tcs_entries table
@@ -579,12 +581,12 @@ export default function TDSTCSPage() {
 
       // Compute pending TDS from payment vouchers
       const paymentVouchers = allVouchers.filter(
-        (v) => v.voucher_type === "Payment" || v.voucher_type === "Journal"
+        (v) => familyOf(v) === "Payment" || familyOf(v) === "Journal"
       );
       const pendingTDSEntries = computeTDSFromVouchers(paymentVouchers, filedTDSEntries);
 
       // Compute pending TCS from sales vouchers
-      const salesVouchers = allVouchers.filter((v) => v.voucher_type === "Sales");
+      const salesVouchers = allVouchers.filter((v) => familyOf(v) === "Sales");
       const pendingTCSEntries = computeTCSFromVouchers(salesVouchers, filedTCSEntries);
 
       setDeductees([...filedTDSEntries, ...pendingTDSEntries]);
@@ -644,10 +646,10 @@ export default function TDSTCSPage() {
     const totalCollectees = new Set(tcsEntries.map((t) => t.pan)).size;
     const totalVouchers = vouchers.length;
     const totalPaymentValue = vouchers
-      .filter((v) => v.voucher_type === "Payment")
+      .filter((v) => familyOf(v) === "Payment")
       .reduce((s, v) => s + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
     const totalSalesValue = vouchers
-      .filter((v) => v.voucher_type === "Sales")
+      .filter((v) => familyOf(v) === "Sales")
       .reduce((s, v) => s + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0), 0);
     return {
       totalTDSDeducted,

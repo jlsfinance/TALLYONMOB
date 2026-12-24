@@ -49,6 +49,7 @@ export const EXTENDED_TEXT_FIELDS = [
   'terms_of_delivery',
   'eway_bill_number',
   'eway_bill_date',
+  'eway_doc_date',
   'eway_doc_type',
   'eway_sub_type',
   'eway_distance_km',
@@ -87,6 +88,7 @@ export const EXTENDED_DATE_FIELDS = new Set([
   'lr_date',
   'buyers_order_date',
   'eway_bill_date',
+  'eway_doc_date',
   'original_invoice_date',
   'shipping_bill_date',
   'lut_date',
@@ -274,8 +276,9 @@ export const SECTION_FIELD_GROUPS = {
   consignee: ['consignee_name', 'consignee_gstin', 'consignee_state', 'consignee_pincode', 'consignee_country', 'consignee_address'],
   dispatch: ['delivery_note', 'delivery_note_date', 'dispatch_doc_no', 'dispatch_through', 'destination', 'carrier_name', 'lr_number', 'lr_date', 'vehicle_number', 'dispatch_from_name', 'dispatch_from_place', 'dispatch_from_state', 'dispatch_from_pincode', 'bill_to_place', 'ship_to_place'],
   order: ['buyers_order_number', 'buyers_order_date', 'payment_terms', 'other_references', 'terms_of_delivery'],
-  eway: ['eway_bill_number', 'eway_bill_date', 'eway_doc_type', 'eway_sub_type', 'eway_distance_km', 'eway_transport_mode', 'eway_transporter_name', 'eway_transporter_id', 'eway_doc_no', 'eway_vehicle_number', 'eway_vehicle_type', 'eway_consignor_place', 'eway_consignor_pincode', 'eway_consignee_place', 'eway_consignee_pincode'],
-  statutory: ['original_invoice_number', 'original_invoice_date', 'gst_nature_of_return', 'is_reverse_charge', 'is_ecommerce_supply', 'ecommerce_gstin', 'gst_supply_type', 'shipping_bill_no', 'shipping_bill_date', 'port_code', 'lut_number', 'lut_date', 'lut_expiry_date', 'bond_number', 'bill_of_entry_no', 'bill_of_entry_date', 'irn', 'irn_ack_no', 'irn_ack_date'],
+  eway: ['eway_bill_number', 'eway_bill_date', 'eway_doc_type', 'eway_sub_type', 'eway_distance_km', 'eway_transport_mode', 'eway_transporter_name', 'eway_transporter_id', 'eway_doc_no', 'eway_doc_date', 'eway_vehicle_number', 'eway_vehicle_type', 'eway_consignor_place', 'eway_consignor_pincode', 'eway_consignee_place', 'eway_consignee_pincode'],
+  statutory: ['original_invoice_number', 'original_invoice_date', 'gst_nature_of_return', 'is_reverse_charge', 'is_ecommerce_supply', 'ecommerce_gstin', 'gst_supply_type', 'shipping_bill_no', 'shipping_bill_date', 'port_code', 'lut_number', 'lut_date', 'lut_expiry_date', 'bond_number', 'bill_of_entry_no', 'bill_of_entry_date'],
+  einvoice: ['irn', 'irn_ack_no', 'irn_ack_date'],
 };
 
 export function countFilledInGroup(values, keys) {
@@ -284,4 +287,14 @@ export function countFilledInGroup(values, keys) {
     if (typeof v === 'boolean') return n + (v ? 1 : 0);
     return n + (text(v) ? 1 : 0);
   }, 0);
+}
+
+// The connector reads flat fields, while pending invoice views use the nested snapshot.
+export function withInvoiceDocuments(invoice) {
+  const documents = {};
+  for (const key of [...SECTION_FIELD_GROUPS.eway, ...SECTION_FIELD_GROUPS.einvoice]) {
+    if (Object.hasOwn(invoice, key)) documents[key] = invoice[key];
+  }
+  if (!Object.keys(documents).length) return invoice;
+  return { ...invoice, tally_invoice_details: { ...invoice.tally_invoice_details, ...documents } };
 }

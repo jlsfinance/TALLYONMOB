@@ -30,7 +30,7 @@ test('party pointer, tap and detail reuse one in-flight master and history',asyn
         warmLedger(client,db,'user','company',party);
         assert.equal((await client.fetchQuery(masterQuery(db,'user','company',party.id))).name,party.name);
         await client.fetchQuery(historyQuery(db,'user','company',party.name));
-        assert.deepEqual(calls.sort(),['ledgers','voucher_ledger_entries','vouchers']);
+        assert.deepEqual(calls.sort(),['ledgers','voucher_ledger_entries','voucher_types','vouchers']);
         assert.equal(client.getQueryData(historyQuery(db,'user','other',party.name).queryKey),undefined);
     } finally {client.clear()}
 });

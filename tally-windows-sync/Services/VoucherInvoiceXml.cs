@@ -106,9 +106,11 @@ internal static class VoucherInvoiceXml
             .Select(line => line.Value.Trim()).Where(line => line.Length > 0).ToList();
         if (terms.Count > 0) details.TermsOfDelivery = string.Join("; ", terms);
 
-        var ewb = voucher.Elements("EWAYBILLDETAILS.LIST")
+        var bills = voucher.Elements("EWAYBILLDETAILS.LIST");
+        var ewb = bills
             .FirstOrDefault(x => !string.IsNullOrWhiteSpace(Value(x, "BILLNUMBER"))
-                || !string.IsNullOrWhiteSpace(Value(x, "DOCUMENTTYPE")));
+                || !string.IsNullOrWhiteSpace(Value(x, "DOCUMENTTYPE")))
+            ?? bills.FirstOrDefault(x => x.Descendants().Any(y => !y.HasElements && !string.IsNullOrWhiteSpace(y.Value)));
         if (ewb != null)
         {
             details.EwayBillNumber = Value(ewb, "BILLNUMBER");
@@ -128,10 +130,11 @@ internal static class VoucherInvoiceXml
                 details.EwayTransporterName = Value(tr, "TRANSPORTERNAME");
                 details.EwayTransporterId = Value(tr, "TRANSPORTERID");
                 details.EwayDocNo = Value(tr, "DOCUMENTNUMBER");
+                details.EwayDocDate = ParseTallyIsoDate(Value(tr, "DOCUMENTDATE"));
                 details.EwayVehicleNumber = Value(tr, "VEHICLENUMBER");
                 details.EwayVehicleType = Value(tr, "VEHICLETYPE");
                 details.LrNumber ??= details.EwayDocNo;
-                details.LrDate ??= ParseTallyIsoDate(Value(tr, "DOCUMENTDATE"));
+                details.LrDate ??= details.EwayDocDate;
                 details.VehicleNumber ??= details.EwayVehicleNumber;
                 details.CarrierName ??= details.EwayTransporterName;
             }
@@ -438,6 +441,7 @@ internal static class VoucherInvoiceXml
         Put("eway_transporter_name", details.EwayTransporterName);
         Put("eway_transporter_id", details.EwayTransporterId);
         Put("eway_doc_no", details.EwayDocNo);
+        Put("eway_doc_date", details.EwayDocDate);
         Put("eway_vehicle_number", details.EwayVehicleNumber);
         Put("eway_vehicle_type", details.EwayVehicleType);
         Put("eway_consignor_place", details.EwayConsignorPlace);

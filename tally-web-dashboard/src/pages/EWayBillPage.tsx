@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
@@ -69,11 +70,12 @@ export default function EWayBillPage() {
     const loadInvoices = async () => {
         setLoading(true);
         try {
+            const families = await loadFamilies(supabase, selectedCompany.id);
             const { data } = await supabase
                 .from('vouchers')
                 .select('*')
                 .eq('company_id', selectedCompany.id)
-                .in('voucher_type', ['Sales', 'Purchase', 'Credit Note', 'Debit Note'])
+                .in('voucher_type', families.names('Sales', 'Purchase', 'Credit Note', 'Debit Note')).not('is_cancelled','is',true).not('is_optional','is',true)
                 .or('is_deleted.is.null,is_deleted.eq.false')
                 .order('voucher_date', { ascending: false })
                 .limit(200);

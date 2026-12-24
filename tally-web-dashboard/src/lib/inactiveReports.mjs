@@ -1,3 +1,4 @@
+import {loadFamilies, familyOf} from './voucherFamilies.mjs';
 import { masterNameKey as key } from './invoiceMasterFields.mjs';
 
 // Read an ordered snapshot in bounded batches. Only the first page requests a count.
@@ -65,10 +66,11 @@ export function inactiveItems(items, sales) {
 }
 
 export async function loadInactiveItems(db,cid,from,to) {
+    const types = await loadFamilies(db,cid);
     const [items, sales] = await Promise.all([
         fetchRows(db,cid,'stock_items','name,stock_group,current_stock,unit,base_unit'),
         fetchRows(db,cid,'vouchers','id,voucher_stock_entries(stock_item_name)', q =>
-            valid(q).eq('voucher_type','Sales').gte('voucher_date',from).lte('voucher_date',to)
+            valid(q).in('voucher_type',types.names('Sales')).gte('voucher_date',from).lte('voucher_date',to)
                 .eq('voucher_stock_entries.company_id',cid).not('voucher_stock_entries.is_deleted','is',true)),
     ]);
     return inactiveItems(items, sales);
@@ -93,12 +95,12 @@ export function customerActivity(ledgers, groups, vouchers, today) {
     for (const row of vouchers) {
         const date = row.voucher_date?.slice(0,10);
         const name = key(row.party_name) || key(row.party_ledger_name);
-        if (!['Sales','Receipt'].includes(row.voucher_type)) continue;
+        if (!['Sales','Receipt'].includes(familyOf(row))) continue;
         if (!name || !date || date > today || row.is_deleted || row.is_cancelled || row.is_optional) continue;
         const item = activity.get(name) || {last:'',count:0,paise:0};
         if (date > item.last) item.last = date;
         item.count++;
-        if (row.voucher_type === 'Sales') {
+        if (familyOf(row) === 'Sales') {
             item.paise += Math.round(Math.abs(Number(row.grand_total) || Number(row.total_amount) || Number(row.amount) || 0) * 100);
         }
         activity.set(name,item);
@@ -118,12 +120,13 @@ export function customerActivity(ledgers, groups, vouchers, today) {
 }
 
 export async function loadCustomerActivity(db,ledgerApi,cid,today) {
+    const types = await loadFamilies(db,cid);
     const [ledgers,groups,vouchers] = await Promise.all([
         fetchRows(db,cid,'ledgers','id,name,parent,parent_group,ledger_type,current_balance,email,phone'),
         ledgerApi.listGroupHierarchy(cid),
         fetchRows(db,cid,'vouchers','party_name,party_ledger_name,voucher_type,voucher_date,grand_total,total_amount,amount',
-            q => valid(q).in('voucher_type',['Sales','Receipt']).lte('voucher_date',today)),
+            q => valid(q).in('voucher_type',types.names('Sales','Receipt')).lte('voucher_date',today)),
     ]);
     if (groups.error) throw groups.error;
-    return customerActivity(ledgers, groups.data, vouchers, today);
+    return customerActivity(ledgers, groups.data, vouchers.map(types.classify), today);
 }

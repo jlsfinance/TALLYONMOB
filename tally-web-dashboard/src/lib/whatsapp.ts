@@ -1,29 +1,32 @@
+import {loadFamilies} from './voucherFamilies.mjs';
 import { supabase } from './insforge';
 import { format, subDays } from 'date-fns';
 
 export async function sendEodReport(companyId: string, phone: string, companyName: string) {
     const today = format(new Date(), 'yyyy-MM-dd');
 
-    const { data: vouchers } = await supabase
+    const types = await loadFamilies(supabase, companyId);
+    const { data: vouchers, error } = await supabase
         .from('vouchers')
         .select('voucher_type, total_amount, grand_total, party_name')
         .eq('company_id', companyId)
         .eq('voucher_date', today)
-        .eq('is_deleted', false);
+        .not('is_cancelled','is',true).not('is_optional','is',true).not('is_deleted','is',true);
+    if (error) throw error;
 
     const stats = (vouchers || []).reduce((acc: any, v: any) => {
         const amt = Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0);
-        if (v.voucher_type === 'Sales' || v.voucher_type === 'Sales Invoice') acc.sales += amt;
-        else if (v.voucher_type === 'Receipt') acc.receipts += amt;
-        else if (v.voucher_type === 'Payment') acc.payments += amt;
-        else if (v.voucher_type === 'Purchase') acc.purchases += amt;
+        if (types.family(v.voucher_type) === 'Sales') acc.sales += amt;
+        else if (types.family(v.voucher_type) === 'Receipt') acc.receipts += amt;
+        else if (types.family(v.voucher_type) === 'Payment') acc.payments += amt;
+        else if (types.family(v.voucher_type) === 'Purchase') acc.purchases += amt;
         return acc;
     }, { sales: 0, receipts: 0, payments: 0, purchases: 0 });
 
     const topParty = (vouchers || [])
-        .filter((v: any) => v.voucher_type === 'Sales' && v.party_name)
+        .filter((v: any) => types.family(v.voucher_type) === 'Sales' && v.party_name)
         .reduce<Record<string, number>>((acc, v) => {
-            acc[v.party_name] = (acc[v.party_name] || 0) + Math.abs(Number(v.grand_total) || 0);
+            acc[v.party_name] = (acc[v.party_name] || 0) + Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0);
             return acc;
         }, {} as Record<string, number>);
     const topPartyName = Object.entries(topParty).sort(([, a], [, b]) => b - a)[0]?.[0] || 'N/A';

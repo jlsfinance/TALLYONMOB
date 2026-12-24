@@ -1,3 +1,4 @@
+import {loadFamilies, familyOf, postedVoucher} from './voucherFamilies.mjs';
 import { readAllPages } from './readAllPages.mjs';
 import { createClient } from "@supabase/supabase-js";
 import { Capacitor } from "@capacitor/core";
@@ -226,6 +227,8 @@ const fetchVouchersByIds = async ({ companyId, voucherIds, select, partyName = n
   const uniqIds = [...new Set((voucherIds || []).filter(Boolean))];
   if (!companyId || uniqIds.length === 0) return { data: [], error: null };
   // 200 ids per request (~7 KB URL) and 5 requests in flight: a 6k-voucher item loads in seconds, not minutes.
+  const types = await loadFamilies(db, companyId);
+  const requested = voucherTypes?.length ? types.names(...voucherTypes) : null;
   const chunks = chunkValues(uniqIds, 200);
   const rows = [];
   for (let i = 0; i < chunks.length; i += 5) {
@@ -234,12 +237,12 @@ const fetchVouchersByIds = async ({ companyId, voucherIds, select, partyName = n
       if (partyName) q = partyLike ? q.ilike("party_name", "%" + partyName + "%") : q.eq("party_name", partyName);
       if (fromDate) q = q.gte("voucher_date", fromDate);
       if (toDate) q = q.lte("voucher_date", toDate);
-      if (voucherTypes?.length) q = q.in("voucher_type", voucherTypes);
+      if (requested) q = q.in("voucher_type", requested);
       return q;
     }));
     for (const res of batch) {
       if (res.error) return { data: rows, error: res.error };
-      rows.push(...(res.data || []));
+      rows.push(...(res.data || []).map(types.classify));
     }
   }
   return { data: rows, error: null };
@@ -258,18 +261,19 @@ const companyApi = {
   },
   getSummary: async (companyId) => {
     try {
-      const [l, v, s] = await Promise.all([
+      const [l, v, s, types] = await Promise.all([
         db.from("ledgers").select("*", { head: true, count: "exact" }).eq("company_id", companyId).eq("is_deleted", false),
-        readAllPages(() => db.from("vouchers").select("id,voucher_type,grand_total,total_amount").eq("company_id", companyId).eq("is_deleted", false).order("id")),
+        readAllPages(() => db.from("vouchers").select("id,voucher_type,grand_total,total_amount,is_cancelled,is_optional").eq("company_id", companyId).eq("is_deleted", false).order("id")),
         db.from("stock_items").select("*", { head: true, count: "exact" }).eq("company_id", companyId),
+        loadFamilies(db, companyId),
       ]);
       if (l.error || v.error || s.error) throw l.error || v.error || s.error;
       let totalSales = 0, totalPurchases = 0;
       if (v.data) {
-        v.data.forEach((vd) => {
+        v.data.filter(postedVoucher).forEach((vd) => {
           const amt = Math.abs(Number(vd.grand_total) || Number(vd.total_amount) || 0);
-          if (vd.voucher_type === "Sales") totalSales += amt;
-          if (vd.voucher_type === "Purchase") totalPurchases += amt;
+          if (types.family(vd.voucher_type) === "Sales") totalSales += amt;
+          if (types.family(vd.voucher_type) === "Purchase") totalPurchases += amt;
         });
       }
       return { ledgerCount: l.count || 0, voucherCount: v.data?.length || 0, stockCount: s.count || 0, totalSales, totalPurchases };
@@ -341,7 +345,7 @@ const ledgerApi = {
         const voucher = voucherMap[entry.voucher_id];
         if (!voucher) return null;
         const quantity = Math.abs(Number(entry.quantity) || 0);
-        const isInward = entry.is_inward === true || ["Purchase", "Purchase Invoice"].includes(voucher.voucher_type);
+        const isInward = entry.is_inward === true || familyOf(voucher) === "Purchase";
         return { ...entry, voucher, voucher_id: voucher.id || entry.voucher_id, voucher_date: voucher.voucher_date, voucher_type: voucher.voucher_type, voucher_number: voucher.voucher_number, party_name: voucher.party_name, qty_in: isInward ? quantity : 0, qty_out: isInward ? 0 : quantity, qty_delta: isInward ? quantity : -quantity, amount: Math.abs(Number(entry.amount) || 0), rate: Math.abs(Number(entry.rate) || 0) };
       }).filter(Boolean).sort(compareByVoucherDate);
       let runningQty = 0;
@@ -382,7 +386,7 @@ const voucherApi = {
     if (base.error || !base.data) return base;
     const voucher = base.data;
     const voucherAmount = getVoucherAmount(voucher);
-    const voucherEffect = getVoucherEffect(voucher.voucher_type, voucherAmount);
+    let voucherEffect = getVoucherEffect(familyOf(voucher), voucherAmount);
     const party = ledgerName || voucher.party_name || null;
     if (!companyId || !party || !voucher.voucher_date) {
       return { data: { ...voucher, context: { voucher_effect: voucherEffect, running_balance_after: null, opening_balance: null } }, error: null };
@@ -390,17 +394,19 @@ const voucherApi = {
     try {
       // shortcut: insforge_voucher_context RPC DB me nahi hai (404 console noise), local
       // calculation hi chalega. RPC banega to yahan call wapas laga do.
-      const [ledgerRes, vouchersRes] = await Promise.all([
+      const [ledgerRes, vouchersRes, types] = await Promise.all([
         db.from("ledgers").select("id, name, opening_balance").eq("company_id", companyId).ilike("name", party).maybeSingle(),
         readAllPages(() => db.from("vouchers").select("id, voucher_type, voucher_date, total_amount, grand_total, is_deleted").eq("company_id", companyId).eq("party_name", party).lte("voucher_date", voucher.voucher_date).eq("is_deleted", false).order("id")),
+        loadFamilies(db, companyId),
       ]);
+      voucherEffect = getVoucherEffect(types.family(voucher.voucher_type), voucherAmount);
       const openingBalance = Number(ledgerRes?.data?.opening_balance) || 0;
       const ordered = (vouchersRes.data || []).sort(compareByVoucherDate);
       let running = openingBalance;
       let runningAtVoucher = null;
       for (const row of ordered) {
         const rowAmount = getVoucherAmount(row);
-        const eff = getVoucherEffect(row.voucher_type, rowAmount);
+        const eff = getVoucherEffect(types.family(row.voucher_type), rowAmount);
         running += eff.net;
         if (row.id === voucher.id || row.voucher_id === voucher.id || row.id === id || row.voucher_id === id) runningAtVoucher = running;
       }
@@ -486,7 +492,7 @@ const stockApi = {
         const quantity = Math.abs(Number(entry.quantity) || 0);
         const amount = Math.abs(Number(entry.amount) || 0);
         const rate = Math.abs(Number(entry.rate) || 0);
-        const isInward = entry.is_inward === true || ["Purchase", "Purchase Invoice"].includes(voucher.voucher_type);
+        const isInward = entry.is_inward === true || familyOf(voucher) === "Purchase";
         return { id: entry.id, voucher_id: voucher.id || entry.voucher_id, voucher_type: voucher.voucher_type, voucher_date: voucher.voucher_date, voucher_number: voucher.voucher_number, party_name: voucher.party_name, quantity, rate, amount, tax_rate: Number(entry.tax_rate ?? entry.gst_rate ?? 0), qty_in: isInward ? quantity : 0, qty_out: isInward ? 0 : quantity, qty_delta: isInward ? quantity : -quantity, raw: entry };
       }).filter(Boolean).sort(compareByVoucherDate);
       let runningQty = Number(item?.opening_stock || item?.opening_balance || 0);

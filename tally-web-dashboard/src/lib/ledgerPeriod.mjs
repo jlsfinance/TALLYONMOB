@@ -1,3 +1,4 @@
+import {loadFamilies, familyOf} from './voucherFamilies.mjs';
 import { readAllPages } from './readAllPages.mjs';
 
 export function calculateLedgerPeriod(vouchers, entries, masterOpening, from, to = '9999-12-31', masterClosing = null) {
@@ -69,7 +70,7 @@ async function readBatches(ids, read) {
 }
 
 export async function loadLedgerItems(db, companyId, vouchers) {
-  const ids = [...new Set(vouchers.filter(v => /sale|delivery|purchase|receipt note/i.test(v.voucher_type)).map(v => v.id))];
+  const ids = [...new Set(vouchers.filter(v => /sale|delivery|purchase|receipt note/i.test(familyOf(v))).map(v => v.id))];
   const stockEntries = await readBatches(ids, chunk => readAllPages(() =>
     db.from('voucher_stock_entries').select('voucher_id,stock_item_name,quantity,unit,rate,amount')
       .eq('company_id', companyId).eq('is_deleted', false).in('voucher_id', chunk).order('id')));
@@ -87,10 +88,11 @@ export async function loadLedgerHistory(db, companyId, ledgerName) {
   const exactName = ledgerName.replace(/[\\%_]/g, '\\$&');
   const vouchersQuery = () => db.from('vouchers').select(ledgerVoucherFields).eq('company_id', companyId)
     .eq('is_deleted', false).order('id');
-  const [entries, primary] = await Promise.all([
+  const [entries, primary, types] = await Promise.all([
     readAllPages(() => db.from('voucher_ledger_entries').select('id,voucher_id,amount,is_debit')
       .eq('company_id', companyId).eq('is_deleted', false).ilike('ledger_name', exactName).order('id')),
     readAllPages(() => vouchersQuery().ilike('party_name', exactName)),
+    loadFamilies(db, companyId),
   ]);
   if (entries.error || primary.error) throw entries.error || primary.error;
   const vouchers = new Map(primary.data.map(row => [row.id, row]));
@@ -98,7 +100,7 @@ export async function loadLedgerHistory(db, companyId, ledgerName) {
   const additional = await readBatches(linked, chunk => vouchersQuery().in('id', chunk));
   for (const row of additional) vouchers.set(row.id, row);
   const ordered = [...vouchers.values()].sort(compareLedgerVouchers);
-  return { vouchers: ordered, entries: entries.data };
+  return { vouchers: ordered.map(types.classify), entries: entries.data };
 }
 
 // Fiscal-year estimates stay provisional unless movements reconcile to Tally.

@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -99,14 +100,16 @@ export default function PurchasesPage() {
         ['purchases', selectedCompany?.id, dateRange.start, dateRange.end],
         async () => {
             if (!selectedCompany?.id || !dateRange.start || !dateRange.end) return [];
+            const types = await loadFamilies(supabase, selectedCompany.id);
             return await fetchAllRows((fromIndex, toIndex) => supabase.from('vouchers')
                 .select('id, voucher_number, party_name, voucher_type, voucher_date, total_amount, grand_total')
                 .eq('company_id', selectedCompany.id)
-                .eq('voucher_type', 'Purchase')
+                .in('voucher_type', types.names('Purchase'))
+                .not('is_cancelled','is',true).not('is_optional','is',true)
                 .or('is_deleted.eq.false,is_deleted.is.null')
                 .gte('voucher_date', dateRange.start)
                 .lte('voucher_date', dateRange.end)
-                .order('voucher_date', { ascending: false })
+                .order('voucher_date', { ascending: false }).order('id')
                 .range(fromIndex, toIndex));
         },
         {

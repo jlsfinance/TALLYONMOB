@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 ﻿import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { AuthContextType } from '../contexts/types';
@@ -65,18 +66,19 @@ export default function AIAssistantPage() {
     const fetchCompanyData = async () => {
         if (!selectedCompany?.id) return null;
 
+        const families = await loadFamilies(supabase, selectedCompany.id);
         const [salesRes, purchaseRes, ledgersRes, stockRes] = await Promise.all([
             supabase.from('vouchers')
                 .select('voucher_date, total_amount, grand_total, party_name, voucher_number')
                 .eq('company_id', selectedCompany.id)
-                .eq('voucher_type', 'Sales')
+                .in('voucher_type', families.names('Sales')).not('is_cancelled','is',true).not('is_optional','is',true)
                 .or('is_deleted.is.null,is_deleted.eq.false')
                 .order('voucher_date', { ascending: false })
                 .limit(500),
             supabase.from('vouchers')
                 .select('voucher_date, total_amount, grand_total, party_name')
                 .eq('company_id', selectedCompany.id)
-                .eq('voucher_type', 'Purchase')
+                .in('voucher_type', families.names('Purchase')).not('is_cancelled','is',true).not('is_optional','is',true)
                 .or('is_deleted.is.null,is_deleted.eq.false')
                 .order('voucher_date', { ascending: false })
                 .limit(500),

@@ -1,3 +1,4 @@
+import {loadFamilies} from './voucherFamilies.mjs';
 import {salesQueries} from './salesReads.mjs';
 import {directoryQuery} from './dashboardReads.mjs';
 import { queryClient } from './queryClient';
@@ -18,12 +19,13 @@ export function prefetchDashboard(companyId: string, fyDates?: { from: string; t
             const from = fyDates?.from || `${fyStartYear}-04-01`;
             const to = fyDates?.to || `${fyStartYear + 1}-03-31`;
 
+            const types = await loadFamilies(supabase, companyId);
             const [salesRes, purchaseRes, ledgerRes, stockRes] = await Promise.all([
                 supabase.from('vouchers').select('grand_total, total_amount, voucher_date')
-                    .eq('company_id', companyId).eq('voucher_type', 'Sales')
+                    .eq('company_id', companyId).in('voucher_type', types.names('Sales')).not('is_cancelled','is',true).not('is_optional','is',true).not('is_deleted','is',true)
                     .gte('voucher_date', from).lte('voucher_date', to).limit(50000),
                 supabase.from('vouchers').select('grand_total, total_amount, voucher_date')
-                    .eq('company_id', companyId).eq('voucher_type', 'Purchase')
+                    .eq('company_id', companyId).in('voucher_type', types.names('Purchase')).not('is_cancelled','is',true).not('is_optional','is',true).not('is_deleted','is',true)
                     .gte('voucher_date', from).lte('voucher_date', to).limit(50000),
                 supabase.from('ledgers').select('current_balance, parent')
                     .eq('company_id', companyId),
@@ -61,19 +63,20 @@ export function prefetchVouchers(companyId: string, month: string, fyStart?: str
     queryClient.prefetchQuery({
         queryKey: ['vouchers-all', companyId, fy],
         queryFn: async () => {
+            const types = await loadFamilies(supabase, companyId);
             const rows: any[] = [];
             for (let offset = 0; rows.length < 50000; offset += 1000) {
                 const { data, error } = await supabase.from('vouchers')
-                    .select('id, voucher_number, party_name, voucher_type, voucher_date, total_amount, grand_total, narration, created_at')
-                    .eq('company_id', companyId).eq('is_deleted', false)
+                    .select('id, voucher_number, party_name, voucher_type, voucher_date, total_amount, grand_total, narration, created_at, is_cancelled, is_optional')
+                    .eq('company_id', companyId).or('is_deleted.eq.false,is_deleted.is.null')
                     .gte('voucher_date', `${year}-04-01`).lte('voucher_date', `${year + 1}-03-31`)
-                    .order('voucher_date', { ascending: false }).range(offset, offset + 999);
+                    .order('voucher_date', { ascending: false }).order('id').range(offset, offset + 999);
                 if (error) throw error;
                 const batch = data || [];
                 rows.push(...batch);
                 if (batch.length < 1000) break;
             }
-            return rows.map(v => ({ ...v, total_amount: Number(v.total_amount ?? v.grand_total ?? 0), sync_status: 'synced' }));
+            return rows.map(types.classify).map(v => ({ ...v, total_amount: Number(v.total_amount ?? v.grand_total ?? 0), sync_status: 'synced' }));
         },
         staleTime: 5 * 60 * 1000,
     });

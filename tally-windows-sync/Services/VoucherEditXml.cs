@@ -31,7 +31,7 @@ internal static class VoucherEditXml
         ("EWAYBILLDETAILS.LIST", [
             "eway_bill_number", "eway_bill_date", "eway_doc_type", "eway_sub_type",
             "eway_distance_km", "eway_transport_mode", "eway_transporter_name",
-            "eway_transporter_id", "eway_doc_no", "eway_vehicle_number", "eway_vehicle_type",
+            "eway_transporter_id", "eway_doc_no", "eway_doc_date", "eway_vehicle_number", "eway_vehicle_type",
             "eway_consignor_place", "eway_consignor_pincode", "eway_consignee_place", "eway_consignee_pincode"
         ]),
         ("IRN", ["irn"]),

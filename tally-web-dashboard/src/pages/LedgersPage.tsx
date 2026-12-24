@@ -1,3 +1,4 @@
+import {loadFamilies, familyOf} from '../lib/voucherFamilies.mjs';
 import { warmLedger, prepareVisibleLedgers } from '@/lib/ledgerQueries';
 import { PageSearch } from '@/components/shared/PageSearch';
 import {masterNameKey} from '../lib/invoiceMasterFields.mjs';
@@ -277,7 +278,11 @@ export default function LedgersPage() {
                             .gte('voucher_date',fyDates.from).lte('voucher_date',fyDates.to)
                             .order('voucher_date',{ascending:false}).order('id',{ascending:false}));
                         if (error) throw error;
-                        return recentByParty(data);
+                        const families = await queryClient.fetchQuery({
+                            queryKey: ['party-voucher-types', selectedCompany.id, user?.id],
+                            staleTime: 60000, queryFn: () => loadFamilies(supabase, selectedCompany.id)
+                        });
+                        return recentByParty(data.map(families.classify));
                     },
                 });
                 if (transactionScope.current === scope) setPartyTransactions(prev => ({...prev,...grouped}));
@@ -680,7 +685,7 @@ export default function LedgersPage() {
                                                     </span>
                                                     {transactions.slice(0, 6).map((v: any, j: number) => {
                                                         const amt = Math.abs(Number(v.grand_total || v.total_amount || 0));
-                                                        const isCredit = v.voucher_type === 'Sales' || v.voucher_type === 'Receipt';
+                                                        const isCredit = familyOf(v) === 'Sales' || familyOf(v) === 'Receipt';
                                                         return (
                                                             <div
                                                                 key={j}
@@ -692,7 +697,7 @@ export default function LedgersPage() {
                                                                 className="flex items-center gap-1.5 bg-[#142038] hover:bg-[#1b2b4b] border border-[#223359] rounded-lg px-2 py-1 text-[10px] cursor-pointer transition-colors"
                                                             >
                                                                 <span className="font-mono text-slate-400">#{v.voucher_number || j + 1}</span>
-                                                                <span className={`font-semibold ${v.voucher_type === 'Sales' ? 'text-emerald-400' : v.voucher_type === 'Payment' ? 'text-orange-400' : 'text-blue-400'}`}>
+                                                                <span className={`font-semibold ${familyOf(v) === 'Sales' ? 'text-emerald-400' : familyOf(v) === 'Payment' ? 'text-orange-400' : 'text-blue-400'}`}>
                                                                     {v.voucher_type}
                                                                 </span>
                                                                 <span className={`font-mono font-bold ${isCredit ? 'text-emerald-400' : 'text-rose-400'}`}>
@@ -790,7 +795,7 @@ export default function LedgersPage() {
                                                         <div className="party-bills mt-2 pt-2 border-t border-[#152033] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                                                             {transactions.slice(0, 6).map((v: any, j: number) => {
                                                                 const amt = Math.abs(Number(v.grand_total || v.total_amount || 0));
-                                                                const isCredit = v.voucher_type === 'Sales' || v.voucher_type === 'Receipt';
+                                                                const isCredit = familyOf(v) === 'Sales' || familyOf(v) === 'Receipt';
                                                                 return (
                                                                     <div
                                                                         key={j}

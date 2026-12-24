@@ -397,6 +397,7 @@ namespace TallySyncApp.Models
         public string? EwayTransporterName { get; set; }
         public string? EwayTransporterId { get; set; }
         public string? EwayDocNo { get; set; }
+        public string? EwayDocDate { get; set; }
         public string? EwayVehicleNumber { get; set; }
         public string? EwayVehicleType { get; set; }
         public string? EwayConsignorPlace { get; set; }

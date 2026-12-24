@@ -5,6 +5,7 @@ import { loadLedgerHistory, loadLedgerItems } from '../src/lib/ledgerPeriod.mjs'
 test('initial history omits inventory and raw data, retaining every linked voucher', async () => {
     const entries = Array.from({length: 1005}, (_, voucher_id) => ({voucher_id: voucher_id + 1}));
     const db = { from(table) {
+        if (table==='voucher_types') return {select(){return this},eq(){return this},order(){return this},range(){return {data:[]}}};
         assert.ok(['voucher_ledger_entries', 'vouchers'].includes(table));
         return {
             select(fields) { assert.doesNotMatch(fields, /raw_data|[*]/); return this; },

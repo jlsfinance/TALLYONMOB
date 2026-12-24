@@ -815,10 +815,13 @@ internal static class VoucherPushXmlBuilder
         var ewbDocNo = FirstNonEmpty(data["eway_doc_no"]?.ToString());
         var ewbVehNo = FirstNonEmpty(data["eway_vehicle_number"]?.ToString());
         var ewbVehType = FirstNonEmpty(data["eway_vehicle_type"]?.ToString());
-        var ewbDocDate = TallyDate(data["eway_doc_date"]?.ToString() ?? data["lr_date"]?.ToString());
+        var ewbDocDate = TallyDate(data["eway_doc_date"]?.ToString());
 
         var hasTransport = ewbDistance != null || ewbMode != null || ewbTrName != null || ewbTrId != null
-            || ewbDocNo != null || ewbVehNo != null || ewbVehType != null;
+            || ewbDocNo != null || ewbDocDate != null || ewbVehNo != null || ewbVehType != null;
+        // Older clients only sent LR date. An explicit empty document date clears it on edit.
+        if (hasTransport && data["eway_doc_date"] == null)
+            ewbDocDate = TallyDate(data["lr_date"]?.ToString());
         if (ewbNo != null || ewbDate != null || ewbDocType != null || ewbSubType != null
             || ewbConsignorPlace != null || ewbConsignorPin != null || ewbConsigneePlace != null || ewbConsigneePin != null
             || hasTransport)

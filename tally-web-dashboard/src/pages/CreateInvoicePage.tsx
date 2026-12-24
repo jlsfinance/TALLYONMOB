@@ -4,6 +4,8 @@ import CreateStockItemPage from './CreateStockItemPage';
 import {InvoiceAddresses} from '../components/InvoiceAddresses';
 import {useSalesLedger} from "../components/SalesLedger";
 import {ledgerApi} from "../lib/insforge";
+import { TallyExtendedSections } from '../components/vouchers/TallyExtendedSections';
+import { serializeExtendedFieldsForPayload } from '../lib/voucherExtendedFields.mjs';
 import {contactError,queueSale,contactFor,dependencyIds,saleFields,mergeMasters,pendingMaster,pendingMasters} from '../lib/invoiceEntry.mjs';
 import {masterNameKey} from '../lib/invoiceMasterFields.mjs';
 import { useQueryClient } from '@tanstack/react-query';
@@ -104,6 +106,7 @@ function InvoiceEntry() {
     const [dueDate, setDueDate] = useState(format(new Date(), 'yyyy-MM-dd'));
     const [items, setItems] = useState<InvoiceItem[]>([]);
     const [paymentMode, setPaymentMode] = useState<'CASH' | 'CREDIT'>('CASH');
+    const [documents, setDocuments] = useState<Record<string, string>>({});
     const [notes, setNotes] = useState('');
     const [discountType, setDiscountType] = useState<'PERCENTAGE' | 'AMOUNT'>('PERCENTAGE');
     const [discountValue, setDiscountValue] = useState(0);
@@ -368,6 +371,7 @@ function InvoiceEntry() {
                 customerGstin: bill.gstin.trim(),
                 customerState: bill.state.trim(),
                 company_state:selectedCompany.state,
+                ...serializeExtendedFieldsForPayload(documents),
                 ...saleFields({party:resolvedPartyName, ledger:sales.value, series:series.selected,
                     number:invoiceNumber, bill, ship, same, place}),
                 master_dependencies:dependencyIds(customer,items,stockItems),
@@ -766,6 +770,9 @@ function InvoiceEntry() {
                 </div>
 
                 {/* ========================================================================= */}
+                <TallyExtendedSections invoiceOnly voucherType="Sales" values={documents}
+                    onChange={patch => setDocuments(prev => ({ ...prev, ...patch }))} />
+
                 {/* 5. OPTIONAL REMARKS / NOTES                                               */}
                 {/* ========================================================================= */}
                 <div className="bg-[#121B24] border border-[#1E2B38] rounded-2xl p-4 shadow-sm">

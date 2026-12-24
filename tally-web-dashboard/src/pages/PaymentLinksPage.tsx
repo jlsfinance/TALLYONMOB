@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import {useCompanyPayments} from '../hooks/useCompanyPayments';
 import {CompanyPaymentSettings} from '../components/shared/CompanyPaymentSettings';
@@ -70,12 +71,13 @@ function CompanyView() {
 
         try {
             // 1. Fetch Sales Vouchers & Debtors from Supabase
+            const families = await loadFamilies(supabase, companyId);
             const [vouchersRes, ledgersRes] = await Promise.all([
                 supabase
                     .from('vouchers')
                     .select('id, voucher_number, party_name, grand_total, total_amount, voucher_date')
                     .eq('company_id', companyId)
-                    .eq('voucher_type', 'Sales')
+                    .in('voucher_type', families.names('Sales')).not('is_cancelled','is',true).not('is_optional','is',true)
                     .eq('is_deleted', false)
                     .order('voucher_date', { ascending: false })
                     .limit(100),

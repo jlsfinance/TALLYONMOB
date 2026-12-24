@@ -1,3 +1,4 @@
+import {loadFamilies, familyOf} from '../lib/voucherFamilies.mjs';
 import { PageSearch } from '@/components/shared/PageSearch';
 import './DayBookPage.css';
 import { useState, useEffect, useMemo } from 'react';
@@ -145,6 +146,7 @@ export default function DayBookPage() {
     queryKey: ['daybook', user?.id, selectedCompany?.id, dateRange.from, dateRange.to],
     queryFn: async () => {
       if (!selectedCompany?.id) return [];
+      const types = await loadFamilies(supabase, selectedCompany.id);
       const { data, error: fetchError } = await readAllPages(() =>
         supabase
           .from('vouchers')
@@ -158,7 +160,7 @@ export default function DayBookPage() {
       );
       if (fetchError) throw fetchError;
       return (data || []).map((r: any) => ({
-        ...r,
+        ...types.classify(r),
         party_name: r.party_name || r.party_ledger_name,
         vch_type: r.vch_type || r.voucher_type || 'Voucher',
         vch_number: r.vch_number || r.voucher_number || '-',
@@ -226,6 +228,8 @@ export default function DayBookPage() {
     for (const v of activeVouchers) {
       const t = v.vch_type || 'Voucher';
       counts[t] = (counts[t] || 0) + 1;
+      const family = familyOf(v);
+      if (family && family !== t) counts[family] = (counts[family] || 0) + 1;
     }
     return counts;
   }, [activeVouchers]);
@@ -233,7 +237,7 @@ export default function DayBookPage() {
   const filteredVouchers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = activeVouchers.filter((v) => {
-      if (activeTab !== 'All' && v.vch_type !== activeTab) return false;
+      if (activeTab !== 'All' && v.vch_type !== activeTab && familyOf(v) !== activeTab) return false;
       if (!q) return true;
       const party = (v.party_name || '').toLowerCase();
       const num = (v.vch_number || '').toLowerCase();
@@ -266,7 +270,7 @@ export default function DayBookPage() {
   const summary = useMemo(() => {
     const s: Summary = { total: filteredVouchers.length, sales: 0, purchases: 0, payments: 0, receipts: 0 };
     for (const r of filteredVouchers) {
-      const t = r.vch_type;
+      const t = familyOf(r);
       const amt = r.total_amount || 0;
       if (t === 'Sales') s.sales += amt;
       else if (t === 'Purchase') s.purchases += amt;
@@ -294,7 +298,7 @@ export default function DayBookPage() {
   };
 
   const handleRowClick = (voucher: Voucher) => {
-    if (/^(sales|receipt)$/i.test(voucher.vch_type?.trim() || '')) {
+    if (/^(sales|receipt)$/i.test(familyOf(voucher) || '')) {
       navigate(`/invoice/${voucher.id}`);
     } else {
       setSelectedVoucher(voucher);

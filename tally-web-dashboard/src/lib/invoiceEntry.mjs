@@ -1,3 +1,4 @@
+import {withInvoiceDocuments} from './voucherExtendedFields.mjs';
 import {masterNameKey,stateNameFromGstin} from './invoiceMasterFields.mjs';
 import {readAllPages} from './readAllPages.mjs';
 
@@ -91,7 +92,7 @@ export function contactError(bill,ship,same) {
 
 // Both forms must reserve numbers under the same company lock, including custom Sales types.
 export async function queueSale(db,company,invoice,series) {
-    const {error}=await db.rpc('queue_series_invoice',{p_company:company,p_invoice:invoice});
+    const {error}=await db.rpc('queue_series_invoice',{p_company:company,p_invoice:withInvoiceDocuments(invoice)});
     if(error?.code==='23503') return 'A pending party or item was removed. Refresh and select it again.';
     if(error?.code==='23505' || error?.code==='22023') {
         series.reload();

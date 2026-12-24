@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -19,10 +20,11 @@ export default function WhatsAppInvoicePage() {
     const loadVouchers = async () => {
         setLoading(true);
         try {
+            const families = await loadFamilies(supabase, selectedCompany.id);
             const { data } = await supabase.from('vouchers')
                 .select('id, voucher_type, voucher_number, party_name, grand_total, voucher_date')
                 .eq('company_id', selectedCompany.id).eq('is_deleted', false)
-                .eq('voucher_type', 'Sales').order('voucher_date', { ascending: false }).limit(100);
+                .in('voucher_type', families.names('Sales')).not('is_cancelled','is',true).not('is_optional','is',true).order('voucher_date', { ascending: false }).limit(100);
             setVouchers(data || []);
         } catch { }
         setLoading(false);

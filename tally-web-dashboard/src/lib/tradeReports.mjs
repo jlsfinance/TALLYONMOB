@@ -1,28 +1,18 @@
+import {voucherFamilies, loadFamilies} from './voucherFamilies.mjs';
 import { reportPages } from './inactiveReports.mjs';
 import { masterNameKey as key } from './invoiceMasterFields.mjs';
 
 export function tradeTypes(types, family) {
-    const parents = new Map(types.map(t => [key(t.name),key(t.parent)]));
-    const names = new Set([family]);
-    for (const type of types) {
-        const seen = new Set();
-        let name = key(type.name);
-        while (name && !seen.has(name)) {
-            if (name === key(family)) { names.add(type.name); break; }
-            seen.add(name);
-            name = parents.get(name);
-        }
-    }
-    return [...names];
+    const typesByName = voucherFamilies(types);
+    return [...new Set([family, ...types.map(t => t.name).filter(n => typesByName.family(n) === family)])];
 }
 
-export async function loadTrade(db,cid,from,to,family,lines=false) {
-    const types = await reportPages(first => db.from('voucher_types').select('name,parent',first?{count:'exact'}:{})
-        .eq('company_id',cid).order('id'));
-    const names = tradeTypes(types,family);
+export async function loadTrade(db,cid,from,to,family,lines=false,masters=null) {
+    const types = masters || await loadFamilies(db,cid);
+    const names = types.names(family);
     return reportPages(first => {
-        const columns = lines ? 'id,total_amount,grand_total,amount,voucher_stock_entries(stock_item_name,quantity,unit,amount)' :
-            'id,voucher_number,voucher_date,voucher_type,party_name,party_ledger_name,total_amount,grand_total,amount';
+        const columns = 'id,voucher_number,voucher_date,voucher_type,party_name,party_ledger_name,total_amount,grand_total,amount'
+            + (lines ? ',voucher_stock_entries(stock_item_name,quantity,unit,amount)' : '');
         let q = db.from('vouchers').select(columns,first?{count:'exact'}:{})
             .eq('company_id',cid).in('voucher_type',names).not('is_deleted','is',true)
             .not('is_optional','is',true).not('is_cancelled','is',true)
@@ -57,7 +47,7 @@ export function tradeReport(rows, report, ledgers=[]) {
             continue;
         }
         const party = row.party_name?.trim() || row.party_ledger_name?.trim() || 'Unspecified';
-        const value = row.total_amount ?? row.grand_total ?? row.amount;
+        const value = Number(row.grand_total) || Number(row.total_amount) || row.amount;
         if (byBill) add(row.id,row.voucher_number || '-',value,1,{sub:party,date:row.voucher_date});
         else if (byMonth) {
             const date = row.voucher_date.slice(0,7);

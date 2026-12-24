@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -33,6 +34,7 @@ export default function LedgerStatementPage() {
             const { data: ledgerData } = await ledgerApi.getById(id!);
             setLedger(ledgerData);
 
+            const families = await loadFamilies(supabase, selectedCompany.id);
             const { data: vouchers } = await supabase
                 .from('vouchers')
                 .select('*')
@@ -47,7 +49,7 @@ export default function LedgerStatementPage() {
             setOpeningBalance(runningBalance);
 
             const processedTxns = (vouchers || []).map((v: any) => {
-                const isDebit = ['Receipt', 'Sales', 'Debit Note'].includes(v.voucher_type);
+                const isDebit = ['Receipt', 'Sales', 'Debit Note'].includes(families.family(v.voucher_type));
                 const amount = Math.abs(v.total_amount || 0);
                 const debit = isDebit ? amount : 0;
                 const credit = !isDebit ? amount : 0;

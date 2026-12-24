@@ -1,4 +1,5 @@
 import {
+  withInvoiceDocuments,
   normalizeBillAllocations,
   normalizeBankAllocations,
   normalizeCostCentreAllocations,
@@ -55,6 +56,7 @@ const EXTENDED_ITEM_LABELS = {
   eway_transport_mode: 'EWB transport mode',
   eway_transporter_name: 'EWB transporter',
   eway_transporter_id: 'EWB transporter ID',
+  eway_doc_date: 'EWB transport document date',
   eway_doc_no: 'EWB doc no',
   eway_vehicle_number: 'EWB vehicle no',
   eway_vehicle_type: 'EWB vehicle type',
@@ -85,7 +87,7 @@ const EXTENDED_ITEM_LABELS = {
 
 const DATE_SET = new Set([
   'effective_date', 'delivery_note_date', 'lr_date', 'buyers_order_date',
-  'eway_bill_date', 'original_invoice_date', 'shipping_bill_date',
+  'eway_bill_date', 'eway_doc_date', 'original_invoice_date', 'shipping_bill_date',
   'lut_date', 'lut_expiry_date', 'bill_of_entry_date', 'irn_ack_date',
 ]);
 
@@ -208,8 +210,8 @@ export function makeEditAudit(original, proposed, editor, priorAudit) {
 
 export function revisePendingVoucher(existing, proposed, editor) {
   const isEdit = existing.is_modification === true || Boolean(existing.original_voucher_id);
-  return {
+  return withInvoiceDocuments({
     ...existing, ...proposed,
     ...(isEdit ? { is_modification: true, edit_audit: makeEditAudit(existing, proposed, editor, existing.edit_audit) } : {})
-  };
+  });
 }

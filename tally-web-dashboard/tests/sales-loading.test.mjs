@@ -19,6 +19,7 @@ test('cold Sales renders the first active bills before remaining requests finish
         return {select(){return this}, eq(){return this}, in(){return this}, or(){return this},
             gte(){return this}, lte(){return this}, order(){return this},
             async range(a,b){
+                if(table==='voucher_types') return {data:[]};
                 if(table==='pending_transactions') return {data:[{id:'pending',status:'processing',voucher_data:{total:99}}]};
                 ranges.push([a,b]);
                 if(a) await gate;

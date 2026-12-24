@@ -154,6 +154,7 @@ export function extractVoucherExtendedDetails(voucher, partyLedger = null) {
         transportMode: firstNonEmpty(d.eway_transport_mode, v.transport_mode),
         transporterName: firstNonEmpty(d.eway_transporter_name, v.transporter_name),
         transporterId: firstNonEmpty(v.transporter_gstin, d.eway_transporter_id),
+        docDate: firstNonEmpty(d.eway_doc_date, v.eway_doc_date),
         docNo: firstNonEmpty(d.eway_doc_no, v.lr_number),
         vehicleNumber: firstNonEmpty(d.eway_vehicle_number, v.vehicle_number),
         vehicleType: firstNonEmpty(d.eway_vehicle_type),
@@ -162,7 +163,7 @@ export function extractVoucherExtendedDetails(voucher, partyLedger = null) {
         consigneePlace: firstNonEmpty(d.eway_consignee_place),
         consigneePincode: firstNonEmpty(d.eway_consignee_pincode),
     };
-    const hasEwayBill = Boolean(ewayBill.billNumber || ewayBill.transporterId || ewayBill.distanceKm);
+    const hasEwayBill = Boolean(ewayBill.billNumber || ewayBill.transporterId || ewayBill.distanceKm || Object.keys(d).some(key => key.startsWith('eway_') && d[key]));
 
     const eInvoice = {
         irn: firstNonEmpty(v.irn, d.irn),
@@ -174,7 +175,7 @@ export function extractVoucherExtendedDetails(voucher, partyLedger = null) {
         cancelReason: firstNonEmpty(d.irn_cancel_reason),
         irpSource: firstNonEmpty(d.irn_irp_source),
     };
-    const hasEInvoice = Boolean(eInvoice.irn || eInvoice.ackNo || eInvoice.qrCode);
+    const hasEInvoice = Boolean(eInvoice.irn || eInvoice.ackNo || eInvoice.ackDate || eInvoice.qrCode);
 
     const originalInvoice = {
         number: firstNonEmpty(d.original_invoice_number),

@@ -1,3 +1,4 @@
+import {loadFamilies} from '../lib/voucherFamilies.mjs';
 ﻿import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -41,8 +42,7 @@ const Td = ({ children, align = 'right', bold = false }: { children: React.React
     <td className={`px-3 py-2.5 text-[11px] tabular-nums whitespace-nowrap ${align === 'left' ? 'text-left' : 'text-right'} ${bold ? 'font-black text-[var(--on-surface)]' : 'font-semibold text-[var(--on-surface-variant)]'}`}>{children}</td>
 );
 
-const SALE_VOUCHER_TYPES = ['Sales', 'Sales Invoice'];
-const PURCHASE_VOUCHER_TYPES = ['Purchase', 'Purchase Invoice'];
+
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i;
 const toNumber = (value: any) => {
     const num = Number(value);
@@ -295,13 +295,15 @@ export default function GSTReportsPage() {
         setLoading(true);
         try {
             const { start, end } = getDateRange();
-            const gstVoucherTypes = [...SALE_VOUCHER_TYPES, ...PURCHASE_VOUCHER_TYPES];
+            const types = await loadFamilies(supabase, selectedCompany.id);
+            const gstVoucherTypes = types.names('Sales', 'Purchase');
             const { data: vouchersData, error: vouchersError } = await readAllPages(() =>
                 supabase
                     .from('vouchers')
                     .select('*')
                     .eq('company_id', selectedCompany.id)
                     .in('voucher_type', gstVoucherTypes)
+                    .not('is_cancelled','is',true).not('is_optional','is',true)
                     .gte('voucher_date', start)
                     .lte('voucher_date', end)
                     .or('is_deleted.is.null,is_deleted.eq.false')
@@ -351,7 +353,7 @@ export default function GSTReportsPage() {
             const companyStateCode = parseStateCodeFromGstin(selectedCompany?.gstin);
             const companyStateText = String(selectedCompany?.state || '').trim().toLowerCase();
             const sales = vouchers
-                .filter((v: any) => SALE_VOUCHER_TYPES.includes(v.voucher_type))
+                .filter((v: any) => types.family(v.voucher_type) === 'Sales')
                 .map((voucher: any) => normalizeVoucherWithEntries(
                     voucher,
                     stockByVoucher[voucher.id] || [],
@@ -360,7 +362,7 @@ export default function GSTReportsPage() {
                     companyStateText
                 ));
             const purchases = vouchers
-                .filter((v: any) => PURCHASE_VOUCHER_TYPES.includes(v.voucher_type))
+                .filter((v: any) => types.family(v.voucher_type) === 'Purchase')
                 .map((voucher: any) => normalizeVoucherWithEntries(
                     voucher,
                     stockByVoucher[voucher.id] || [],

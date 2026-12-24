@@ -472,6 +472,26 @@ public class VoucherPushXmlBuilderTests
     }
 
     [Fact]
+    public void TransportWithoutBillNumberOrDocumentTypeSurvivesReadback()
+    {
+        var voucher = XElement.Parse("""
+            <VOUCHER>
+              <EWAYBILLDETAILS.LIST />
+              <EWAYBILLDETAILS.LIST>
+                <TRANSPORTDETAILS.LIST>
+                  <VEHICLENUMBER>RJ14AB1234</VEHICLENUMBER>
+                  <DISTANCE>135</DISTANCE>
+                </TRANSPORTDETAILS.LIST>
+              </EWAYBILLDETAILS.LIST>
+            </VOUCHER>
+            """);
+        var details = new VoucherInvoiceDetails();
+        VoucherInvoiceXml.ReadParty(voucher, details);
+        Assert.Equal("RJ14AB1234", details.EwayVehicleNumber);
+        Assert.Equal("135", details.EwayDistanceKm);
+    }
+
+    [Fact]
     public void ExtendedTallyFieldsPopulateAcrossInvoiceMoneyContraAndJournal()
     {
         var ctx = CreateContext();
@@ -528,7 +548,8 @@ public class VoucherPushXmlBuilderTests
           "eway_transport_mode": "1 - Road",
           "eway_transporter_name": "VRL Logistics",
           "eway_transporter_id": "29AAACV2991F1Z1",
-          "eway_doc_no": "LR-555",
+          "eway_doc_no": "TR-51",
+          "eway_doc_date": "2026-12-04",
           "eway_vehicle_number": "RJ14GA1122",
           "eway_vehicle_type": "R - Regular",
           "eway_consignor_place": "Jaipur",
@@ -595,6 +616,13 @@ public class VoucherPushXmlBuilderTests
         Assert.Equal("DN-101", sv.Element("INVOICEDELNOTES.LIST")?.Element("BASICSHIPDELIVERYNOTE")?.Value);
         Assert.Equal("PO-888", sv.Element("INVOICEORDERLIST.LIST")?.Element("BASICPURCHASEORDERNO")?.Value);
         Assert.Equal("181002345678", sv.Element("EWAYBILLDETAILS.LIST")?.Element("BILLNUMBER")?.Value);
+        var transport = sv.Element("EWAYBILLDETAILS.LIST")!.Element("TRANSPORTDETAILS.LIST")!;
+        Assert.Equal("TR-51", transport.Element("DOCUMENTNUMBER")?.Value);
+        Assert.Equal("20261204", transport.Element("DOCUMENTDATE")?.Value);
+        var details = new VoucherInvoiceDetails();
+        VoucherInvoiceXml.ReadParty(sv, details);
+        Assert.Equal("2026-12-05", details.LrDate);
+        Assert.Equal("2026-12-04", VoucherInvoiceXml.CloudPartyDetails(details)["eway_doc_date"]);
         Assert.Equal("45", sv.Element("EWAYBILLDETAILS.LIST")?.Element("TRANSPORTDETAILS.LIST")?.Element("DISTANCE")?.Value);
         Assert.Equal("irn-hash-123", sv.Element("IRN")?.Value);
         Assert.Equal("SB-001", sv.Element("SHIPPINGBILLNO")?.Value);
