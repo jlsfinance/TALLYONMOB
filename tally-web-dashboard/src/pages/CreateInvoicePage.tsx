@@ -1,9 +1,10 @@
+import { SalesInvoiceFields } from '../components/SalesInvoiceFields';
 import CreatePartyPage from './CreatePartyPage';
 import CreateStockItemPage from './CreateStockItemPage';
 import {InvoiceAddresses} from '../components/InvoiceAddresses';
-import {SalesLedger,useSalesLedger} from "../components/SalesLedger";
+import {useSalesLedger} from "../components/SalesLedger";
 import {ledgerApi} from "../lib/insforge";
-import {contactError,queueSale,contactFor,dependencyIds,invoiceContacts,mergeMasters,pendingMaster,pendingMasters} from '../lib/invoiceEntry.mjs';
+import {contactError,queueSale,contactFor,dependencyIds,saleFields,mergeMasters,pendingMaster,pendingMasters} from '../lib/invoiceEntry.mjs';
 import {masterNameKey} from '../lib/invoiceMasterFields.mjs';
 import { useQueryClient } from '@tanstack/react-query';
 import '../styles/MobileEntry.css';
@@ -12,7 +13,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { InvoiceSeries, useInvoiceSeries } from '@/components/InvoiceSeries';
+import { useInvoiceSeries } from '@/components/InvoiceSeries';
 import { invoiceNumberError } from '../lib/invoiceSeries.mjs';
 import { supabase } from '@/lib/supabase';
 import { checkCreditLimit } from '@/lib/creditLimit';
@@ -362,13 +363,13 @@ function InvoiceEntry() {
 
             const invoiceData: any = {
                 id: crypto.randomUUID(),
-                invoiceNumber,
                 customerId: selectedCustomerId,
                 customerName: resolvedPartyName,
                 customerGstin: bill.gstin.trim(),
                 customerState: bill.state.trim(),
                 company_state:selectedCompany.state,
-                ...invoiceContacts({...bill,name:bill.name.trim() || resolvedPartyName},ship,same,place),
+                ...saleFields({party:resolvedPartyName, ledger:sales.value, series:series.selected,
+                    number:invoiceNumber, bill, ship, same, place}),
                 master_dependencies:dependencyIds(customer,items,stockItems),
                 date,
                 dueDate,
@@ -393,13 +394,7 @@ function InvoiceEntry() {
                 notes,
                 gstEnabled: (cgst + sgst + igst) > 0,
 
-                sales_ledger: sales.value,
-                voucher_type_name: series.selected.kind,
-                voucher_type: series.selected.kind,
-                voucher_number_series: series.selected.series,
-                voucher_number: invoiceNumber,
                 party_name: resolvedPartyName,
-                party_ledger_name: resolvedPartyName,
                 voucher_date: date,
                 invoice_date: date,
                 narration: notes || `Invoice ${invoiceNumber}`,
@@ -569,8 +564,7 @@ function InvoiceEntry() {
 
             {/* Main Form Body */}
             <div className="max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
-                <InvoiceSeries model={series} disabled={submitting}/>
-                <SalesLedger model={sales} disabled={submitting} retry={loadMasters}/>
+                <SalesInvoiceFields ledger={sales} series={series} disabled={submitting} retry={loadMasters} />
                 {/* ========================================================================= */}
                 {/* 2. CUSTOMER / PARTY SECTION CARD                                          */}
                 {/* ========================================================================= */}
@@ -601,7 +595,8 @@ function InvoiceEntry() {
 
                     <button type="button" className="text-sm font-bold text-[#00E599] py-2"
                         onClick={()=>setCreating({kind:'party',name:''})}>+ Create new party</button>
-                    {selectedCustomer && <InvoiceAddresses {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>}
+                    {selectedCustomer ? <InvoiceAddresses {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/> :
+                        <p className="text-sm text-slate-300">Select a customer to edit Bill To and Ship To.</p>}
                     {dependencyIds(selectedCustomer,items,stockItems).length>0 &&
                         <p className="text-sm text-amber-300">Pending sync · This invoice will wait for the new party and items. Check failed syncs before retrying.</p>}
 

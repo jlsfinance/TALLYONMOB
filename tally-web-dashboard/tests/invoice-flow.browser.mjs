@@ -33,7 +33,7 @@ const bundle=await build({stdin:{contents:`
  import Voucher from './src/pages/CreateVoucherPage';
  const Page=location.hash==='#voucher'?Voucher:Invoice;
  import {Toaster} from 'react-hot-toast';
- createRoot(document.querySelector('main')).render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><Toaster/><Page/></QueryClientProvider></MemoryRouter>);
+ createRoot(document.querySelector('main')).render(<MemoryRouter initialEntries={[location.hash==='#voucher'?'/create-voucher?type=Sales':'/create-invoice']}><QueryClientProvider client={new QueryClient()}><Toaster/><Page/></QueryClientProvider></MemoryRouter>);
 `,loader:'tsx',resolveDir:process.cwd()},plugins:[{name:'mock',setup(b){
  b.onResolve({filter:/\/(AuthContext|insforge|supabase)$/},()=>({path:'mock',namespace:'stub'}));
  b.onResolve({filter:/\/QueuedVoucherShare$/},()=>({path:'share',namespace:'stub'}));
@@ -69,8 +69,19 @@ try {
  await page.getByPlaceholder(/Street Address/).fill('Billing Avenue');
  await page.getByPlaceholder('e.g. Rajasthan').fill('Uttar Pradesh');
  await click('Save & use in invoice');
- const series=page.locator('fieldset select').first();
- await series.selectOption({label:'Wholesale · Branch 25 · WH/#/26-27'});
+ const details=page.getByRole('region',{name:'Sales invoice details'});
+ const series=details.getByLabel(/Invoice type & series/);
+ const number=details.getByLabel('Invoice number',{exact:true});
+ const switchSeries=async expected=>{
+    await series.selectOption({label:'Wholesale · Branch 25 · WH/#/26-27'});
+    const other=await series.locator('option').evaluateAll(options=>options.find(o=>o.value && !o.selected)?.value);
+    assert.ok(other);
+    await series.selectOption(other);
+    assert.notEqual(await number.inputValue(),expected);
+    await series.selectOption({label:'Wholesale · Branch 25 · WH/#/26-27'});
+    assert.equal(await number.inputValue(),expected);
+ };
+ await switchSeries('WH/0027/26-27');
  await page.getByText('Ship To · Same as Billing').click();
  const ship=page.getByRole('group',{name:'Ship To'});
  await ship.getByLabel('Name').fill('Test depot');
@@ -82,6 +93,9 @@ try {
  await click('Save & use in invoice');
  await page.getByText('Rate (₹)',{exact:true}).locator('..').locator('input').fill('100');
  await click('Save & Done');
+ assert.equal(await ledger.inputValue(),'Export Sales');
+ assert.equal(await number.inputValue(),'WH/0027/26-27');
+ assert.equal(await ship.getByLabel('Address').inputValue(),'Depot Street');
  await click('Save Invoice');
  await page.getByText('Invoice saved').waitFor();
  const bill=(await rows('select voucher_data from pending_transactions where id=$1',[id]))[0].voucher_data;
@@ -109,7 +123,7 @@ try {
  await page.reload();
  await page.evaluate(()=>location.hash='voucher');
  await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
- await click('Sales');
+ await ledger.waitFor();
  for(const type of ['Purchase','Receipt','Payment','Contra','Journal','Debit Note','Credit Note']){
     await click(type);
     assert.equal(await page.getByLabel('Voucher No.',{exact:true}).count(),1);
@@ -119,7 +133,7 @@ try {
  await click('Sales');
  await page.getByRole('button',{name:'Party Name'}).click();
  await page.getByRole('button',{name:/Mock Debtor/}).click();
- await series.selectOption({label:'Wholesale · Branch 25 · WH/#/26-27'});
+ await switchSeries('WH/0028/26-27');
  assert.equal(await page.getByLabel('Invoice number',{exact:true}).inputValue(),'WH/0028/26-27');
  assert.equal(await ledger.inputValue(),'');
  await page.getByText('Ship To · Same as Billing').click();
@@ -137,7 +151,6 @@ try {
  await click('Save');
  await page.getByText('Enter a six-digit PIN code.').waitFor();
  await ship.getByLabel('PIN code').fill('110001');
- const number=page.getByLabel('Invoice number',{exact:true});
  await number.fill('WH/0027/26-27');
  await click('Save');
  await page.getByText(/Number or series unavailable/).waitFor();

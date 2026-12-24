@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {contactFor,invoiceContacts,dependencyIds,mergeMasters,sellerAddress,pendingMasters} from '../src/lib/invoiceEntry.mjs';
+import {contactFor,saleFields,invoiceContacts,dependencyIds,mergeMasters,sellerAddress,pendingMasters} from '../src/lib/invoiceEntry.mjs';
 import {buildQueuedPdf} from '../src/lib/queuedVoucherPdf.mjs';
 const party={id:'a',transaction_type:'LEDGER_CREATE',status:'pending',voucher_data:{name:'Test Buyer',address:'Billing Road',state:'Test State'}};
 const item={id:'b',transaction_type:'STOCK_ITEM_CREATE',status:'processing',voucher_data:{name:'Tile',rate:100,unit:'Box',gst_rate:18}};
@@ -43,4 +43,21 @@ for(const kind of ['TAX INVOICE','RETAIL INVOICE'])test(kind+' pending PDF print
     const text=doc.internal.pages.flat().join(' ');
     for(const s of ['Pending queue','Test Buyer','Demo Branch','Billing Road','Warehouse','123456','Seller Avenue','Demo Town',kind,'TEST/001'])
         assert.ok(text.includes(s),s);
+});
+
+test('sales entry preserves the chosen account, series and delivery independently of the buyer',()=>{
+    const bill={...contactFor(),name:'Buyer',address:'Billing Road'};
+    const ship={...contactFor(),name:'Depot',address:'Depot Road'};
+    const input={party:'Buyer A',ledger:'Export Sales',series:{kind:'Wholesale',series:'West'},
+        number:' WH/005 ',bill,ship,same:false,place:'Delhi'};
+    const sale=saleFields(input);
+    assert.equal(sale.party_ledger_name,'Buyer A');
+    assert.equal(sale.sales_ledger,'Export Sales');
+    assert.equal(sale.voucher_number_series,'West');
+    assert.equal(sale.voucher_type_name,'Wholesale');
+    assert.equal(sale.invoiceNumber,'WH/005');
+    assert.equal(sale.voucher_number,sale.invoiceNumber);
+    assert.equal(sale.party_address,'Billing Road');
+    assert.equal(sale.consignee_address,'Depot Road');
+    assert.equal(saleFields({...input,same:true}).consignee_address,'Billing Road');
 });

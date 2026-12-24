@@ -33,19 +33,19 @@ export function InvoiceSeries({model,disabled}:{model:ReturnType<typeof useInvoi
     const {options,selected,key,number,choose,loading,error,reload,edit}=model;
     const field='mt-1.5 w-full min-w-0 rounded-xl border border-[#314259] bg-[#0B1118] px-3 py-3 text-sm font-semibold text-white focus:border-[#00E599]';
     const automatic = /^auto(matic)?$/i.test(selected?.numbering?.trim() || '');
-    return <fieldset disabled={loading || disabled} className="bg-[#121B24] border border-[#1E2B38] rounded-2xl p-4 text-slate-300">
+    return <fieldset disabled={loading || disabled} className="min-w-0 bg-[#121B24] border border-[#1E2B38] rounded-2xl p-4 text-slate-300">
         {error ? <div role="alert">Couldn’t load invoice series. <button type="button" className="text-[#00E599]" onClick={reload}>Retry</button></div> :
         loading ? <p role="status">Checking invoice numbers…</p> : <>
             <div className="grid gap-3 sm:grid-cols-2 text-xs">
-                <label>Invoice type &amp; series
+                <label className="min-w-0">Invoice type &amp; series
                     <select className={field} value={key} onChange={e=>choose(e.target.value)}>
                         <option value="" disabled>Choose a series</option>
                         {options.map(row=><option key={invoiceSeriesKey(row)} value={invoiceSeriesKey(row)}>
-                            {row.kind}{row.series!=='Default'?' · '+row.series:''}{row.next_number?' · '+row.prefix+'#'+seriesSuffix(row):''}
+                            {row.kind}{' · '+(row.series || 'Default')}{row.next_number?' · '+row.prefix+'#'+seriesSuffix(row):''}
                         </option>)}
                     </select>
                 </label>
-                <label>Invoice number
+                <label className="min-w-0">Invoice number
                     <input className={field+' font-mono'} value={number} onChange={e=>edit(e.target.value)}
                         disabled={!selected || (automatic && !!selected.next_number)} placeholder="Enter number" autoComplete="off" maxLength={16}/>
                 </label>

@@ -1,9 +1,10 @@
+import { SalesInvoiceFields } from '../components/SalesInvoiceFields';
 import '../styles/MobileEntry.css';
-import {SalesLedger,useSalesLedger} from '../components/SalesLedger';
-import {InvoiceSeries,useInvoiceSeries} from '../components/InvoiceSeries';
+import {useSalesLedger} from '../components/SalesLedger';
+import {useInvoiceSeries} from '../components/InvoiceSeries';
 import {InvoiceAddresses} from '../components/InvoiceAddresses';
 import {invoiceNumberError} from '../lib/invoiceSeries.mjs';
-import {contactFor,contactError,invoiceContacts,queueSale} from '../lib/invoiceEntry.mjs';
+import {contactFor,contactError,saleFields,queueSale} from '../lib/invoiceEntry.mjs';
 import { SearchPicker } from '@/components/shared/PageSearch';
 import {format} from 'date-fns';
 import { useState, useEffect, useMemo } from 'react';
@@ -487,12 +488,10 @@ function EntryForm({userId}:{userId?:string}) {
             });
 
             const totals = calculation.totals;
-            const identity = isSale && series.selected ? {
-                ...invoiceContacts({...bill,name:bill.name.trim() || partyName},ship,same,place),
-                voucher_type:series.selected.kind, voucher_type_name:series.selected.kind,
-                voucher_number_series:series.selected.series, voucher_number:series.number.trim(),
-                invoiceNumber:series.number.trim(), sales_ledger:sales.value, party_ledger_name:partyName.trim()
-            } : {
+            const identity = isSale && series.selected ? saleFields({
+                party:partyName, ledger:sales.value, series:series.selected,
+                number:series.number, bill, ship, same, place
+            }) : {
                 voucher_type: voucherType,
                 voucher_type_name: voucherType,
                 voucher_number: voucherNumber.trim() || `MOBILE-${Date.now()}`,
@@ -764,7 +763,11 @@ function EntryForm({userId}:{userId?:string}) {
                             </div>
                         </div>
 
-                        {isSale ? <div className="sm:col-span-2"><InvoiceSeries model={series} disabled={saving}/></div> : <div>
+                        {isSale ? <div className="sm:col-span-2 min-w-0">
+                            <SalesInvoiceFields ledger={sales} series={series} disabled={saving}
+                                loadingLedgers={groups.isFetching || ledgers.isFetching}
+                                retry={() => { void groups.refetch(); void ledgers.refetch(); }} />
+                        </div> : <div>
                             <label className={LABEL_CLS}>Voucher No.</label>
                             <input
                                 type="text"
@@ -823,8 +826,6 @@ function EntryForm({userId}:{userId?:string}) {
                         </div>}
 
                         {isSale ? <div className="sm:col-span-2 space-y-4 min-w-0">
-                            <SalesLedger model={sales} disabled={saving || groups.isFetching || ledgers.isFetching}
-                                retry={()=>{void groups.refetch();void ledgers.refetch();}}/>
                             <InvoiceAddresses {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>
                         </div> : hasStockEntries && (
                             <div className="sm:col-span-2">

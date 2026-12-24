@@ -60,6 +60,19 @@ export function invoiceContacts(bill,ship,same,place) {
     return {...details,country:details.party_country,tally_invoice_details:details};
 }
 
+export function saleFields({party, ledger, series, number, bill, ship, same, place}) {
+    return {
+        ...invoiceContacts({...bill, name:bill.name.trim() || party.trim()}, ship, same, place),
+        party_ledger_name: party.trim(),
+        sales_ledger: ledger,
+        voucher_type: series.kind,
+        voucher_type_name: series.kind,
+        voucher_number_series: series.series,
+        voucher_number: number.trim(),
+        invoiceNumber: number.trim()
+    };
+}
+
 export function sellerAddress(state,...candidates) {
     return candidates.find(value=>typeof value==='string' && value.trim() && masterNameKey(value)!==masterNameKey(state)) || '';
 }
