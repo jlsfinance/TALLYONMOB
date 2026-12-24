@@ -9,6 +9,7 @@ interface Props {
     voucherType: string;
     values: Record<string, any>;
     onChange: (patch: Record<string, any>) => void;
+    separateContacts?: boolean;
     partyDefaults?: {
         name?: string;
         address?: string;
@@ -28,7 +29,13 @@ const BILL_TYPES = ['New Ref', 'Agst Ref', 'Advance', 'On Account'];
 const BANK_TX_TYPES = ['Inter Bank Transfer', 'e-Fund Transfer', 'Cheque', 'Cheque/DD', 'ATM', 'Card', 'Others'];
 const GST_REG_TYPES = ['Regular', 'Composition', 'Unregistered/Consumer', 'Overseas', 'SEZ', 'Deemed Export'];
 
-export function TallyExtendedSections({ voucherType, values, onChange, partyDefaults, ledgerOptions = [] }: Props) {
+export function TallyExtendedSections({ voucherType, values, onChange, separateContacts, partyDefaults, ledgerOptions = [] }: Props) {
+    const registration = <label className={LABEL_CLS}>GST Registration Type
+                        <select aria-label="GST Registration Type" value={values.gst_registration_type || ''} onChange={e => onChange({gst_registration_type:e.target.value})} className={INPUT_CLS}>
+                            <option value="">Default (Regular)</option>
+                            {GST_REG_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                        </select>
+                    </label>;
     const isItemVoucher = ['Sales', 'Purchase', 'Credit Note', 'Debit Note'].includes(voucherType);
     const isMoneyVoucher = ['Receipt', 'Payment'].includes(voucherType);
     const isContra = voucherType === 'Contra';
@@ -142,7 +149,8 @@ export function TallyExtendedSections({ voucherType, values, onChange, partyDefa
                 </button>
             </div>
 
-            {isItemVoucher && renderSection(
+            {separateContacts && registration}
+            {isItemVoucher && !separateContacts && renderSection(
                 'party',
                 'Party & Billing Details (Bill To)',
                 Building2,
@@ -154,12 +162,7 @@ export function TallyExtendedSections({ voucherType, values, onChange, partyDefa
                     <label className={LABEL_CLS}>Party GSTIN
                         <input type="text" aria-label="Party GSTIN" value={values.party_gstin || ''} onChange={e => setField('party_gstin', e.target.value.toUpperCase())} placeholder="15-digit GSTIN" className={`${INPUT_CLS} uppercase`} />
                     </label>
-                    <label className={LABEL_CLS}>GST Registration Type
-                        <select aria-label="GST Registration Type" value={values.gst_registration_type || ''} onChange={e => setField('gst_registration_type', e.target.value)} className={INPUT_CLS}>
-                            <option value="">Default (Regular)</option>
-                            {GST_REG_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-                        </select>
-                    </label>
+                    {registration}
                     <label className={LABEL_CLS}>Party State
                         <input type="text" aria-label="Party State" value={values.party_state || ''} onChange={e => setField('party_state', e.target.value)} placeholder="e.g. Rajasthan" className={INPUT_CLS} />
                     </label>
@@ -178,7 +181,7 @@ export function TallyExtendedSections({ voucherType, values, onChange, partyDefa
                 </div>
             )}
 
-            {isItemVoucher && renderSection(
+            {isItemVoucher && !separateContacts && renderSection(
                 'consignee',
                 'Consignee Details (Ship To)',
                 Building2,

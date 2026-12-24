@@ -1,5 +1,11 @@
 import '../styles/MobileEntry.css';
+import {SalesLedger,useSalesLedger} from '../components/SalesLedger';
+import {InvoiceSeries,useInvoiceSeries} from '../components/InvoiceSeries';
+import {InvoiceAddresses} from '../components/InvoiceAddresses';
+import {invoiceNumberError} from '../lib/invoiceSeries.mjs';
+import {contactFor,contactError,invoiceContacts,queueSale} from '../lib/invoiceEntry.mjs';
 import { SearchPicker } from '@/components/shared/PageSearch';
+import {format} from 'date-fns';
 import { useState, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
@@ -126,7 +132,7 @@ function EntryForm({userId}:{userId?:string}) {
     const [voucherType, setVoucherType] = useState<VoucherType>(
         VOUCHER_TYPES.find(t => t.type === initialType)?.type ?? 'Sales'
     );
-    const [voucherDate, setVoucherDate] = useState(new Date().toISOString().split('T')[0]);
+    const [voucherDate, setVoucherDate] = useState(()=>format(new Date(),'yyyy-MM-dd'));
     const [voucherNumber, setVoucherNumber] = useState('');
     const [referenceNumber, setReferenceNumber] = useState('');
     const [referenceDate, setReferenceDate] = useState('');
@@ -188,9 +194,40 @@ function EntryForm({userId}:{userId?:string}) {
 
     const availableAccountLedgers = isPurchaseAccount ? purchaseLedgers : salesLedgers;
 
+    const isSale = voucherType==='Sales';
+    const sales = useSalesLedger(salesLedgers);
+    const series = useInvoiceSeries(isSale && step==='form' && canCreateVoucher ? companyId : '',voucherDate,partyName.trim());
+    const [same,setSame] = useState(true);
+    const [ship,setShip] = useState(()=>contactFor());
+    const bill = {
+        name:extended.party_mailing_name ?? partyName, address:extended.party_address || '',
+        gstin:extended.party_gstin || '', state:extended.party_state || '',
+        country:extended.party_country || 'India', pincode:String(extended.party_pincode || '')
+    };
+    const place = extended.place_of_supply || '';
+    function updateTaxMode(state:string) {
+        const origin = resolvePartyStateKey(selectedCompany);
+        if(origin && state.trim()) setTaxMode(origin===state.trim().toLowerCase()?'intra':'inter');
+    }
+    function setPlace(value:string) {
+        setExtended(prev=>({...prev,place_of_supply:value}));
+        updateTaxMode(value || bill.state);
+    }
+    function setBill(value:ReturnType<typeof contactFor>) {
+        const supply = !place || place===bill.state ? value.state : place;
+        if(bill.state!==value.state) updateTaxMode(supply);
+        setExtended(prev=>({...prev,party_mailing_name:value.name,party_address:value.address,
+            party_gstin:value.gstin,party_state:value.state,party_country:value.country,
+            party_pincode:value.pincode,place_of_supply:supply}));
+    }
+    function resetDelivery() {
+        setSame(true);
+        setShip(contactFor());
+    }
+
     // Auto-select the account ledger if there is a clear default for the current voucher type.
     useEffect(() => {
-        if (!hasStockEntries) return;
+        if (!hasStockEntries || isSale) return;
         if (availableAccountLedgers.length > 0 && !availableAccountLedgers.some(l => l.name === accountLedger)) {
             setAccountLedger(availableAccountLedgers[0].name);
         }
@@ -203,8 +240,11 @@ function EntryForm({userId}:{userId?:string}) {
     const suggestions = useMemo(()=>showItemDropdown===null ? EMPTY : searchMasters(allStockItems,itemText),
         [showItemDropdown,allStockItems,itemText]);
 
-    const clearPartyDetails = () => setExtended(prev=>({...prev,party_mailing_name:'',party_gstin:'',
+    const clearPartyDetails = () => {
+        resetDelivery();
+        setExtended(prev=>({...prev,party_mailing_name:'',party_gstin:'',
         gst_registration_type:'',party_state:'',place_of_supply:'',party_pincode:'',party_country:'India',party_address:''}));
+    };
 
     const applyPartyDefaults = (match:any) => {
         if (partyName!==match.name) clearPartyDetails();
@@ -216,13 +256,13 @@ function EntryForm({userId}:{userId?:string}) {
         const details = (match.tally_party_details && typeof match.tally_party_details === 'object') ? match.tally_party_details : {};
         setExtended(prev => ({
             ...prev,
-            party_mailing_name: details.mailing_name || match.name || prev.party_mailing_name,
+            party_mailing_name: (isSale && match.mailing_name) || details.mailing_name || match.name || prev.party_mailing_name,
             party_gstin: match.gstin || match.gst_number || details.gstin || prev.party_gstin,
             gst_registration_type: details.gst_registration_type || prev.gst_registration_type,
             party_state: resolvedState || prev.party_state,
             place_of_supply: resolvedState || prev.place_of_supply,
-            party_pincode: details.pincode || prev.party_pincode,
-            party_country: details.country || prev.party_country || 'India',
+            party_pincode: (isSale && match.pincode) || details.pincode || prev.party_pincode,
+            party_country: (isSale && match.country) || details.country || prev.party_country || 'India',
             party_address: match.address || details.address || prev.party_address,
         }));
     };
@@ -245,6 +285,9 @@ function EntryForm({userId}:{userId?:string}) {
         setVoucherType(type);
         setStep('form');
         if (resetAll) {
+            series.reset();
+            sales.choose('');
+            resetDelivery();
             setLedgerEntries(nextIsLedger ? [{ ledger_name: '', amount: 0, type: 'Dr' }, { ledger_name: '', amount: 0, type: 'Cr' }] : []);
             setStockEntries([]);
             setPartyName('');
@@ -387,7 +430,13 @@ function EntryForm({userId}:{userId?:string}) {
             toast.error('Enter an amount and select a cash or bank ledger');
             return;
         }
-        if (hasStockEntries && availableAccountLedgers.length > 0 && !availableAccountLedgers.some(l => l.name === accountLedger)) {
+        if (isSale) {
+            if (!voucherDate || series.error || series.loading) return toast.error('Check the date and refresh the invoice series.');
+            const issue = invoiceNumberError(series.selected,series.number.trim()) || contactError(bill,ship,same);
+            if (issue) return toast.error(issue);
+            if (!sales.value || groups.isFetching || ledgers.isFetching) return toast.error('Select a sales ledger from synced accounts.');
+        }
+        if (!isSale && hasStockEntries && availableAccountLedgers.length > 0 && !availableAccountLedgers.some(l => l.name === accountLedger)) {
             toast.error(`Select a ${isPurchaseAccount ? 'purchase' : 'sales'} ledger from synced accounts`);
             return;
         }
@@ -438,11 +487,21 @@ function EntryForm({userId}:{userId?:string}) {
             });
 
             const totals = calculation.totals;
-            const voucherData = {
+            const identity = isSale && series.selected ? {
+                ...invoiceContacts({...bill,name:bill.name.trim() || partyName},ship,same,place),
+                voucher_type:series.selected.kind, voucher_type_name:series.selected.kind,
+                voucher_number_series:series.selected.series, voucher_number:series.number.trim(),
+                invoiceNumber:series.number.trim(), sales_ledger:sales.value, party_ledger_name:partyName.trim()
+            } : {
                 voucher_type: voucherType,
                 voucher_type_name: voucherType,
-                voucher_date: voucherDate,
                 voucher_number: voucherNumber.trim() || `MOBILE-${Date.now()}`,
+                ...(hasStockEntries && accountLedger
+                    ? (isPurchaseAccount ? {purchase_ledger:accountLedger} : {sales_ledger:accountLedger})
+                    : {})
+            };
+            const voucherData = {
+                voucher_date: voucherDate,
                 ...(referenceNumber.trim() ? { reference_number: referenceNumber.trim() } : {}),
                 ...(referenceDate ? { reference_date: referenceDate } : {}),
                 party_name: isLedgerVoucher ? '' : partyName.trim(),
@@ -464,22 +523,22 @@ function EntryForm({userId}:{userId?:string}) {
                 grand_total: grandTotal,
                 amount: isMoneyVoucher ? Number(amount) : grandTotal,
                 cash_bank_ledger: isMoneyVoucher ? cashBankLedger.trim() : undefined,
-                ...(hasStockEntries && accountLedger
-                    ? (isPurchaseAccount ? { purchase_ledger: accountLedger } : { sales_ledger: accountLedger })
-                    : {}),
                 stock_entries: normalizedItems,
                 inventory_entries: normalizedItems,
                 ledger_entries: normalizedLedgerEntries,
                 ...extPayload,
+                ...identity,
                 source: 'mobile',
             };
 
-            const { error } = await pendingTransactionApi.create(
-                selectedCompany.id,
-                voucherType,
-                voucherData
-            );
-            if (error) throw error;
+            if (isSale) {
+                const issue = await queueSale(supabase,selectedCompany.id,voucherData,series);
+                if (issue) return toast.error(issue);
+                void queryClient.invalidateQueries(['invoice-series',selectedCompany.id]);
+            } else {
+                const {error} = await pendingTransactionApi.create(selectedCompany.id,voucherType,voucherData);
+                if (error) throw error;
+            }
 
             void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
             await queryClient.invalidateQueries(['vouchers-all']);
@@ -699,13 +758,13 @@ function EntryForm({userId}:{userId?:string}) {
                                     type="date"
                                     aria-label="Voucher Date"
                                     value={voucherDate}
-                                    onChange={(e) => setVoucherDate(e.target.value)}
+                                    onChange={(e) => {series.reset();setVoucherDate(e.target.value);}}
                                     className={`${INPUT_CLS} pl-10`}
                                 />
                             </div>
                         </div>
 
-                        <div>
+                        {isSale ? <div className="sm:col-span-2"><InvoiceSeries model={series} disabled={saving}/></div> : <div>
                             <label className={LABEL_CLS}>Voucher No.</label>
                             <input
                                 type="text"
@@ -715,7 +774,7 @@ function EntryForm({userId}:{userId?:string}) {
                                 placeholder="Auto-generate"
                                 className={INPUT_CLS}
                             />
-                        </div>
+                        </div>}
 
                         <div>
                             <label className={LABEL_CLS}>Reference No.</label>
@@ -751,7 +810,7 @@ function EntryForm({userId}:{userId?:string}) {
                             />
                         </div>
 
-                        <div>
+                        {!isSale && <div>
                             <label className={LABEL_CLS}>Number Series</label>
                             <input
                                 type="text"
@@ -761,9 +820,13 @@ function EntryForm({userId}:{userId?:string}) {
                                 placeholder="Default"
                                 className={INPUT_CLS}
                             />
-                        </div>
+                        </div>}
 
-                        {hasStockEntries && (
+                        {isSale ? <div className="sm:col-span-2 space-y-4 min-w-0">
+                            <SalesLedger model={sales} disabled={saving || groups.isFetching || ledgers.isFetching}
+                                retry={()=>{void groups.refetch();void ledgers.refetch();}}/>
+                            <InvoiceAddresses {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>
+                        </div> : hasStockEntries && (
                             <div className="sm:col-span-2">
                                 <label className={LABEL_CLS}>{isPurchaseAccount ? 'Purchase Account Ledger' : 'Sales Account Ledger'}</label>
                                 <select
@@ -1117,6 +1180,7 @@ function EntryForm({userId}:{userId?:string}) {
 
                 {/* Extended Tally Sections */}
                 <TallyExtendedSections
+                    separateContacts={isSale}
                     voucherType={voucherType}
                     values={extended}
                     onChange={patch => setExtended(prev => ({ ...prev, ...patch }))}

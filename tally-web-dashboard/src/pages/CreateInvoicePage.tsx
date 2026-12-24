@@ -1,11 +1,13 @@
 import CreatePartyPage from './CreatePartyPage';
 import CreateStockItemPage from './CreateStockItemPage';
 import {InvoiceAddresses} from '../components/InvoiceAddresses';
-import {contactFor,dependencyIds,invoiceContacts,mergeMasters,pendingMaster,pendingMasters} from '../lib/invoiceEntry.mjs';
+import {SalesLedger,useSalesLedger} from "../components/SalesLedger";
+import {ledgerApi} from "../lib/insforge";
+import {contactError,queueSale,contactFor,dependencyIds,invoiceContacts,mergeMasters,pendingMaster,pendingMasters} from '../lib/invoiceEntry.mjs';
 import {masterNameKey} from '../lib/invoiceMasterFields.mjs';
 import { useQueryClient } from '@tanstack/react-query';
 import '../styles/MobileEntry.css';
-import {loadEntryMasters} from '../lib/voucherMasters.mjs';
+import {entryGroups,loadEntryMasters} from '../lib/voucherMasters.mjs';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
 import { useNavigate } from 'react-router-dom';
@@ -90,6 +92,9 @@ function InvoiceEntry() {
     const [submitting, setSubmitting] = useState(false);
     const [queued, setQueued] = useState<QueuedVoucher | null>(null);
     const [ledgers, setLedgers] = useState<any[]>([]);
+    const [groups,setGroups] = useState<any[]>([]);
+    const salesLedgers = useMemo(()=>entryGroups(ledgers.filter(row=>!row.dependency),groups).sales,[ledgers,groups]);
+    const sales = useSalesLedger(salesLedgers);
     const [stockItems, setStockItems] = useState<any[]>([]);
 
     // Form State (strictly existing fields only)
@@ -152,7 +157,7 @@ function InvoiceEntry() {
             return data.ledgers.map(l => ({
                 id: l.id || l.GUID || l.partyName || l.name,
                 name: l.name || l.ledgerName || "Unknown",
-                parent: l.parent || "",
+                parent: l.parent || l.parent_group || "",
                 ledger_type: l.ledger_type || "",
                 opening_balance: l.opening_balance || 0,
                 current_balance: l.current_balance || l.closing_balance || 0,
@@ -173,12 +178,15 @@ function InvoiceEntry() {
         setLoading(true);
         try {
             const companyName = selectedCompany?.name || selectedCompany?.company_name || '';
-            const [live,items,cloud,queue]=await Promise.allSettled([
+            const [live,items,cloud,queue,hierarchy]=await Promise.allSettled([
                 fetchTallyPartyLedgers(companyName),
                 loadEntryMasters(supabase,selectedCompany.id,'stock_items'),
                 loadEntryMasters(supabase,selectedCompany.id,'ledgers'),
-                pendingMasters(supabase,selectedCompany.id)
+                pendingMasters(supabase,selectedCompany.id),
+                ledgerApi.listGroupHierarchy(selectedCompany.id)
             ]);
+            setGroups(hierarchy.status==='fulfilled' ? hierarchy.value.data || [] : []);
+            if(hierarchy.status==='rejected' || hierarchy.value.error) toast.error('Could not load sales groups. Refresh and try again.');
             if(queue.status==='rejected') toast.error('Pending parties and items unavailable. Reload before creating another.');
             const waiting=queue.status==='fulfilled'?queue.value:[];
             if(items.status==='rejected') toast.error('Unable to load stock. Please retry.');
@@ -211,12 +219,13 @@ function InvoiceEntry() {
             'suspense account', 'provisions', 'loans (liability)'
         ];
         const filtered = ledgers.filter(l => {
+            if (salesLedgers.includes(l)) return false;
             const parent = (l.parent || '').trim().toLowerCase();
             if (!parent) return true;
             return !nonPartyGroups.some(g => parent === g || parent.startsWith(g));
         });
-        return filtered.length > 0 ? filtered : ledgers;
-    }, [ledgers]);
+        return filtered;
+    }, [ledgers,salesLedgers]);
 
     // Calculation Logic
     const calculateTaxes = (item: InvoiceItem, isInterState: boolean) => {
@@ -331,14 +340,9 @@ function InvoiceEntry() {
         if (items.length === 0) return alert('Please add at least one item');
         if (items.some(i => !i.productId)) return alert('Some items have no product selected');
 
-        if (!same && (!ship.name.trim() || !ship.address.trim() || !ship.state.trim()))
-            return toast.error('Enter the delivery name, address and state.');
-        for (const entry of same?[bill]:[bill,ship]) {
-            if (entry.gstin.trim() && !/^[0-9]{2}[A-Z0-9]{13}$/.test(entry.gstin.trim().toUpperCase()))
-                return toast.error('Check the 15-character GSTIN.');
-            if (entry.country.trim().toLowerCase()==='india' && entry.pincode.trim() && !/^[0-9]{6}$/.test(entry.pincode.trim()))
-                return toast.error('Enter a six-digit PIN code.');
-        }
+        if (!sales.value) return toast.error('Select a sales ledger from synced accounts.');
+        const invalidContact = contactError(bill,ship,same);
+        if (invalidContact) return toast.error(invalidContact);
         if (paymentMode === 'CREDIT') {
             const customer = ledgers.find(l => l.id === selectedCustomerId);
             const currentBal = Math.abs(Number(customer?.closing_balance || customer?.current_balance || 0));
@@ -389,6 +393,7 @@ function InvoiceEntry() {
                 notes,
                 gstEnabled: (cgst + sgst + igst) > 0,
 
+                sales_ledger: sales.value,
                 voucher_type_name: series.selected.kind,
                 voucher_type: series.selected.kind,
                 voucher_number_series: series.selected.series,
@@ -415,16 +420,8 @@ function InvoiceEntry() {
                 }))
             };
 
-            const {error:queueError} = await supabase.rpc('queue_series_invoice',{
-                p_company:selectedCompany.id, p_invoice:invoiceData
-            });
-            if (queueError?.code==='23503') return toast.error('A pending party or item was removed. Refresh and select it again.');
-            if (queueError?.code==='23505' || queueError?.code==='22023') {
-                series.reload();
-                return toast.error('Number or series unavailable. Check the refreshed suggestion before saving.');
-            }
-            if (queueError) throw queueError;
-
+            const issue = await queueSale(supabase,selectedCompany.id,invoiceData,series);
+            if (issue) return toast.error(issue);
             void queryClient.invalidateQueries(['invoice-series', selectedCompany.id]);
             void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
             setQueued(invoiceData);
@@ -573,6 +570,7 @@ function InvoiceEntry() {
             {/* Main Form Body */}
             <div className="max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
                 <InvoiceSeries model={series} disabled={submitting}/>
+                <SalesLedger model={sales} disabled={submitting} retry={loadMasters}/>
                 {/* ========================================================================= */}
                 {/* 2. CUSTOMER / PARTY SECTION CARD                                          */}
                 {/* ========================================================================= */}

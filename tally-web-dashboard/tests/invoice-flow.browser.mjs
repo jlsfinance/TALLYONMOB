@@ -11,10 +11,14 @@ const sql=readFileSync('../supabase/tests/invoice_series.sql','utf8').replace(/^
 await pg.exec(sql);
 const fixture=`
 export const useAuth=()=>({user:{id:'mock'},selectedCompany:{id:'A',name:'Demo Seller',state:'Uttar Pradesh'},can:()=>true});
-export const ledgerApi={list:async()=>({data:[]})},stockApi=ledgerApi;
+export const ledgerApi={listGroupHierarchy:async()=>({data:[{name:'Exports',parent_group:'Sales Accounts'}]}),list:async()=>({data:[]})},stockApi=ledgerApi;
 export const supabase={
  auth:{getSession:async()=>({data:{session:null}})},
- from(table){return {select(){return this},eq(){return this},in(){return this},order(){return this},range:async()=>({data:table==='pending_transactions'?await window.masters():[]})}},
+ from(table){return {select(){return this},eq(){return this},in(){return this},order(){return this},range:async()=>({data:table==='pending_transactions'?await window.masters():
+    table==='ledgers'?[{id:'1',name:'Local Sales',parent:'Sales Accounts'},{id:'2',name:'Export Sales',parent:'Exports'},
+        {id:'3',name:'Mock Debtor',parent:'Sundry Debtors',address:'Buyer Street',state:'Uttar Pradesh'},
+        {id:'4',name:'Other',parent:'Purchase Accounts'}]:
+    table==='stock_items'?[{id:'5',name:'Test Widget',unit:'PC',gst_rate:18}]:[]})}},
  rpc(name,args){if(name==='invoice_series_options')return {range:async(start,end)=>({data:(await window.options(args.p_party)).slice(start,end+1)})};return window.queueBill(args.p_invoice)}
 };
 export const pendingTransactionApi={
@@ -25,7 +29,9 @@ const bundle=await build({stdin:{contents:`
  import {createRoot} from 'react-dom/client';
  import {MemoryRouter} from 'react-router-dom';
  import {QueryClientProvider,QueryClient} from '@tanstack/react-query';
- import Page from './src/pages/CreateInvoicePage';
+ import Invoice from './src/pages/CreateInvoicePage';
+ import Voucher from './src/pages/CreateVoucherPage';
+ const Page=location.hash==='#voucher'?Voucher:Invoice;
  import {Toaster} from 'react-hot-toast';
  createRoot(document.querySelector('main')).render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><Toaster/><Page/></QueryClientProvider></MemoryRouter>);
 `,loader:'tsx',resolveDir:process.cwd()},plugins:[{name:'mock',setup(b){
@@ -53,6 +59,11 @@ try {
  await page.goto('https://mock.invalid/');
  await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
  const click=async text=>page.getByText(text,{exact:true}).first().click();
+ const ledger=page.getByLabel('Sales Ledger',{exact:true});
+ await ledger.waitFor();
+ assert.deepEqual(await ledger.locator('option').allTextContents(),['Select sales ledger','Local Sales','Export Sales']);
+ assert.equal(await ledger.inputValue(),'');
+ await ledger.selectOption('Export Sales');
  await click('+ Create new party');
  await page.getByPlaceholder(/Sharma Hardware/).fill('Mock Buyer');
  await page.getByPlaceholder(/Street Address/).fill('Billing Avenue');
@@ -74,6 +85,7 @@ try {
  await click('Save Invoice');
  await page.getByText('Invoice saved').waitFor();
  const bill=(await rows('select voucher_data from pending_transactions where id=$1',[id]))[0].voucher_data;
+ assert.equal(bill.sales_ledger,'Export Sales');
  assert.equal(bill.master_dependencies.length,2);
  // SQL fixture has already reserved 0026 in the queue.
  assert.equal(bill.voucher_number,'WH/0027/26-27');
@@ -94,6 +106,57 @@ try {
  await rows("update pending_transactions set status='synced' where id=$1",[bill.master_dependencies[1]]);
  assert.equal((await claim()).length,1);
  assert.equal((await claim()).length,0);
+ await page.reload();
+ await page.evaluate(()=>location.hash='voucher');
+ await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
+ await click('Sales');
+ for(const type of ['Purchase','Receipt','Payment','Contra','Journal','Debit Note','Credit Note']){
+    await click(type);
+    assert.equal(await page.getByLabel('Voucher No.',{exact:true}).count(),1);
+    assert.equal(await ledger.count(),0);
+    assert.equal(await page.getByText('Ship To · Same as Billing').count(),0);
+ }
+ await click('Sales');
+ await page.getByRole('button',{name:'Party Name'}).click();
+ await page.getByRole('button',{name:/Mock Debtor/}).click();
+ await series.selectOption({label:'Wholesale · Branch 25 · WH/#/26-27'});
+ assert.equal(await page.getByLabel('Invoice number',{exact:true}).inputValue(),'WH/0028/26-27');
+ assert.equal(await ledger.inputValue(),'');
+ await page.getByText('Ship To · Same as Billing').click();
+ await ship.getByLabel('Name').fill('Warehouse');
+ await ship.getByLabel('Address').fill('Second depot');
+ await ship.getByLabel('State').fill('Delhi');
+ await click('Add Item');
+ await page.getByRole('button',{name:'Item 1',exact:true}).click();
+ await page.getByRole('button',{name:/Test Widget/}).click();
+ await page.getByText('Rate',{exact:true}).locator('..').locator('input').fill('100');
+ await click('Save');
+ await page.getByText('Select a sales ledger from synced accounts.').waitFor();
+ await ledger.selectOption('Local Sales');
+ await ship.getByLabel('PIN code').fill('123');
+ await click('Save');
+ await page.getByText('Enter a six-digit PIN code.').waitFor();
+ await ship.getByLabel('PIN code').fill('110001');
+ const number=page.getByLabel('Invoice number',{exact:true});
+ await number.fill('WH/0027/26-27');
+ await click('Save');
+ await page.getByText(/Number or series unavailable/).waitFor();
+ await page.waitForFunction(()=>document.querySelector('input[placeholder="Enter number"]')?.value==='WH/0028/26-27');
+ assert.equal(await ledger.inputValue(),'Local Sales');
+ await click('Save');
+ await page.getByText('Invoice saved').waitFor();
+ const voucher=(await rows('select voucher_data from pending_transactions where id=$1',[id]))[0].voucher_data;
+ assert.equal(voucher.sales_ledger,'Local Sales');
+ assert.equal(voucher.voucher_type_name,'Wholesale');
+ assert.equal(voucher.voucher_number_series,'Branch 25');
+ assert.equal(voucher.voucher_number,'WH/0028/26-27');
+ assert.equal(voucher.party_address,'Buyer Street');
+ assert.equal(voucher.consignee_address,'Second depot');
+ assert.equal(voucher.tally_invoice_details.consignee_name,'Warehouse');
+ const pdf=await buildQueuedPdf(voucher,{name:'Test seller',address:'Seller Lane'},'Pending queue',{invoice:{style:'classic',hidden:[]}});
+ const text=pdf.doc.internal.pages.flat().join(' ');
+ for(const s of ['Mock Debtor','Buyer Street','Second depot','Test Widget','WH/0028/26-27']) assert.ok(text.includes(s),s);
+ console.log('PASS Create Voucher → Sales, ledger selection, consecutive numbers, addresses, PDF and non-sales controls');
  assert.deepEqual(errors,[]);
  console.log('PASS mobile Create Invoice, PostgreSQL, queued PDF, blocked sync, retry and single claim');
 } catch(e){ console.log(errors,(await page.locator('body').innerText()).slice(-900));throw e; }

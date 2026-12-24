@@ -43,7 +43,7 @@ export function dependencyIds(customer,items,stock) {
 
 export function contactFor(customer={}) {
     const d=customer.tally_party_details || {};
-    const gstin=customer.gstin || d.gstin || '';
+    const gstin=customer.gstin || customer.gst_number || d.gstin || '';
     return {name:customer.mailing_name || d.mailing_name || customer.name || '',gstin,
         address:customer.address || d.address || '',state:customer.state || d.state || stateNameFromGstin(gstin) || '',
         country:customer.country || d.country || 'India',pincode:String(customer.pincode || d.pincode || '')};
@@ -62,4 +62,27 @@ export function invoiceContacts(bill,ship,same,place) {
 
 export function sellerAddress(state,...candidates) {
     return candidates.find(value=>typeof value==='string' && value.trim() && masterNameKey(value)!==masterNameKey(state)) || '';
+}
+
+export function contactError(bill,ship,same) {
+    if (!same && (!ship.name.trim() || !ship.address.trim() || !ship.state.trim()))
+        return 'Enter the delivery name, address and state.';
+    for (const entry of same?[bill]:[bill,ship]) {
+        if (entry.gstin.trim() && !/^[0-9]{2}[A-Z0-9]{13}$/.test(entry.gstin.trim().toUpperCase()))
+            return 'Check the 15-character GSTIN.';
+        if (entry.country.trim().toLowerCase()==='india' && entry.pincode.trim() && !/^[0-9]{6}$/.test(entry.pincode.trim()))
+            return 'Enter a six-digit PIN code.';
+    }
+    return '';
+}
+
+// Both forms must reserve numbers under the same company lock, including custom Sales types.
+export async function queueSale(db,company,invoice,series) {
+    const {error}=await db.rpc('queue_series_invoice',{p_company:company,p_invoice:invoice});
+    if(error?.code==='23503') return 'A pending party or item was removed. Refresh and select it again.';
+    if(error?.code==='23505' || error?.code==='22023') {
+        series.reload();
+        return 'Number or series unavailable. Check the refreshed suggestion before saving.';
+    }
+    return error?'Could not queue this sale. Refresh and try again.':'';
 }
