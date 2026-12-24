@@ -69,3 +69,19 @@ begin
   update pending_transactions set status='processing' where id=bill;
   assert found;
 end $$;
+
+-- Arbitrary Sales descendants, independent counters, and non-sales exclusions.
+insert into voucher_types values
+('A','Sales',null,true,'Automatic',null), ('A','B2B','Sales',true,'Automatic',null),
+('A','B2C','Sales',true,'Manual',null), ('A','Showroom East','B2C',true,'Automatic',null),
+('A','Inactive','Sales',false,'Manual',null),('B','Other company','Sales',true,'Manual',null);
+insert into vouchers(company_id,voucher_type,voucher_number,voucher_date) values
+('A','B2B','B2B/0099','2026-06-01'), ('A','B2C','POS-021','2026-06-01'),
+('A','Showroom East','E/001','2026-06-01');
+do $$
+begin
+  assert exists(select from invoice_series_options('A','2026-12-24') where kind='B2B' and next_number='B2B/0100');
+  assert exists(select from invoice_series_options('A','2026-12-24') where kind='B2C' and next_number='POS-022');
+  assert exists(select from invoice_series_options('A','2026-12-24') where kind='Showroom East' and next_number='E/002');
+  assert not exists(select from invoice_series_options('A','2026-12-24') where kind in ('Other company','Inactive','Supplier'));
+end $$;

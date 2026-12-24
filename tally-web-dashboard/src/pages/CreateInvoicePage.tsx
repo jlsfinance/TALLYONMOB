@@ -595,7 +595,7 @@ function InvoiceEntry() {
 
                     <button type="button" className="text-sm font-bold text-[#00E599] py-2"
                         onClick={()=>setCreating({kind:'party',name:''})}>+ Create new party</button>
-                    {selectedCustomer ? <InvoiceAddresses {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/> :
+                    {selectedCustomer ? <InvoiceAddresses ledgers={partyLedgers} {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/> :
                         <p className="text-sm text-slate-300">Select a customer to edit Bill To and Ship To.</p>}
                     {dependencyIds(selectedCustomer,items,stockItems).length>0 &&
                         <p className="text-sm text-amber-300">Pending sync · This invoice will wait for the new party and items. Check failed syncs before retrying.</p>}

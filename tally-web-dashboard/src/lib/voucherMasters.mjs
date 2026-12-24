@@ -45,7 +45,7 @@ export function searchMasters(rows, text) {
         const name = compact(row.name);
         if (name === term) exact.push(row);
         else if (name.startsWith(term)) starts.push(row);
-        else if (name.includes(term) || [row.alias,row.gstin,row.phone,row.tally_party_details?.mailing_name,row.hsn_code]
+        else if (name.includes(term) || [row.alias,row.gstin,row.gst_number,row.tally_party_details?.gstin,row.phone,row.tally_party_details?.mailing_name,row.hsn_code]
             .some(field => field && compact(field).includes(term))) others.push(row);
     }
     return [...exact,...starts,...others];

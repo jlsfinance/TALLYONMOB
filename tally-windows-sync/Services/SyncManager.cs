@@ -35,6 +35,7 @@ namespace TallySyncApp.Services
         // Drives "partial" sync history instead of "completed".
         private string? _historicalCoverageError;
         private readonly object _syncLock = new object();
+        private readonly Dictionary<string, DateTime> _voucherTypeRefresh = new(StringComparer.OrdinalIgnoreCase);
         private Dictionary<string, string> _hsnCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private Dictionary<string, StockItem> _invoiceStock = new(StringComparer.OrdinalIgnoreCase);
 
@@ -1145,6 +1146,30 @@ namespace TallySyncApp.Services
                             AddLog($"📦 Using cached HSN ({_hsnCache.Count} items)");
                         }
 
+                        // Refresh custom Sales types independently of the full master pass.
+                        // The pilot company has its own verified master uploader.
+                        if (!company.Id.Equals(PilotMasterCollection.CompanyId, StringComparison.OrdinalIgnoreCase)
+                            && (isFirstSync || companyForceResync || isManual ||
+                                !_voucherTypeRefresh.TryGetValue(company.Id, out var lastTypes) ||
+                                DateTime.UtcNow - lastTypes >= TimeSpan.FromMinutes(5)))
+                        {
+                            try
+                            {
+                                var voucherTypes = await _tallyConnector!.GetVoucherTypesAsync(company.Name);
+                                if (voucherTypes.Count > 0 && await UploadListAsync("voucher_types", voucherTypes, "company_id,name"))
+                                {
+                                    _voucherTypeRefresh[company.Id] = DateTime.UtcNow;
+                                    masterDataSynced += voucherTypes.Count;
+                                    AddLog($"Synced {voucherTypes.Count} voucher types");
+                                }
+                                else AddLog("Voucher types not refreshed. Retaining previously synced types.");
+                            }
+                            catch (Exception ex) when (!runToken.IsCancellationRequested)
+                            {
+                                AddLog($"Voucher type refresh failed: {ex.Message}");
+                            }
+                        }
+
                         // ===========================================
                         // MASTER DATA SYNC (All 8 collection types)
                         // Runs on first sync, force resync, or manual sync
@@ -1227,15 +1252,6 @@ namespace TallySyncApp.Services
                                         await UploadListAsync("currencies", currencies, "company_id,name");
                                         masterDataSynced += currencies.Count;
                                         AddLog($"   💱 {currencies.Count} Currencies");
-                                    }
-
-                                    // 7. Voucher Types
-                                    var voucherTypes = await _tallyConnector!.GetVoucherTypesAsync(company.Name);
-                                    if (voucherTypes.Count > 0)
-                                    {
-                                        await UploadListAsync("voucher_types", voucherTypes, "company_id,name");
-                                        masterDataSynced += voucherTypes.Count;
-                                        AddLog($"   📝 {voucherTypes.Count} Voucher Types");
                                     }
 
                                     // 8. Units of Measure

@@ -2824,13 +2824,11 @@ namespace TallySyncApp.Services
                         </STATICVARIABLES>
                     </REQUESTDESC></EXPORTDATA></BODY></ENVELOPE>";
 
-                var doc = await SendRequestAsync(xml, companyName);
+                // Generic collection reports can return names without their parent or numbering method.
+                var collection = PilotMasterCollection.Masters.Single(m => m.Table == "voucher_types");
+                var doc = await SendRequestAsync(collection.Request(companyName, false), companyName);
                 if (doc == null || !doc.Descendants("VOUCHERTYPE").Any())
-                {
-                    // Some Tally releases return no rows for the generic collection report.
-                    var collection = PilotMasterCollection.Masters.Single(m => m.Table == "voucher_types");
-                    doc = await SendRequestAsync(collection.Request(companyName, false), companyName);
-                }
+                    doc = await SendRequestAsync(xml, companyName);
                 if (doc == null) return items;
 
                 int idx = 0;

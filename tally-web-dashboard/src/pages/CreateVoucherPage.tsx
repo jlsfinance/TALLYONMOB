@@ -826,7 +826,7 @@ function EntryForm({userId}:{userId?:string}) {
                         </div>}
 
                         {isSale ? <div className="sm:col-span-2 space-y-4 min-w-0">
-                            <InvoiceAddresses {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>
+                            <InvoiceAddresses ledgers={partyLedgers} {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>
                         </div> : hasStockEntries && (
                             <div className="sm:col-span-2">
                                 <label className={LABEL_CLS}>{isPurchaseAccount ? 'Purchase Account Ledger' : 'Sales Account Ledger'}</label>
