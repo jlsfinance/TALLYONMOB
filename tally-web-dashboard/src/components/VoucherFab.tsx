@@ -11,7 +11,7 @@ export default function VoucherFab() {
     return (
         <>
             {open && <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setOpen(false)} />}
-            <div className="fixed bottom-20 right-4 md:bottom-8 md:right-8 z-50 flex flex-col items-end gap-2">
+            <div className="voucher-launcher fixed bottom-20 right-4 md:bottom-8 md:right-8 z-50 flex flex-col items-end gap-2">
                 {open && (
                     // Two columns on phones so all eight fit above the button, one column on desktop.
                     <div className="grid grid-cols-2 gap-2 md:grid-cols-1 md:justify-items-end max-h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain">
