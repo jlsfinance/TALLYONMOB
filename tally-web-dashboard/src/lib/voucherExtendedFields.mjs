@@ -230,19 +230,28 @@ export function extractEditableExtendedFields(voucher = {}, detailsArg = null) {
   return out;
 }
 
+export const SALE_EWAY_DEFAULTS = { eway_doc_type: 'Tax Invoice', eway_sub_type: 'Supply' };
+
 /**
  * Serializes extended fields for pending_transactions payload.
  * When `baseline` is provided (editing an existing voucher), empty untouched fields
  * are omitted so Tally preserves any untouched internal fields, while cleared fields
  * (non-empty in baseline -> empty now) are explicitly sent so Tally updates/clears them.
  */
-export function serializeExtendedFieldsForPayload(current = {}, baseline = null) {
+export function serializeExtendedFieldsForPayload(current = {}, baseline = null, voucherType = '') {
   const payload = {};
   for (const key of EXTENDED_TEXT_FIELDS) {
     const curVal = text(current[key]);
     const prevVal = baseline ? text(baseline[key]) : '';
     if (curVal || (baseline && prevVal && curVal !== prevVal)) {
       payload[key] = curVal;
+    }
+  }
+  // Display defaults alone must never create a transport record on a plain sale.
+  if (voucherType === 'Sales' && SECTION_FIELD_GROUPS.eway.some(key =>
+      !(key in SALE_EWAY_DEFAULTS) && text(current[key]) && (!baseline || text(current[key]) !== text(baseline[key])))) {
+    for (const [key, value] of Object.entries(SALE_EWAY_DEFAULTS)) {
+      if (!payload[key]) payload[key] = value;
     }
   }
   for (const key of EXTENDED_BOOL_FIELDS) {

@@ -371,7 +371,7 @@ function InvoiceEntry() {
                 customerGstin: bill.gstin.trim(),
                 customerState: bill.state.trim(),
                 company_state:selectedCompany.state,
-                ...serializeExtendedFieldsForPayload(documents),
+                ...serializeExtendedFieldsForPayload(documents, null, 'Sales'),
                 ...saleFields({party:resolvedPartyName, ledger:sales.value, series:series.selected,
                     number:invoiceNumber, bill, ship, same, place}),
                 master_dependencies:dependencyIds(customer,items,stockItems),

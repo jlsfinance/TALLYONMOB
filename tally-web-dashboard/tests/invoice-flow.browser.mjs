@@ -64,16 +64,26 @@ try {
  await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
  const documents = {
   eway_bill_number:'123456789012', eway_bill_date:'2026-12-24', eway_doc_type:'Tax Invoice',
-  eway_sub_type:'Supply', eway_distance_km:'135', eway_transport_mode:'1 - Road',
+  eway_sub_type:'Supply', eway_distance_km:'135', eway_transport_mode:desktop?'2 - Rail':'1 - Road',
   eway_transporter_name:'A & B', eway_transporter_id:'08ABCDE1234F1Z5', eway_doc_no:'TR-51',
-  eway_doc_date:'2026-12-23', eway_vehicle_number:'RJ14AB1234', eway_vehicle_type:'Regular',
+  eway_doc_date:'2026-12-23', eway_vehicle_number:'RJ14AB1234', eway_vehicle_type:desktop?'O - Over Dimensional Cargo':'R - Regular',
   eway_consignor_place:'Jaipur', eway_consignor_pincode:'302022', eway_consignee_place:'Ajmer',
   eway_consignee_pincode:'305001', irn:'a'.repeat(64), irn_ack_no:'123456789012345', irn_ack_date:'2026-12-24'
  };
  const fillDocuments=async()=>{
   await click('E-Way Bill & Transport Details');
   await click('e-Invoice Details');
-  for(const [key,value] of Object.entries(documents)) await page.locator('input[name="'+key+'"]').fill(value);
+  for(const [key,value] of Object.entries(documents)) {
+   const field=page.locator('[name="'+key+'"]');
+   if(['eway_doc_type','eway_sub_type'].includes(key)){
+    assert.equal(await field.isEditable(),false);
+    assert.equal(await field.inputValue(),value);
+   } else if(['eway_transport_mode','eway_vehicle_type'].includes(key)){
+    const options=key==='eway_vehicle_type'?['R - Regular','O - Over Dimensional Cargo']:['1 - Road','2 - Rail','3 - Air','4 - Ship'];
+    assert.deepEqual(await field.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),['',...options]);
+    await field.selectOption(value);
+   } else await field.fill(value);
+  }
  };
  const checkDocuments=data=>{
   for(const [key,value] of Object.entries(documents)){

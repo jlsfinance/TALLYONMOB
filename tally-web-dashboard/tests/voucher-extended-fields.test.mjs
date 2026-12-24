@@ -255,3 +255,18 @@ test('transport document dates survive independent LR dates, edits and clearing'
     assert.equal(saved.lr_date, '2026-12-05');
   }
 });
+
+test('only sales with e-way details receive the fixed invoice defaults', () => {
+  const encode = (fields, original = null) => serializeExtendedFieldsForPayload(fields, original, 'Sales');
+  for (const fields of [{}, {eway_transport_mode:'',eway_vehicle_type:''}, {irn:'abc'}, {lr_number:'LR-7'}]) {
+    const data = encode(fields);
+    assert.equal(data.eway_doc_type, undefined);
+    assert.equal(data.eway_sub_type, undefined);
+  }
+  const road = {eway_transport_mode:'1 - Road',eway_vehicle_type:'R - Regular'};
+  assert.deepEqual(encode(road), {...road,eway_doc_type:'Tax Invoice',eway_sub_type:'Supply'});
+  assert.deepEqual(serializeExtendedFieldsForPayload(road,null,'Purchase'), road);
+  const legacy = {eway_doc_type:'Delivery Challan',eway_sub_type:'Job Work',eway_vehicle_type:'Regular'};
+  assert.deepEqual(encode({...legacy,eway_transport_mode:'3 - Air'},legacy), {...legacy,eway_transport_mode:'3 - Air'});
+  assert.equal(encode({eway_vehicle_type:''},road).eway_vehicle_type,'');
+});

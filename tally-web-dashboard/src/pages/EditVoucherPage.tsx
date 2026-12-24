@@ -499,7 +499,7 @@ export default function EditVoucherPage() {
             || stateNameFromGstin(selectedCompany?.gstin || selectedCompany?.gst_number)
             || undefined;
 
-        const extPayload = serializeExtendedFieldsForPayload(extended, baselineExtended);
+        const extPayload = serializeExtendedFieldsForPayload(extended, baselineExtended, voucherType);
 
         const resolvedSalesLedger = isPurchaseAccount ? undefined : (accountLedger || preservedLedgers.salesLedger || undefined);
         const resolvedPurchaseLedger = isPurchaseAccount ? (accountLedger || preservedLedgers.purchaseLedger || undefined) : undefined;

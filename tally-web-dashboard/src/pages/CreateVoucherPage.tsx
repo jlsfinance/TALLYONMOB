@@ -485,7 +485,7 @@ function EntryForm({userId}:{userId?:string}) {
                 ...extended,
                 place_of_supply: extended.place_of_supply || partyState || '',
                 party_state: partyState || '',
-            });
+            }, null, voucherType);
 
             const totals = calculation.totals;
             const identity = isSale && series.selected ? saleFields({
