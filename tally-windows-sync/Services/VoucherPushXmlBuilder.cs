@@ -469,6 +469,14 @@ internal static class VoucherPushXmlBuilder
 
         var effectiveDate = TallyDate(data["effective_date"]?.ToString()) ?? date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var xml = new StringBuilder();
+        // Keep Sales accounting semantics, but select the company's actual Tally type.
+        var useSeries = voucherType == "Sales" && data.Value<string>("syncora_series") == "1";
+        if (useSeries)
+        {
+            voucherType = data.Value<string>("voucher_type_name")?.Trim() ?? "";
+            if (string.IsNullOrEmpty(voucherType)) return ("", "Choose an invoice type.");
+            if (data.Value<bool?>("tally_auto_number") == true) voucherNumber = "";
+        }
         AppendEnvelopeStart(xml, companyName, voucherType, "Invoice Voucher View", guid);
         xml.AppendLine($"            <DATE>{date:yyyyMMdd}</DATE>");
         xml.AppendLine($"            <VCHSTATUSDATE>{date:yyyyMMdd}</VCHSTATUSDATE>");
@@ -488,7 +496,7 @@ internal static class VoucherPushXmlBuilder
         xml.AppendLine($"            <VOUCHERTYPENAME>{EscapeXml(voucherType)}</VOUCHERTYPENAME>");
         xml.AppendLine($"            <PARTYNAME>{EscapeXml(partyName)}</PARTYNAME>");
         xml.AppendLine($"            <PARTYLEDGERNAME>{EscapeXml(partyName)}</PARTYLEDGERNAME>");
-        AppendIdentity(xml, guid, voucherType, voucherNumber);
+        AppendIdentity(xml, guid, voucherType, voucherNumber, useSeries);
         xml.AppendLine($"            <BASICBUYERNAME>{EscapeXml(partyName)}</BASICBUYERNAME>");
         xml.AppendLine($"            <PARTYMAILINGNAME>{EscapeXml(partyMailingName)}</PARTYMAILINGNAME>");
         xml.AppendLine($"            <CONSIGNEEMAILINGNAME>{EscapeXml(consigneeName)}</CONSIGNEEMAILINGNAME>");
@@ -1523,9 +1531,9 @@ internal static class VoucherPushXmlBuilder
         xml.AppendLine("</ENVELOPE>");
     }
 
-    public static void AppendIdentity(StringBuilder xml, string guid, string voucherType, string? voucherNumber)
+    public static void AppendIdentity(StringBuilder xml, string guid, string voucherType, string? voucherNumber, bool invoiceSeries = false)
     {
-        if (!string.IsNullOrWhiteSpace(voucherNumber) && voucherNumber.Trim().All(char.IsDigit))
+        if (!string.IsNullOrWhiteSpace(voucherNumber) && (invoiceSeries || voucherNumber.Trim().All(char.IsDigit)))
         {
             xml.AppendLine($"            <VOUCHERNUMBER>{EscapeXml(voucherNumber.Trim())}</VOUCHERNUMBER>");
         }

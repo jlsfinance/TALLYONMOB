@@ -15,13 +15,15 @@ const LABEL_CLS =
 const DEFAULT_UNITS = ['pcs', 'Nos', 'Kg', 'Box', 'Ltr', 'Mtr', 'Set', 'Bag', 'Doz'];
 const GST_PRESETS = [0, 5, 12, 18, 28];
 
-export default function CreateStockItemPage() {
+export default function CreateStockItemPage({initialName='',onBack,onQueued,existing=[]}:{
+    initialName?:string; onBack?:()=>void; onQueued?:(row:any)=>void; existing?:string[];
+} = {}) {
     const { selectedCompany, can } = useAuth() as any;
     const canCreate = typeof can === 'function' ? (can('Stock:Create') || can('Vouchers:Create')) : true;
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
-    const [name, setName] = useState('');
+    const [name, setName] = useState(initialName);
     const [alias, setAlias] = useState('');
     const [partNo, setPartNo] = useState('');
     const [stockGroup, setStockGroup] = useState('Primary');
@@ -98,7 +100,7 @@ export default function CreateStockItemPage() {
             toast.error('Enter a base unit (e.g. pcs, Kg, Nos)');
             return;
         }
-        if (existingItemNames.has(trimmedName.toLowerCase())) {
+        if (existing.some(n=>n.trim().toLowerCase()===trimmedName.toLowerCase()) || existingItemNames.has(trimmedName.toLowerCase())) {
             toast.error(`Stock item "${trimmedName}" already exists in this company`);
             return;
         }
@@ -147,12 +149,13 @@ export default function CreateStockItemPage() {
             if (Number(mrpRate) > 0) payload.mrp_rate = Number(mrpRate);
             if (Number(reorderLevel) > 0) payload.reorder_level = Number(reorderLevel);
 
-            const { error } = await pendingTransactionApi.createStockItem(selectedCompany.id, payload);
+            const { data:queuedRow, error } = await pendingTransactionApi.createStockItem(selectedCompany.id, payload);
             if (error) throw error;
 
             await queryClient.invalidateQueries(['stockItems']);
             toast.success('Stock item queued for Tally sync.');
-            navigate('/stock');
+            if (onQueued) onQueued(queuedRow);
+            else navigate('/stock');
         } catch (err: any) {
             toast.error(err?.message || 'Failed to queue stock item creation');
         } finally {
@@ -168,7 +171,7 @@ export default function CreateStockItemPage() {
                     <div className="flex items-center gap-3">
                         <button
                             type="button"
-                            onClick={() => navigate(-1)}
+                            disabled={saving} onClick={onBack || (() => navigate(-1))}
                             aria-label="Back"
                             className="p-2 rounded-xl bg-[var(--surface-variant)] text-[var(--on-surface)] border border-[var(--border)] cursor-pointer"
                         >
@@ -517,7 +520,7 @@ export default function CreateStockItemPage() {
                 <div className="max-w-4xl mx-auto flex items-center gap-3">
                     <button
                         type="button"
-                        onClick={() => navigate(-1)}
+                        disabled={saving} onClick={onBack || (() => navigate(-1))}
                         className="flex-1 h-12 bg-[var(--surface-variant)] text-[var(--on-surface)] rounded-2xl border border-[var(--border)] font-bold uppercase tracking-wider text-xs cursor-pointer"
                     >
                         Cancel
@@ -529,7 +532,7 @@ export default function CreateStockItemPage() {
                         className="flex-[2] h-12 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-2xl shadow-lg font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                         {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                        <span>{saving ? 'Saving...' : 'Create Item in Tally'}</span>
+                        <span>{saving ? 'Saving...' : onQueued ? 'Save & use in invoice' : 'Create Item in Tally'}</span>
                     </button>
                 </div>
             </div>

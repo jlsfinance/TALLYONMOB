@@ -143,7 +143,9 @@ namespace TallySyncApp.Services
             // Lekin Tally ke control characters (&#4;) ko saaf karne ke liye empty hone par
             // explicitly null bhejte hain, taki purana garbage overwrite ho sake.
             companyData["gstin"] = string.IsNullOrWhiteSpace(company.Gstin) ? null : company.Gstin.Trim();
-            companyData["address"] = string.IsNullOrWhiteSpace(company.Address) ? null : company.Address.Trim();
+            // Missing / state-only results must not overwrite a saved seller address.
+            if (InvoiceMasters.HasStreet(company.Address, company.State))
+                companyData["address"] = company.Address!.Trim();
             companyData["state"] = string.IsNullOrWhiteSpace(company.State) ? null : company.State.Trim();
             companyData["phone"] = string.IsNullOrWhiteSpace(company.Phone) ? null : company.Phone.Trim();
             companyData["email"] = string.IsNullOrWhiteSpace(company.Email) ? null : company.Email.Trim();
@@ -1930,12 +1932,6 @@ namespace TallySyncApp.Services
                     SyncLogger.Log($"DEBUG UPLOAD VOUCHERS: {Encoding.UTF8.GetByteCount(json)} bytes");
                 }
                 
-                // DEBUG: Print JSON for Companies to catch registration issues
-                if (table == "companies") 
-                {
-                    SyncLogger.Log($"DEBUG UPLOAD COMPANY: {json}");
-                }
-
                 var response = await _httpClient.PostAsync(url, content);
 
                 // JWT expired mid-run: refresh once and resend the same payload.
@@ -1982,6 +1978,25 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Get pending transactions from cloud that need to be pushed to Tally
         /// </summary>
+        public async Task<bool> InvoiceMastersReadyAsync(string companyId, string[] ids)
+        {
+            if (ids.Length == 0) return true;
+            if (ids.Any(id=>!Guid.TryParseExact(id,"D",out _))) return false;
+            try
+            {
+                AddAuthHeader();
+                foreach (var batch in ids.Distinct().Chunk(50))
+                {
+                    var url = $"{_supabaseUrl}/rest/v1/pending_transactions?company_id=eq.{Uri.EscapeDataString(companyId)}" +
+                        $"&id=in.({string.Join(",",batch)})&select=id,company_id,status,transaction_type";
+                    var rows = JsonConvert.DeserializeObject<List<PendingTransaction>>(await _httpClient.GetStringAsync(url));
+                    if (rows == null || !InvoiceMasters.Ready(companyId,batch,rows)) return false;
+                }
+                return true;
+            }
+            catch (Exception) { return false; } // A read failure leaves the invoice pending.
+        }
+
         public async Task<List<PendingTransaction>> GetPendingTransactionsAsync(string companyId)
         {
             try

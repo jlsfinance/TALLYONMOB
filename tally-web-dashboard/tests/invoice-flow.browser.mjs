@@ -1,0 +1,100 @@
+// Run from tally-web-dashboard with Chromium, playwright-core and PGlite.
+// Disposable fixtures only. Block every real request.
+import {build} from 'esbuild';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {buildQueuedPdf} from '../src/lib/queuedVoucherPdf.mjs';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const pg=new PGlite();
+const sql=readFileSync('../supabase/tests/invoice_series.sql','utf8').replace(/^\\ir (.*)$/gm,(_,path)=>readFileSync('../supabase/tests/'+path,'utf8'));
+await pg.exec(sql);
+const fixture=`
+export const useAuth=()=>({user:{id:'mock'},selectedCompany:{id:'A',name:'Demo Seller',state:'Uttar Pradesh'},can:()=>true});
+export const ledgerApi={list:async()=>({data:[]})},stockApi=ledgerApi;
+export const supabase={
+ auth:{getSession:async()=>({data:{session:null}})},
+ from(table){return {select(){return this},eq(){return this},in(){return this},order(){return this},range:async()=>({data:table==='pending_transactions'?await window.masters():[]})}},
+ rpc(name,args){if(name==='invoice_series_options')return {range:async(start,end)=>({data:(await window.options(args.p_party)).slice(start,end+1)})};return window.queueBill(args.p_invoice)}
+};
+export const pendingTransactionApi={
+ createParty:(id,data)=>window.create('LEDGER_CREATE',data),
+ createStockItem:(id,data)=>window.create('STOCK_ITEM_CREATE',data)
+};`;
+const bundle=await build({stdin:{contents:`
+ import {createRoot} from 'react-dom/client';
+ import {MemoryRouter} from 'react-router-dom';
+ import {QueryClientProvider,QueryClient} from '@tanstack/react-query';
+ import Page from './src/pages/CreateInvoicePage';
+ import {Toaster} from 'react-hot-toast';
+ createRoot(document.querySelector('main')).render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><Toaster/><Page/></QueryClientProvider></MemoryRouter>);
+`,loader:'tsx',resolveDir:process.cwd()},plugins:[{name:'mock',setup(b){
+ b.onResolve({filter:/\/(AuthContext|insforge|supabase)$/},()=>({path:'mock',namespace:'stub'}));
+ b.onResolve({filter:/\/QueuedVoucherShare$/},()=>({path:'share',namespace:'stub'}));
+ b.onLoad({filter:/.*/,namespace:'stub'},({path})=>({contents:path==='mock'?fixture:"export default ()=> 'Invoice saved';"}));
+}}],jsx:'automatic',bundle:true,write:false,outdir:'out',define:{'process.env.NODE_ENV':'"production"','import.meta.env':'{}'}});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium'});
+const page=await browser.newPage({viewport:{width:375,height:812}});
+page.setDefaultTimeout(7000);
+const errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+page.on('dialog',async d=>{errors.push(d.message());await d.dismiss()});
+await page.route('**/*',r=>r.request().url()==='https://mock.invalid/'?r.fulfill({contentType:'text/html',body:'<main></main>'}):r.abort());
+const rows=async(q,args=[])=>(await pg.query(q,args)).rows;
+await page.exposeFunction('masters',()=>rows("select * from pending_transactions where company_id='A' and status='pending' and transaction_type in ('LEDGER_CREATE','STOCK_ITEM_CREATE')"));
+await page.exposeFunction('create',async(type,data)=>({data:(await rows("insert into pending_transactions(company_id,status,transaction_type,voucher_data) values('A','pending',$1,$2) returning *",[type,data]))[0]}));
+await page.exposeFunction('options',party=>rows("select * from invoice_series_options('A','2026-12-24',$1)",[party]));
+let id;
+await page.exposeFunction('queueBill',async v=>{
+ try {id=(await rows("select queue_series_invoice('A',$1) id",[{...v,voucher_date:'2026-12-24'}]))[0].id;return {data:id}}
+ catch(e){return {error:{code:e.code}}}
+});
+try {
+ await page.goto('https://mock.invalid/');
+ await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
+ const click=async text=>page.getByText(text,{exact:true}).first().click();
+ await click('+ Create new party');
+ await page.getByPlaceholder(/Sharma Hardware/).fill('Mock Buyer');
+ await page.getByPlaceholder(/Street Address/).fill('Billing Avenue');
+ await page.getByPlaceholder('e.g. Rajasthan').fill('Uttar Pradesh');
+ await click('Save & use in invoice');
+ const series=page.locator('fieldset select').first();
+ await series.selectOption({label:'Wholesale · Branch 25 · WH/#/26-27'});
+ await page.getByText('Ship To · Same as Billing').click();
+ const ship=page.getByRole('group',{name:'Ship To'});
+ await ship.getByLabel('Name').fill('Test depot');
+ await ship.getByLabel('Address').fill('Depot Street');
+ await ship.getByLabel('State').fill('Delhi');
+ await click('+ Add New Item');
+ await page.getByPlaceholder('Search stock product...').fill('Mock item');
+ await click('Add New');
+ await click('Save & use in invoice');
+ await page.getByText('Rate (₹)',{exact:true}).locator('..').locator('input').fill('100');
+ await click('Save & Done');
+ await click('Save Invoice');
+ await page.getByText('Invoice saved').waitFor();
+ const bill=(await rows('select voucher_data from pending_transactions where id=$1',[id]))[0].voucher_data;
+ assert.equal(bill.master_dependencies.length,2);
+ // SQL fixture has already reserved 0026 in the queue.
+ assert.equal(bill.voucher_number,'WH/0027/26-27');
+ assert.equal(bill.voucher_number_series,'Branch 25');
+ assert.equal(bill.party_address,'Billing Avenue');
+ assert.equal(bill.consignee_address,'Depot Street');
+ assert.equal(bill.items[0].stock_item_name,'Mock item');
+ assert.equal(bill.grand_total,118);
+ assert.equal(bill.cgst_amount,9);
+ const {doc}=await buildQueuedPdf(bill,{name:'Test seller',address:'Seller Lane'},'Pending queue',{invoice:{style:'classic',hidden:[]}});
+ const content=doc.internal.pages.flat().join(' ');
+ for(const s of ['Mock Buyer','Billing Avenue','Depot Street','Seller Lane','Mock item','WH/0027/26-27']) assert.ok(content.includes(s),s);
+ const claim=()=>rows("update pending_transactions set status='processing' where id=$1 and status='pending' returning id",[id]);
+ assert.equal((await claim()).length,0);
+ await rows("update pending_transactions set status='synced' where id=$1",[bill.master_dependencies[0]]);
+ await rows("update pending_transactions set status='failed' where id=$1",[bill.master_dependencies[1]]);
+ assert.equal((await claim()).length,0);
+ await rows("update pending_transactions set status='synced' where id=$1",[bill.master_dependencies[1]]);
+ assert.equal((await claim()).length,1);
+ assert.equal((await claim()).length,0);
+ assert.deepEqual(errors,[]);
+ console.log('PASS mobile Create Invoice, PostgreSQL, queued PDF, blocked sync, retry and single claim');
+} catch(e){ console.log(errors,(await page.locator('body').innerText()).slice(-900));throw e; }
+finally {await browser.close();await pg.close()}

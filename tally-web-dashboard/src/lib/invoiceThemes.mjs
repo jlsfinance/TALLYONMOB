@@ -97,7 +97,7 @@ export function classifyVoucherDocument(invoice, items = []) {
     const hasItems = Array.isArray(items) && items.length > 0;
     const isAccountingVoucher = isReceipt || isPayment || isContra || (isJournal && !hasItems);
 
-    let heading = 'TAX INVOICE';
+    let heading = vType === 'retail invoice' ? 'RETAIL INVOICE' : 'TAX INVOICE';
     if (isReceipt) heading = 'RECEIPT VOUCHER';
     else if (isPayment) heading = 'PAYMENT VOUCHER';
     else if (isContra) heading = 'CONTRA VOUCHER';

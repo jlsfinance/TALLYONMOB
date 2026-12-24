@@ -45,6 +45,38 @@ public class VoucherPushXmlBuilderTests
         return ctx;
     }
 
+    [Theory]
+    [InlineData("TAX INVOICE", "GST/2026-27/0141", false)]
+    [InlineData("RETAIL INVOICE", "RTL/26-27/00382", false)]
+    [InlineData("Sales & Services", "S-001", true)]
+    public void SelectedInvoiceSeriesSurvivesSalesPush(string kind, string number, bool automatic)
+    {
+        var data = JObject.Parse("""
+            {"grand_total":100,"inventory_entries":[{"stock_item_name":"Shoe A","quantity":1,"rate":100,"taxable_amount":100}]}
+            """);
+        data["voucher_type_name"] = kind;
+        data["syncora_series"] = "1";
+        data["party_address"] = "Billing Road";
+        data["consignee_address"] = "Shipping Road";
+        data["consignee_name"] = "Demo delivery";
+        data["consignee_pincode"] = "123456";
+        data["voucher_number_series"] = "Default";
+        data["voucher_number"] = number;
+        data["tally_auto_number"] = automatic;
+        var (xml, error) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo", data, new DateTime(2026,12,24),
+            "Jaipur Customer", "Test", "Sales", CreateContext(), "series-test");
+        Assert.Null(error);
+        var voucher = XDocument.Parse(xml).Descendants("VOUCHER").Single();
+        Assert.Equal("Billing Road", voucher.Descendants("ADDRESS").Single().Value);
+        Assert.Equal("Shipping Road", voucher.Descendants("BASICBUYERADDRESS").Single().Value);
+        Assert.Equal("Demo delivery", voucher.Element("CONSIGNEEMAILINGNAME")?.Value);
+        Assert.Equal("123456",voucher.Element("CONSIGNEEPINCODE")?.Value);
+        Assert.Equal(kind, voucher.Attribute("VCHTYPE")?.Value);
+        Assert.Equal(kind, voucher.Element("VOUCHERTYPENAME")?.Value);
+        Assert.Equal(automatic ? null : number, voucher.Element("VOUCHERNUMBER")?.Value);
+        Assert.Equal("Default", voucher.Element("VOUCHERNUMBERSERIES")?.Value);
+    }
+
     [Fact]
     public void InvoiceCessIsPostedAndBalancesWithThePartyTotal()
     {

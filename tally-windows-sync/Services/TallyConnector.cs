@@ -239,7 +239,7 @@ namespace TallySyncApp.Services
             <COMPUTE>CmpDest:$Destination</COMPUTE>
             <COMPUTE>VarCurPath:##SVCurrentPath</COMPUTE>
             <COMPUTE>SysCurPath:$$SysInfo:CurrentPath</COMPUTE>
-            <FETCH>NAME, GUID, COMPANYNUMBER, STARTINGFROM, BOOKSFROM, LASTVOUCHERDATE, DIRECTORY, PATH, DESTINATION, ADDRESS.LIST, BASICCOMPANYFORMALNAME, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, MOBILENO, MOBILENUMBER, LEDGERPHONE, LEDGERMOBILE, FAXNUMBER, EMAIL, LEDGEREMAIL, WEBSITE, CORPORATEIDENTITYNO, UDYAMREGNUMBER, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH, CURRENCYNAME</FETCH>
+            <FETCH>NAME, GUID, COMPANYNUMBER, STARTINGFROM, BOOKSFROM, LASTVOUCHERDATE, DIRECTORY, PATH, DESTINATION, ADDRESS.LIST, ADDRESS, BASICCOMPANYFORMALNAME, GSTREGISTRATIONNUMBER, GSTIN, CMPGSTIN, PARTYGSTIN, PHONENUMBER, MOBILENO, MOBILENUMBER, LEDGERPHONE, LEDGERMOBILE, FAXNUMBER, EMAIL, LEDGEREMAIL, WEBSITE, CORPORATEIDENTITYNO, UDYAMREGNUMBER, STATENAME, COUNTRYNAME, PINCODE, STATE, LEDSTATENAME, COUNTRYOFRESIDENCE, INCOMETAXNUMBER, ISGSTON, DATA_PATH, CURRENCYNAME</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -315,27 +315,10 @@ namespace TallySyncApp.Services
                     
                     if (!companies.Any(c => c.Name == name))
                     {
-                        // Extract address from ADDRESS.LIST > ADDRESS structure (Tally Prime format)
-                        var addressParts = new List<string>();
-                        var addressList = comp.Descendants().Where(e => e.Name.LocalName.Equals("ADDRESS.LIST", StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
-                        if (addressList != null)
-                        {
-                            addressParts.AddRange(addressList.Elements().Where(e => e.Name.LocalName.Equals("ADDRESS", StringComparison.OrdinalIgnoreCase)).Select(a => CleanTallyText(a.Value) ?? "").Where(v => !string.IsNullOrWhiteSpace(v)));
-                        }
-                        // Fallback: direct ADDRESS descendants
-                        if (addressParts.Count == 0)
-                        {
-                            addressParts.AddRange(comp.Descendants("ADDRESS").Select(a => CleanTallyText(a.Value) ?? "").Where(v => !string.IsNullOrWhiteSpace(v)));
-                        }
                         // Extract state (Tally company master me STATENAME hota hai; STATE/LEDSTATENAME ledger ke field hain)
                         var compState = new[] { "STATENAME", "STATE", "LEDSTATENAME", "COUNTRYOFRESIDENCE" }
                             .Select(t => CleanTallyText(GetElementValue(comp, t)))
                             .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
-                        if (!string.IsNullOrWhiteSpace(compState) && !addressParts.Any(p => p.Contains(compState, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            addressParts.Add(compState);
-                        }
-
                         // Extract GSTIN (khali string ko bhi skip karo; Tally na-milne par tag hi nahi bhejta)
                         var compGstin = new[] { "GSTREGISTRATIONNUMBER", "GSTIN", "CMPGSTIN", "PARTYGSTIN" }
                             .Select(t => GetElementValue(comp, t))
@@ -371,6 +354,11 @@ namespace TallySyncApp.Services
                         var compUdyam = CleanTallyText(GetElementValue(comp, "UDYAMREGNUMBER"));
                         var compWebsite = CleanTallyText(GetElementValue(comp, "WEBSITE"));
                         var compPincode = CleanTallyText(GetElementValue(comp, "PINCODE"));
+                        var address = InvoiceMasters.Address(comp, compState, compPincode);
+                        if (address == null)
+                            address = await FetchSellerAddressAsync(name, compGstin, compState, compPincode);
+                        if (address != null && !string.IsNullOrWhiteSpace(compPincode) && !address.Contains(compPincode))
+                            address += ", " + compPincode;
                         var compCountry = CleanTallyText(GetElementValue(comp, "COUNTRYNAME")) ?? CleanTallyText(GetElementValue(comp, "COUNTRYOFRESIDENCE"));
                         var compFax = CleanTallyText(GetElementValue(comp, "FAXNUMBER"));
                         var compMobile = CleanTallyText(GetElementValue(comp, "MOBILENUMBER") ?? GetElementValue(comp, "MOBILENO"));
@@ -400,7 +388,7 @@ namespace TallySyncApp.Services
                             FinancialYearStart = startingFrom,
                             FinancialYearEnd = startingFrom.HasValue ? startingFrom.Value.AddYears(1).AddDays(-1) : null,
                             Gstin = compGstin,
-                            Address = string.Join(", ", addressParts),
+                            Address = address,
                             State = compState,
                             Phone = compPhone,
                             Email = compEmail,
@@ -531,6 +519,37 @@ namespace TallySyncApp.Services
                 sum += product / 36 + product % 36;
             }
             return alphabet[(36 - sum % 36) % 36];
+        }
+
+        private async Task<string?> FetchSellerAddressAsync(string company, string? gstin, string? state, string? pin)
+        {
+            // Isolate optional fields from the main discovery request for older Tally releases.
+            foreach (var kind in new[] { "Company", "TaxUnit" })
+            {
+                if (kind == "TaxUnit" && string.IsNullOrWhiteSpace(gstin)) break;
+                var fields = kind == "Company"
+                    ? "NAME,ADDRESS,ADDRESS.LIST,MAILINGADDRESS,MAILINGADDRESS.LIST,BASICCOMPANYADDRESS"
+                    : "NAME,GSTREGNUMBER,TAXREGISTRATION,ADDRESS,ADDRESS.LIST,MAILINGADDRESS";
+                var request = $@"<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST>
+<TYPE>Collection</TYPE><ID>SyncoraSellerAddress</ID></HEADER><BODY><DESC>
+<STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVCURRENTCOMPANY>{EscapeXml(company)}</SVCURRENTCOMPANY></STATICVARIABLES>
+<TDL><TDLMESSAGE><COLLECTION NAME=""SyncoraSellerAddress""><TYPE>{kind}</TYPE><FETCH>{fields}</FETCH>
+</COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>";
+                try
+                {
+                    var doc = await SendRequestAsync(request, company);
+                    if (doc == null) continue;
+                    if (kind == "TaxUnit") return InvoiceMasters.RegistrationAddress(doc,gstin!,state,pin);
+                    var matches = doc.Descendants("COMPANY").Where(x=>string.Equals(
+                        (x.Element("NAME")?.Value ?? x.Attribute("NAME")?.Value)?.Trim(),company.Trim(),StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (matches.Count==1 && InvoiceMasters.Address(matches[0],state,pin) is string result) return result;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    SyncLogger.Log("Seller address lookup unavailable. Keeping the stored address.");
+                }
+            }
+            return null;
         }
 
         /// <summary>
@@ -2806,6 +2825,12 @@ namespace TallySyncApp.Services
                     </REQUESTDESC></EXPORTDATA></BODY></ENVELOPE>";
 
                 var doc = await SendRequestAsync(xml, companyName);
+                if (doc == null || !doc.Descendants("VOUCHERTYPE").Any())
+                {
+                    // Some Tally releases return no rows for the generic collection report.
+                    var collection = PilotMasterCollection.Masters.Single(m => m.Table == "voucher_types");
+                    doc = await SendRequestAsync(collection.Request(companyName, false), companyName);
+                }
                 if (doc == null) return items;
 
                 int idx = 0;

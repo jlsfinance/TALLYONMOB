@@ -198,10 +198,18 @@ namespace TallySyncApp.Services
                 // Masters are fetched once per cycle; generators resolve real ledger/unit names from it.
                 var context = await GetContextAsync(companyName);
 
-                foreach (var transaction in pendingTransactions)
+                foreach (var transaction in pendingTransactions.OrderBy(InvoiceMasters.Priority))
                 {
                     try
                     {
+                        // Check cloud acknowledgements before claiming. A second connector may
+                        // still be processing a master, or the user may need to retry it.
+                        var dependencies = InvoiceMasters.Dependencies(transaction);
+                        if (!await _apiClient.InvoiceMastersReadyAsync(companyId,dependencies))
+                        {
+                            SyncLogger.Log("Invoice waiting for party or stock item sync.");
+                            continue;
+                        }
                         // Update status to processing
                         if (!await _apiClient.TryClaimPendingTransactionAsync(companyId, transaction.Id))
                         {
@@ -255,6 +263,23 @@ namespace TallySyncApp.Services
 
                         // Push to Tally
                         var (success, voucherNumber, errorMessage) = await PushVoucherToTallyAsync(tallyXml);
+                        // LASTVCHID is an internal ID, not the final invoice number.
+                        // An acknowledged import must never be retried just because read-back failed.
+                        if (success && transaction.TransactionType?.Equals("Sales", StringComparison.OrdinalIgnoreCase) == true
+                            && Guid.TryParse(transaction.Id, out _)
+                            && JObject.Parse(transaction.VoucherData?.ToString() ?? "{}").Value<string>("syncora_series") == "1")
+                        {
+                            voucherNumber = null;
+                            try
+                            {
+                                var saved = await LookupVoucherIdentityAsync(companyName, DateTime.Today, transaction.Id);
+                                voucherNumber = saved.Voucher?.Element("VOUCHERNUMBER")?.Value.Trim();
+                            }
+                            catch (Exception)
+                            {
+                                SyncLogger.Log("Tally accepted the invoice. Awaiting number from the next sync.");
+                            }
+                        }
                         if (success && expectedEditGuid != null)
                         {
                             var afterEdit = await LookupVoucherIdentityAsync(companyName, DateTime.Today, expectedEditGuid);
@@ -584,6 +609,10 @@ namespace TallySyncApp.Services
                     rawType = typeFromData.Trim().ToUpper();
                 }
                 
+                if (!isVoucherEdit && transaction.TransactionType?.Equals("Sales", StringComparison.OrdinalIgnoreCase) == true
+                    && voucherData.Value<string>("syncora_series") == "1")
+                    rawType = "SALES";
+
                 var voucherDate = DateTime.Parse(voucherData["voucher_date"]?.ToString() ?? DateTime.Now.ToString("yyyy-MM-dd"));
                 var partyName = TallyLedgerName(ctx, voucherData["party_name"]?.ToString() ?? "");
                 var narration = isVoucherEdit ? VoucherEditXml.AuditNarration(voucherData) : voucherData["narration"]?.ToString() ?? "";

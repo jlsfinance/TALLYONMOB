@@ -1,3 +1,8 @@
+import CreatePartyPage from './CreatePartyPage';
+import CreateStockItemPage from './CreateStockItemPage';
+import {InvoiceAddresses} from '../components/InvoiceAddresses';
+import {contactFor,dependencyIds,invoiceContacts,mergeMasters,pendingMaster,pendingMasters} from '../lib/invoiceEntry.mjs';
+import {masterNameKey} from '../lib/invoiceMasterFields.mjs';
 import { useQueryClient } from '@tanstack/react-query';
 import '../styles/MobileEntry.css';
 import {loadEntryMasters} from '../lib/voucherMasters.mjs';
@@ -5,7 +10,9 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { pendingTransactionApi, supabase } from '@/lib/supabase';
+import { InvoiceSeries, useInvoiceSeries } from '@/components/InvoiceSeries';
+import { invoiceNumberError } from '../lib/invoiceSeries.mjs';
+import { supabase } from '@/lib/supabase';
 import { checkCreditLimit } from '@/lib/creditLimit';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -89,7 +96,6 @@ function InvoiceEntry() {
     const [selectedCustomerId, setSelectedCustomerId] = useState('');
     const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
     const [dueDate, setDueDate] = useState(format(new Date(), 'yyyy-MM-dd'));
-    const [invoiceNumber, setInvoiceNumber] = useState('');
     const [items, setItems] = useState<InvoiceItem[]>([]);
     const [paymentMode, setPaymentMode] = useState<'CASH' | 'CREDIT'>('CASH');
     const [notes, setNotes] = useState('');
@@ -104,12 +110,26 @@ function InvoiceEntry() {
     const [showSmartCalculator, setShowSmartCalculator] = useState(false);
     const [smartCalcInput, setSmartCalcInput] = useState('');
     const [calcError, setCalcError] = useState('');
-    const [showProductModal, setShowProductModal] = useState(false);
-    const [newProductName, setNewProductName] = useState('');
+    const [creating,setCreating] = useState<{kind:'item'|'party';name:string}|null>(null);
+    const [bill,setBill]=useState(()=>contactFor());
+    const [ship,setShip]=useState(()=>contactFor());
+    const [same,setSame]=useState(true);
+    const [place,setPlace]=useState('');
+    const supply=(place.trim() || bill.state.trim()).toLowerCase();
+    const interstate=!!(supply && selectedCompany?.state && supply!==selectedCompany.state.trim().toLowerCase());
+    function chooseParty(customer:any) {
+        setSelectedCustomerId(customer?.id || '');
+        setBill(contactFor(customer));
+        setShip(contactFor());
+        setSame(true);
+        setPlace('');
+    }
 
     const modalRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
     const selectedCustomer = ledgers.find(l => l.id === selectedCustomerId);
+    const series = useInvoiceSeries(selectedCompany?.id,date,selectedCustomer?.name || selectedCustomerId);
+    const invoiceNumber = series.number.trim();
     const previousBalance = selectedCustomer?.closing_balance || 0;
 
     // Load Data
@@ -139,6 +159,8 @@ function InvoiceEntry() {
                 phone: l.phone || l.LEDGERPHONE || "",
                 email: l.email || l.LEDGEREMAIL || "",
                 gstin: l.gstin || l.PARTYGSTIN || l.GSTIN || "",
+                address:l.address || l.ADDRESS, state:l.state || l.STATENAME, pincode:l.pincode || l.PINCODE,
+                country:l.country, tally_party_details:l.tally_party_details,
                 raw: l.raw || {}
             }));
         } catch (e) {
@@ -151,17 +173,26 @@ function InvoiceEntry() {
         setLoading(true);
         try {
             const companyName = selectedCompany?.name || selectedCompany?.company_name || '';
-            const [live,items]=await Promise.allSettled([
+            const [live,items,cloud,queue]=await Promise.allSettled([
                 fetchTallyPartyLedgers(companyName),
-                loadEntryMasters(supabase,selectedCompany.id,'stock_items')
+                loadEntryMasters(supabase,selectedCompany.id,'stock_items'),
+                loadEntryMasters(supabase,selectedCompany.id,'ledgers'),
+                pendingMasters(supabase,selectedCompany.id)
             ]);
-            if(items.status==='fulfilled') setStockItems(items.value);
-            else toast.error('Unable to load stock. Please retry.');
+            if(queue.status==='rejected') toast.error('Pending parties and items unavailable. Reload before creating another.');
+            const waiting=queue.status==='fulfilled'?queue.value:[];
+            if(items.status==='rejected') toast.error('Unable to load stock. Please retry.');
+            setStockItems(mergeMasters(items.status==='fulfilled'?items.value:[],waiting,false));
+            const parties=cloud.status==='fulfilled'?cloud.value:[];
             const fromTally = live.status==='fulfilled' ? live.value : [];
-            if (fromTally?.length) setLedgers(fromTally);
-            else setLedgers(await loadEntryMasters(supabase,selectedCompany.id,'ledgers'));
-
-            setInvoiceNumber(`INV-${Date.now().toString().slice(-6)}`);
+            const byName=new Map<string,any>(parties.map((l:any)=>[masterNameKey(l.name),l]));
+            const merged=fromTally.map((l:any)=>({
+                ...byName.get(masterNameKey(l.name)),
+                ...Object.fromEntries(Object.entries(l).filter(([,v])=>v!=null && v!==''))
+            }));
+            const names=new Set(merged.map((l:any)=>masterNameKey(l.name)));
+            setLedgers(mergeMasters([...merged,...parties.filter((l:any)=>!names.has(masterNameKey(l.name)))],waiting,true));
+            if(!fromTally.length && cloud.status==='rejected') toast.error('Unable to load ledgers. Please retry.');
         } catch (error) {
             console.error('Error loading masters:', error);
             toast.error('Unable to load ledgers. Please retry.');
@@ -205,14 +236,13 @@ function InvoiceEntry() {
         item.totalAmount = baseAmount + item.igstAmount + item.cgstAmount + item.sgstAmount;
     };
 
-    const handleUpdateItem = (index: number, field: keyof InvoiceItem, value: any) => {
+    const handleUpdateItem = (index: number, field: keyof InvoiceItem, value: any, created?:any) => {
         const newItems = [...items];
         const item = { ...newItems[index] };
-        const customer = ledgers.find(l => l.id === selectedCustomerId);
-        const isInterState = customer?.state && selectedCompany?.state && customer.state !== selectedCompany.state;
+        const isInterState = interstate;
 
         if (field === 'productId') {
-            const stock = stockItems.find(s => s.id === value);
+            const stock = created || stockItems.find(s => s.id === value);
             if (stock) {
                 item.productId = stock.id;
                 item.description = stock.name;
@@ -240,8 +270,7 @@ function InvoiceEntry() {
     };
 
     useEffect(() => {
-        const customer = ledgers.find(l => l.id === selectedCustomerId);
-        const interState = Boolean(customer?.state && selectedCompany?.state && customer.state !== selectedCompany.state);
+        const interState = interstate;
         setItems(rows => rows.map(row => {
             const stock = stockItems.find(s => s.id === row.productId);
             const updated = { ...row };
@@ -249,7 +278,7 @@ function InvoiceEntry() {
             calculateTaxes(updated, interState);
             return updated;
         }));
-    }, [date, stockItems, selectedCustomerId]);
+    }, [date, stockItems, selectedCustomerId, interstate]);
 
     const handleAddItem = () => {
         const newItem: InvoiceItem = {
@@ -295,10 +324,21 @@ function InvoiceEntry() {
             toast.error('You do not have permission to create invoices');
             return;
         }
+        if (!date || series.loading || series.error) return toast.error('Check the date and refresh the invoice series.');
+        const numberError = invoiceNumberError(series.selected,invoiceNumber);
+        if (numberError || !series.selected) return toast.error(numberError);
         if (!selectedCustomerId) return alert('Please select a customer');
         if (items.length === 0) return alert('Please add at least one item');
         if (items.some(i => !i.productId)) return alert('Some items have no product selected');
 
+        if (!same && (!ship.name.trim() || !ship.address.trim() || !ship.state.trim()))
+            return toast.error('Enter the delivery name, address and state.');
+        for (const entry of same?[bill]:[bill,ship]) {
+            if (entry.gstin.trim() && !/^[0-9]{2}[A-Z0-9]{13}$/.test(entry.gstin.trim().toUpperCase()))
+                return toast.error('Check the 15-character GSTIN.');
+            if (entry.country.trim().toLowerCase()==='india' && entry.pincode.trim() && !/^[0-9]{6}$/.test(entry.pincode.trim()))
+                return toast.error('Enter a six-digit PIN code.');
+        }
         if (paymentMode === 'CREDIT') {
             const customer = ledgers.find(l => l.id === selectedCustomerId);
             const currentBal = Math.abs(Number(customer?.closing_balance || customer?.current_balance || 0));
@@ -321,8 +361,11 @@ function InvoiceEntry() {
                 invoiceNumber,
                 customerId: selectedCustomerId,
                 customerName: resolvedPartyName,
-                customerGstin: customer?.gstin,
-                customerState: customer?.state,
+                customerGstin: bill.gstin.trim(),
+                customerState: bill.state.trim(),
+                company_state:selectedCompany.state,
+                ...invoiceContacts({...bill,name:bill.name.trim() || resolvedPartyName},ship,same,place),
+                master_dependencies:dependencyIds(customer,items,stockItems),
                 date,
                 dueDate,
                 subtotal,
@@ -346,8 +389,9 @@ function InvoiceEntry() {
                 notes,
                 gstEnabled: (cgst + sgst + igst) > 0,
 
-                voucher_type_name: 'Sales',
-                voucher_type: 'Sales',
+                voucher_type_name: series.selected.kind,
+                voucher_type: series.selected.kind,
+                voucher_number_series: series.selected.series,
                 voucher_number: invoiceNumber,
                 party_name: resolvedPartyName,
                 party_ledger_name: resolvedPartyName,
@@ -371,13 +415,17 @@ function InvoiceEntry() {
                 }))
             };
 
-            const { error: queueError } = await pendingTransactionApi.create(
-                selectedCompany.id,
-                'Sales',
-                invoiceData
-            );
+            const {error:queueError} = await supabase.rpc('queue_series_invoice',{
+                p_company:selectedCompany.id, p_invoice:invoiceData
+            });
+            if (queueError?.code==='23503') return toast.error('A pending party or item was removed. Refresh and select it again.');
+            if (queueError?.code==='23505' || queueError?.code==='22023') {
+                series.reload();
+                return toast.error('Number or series unavailable. Check the refreshed suggestion before saving.');
+            }
             if (queueError) throw queueError;
 
+            void queryClient.invalidateQueries(['invoice-series', selectedCompany.id]);
             void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
             setQueued(invoiceData);
         } catch (error) {
@@ -430,14 +478,28 @@ function InvoiceEntry() {
                     igstAmount: 0,
                     totalAmount: 0
                 };
-                const customer = ledgers.find(l => l.id === selectedCustomerId);
-                const isInterState = customer?.state && selectedCompany?.state && customer.state !== selectedCompany.state;
+                const isInterState = interstate;
                 calculateTaxes(newItem, !!isInterState);
                 setItems(prev => [...prev, newItem]);
             }
         }
         setSmartCalcInput('');
     };
+
+    if (creating?.kind==='party') return <CreatePartyPage initialName={creating.name}
+        existing={ledgers.map(l=>l.name)} onBack={()=>setCreating(null)} onQueued={row=>{
+            const party=pendingMaster(row);
+            setLedgers(prev=>[party,...prev]);
+            chooseParty(party);
+            setCreating(null);
+        }}/>;
+    if (creating?.kind==='item' && activeItemIndex!==null) return <CreateStockItemPage initialName={creating.name}
+        existing={stockItems.map(s=>s.name)} onBack={()=>setCreating(null)} onQueued={row=>{
+            const stock=pendingMaster(row);
+            setStockItems(prev=>[stock,...prev]);
+            handleUpdateItem(activeItemIndex,'productId',stock.id,stock);
+            setCreating(null);
+        }}/>;
 
     if (queued) return <QueuedVoucherShare voucher={queued} company={selectedCompany?.name || selectedCompany?.company_name}
         onDone={() => navigate('/sales', { replace: true })} />;
@@ -481,12 +543,7 @@ function InvoiceEntry() {
                         </div>
                         <div className="flex items-center gap-1.5 mt-0.5">
                             <span className="text-[10px] text-slate-500 font-bold uppercase">No:</span>
-                            <input
-                                value={invoiceNumber}
-                                onChange={e => setInvoiceNumber(e.target.value)}
-                                className="bg-transparent font-mono text-[10px] font-bold text-slate-400 hover:text-white focus:text-[#00E599] outline-none border-b border-transparent focus:border-[#00E599] w-24 sm:w-28 transition-colors"
-                                title="Click to edit invoice number"
-                            />
+                            <span className="text-xs text-slate-300 font-mono">{invoiceNumber || '—'}</span>
                         </div>
                     </div>
 
@@ -503,7 +560,7 @@ function InvoiceEntry() {
                         <button
                             type="button"
                             onClick={handleSubmit}
-                            disabled={submitting}
+                            disabled={submitting || !date || series.loading || series.error}
                             className="flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-[#00E599] hover:bg-[#00c985] text-[#0B1118] rounded-xl font-black text-xs uppercase tracking-wider shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                         >
                             <Save size={14} />
@@ -515,6 +572,7 @@ function InvoiceEntry() {
 
             {/* Main Form Body */}
             <div className="max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
+                <InvoiceSeries model={series} disabled={submitting}/>
                 {/* ========================================================================= */}
                 {/* 2. CUSTOMER / PARTY SECTION CARD                                          */}
                 {/* ========================================================================= */}
@@ -534,13 +592,20 @@ function InvoiceEntry() {
                         options={partyLedgers.map(l => ({
                             id: l.id,
                             label: l.name,
-                            subLabel: l.closing_balance > 0 ? `Bal: ₹${l.closing_balance}` : (l.parent ? `(${l.parent})` : undefined)
+                            subLabel: l.dependency ? (l.pendingStatus==='failed'?'Sync failed · Check party':'Pending sync') : l.closing_balance > 0 ? `Bal: ₹${l.closing_balance}` : (l.parent ? `(${l.parent})` : undefined)
                         }))}
                         value={selectedCustomerId}
-                        onChange={setSelectedCustomerId}
+                        onChange={id=>chooseParty(ledgers.find(l=>l.id===id))}
+                        onCreate={name=>setCreating({kind:'party',name})}
                         placeholder={loading ? "Loading customers..." : "Search Customer / Party..."}
                         type="customer"
                     />
+
+                    <button type="button" className="text-sm font-bold text-[#00E599] py-2"
+                        onClick={()=>setCreating({kind:'party',name:''})}>+ Create new party</button>
+                    {selectedCustomer && <InvoiceAddresses {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>}
+                    {dependencyIds(selectedCustomer,items,stockItems).length>0 &&
+                        <p className="text-sm text-amber-300">Pending sync · This invoice will wait for the new party and items. Check failed syncs before retrying.</p>}
 
                     {/* Previous Balance Add-on toggle if balance > 0 */}
                     {previousBalance > 0 && (
@@ -575,7 +640,7 @@ function InvoiceEntry() {
                         <input
                             type="date"
                             value={date}
-                            onChange={e => setDate(e.target.value)}
+                            onChange={e => {series.reset();setDate(e.target.value);}}
                             className="w-full bg-[#16202C] border border-[#22334C] rounded-xl py-2 px-3 text-xs sm:text-sm font-bold text-white outline-none focus:border-[#00E599] transition-colors"
                         />
                     </div>
@@ -782,7 +847,7 @@ function InvoiceEntry() {
                         <button
                             type="button"
                             onClick={handleSubmit}
-                            disabled={submitting}
+                            disabled={submitting || !date || series.loading || series.error}
                             className="bg-[#00E599] hover:bg-[#00c985] text-[#0B1118] px-5 sm:px-8 py-2.5 sm:py-3 rounded-xl font-black text-xs uppercase tracking-wider shadow-lg shadow-[#00E599]/20 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                             <Save size={16} />
@@ -833,14 +898,17 @@ function InvoiceEntry() {
                                         options={stockItems.map(s => ({
                                             id: s.id,
                                             label: s.name,
-                                            subLabel: `Stock: ${s.current_stock || 0} ${s.unit || ''}`
+                                            subLabel: s.dependency ? (s.pendingStatus==='failed'?'Sync failed · Check item':'Pending sync') : `Stock: ${s.current_stock || 0} ${s.unit || ''}`
                                         }))}
                                         value={items[activeItemIndex].productId}
                                         onChange={(val) => handleUpdateItem(activeItemIndex, 'productId', val)}
+                                        onCreate={name=>setCreating({kind:'item',name})}
                                         placeholder="Search stock product..."
                                         type="product"
-                                        autoFocus
+                                        autoFocus={!items[activeItemIndex].productId}
                                     />
+                                    <button type="button" className="py-3 text-sm font-bold text-[#00E599]"
+                                        onClick={()=>setCreating({kind:'item',name:''})}>+ Create new stock item</button>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-3">
@@ -1052,8 +1120,15 @@ function InvoiceEntry() {
                         </div>
 
                         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 max-w-3xl mx-auto w-full">
+                            {selectedCustomer && <div className="grid gap-4 sm:grid-cols-2 p-4 text-sm bg-[#121B24] rounded-xl">
+                                {[bill,same?bill:ship].map((v,i)=><div key={i} className="whitespace-pre-line break-words">
+                                    <strong>{i?'Ship To':'Bill To'}</strong>
+                                    <p>{[v.name,v.address,[v.state,v.pincode,v.country].filter(Boolean).join(', '),v.gstin].filter(Boolean).join('\n')}</p>
+                                </div>)}
+                            </div>}
                             <div className="flex justify-between items-start bg-[#121B24] border border-[#1E2B38] p-4 rounded-2xl">
                                 <div>
+                                    <p className="text-xs text-[#00E599] mb-2">{series.selected?.kind} · {invoiceNumber || 'Select a series'}</p>
                                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Customer / Party</p>
                                     <p className="text-lg font-black text-white">
                                         {ledgers.find(l => l.id === selectedCustomerId)?.name || (paymentMode === 'CASH' ? 'Cash Customer' : 'Select Customer')}

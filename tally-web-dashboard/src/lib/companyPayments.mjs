@@ -1,3 +1,4 @@
+import {sellerAddress} from './invoiceEntry.mjs';
 import {validUpi} from './invoiceUpi.mjs';
 
 const clean = value => String(value ?? '').trim();
@@ -33,7 +34,7 @@ export function paymentUri(profile,amount,note) {
 
 export function paymentCompany(company,profile) {
     const p=profile || companyProfile(null,null);
-    return {...company,...p,upi_id:usableUpi(p.upi_id) ? p.upi_id : '',
+    return {...company,...p,address:sellerAddress(company?.state,company?.address),upi_id:usableUpi(p.upi_id) ? p.upi_id : '',
         bank_account:p.account_number,bank_account_no:p.account_number,bank_ifsc:p.ifsc_code,
         bank_details:'',payment_profile:true};
 }

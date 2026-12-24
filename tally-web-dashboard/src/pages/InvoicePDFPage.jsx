@@ -1,3 +1,4 @@
+import {sellerAddress} from '../lib/invoiceEntry.mjs';
 import {shareVoucherPdf} from '../lib/shareVoucherPdf.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import {useCompanyPayments} from '../hooks/useCompanyPayments';
@@ -343,11 +344,13 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     }
                     : baseCompanyInfo;
 
+                resolvedCompanyInfo = {...resolvedCompanyInfo,
+                    address: sellerAddress(resolvedCompanyInfo?.state, resolvedCompanyInfo?.address, baseCompanyInfo?.address, cLedger?.address)
+                };
                 if (cLedger) {
                     resolvedCompanyInfo = {
                         ...resolvedCompanyInfo,
                         gstin: resolvedCompanyInfo?.gstin || cLedger.gstin,
-                        address: resolvedCompanyInfo?.address || cLedger.address,
                         email: resolvedCompanyInfo?.email || cLedger.email,
                         phone: resolvedCompanyInfo?.phone || cLedger.phone,
                         state: resolvedCompanyInfo?.state || cLedger.state

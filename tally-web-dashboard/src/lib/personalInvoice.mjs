@@ -33,13 +33,9 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
 
     // --- HEADER ---
     // Header Box
-    const headerH = 30; // Compact height
-
-    doc.rect(margin, y, pageWidth - 2 * margin, headerH);
 
     // Vertical Divider
     const midX = margin + (pageWidth - 2 * margin) * 0.55; // 55% Left, 45% Right for better balance
-    doc.line(midX, y, midX, y + headerH);
 
     // LEFT: Header info — sale = apna company, purchase = supplier (party) upar
     const vTypePdf = invoice?.voucher_type?.toLowerCase() || '';
@@ -85,7 +81,13 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
     if (hfSrc.address) {
         const addrLines = doc.splitTextToSize(hfSrc.address, maxLeftW);
         doc.text(addrLines, leftX, leftY);
+        leftY += addrLines.length * 4;
+
     }
+
+    const headerH = Math.max(30, leftY - y + 1);
+    doc.rect(margin, y, pageWidth - 2 * margin, headerH);
+    doc.line(midX, y, midX, y + headerH);
 
     // RIGHT: Invoice Title & Details
     let rightY = y + 6;
@@ -96,7 +98,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
         : vTypePdf.includes('journal') ? 'JOURNAL VOUCHER'
         : vTypePdf.includes('credit note') ? 'CREDIT NOTE'
         : vTypePdf.includes('debit note') ? 'DEBIT NOTE'
-        : (isPurchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE');
+        : vTypePdf === 'retail invoice' ? 'RETAIL INVOICE' : (isPurchase ? 'PURCHASE VOUCHER' : 'TAX INVOICE');
     const pdfBadges = [
         extPdf.isCancelled && 'CANCELLED',
         extPdf.isOptional && 'OPTIONAL',
@@ -158,7 +160,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
 
     // --- SECOND INFO BAND: sale = Buyer (+ optional Consignee side-by-side), purchase = apna firm details ---
     doc.setFontSize(9);
-    const bandName = isPurchase ? (show('company') ? companyInfo.name || 'Purchaser' : '') : (invoice.party_ledger_name || invoice.party_name || extPdf.partyMailingName || 'Cash');
+    const bandName = isPurchase ? (show('company') ? companyInfo.name || 'Purchaser' : '') : (extPdf.partyMailingName || invoice.party_ledger_name || invoice.party_name || 'Cash');
     const bandGstin = isPurchase ? companyInfo?.gstin : extPdf.partyGstin;
     const bandState = isPurchase ? companyInfo?.state : [extPdf.partyState, extPdf.partyPincode].filter(Boolean).join(' - ');
     const bandPhone = isPurchase ? companyInfo.phone || companyInfo.phone_number : invoice.party_phone;

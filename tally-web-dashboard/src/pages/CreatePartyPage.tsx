@@ -40,13 +40,15 @@ const GST_REG_TYPES = [
     'Special Economic Zone',
 ];
 
-export default function CreatePartyPage() {
+export default function CreatePartyPage({initialName='',onBack,onQueued,existing=[]}:{
+    initialName?:string; onBack?:()=>void; onQueued?:(row:any)=>void; existing?:string[];
+} = {}) {
     const { selectedCompany, can } = useAuth() as any;
     const canCreate = typeof can === 'function' ? (can('Ledgers:Create') || can('Vouchers:Create')) : true;
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
-    const [name, setName] = useState('');
+    const [name, setName] = useState(initialName);
     const [alias, setAlias] = useState('');
     const [parentGroup, setParentGroup] = useState('Sundry Debtors');
     const [mailingName, setMailingName] = useState('');
@@ -140,7 +142,7 @@ export default function CreatePartyPage() {
             toast.error('Enter a party / ledger name');
             return;
         }
-        if (existingLedgerNames.has(trimmedName.toLowerCase())) {
+        if (existing.some(n=>n.trim().toLowerCase()===trimmedName.toLowerCase()) || existingLedgerNames.has(trimmedName.toLowerCase())) {
             toast.error(`Party "${trimmedName}" already exists in this company`);
             return;
         }
@@ -194,12 +196,13 @@ export default function CreatePartyPage() {
             if (bankFavouring.trim()) payload.bank_favouring = bankFavouring.trim();
             if (notes.trim()) payload.notes = notes.trim();
 
-            const { error } = await pendingTransactionApi.createParty(selectedCompany.id, payload);
+            const { data:queuedRow, error } = await pendingTransactionApi.createParty(selectedCompany.id, payload);
             if (error) throw error;
 
             await queryClient.invalidateQueries(['ledgers']);
             toast.success('Party queued for Tally sync.');
-            navigate('/ledgers');
+            if (onQueued) onQueued(queuedRow);
+            else navigate('/ledgers');
         } catch (err: any) {
             toast.error(err?.message || 'Failed to queue party creation');
         } finally {
@@ -215,7 +218,7 @@ export default function CreatePartyPage() {
                     <div className="flex items-center gap-3">
                         <button
                             type="button"
-                            onClick={() => navigate(-1)}
+                            disabled={saving} onClick={onBack || (() => navigate(-1))}
                             aria-label="Back"
                             className="p-2 rounded-xl bg-[var(--surface-variant)] text-[var(--on-surface)] border border-[var(--border)] cursor-pointer"
                         >
@@ -608,7 +611,7 @@ export default function CreatePartyPage() {
                 <div className="max-w-4xl mx-auto flex items-center gap-3">
                     <button
                         type="button"
-                        onClick={() => navigate(-1)}
+                        disabled={saving} onClick={onBack || (() => navigate(-1))}
                         className="flex-1 h-12 bg-[var(--surface-variant)] text-[var(--on-surface)] rounded-2xl border border-[var(--border)] font-bold uppercase tracking-wider text-xs cursor-pointer"
                     >
                         Cancel
@@ -620,7 +623,7 @@ export default function CreatePartyPage() {
                         className="flex-[2] h-12 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-2xl shadow-lg font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                         {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                        <span>{saving ? 'Saving...' : 'Create Party in Tally'}</span>
+                        <span>{saving ? 'Saving...' : onQueued ? 'Save & use in invoice' : 'Create Party in Tally'}</span>
                     </button>
                 </div>
             </div>
