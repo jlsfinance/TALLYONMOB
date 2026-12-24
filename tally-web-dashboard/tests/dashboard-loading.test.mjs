@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
@@ -30,7 +31,7 @@ const bundle = await build({
         `}));
     }}],
 });
-const sandbox={module:{exports:{}},require:createRequire(import.meta.url)};
+const sandbox={window:{matchMedia:()=>({matches:false})},module:{exports:{}},require:createRequire(import.meta.url)};
 vm.runInNewContext(bundle.outputFiles[0].text,sandbox);
 function render(state,dark=false) {
     sandbox.state=state;
@@ -42,7 +43,7 @@ for (const dark of [false,true]) {
     test('dashboard retains mobile and desktop controls and hides unknown figures in '+(dark?'dark':'light')+' mode',()=>{
         const html=render({isLoading:true},dark);
         assert.doesNotMatch(html,/g-home-skeleton|g-home-skel-block|₹0|No transactions|No overdue debtors|Stock levels are healthy/);
-        assert.ok(html.includes('Download Connector') && html.includes('https://tallyonmob.com/api/connector-download'));
+        assert.ok(html.includes('/create-invoice') || html.includes('New invoice'));
         const [mobile,desktop]=html.split('dashboard-desktop-controls');
         assert.ok(mobile.includes('Quick actions') && mobile.includes('Recent activity'));
         assert.match(mobile,/Total sales[\s\S]*?g-home-tile-value--hero"><span aria-hidden="true" class="dashboard-value-placeholder"/);
@@ -65,4 +66,12 @@ test('failed first read offers retry instead of infinite shimmer',()=>{
     const html=render({isError:true});
     assert.match(html,/Retry/);
     assert.doesNotMatch(html,/dashboard-value-placeholder/);
+});
+
+test('the sidebar offers the Windows connector from the app download endpoint',()=>{
+    const layout=readFileSync('src/components/layout/AppLayout.tsx','utf8');
+    const config=readFileSync('src/config/appInfo.ts','utf8');
+    assert.match(layout,/<a href=\{APP_INFO.pcDownloadUrl\}[^>]*aria-label="Download PC App"/);
+    assert.match(layout,/<SidebarAccountActions[\s/>]/);
+    assert.ok(config.includes("pcDownloadUrl: siteUrl + '/api/connector-download'"));
 });

@@ -45,9 +45,22 @@ public class VoucherPushXmlBuilderTests
         return ctx;
     }
 
+    [Fact]
+    public void SelectedSalesAccountNeverFallsBackToAnotherLedger()
+    {
+        var ctx = CreateContext();
+        ctx.Ledgers.Add(new Ledger { Name = "Export Sales", ParentGroup = "Exports" });
+        Assert.Equal("Export Sales", VoucherPushXmlBuilder.SelectedSalesLedger(ctx, " export sales "));
+        Assert.Null(VoucherPushXmlBuilder.SelectedSalesLedger(ctx, "Deleted Sales"));
+        Assert.Null(VoucherPushXmlBuilder.SelectedSalesLedger(ctx, null));
+        Assert.Null(VoucherPushXmlBuilder.SelectedSalesLedger(new VoucherPushContext(), "Sales"));
+    }
+
     [Theory]
     [InlineData("TAX INVOICE", "GST/2026-27/0141", false)]
     [InlineData("RETAIL INVOICE", "RTL/26-27/00382", false)]
+    [InlineData("B2B", "B2B/0100", true)]
+    [InlineData("B2C", "POS-022", false)]
     [InlineData("Sales & Services", "S-001", true)]
     public void SelectedInvoiceSeriesSurvivesSalesPush(string kind, string number, bool automatic)
     {

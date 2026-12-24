@@ -631,7 +631,13 @@ namespace TallySyncApp.Services
                     case "SALE":
                     case "SALES INVOICE":
                     {
-                        var salesLedger = FindLedger(ctx, voucherData["sales_ledger"]?.ToString(), "Sales Accounts");
+                        var selected = voucherData["sales_ledger"]?.ToString();
+                        var seriesInvoice = !isVoucherEdit && voucherData.Value<string>("syncora_series") == "1";
+                        var salesLedger = seriesInvoice
+                            ? VoucherPushXmlBuilder.SelectedSalesLedger(ctx, selected)
+                            : FindLedger(ctx, selected, "Sales Accounts");
+                        if (seriesInvoice && salesLedger == null)
+                            return ("", "Selected Sales Ledger unavailable in Tally. Sync ledgers and check the selected account before retrying.");
                         if (salesLedger == null)
                             return ("", "Tally me 'Sales Accounts' group me koi ledger nahi mila. Pehle Tally me sales ledger banao.");
                         var party = await EnsurePartyLedgerAsync(companyName, ctx, partyName, "Sundry Debtors");

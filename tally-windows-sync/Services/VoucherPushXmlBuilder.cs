@@ -106,6 +106,14 @@ internal static class VoucherPushXmlBuilder
                    string.Equals(l.Name?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))?.Name ?? trimmed;
     }
 
+    // A selected posting account must never be substituted with a group default.
+    public static string? SelectedSalesLedger(VoucherPushContext ctx, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        return ctx.Ledgers.FirstOrDefault(l =>
+            string.Equals(l.Name?.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase))?.Name;
+    }
+
     public static string? FindLedger(VoucherPushContext ctx, string? preferred, string? group,
         string[]? mustContain = null, string[]? mustNotContain = null)
     {

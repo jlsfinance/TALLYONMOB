@@ -150,11 +150,11 @@ namespace TallySyncApp.Services
                     continue;
                 }
 
-                var parentDir = Path.GetDirectoryName(cleaned);
-                if (string.IsNullOrWhiteSpace(parentDir)) continue;
-
-                var normalizedDir = CompanyDataPathPolicy.NormalizeDataPath(parentDir);
-                var folderName = Path.GetFileName(normalizedDir);
+                // Handle paths are always Windows paths, even on a non-Windows test host.
+                var separator = cleaned.LastIndexOf('\\');
+                if (separator <= 0) continue;
+                var normalizedDir = CompanyDataPathPolicy.NormalizeDataPath(cleaned[..separator]);
+                var folderName = normalizedDir[(normalizedDir.LastIndexOf('\\') + 1)..];
                 if (!IsCompanyNumberSegment(folderName)) continue;
 
                 folderName = CompanyDataPathPolicy.CompanyNumberKey(folderName);
