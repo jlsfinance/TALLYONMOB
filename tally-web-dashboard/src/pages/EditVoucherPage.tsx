@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase, pendingTransactionApi } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-    ArrowLeft, Save, Download, Share2, Plus, X, Calendar, Clock,
+    ArrowLeft, Save, Download, Share2, Plus, X, Clock,
     User, FileText, IndianRupee, Package, RefreshCw,
     AlertCircle, ChevronDown, ChevronRight
 } from 'lucide-react';
@@ -716,7 +716,7 @@ export default function EditVoucherPage() {
     </>);
 
     return (
-        <div className="min-h-screen bg-[var(--background)] pb-32">
+        <div className="voucher-editor min-h-screen bg-[var(--background)] pb-32">
             {sharing && canShare && <QueuedVoucherShare autoDownload={sharing === 'download'} savedOnly status={shareStatus}
                 company={selectedCompany.name || selectedCompany.company_name}
                 voucher={savedShareData(saved, voucher.transaction_type)}
@@ -802,9 +802,9 @@ export default function EditVoucherPage() {
                 </div>
 
                 {/* Basic Info */}
-                <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
-                    <span className={LABEL_CLS}>
-                        <FileText size={12} className="inline mr-1" /> Basic Details
+                <div className="voucher-basic min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5">
+                    <span className="mb-4 flex items-center gap-1.5 border-b border-[var(--border)] pb-3 text-sm font-semibold text-[var(--on-surface)]">
+                        <FileText size={16} className="inline mr-1" /> Basic Details
                     </span>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {!needsLedgerEntries && (
@@ -849,16 +849,8 @@ export default function EditVoucherPage() {
 
                         <div>
                             <label className={LABEL_CLS}>Date</label>
-                            <div className="relative">
-                                <Calendar size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" />
-                                <input
-                                    type="date"
-                                    aria-label="Date"
-                                    value={voucherDate}
-                                    onChange={e => setVoucherDate(e.target.value)}
-                                    className={`${INPUT_CLS} pl-10`}
-                                />
-                            </div>
+                            <input type="date" aria-label="Date" value={voucherDate}
+                                onChange={e => setVoucherDate(e.target.value)} className={INPUT_CLS} />
                         </div>
 
                         <div>
@@ -912,8 +904,8 @@ export default function EditVoucherPage() {
                             </div>
                         )}
 
-                        <div className="md:col-span-2 flex flex-wrap gap-5 pt-1">
-                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                        <div className="md:col-span-2 grid grid-cols-1 min-[370px]:grid-cols-2 gap-2">
+                            <label className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input
                                     type="checkbox"
                                     checked={Boolean(extended.is_optional)}
@@ -921,7 +913,7 @@ export default function EditVoucherPage() {
                                 />
                                 Optional Voucher
                             </label>
-                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                            <label className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input
                                     type="checkbox"
                                     checked={Boolean(extended.is_post_dated)}
@@ -1361,8 +1353,8 @@ export default function EditVoucherPage() {
             </div>
 
             {/* Bottom Save Bar */}
-            <div className="sticky bottom-0 z-40 mt-6 p-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
-                <div className="max-w-4xl mx-auto flex items-center gap-3">
+            <div className="md:sticky bottom-0 z-40 mt-6 px-2 py-4 sm:px-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
+                <div className="max-w-4xl mx-auto flex items-center gap-1.5 sm:gap-3">
                     <button
                         type="button"
                         onClick={() => navigate(-1)}

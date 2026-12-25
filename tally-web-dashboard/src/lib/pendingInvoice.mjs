@@ -24,11 +24,17 @@ export function pendingInvoice({invoice:v,items,statusLabel}, c, hidden=[]) {
     const state = (key,name,gstin) => label(key,'State Name',name && name+(gstin ? ', Code : '+gstin.slice(0,2) : ''));
     const buyer = v.party_mailing_name || v.party_ledger_name;
     const seller = field('company',c.name);
-    const columns = [12,18,95,114,126,145,163,171,198];
+    const columns = [12,19,79,98,110,129,147,156,172,198];
+    function discount(item) {
+        const percent=Number(item.discount_percent || 0);
+        if (item.discount_type!=='AMOUNT' && percent) return percent+'%';
+        const amount=Number(item.discount_amount ?? (item.discount_type==='AMOUNT' ? item.discount_value : 0));
+        return amount ? money(amount) : '-';
+    }
     const rows = items.map((r,i)=>[
         field('sno',i+1),field('name',r.stock_item_name),field('hsn',r.hsn_code),
         field('gst',r.gst_rate+' %'),field('qty',r.quantity+' '+field('unit',r.unit||'')),
-        field('rate',money(r.rate)),field('unit',r.unit),field('amount',money(r.amount))
+        field('rate',money(r.rate)),field('unit',r.unit),field('discount',discount(r)),field('amount',money(r.amount))
     ]);
     const taxes = [['CGST',v.cgst_amount],['SGST',v.sgst_amount],['IGST',v.igst_amount],['Cess',v.cess_amount]]
         .filter(([name,n])=>Number(n) && show(name==='Cess'?'cessTotal':name.toLowerCase()));
@@ -107,7 +113,7 @@ export function pendingInvoice({invoice:v,items,statusLabel}, c, hidden=[]) {
         line(112);
         line(120);
         columns.slice(1,-1).forEach(x=>vertical(x,112,end));
-        ['Sl. No.','Description of Goods','HSN/SAC','GST Rate','Quantity','Rate','per','Amount'].forEach((s,i)=>
+        ['Sl. No.','Description of Goods','HSN/SAC','GST Rate','Quantity','Rate','per','Discount','Amount'].forEach((s,i)=>
             cell(columns[i],117,columns[i+1]-columns[i],s,false,'center',8));
     }
 
@@ -124,23 +130,23 @@ export function pendingInvoice({invoice:v,items,statusLabel}, c, hidden=[]) {
     header();
     for(const row of rows) {
         nextRow();
-        row.forEach((s,i)=>cell(columns[i],y,columns[i+1]-columns[i],s,[1,4,7].includes(i),i===1?'left':'right'));
+        row.forEach((s,i)=>cell(columns[i],y,columns[i+1]-columns[i],s,[1,4,8].includes(i),i===1?'left':'right'));
         y+=5;
     }
     nextRow();
     line(y-4,172);
-    cell(171,y,27,field('taxable',money(v.taxable_amount)),false,'right');
+    cell(172,y,26,field('taxable',money(v.taxable_amount)),false,'right');
     y+=6;
     for(const [name,n] of charges) {
         nextRow();
-        cell(18,y,77,name,true,'right');
-        cell(171,y,27,money(n),true,'right');
+        cell(19,y,60,name,true,'right');
+        cell(172,y,26,money(n),true,'right');
         y+=5;
     }
     line(end-6);
-    cell(18,end-1.5,77,'Total',true,'right');
-    cell(126,end-1.5,19,field('qty',totalQty),true,'right');
-    cell(171,end-1.5,27,field('total','Rs. '+money(v.net_amount)),true,'right',10);
+    cell(19,end-1.5,60,'Total',true,'right');
+    cell(110,end-1.5,19,field('qty',totalQty),true,'right');
+    cell(172,end-1.5,26,field('total','Rs. '+money(v.net_amount)),true,'right',10);
     doc.rect(12,end,186,283-end);
     if(show('words') && show('total')) {
         cell(12,end+3.5,186,'Amount Chargeable (in words)',false,'left',8);

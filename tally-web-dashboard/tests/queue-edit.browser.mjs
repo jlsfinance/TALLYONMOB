@@ -31,9 +31,21 @@ try {
  page.setDefaultTimeout(4000);
  page.on('pageerror',console.error);
  await page.route('**/*',route=>route.abort());
- await page.setContent('<main></main>');
+ await page.setContent('<main class="dark"></main>');
  await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
  await page.locator('#line-items').waitFor();
+ if(process.env.EDITOR_CSS) {
+    await page.addStyleTag({path:process.env.EDITOR_CSS});
+    for(const width of [320,375,390,430]) {
+        await page.setViewportSize({width,height:812});
+        const boxes=await page.locator('.voucher-basic input:not([type=checkbox])').evaluateAll(inputs=>inputs.map(el=>{
+            const {left,right,height}=el.getBoundingClientRect();
+            return [left,right,height];
+        }));
+        assert.ok(boxes.length>=5 && boxes.every(([l,r,h])=>l===boxes[0][0] && r===boxes[0][1] && r<width && h===46),JSON.stringify(boxes));
+        if(width===375 && process.env.EDITOR_PREVIEW) await page.locator('.voucher-basic').screenshot({path:process.env.EDITOR_PREVIEW});
+    }
+ }
  assert.match(await page.locator('#line-items').innerText(),/35400/);
  const inputs=page.locator('#line-items input');
  const values=await inputs.evaluateAll(els=>els.map(e=>e.value));

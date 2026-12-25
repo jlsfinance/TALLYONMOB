@@ -89,3 +89,12 @@ test('pending sale prints rate and amount columns for local and interstate tax',
             ...(inter?['IGST','5%','18%']:['SGST/UTGST','2.5%','9%'])]) assert.ok(text.includes(key),key);
     }
 });
+
+test('pending invoice separates item percentages, fixed discounts and bill discount',async()=>{
+    const items=[{...line,discount_type:'PERCENTAGE',discount_value:10,taxable_amount:90},
+        {...line,discount_type:'AMOUNT',discount_amount:12.5,taxable_amount:87.5}];
+    const v={...base,voucher_type:'Sales',syncora_series:'1',items,discount_amount:3,grand_total:174.5};
+    const {doc}=await buildQueuedPdf(v,{name:'Demo'},status,{invoice:prefs});
+    const text=doc.internal.pages.flat().join(' ');
+    for(const value of ['Discount','10%','12.50','-3.00','174.50']) assert.ok(text.includes(value),value);
+});
