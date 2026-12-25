@@ -122,9 +122,17 @@ function hydrateLineItem(item, defaultGstRate = 0) {
     };
 }
 
+// queue_series_invoice reserves a custom Tally name but routes creates through Sales.
+export function seriesSaleName(row) {
+    const data = row?.voucher_data;
+    if (data?.syncora_series !== '1' || data.is_modification || data.original_voucher_id ||
+        row.transaction_type === 'VOUCHER_EDIT') return '';
+    return data.voucher_type_name || data.voucher_type || 'Sales';
+}
+
 export function hydratePendingVoucher(pData) {
     const vd = pData?.voucher_data || {};
-    const voucherType = vd.voucher_type_name || vd.voucher_type || pData?.transaction_type || 'Sales';
+    const voucherType = seriesSaleName(pData) ? 'Sales' : vd.voucher_type_name || vd.voucher_type || pData?.transaction_type || 'Sales';
     const rawItems = [vd.inventory_entries, vd.stock_entries, vd.items, vd.sales_items]
         .find(arr => Array.isArray(arr) && arr.length > 0) || [];
 

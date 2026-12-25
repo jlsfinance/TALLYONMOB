@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { effectiveGstRate } from '../src/lib/effectiveGst.mjs';
 import { resolvePartyStateKey, resolvePartyStateName, stateNameFromGstin } from '../src/lib/invoiceMasterFields.mjs';
-import { hydratePendingVoucher, hydrateSyncedVoucher, resolveSavedItemGstRate } from '../src/lib/voucherEditHydration.mjs';
+import { seriesSaleName, hydratePendingVoucher, hydrateSyncedVoucher, resolveSavedItemGstRate } from '../src/lib/voucherEditHydration.mjs';
 import { calculateVoucherEdit } from '../src/lib/voucherEditTotals.mjs';
 
 test('pending 2-item voucher created by CreateVoucherPage hydrates both items with % and ₹ discounts', () => {
@@ -158,4 +158,17 @@ test('synced Receipt hydrates cashBankLedger and GST state key detects Rajasthan
   assert.equal(resolvePartyStateKey({ state: 'Rajasthan' }), 'rajasthan');
   assert.equal(resolvePartyStateKey({ gstin: '24AABCU9603R1ZM' }), 'gujarat');
   assert.equal(resolvePartyStateName({ address: 'Ring Road, Surat, Gujarat' }), 'Gujarat');
+});
+
+test('custom series invoices keep Tally name and Sales item calculations through pending edits',()=>{
+    for(const transaction_type of ['Sales','RETAIL INVOICE']) {
+        const row={transaction_type,voucher_data:{syncora_series:'1',voucher_type_name:'RETAIL INVOICE',
+            inventory_entries:[],items:[{stock_item_name:'Goods',quantity:'100',rate:'300',gst_rate:18,
+                taxable_amount:30000,amount:35400}],cgst_amount:2700,sgst_amount:2700}};
+        const form=hydratePendingVoucher(row);
+        assert.equal(form.voucherType,'Sales');
+        assert.equal(seriesSaleName(row),'RETAIL INVOICE');
+        assert.equal(calculateVoucherEdit(form.items,form).grand_total,35400);
+        assert.equal(seriesSaleName({...row,transaction_type:'VOUCHER_EDIT'}),'');
+    }
 });

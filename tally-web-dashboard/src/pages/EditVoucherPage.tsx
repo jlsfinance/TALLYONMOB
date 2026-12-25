@@ -14,7 +14,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { effectiveGstRate } from '@/lib/effectiveGst.mjs';
 import { resolvePartyStateKey, resolvePartyStateName, stateNameFromGstin } from '@/lib/invoiceMasterFields.mjs';
-import { hydratePendingVoucher, hydrateSyncedVoucher } from '@/lib/voucherEditHydration.mjs';
+import { seriesSaleName, hydratePendingVoucher, hydrateSyncedVoucher } from '@/lib/voucherEditHydration.mjs';
 import { isPendingWebSale } from '@/lib/pendingSale.mjs';
 import QueuedVoucherShare, { type QueuedVoucher } from '@/components/vouchers/QueuedVoucherShare';
 import { calculateVoucherEdit, roundMoney } from '@/lib/voucherEditTotals.mjs';
@@ -463,7 +463,8 @@ export default function EditVoucherPage() {
             .slice(0, 8);
     }, [partyName, ledgerSuggestions]);
 
-    const canChangeVoucherType = isPending && !voucher?.voucher_data?.is_modification
+    const seriesName = isPending ? seriesSaleName(voucher) : '';
+    const canChangeVoucherType = isPending && !seriesName && !voucher?.voucher_data?.is_modification
         && !voucher?.voucher_data?.original_voucher_id;
     const accountingDebit = roundMoney(accountingEntries.filter(e => e.is_debit).reduce((sum, e) => sum + Number(e.amount || 0), 0));
     const accountingCredit = roundMoney(accountingEntries.filter(e => !e.is_debit).reduce((sum, e) => sum + Number(e.amount || 0), 0));
@@ -557,7 +558,7 @@ export default function EditVoucherPage() {
             if (isPending) {
                 if (voucher.status !== 'pending') throw new Error('Only an unsynced pending request can be changed. Open the synced voucher to edit it.');
                 const voucherData = revisePendingVoucher(voucher.voucher_data || {}, {
-                    voucher_type_name: voucherType,
+                    voucher_type_name: seriesName || voucherType,
                     party_name: needsLedgerEntries ? '' : partyName,
                     voucher_date: voucherDate,
                     reference_number: referenceNumber.trim(),
@@ -566,6 +567,7 @@ export default function EditVoucherPage() {
                     ...amountFields,
                     ...extPayload,
                     inventory_entries: lineItems,
+                    ...(seriesName ? { items: lineItems } : {}),
                     ...(isItemVoucher ? { stock_entries: lineItems } : {})
                 }, user?.email);
 
@@ -756,7 +758,7 @@ export default function EditVoucherPage() {
 
                 {/* Voucher Type */}
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
-                    <label className={LABEL_CLS}>Voucher Type</label>
+                    <label className={LABEL_CLS}>Voucher Type{seriesName && ' · ' + seriesName}</label>
                     <div className="flex gap-2 flex-wrap">
                         {['Sales', 'Purchase', 'Receipt', 'Payment', 'Contra', 'Journal', 'Credit Note', 'Debit Note'].map(type => (
                             <button
@@ -1360,7 +1362,7 @@ function savedShareData(saved: any, type: string): QueuedVoucher {
     const ledgerOnly = ['Contra', 'Journal'].includes(data.voucherType);
     return {
         ...saved,
-        voucher_type: data.voucherType,
+        voucher_type: seriesSaleName({voucher_data:saved, transaction_type:type}) || data.voucherType,
         voucher_number: String(saved.voucher_number || saved.invoiceNumber || ''),
         voucher_date: data.voucherDate,
         party_name: ledgerOnly ? '' : data.partyName,
