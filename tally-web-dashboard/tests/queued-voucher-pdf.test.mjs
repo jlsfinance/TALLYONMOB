@@ -57,3 +57,35 @@ test('invoice discount, charges and failure state survive export',()=>{
     assert.equal(model.invoice.status,'failed');
     assert.deepEqual(model.invoice.adjustments.map(row=>row.amount),[15,2,-2]);
 });
+
+test('web series sales use the tax invoice only while pending',async()=>{
+    const sale={...base,voucher_type:'Retail GST',voucher_number:'GST-42',invoiceNumber:'GST-42',
+        sales_ledger:'Sales',voucher_number_series:'Default',source:'mobile',items:[line],
+        cgst_amount:2.5,sgst_amount:2.5,consignee_name:'Ship Party'};
+    const render=async(v,state=status)=>{
+        const {doc}=await buildQueuedPdf(v,{name:'Demo',bank_account_no:'SECRET'},state,
+            {invoice:{...prefs,hidden:['account']},voucher:prefs});
+        return doc.internal.pages.slice(1).map(p=>p.join(' '));
+    };
+    const [page]=await render(sale);
+    for(const value of ['Tax Invoice','Ship Party','Sample','GST-42','Pending queue','CGST','SGST','105.00'])
+        assert.ok(page.includes(value),value);
+    assert.doesNotMatch(page,/SECRET/);
+    const pages=await render({...sale,items:Array(40).fill(line)});
+    assert.equal(pages.length,3);
+    assert.equal(pages.join(' ').match(/Sample/g).length,40);
+    assert.ok(pages.every(p=>p.includes('Pending queue')));
+    for(const state of ['Saved in Tally','Synced to Tally','Tally sync failed','Tally sync in progress'])
+        assert.doesNotMatch((await render(sale,state)).join(' '),/City\/Port of Loading/);
+});
+
+test('pending sale prints rate and amount columns for local and interstate tax',async()=>{
+    for(const inter of [true,false]) {
+        const voucher={...base,voucher_type:'Sales',syncora_series:'1',grand_total:223,
+            items:[line,{...line,gst_rate:18}],...(inter?{igst_amount:23}:{cgst_amount:11.5,sgst_amount:11.5})};
+        const {doc}=await buildQueuedPdf(voucher,{name:'Demo'},status,{invoice:prefs});
+        const text=doc.internal.pages.flat().join(' ');
+        for(const key of ['Taxable Value','Total Tax Amount','Issuing Signatory','Designation','23.00',
+            ...(inter?['IGST','5%','18%']:['SGST/UTGST','2.5%','9%'])]) assert.ok(text.includes(key),key);
+    }
+});

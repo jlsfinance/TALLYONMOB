@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase, pendingTransactionApi } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-    ArrowLeft, Save, Share2, Plus, X, Calendar, Clock,
+    ArrowLeft, Save, Download, Share2, Plus, X, Calendar, Clock,
     User, FileText, IndianRupee, Package, RefreshCw,
     AlertCircle, ChevronDown, ChevronRight
 } from 'lucide-react';
@@ -15,6 +15,7 @@ import toast from 'react-hot-toast';
 import { effectiveGstRate } from '@/lib/effectiveGst.mjs';
 import { resolvePartyStateKey, resolvePartyStateName, stateNameFromGstin } from '@/lib/invoiceMasterFields.mjs';
 import { hydratePendingVoucher, hydrateSyncedVoucher } from '@/lib/voucherEditHydration.mjs';
+import { isPendingWebSale } from '@/lib/pendingSale.mjs';
 import QueuedVoucherShare, { type QueuedVoucher } from '@/components/vouchers/QueuedVoucherShare';
 import { calculateVoucherEdit, roundMoney } from '@/lib/voucherEditTotals.mjs';
 import { makeEditAudit, revisePendingVoucher } from '@/lib/voucherEditAudit.mjs';
@@ -88,7 +89,7 @@ export default function EditVoucherPage() {
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [sharing, setSharing] = useState(false);
+    const [sharing, setSharing] = useState<'share' | 'download' | null>(null);
     const [voucher, setVoucher] = useState<any>(null);
     const [isPending, setIsPending] = useState(false);
     const [originalSnapshot, setOriginalSnapshot] = useState<any>(null);
@@ -679,20 +680,25 @@ export default function EditVoucherPage() {
         synced: 'Synced to Tally',
     } as Record<string, string>)[voucher.status] || 'Saved on web';
     const canShare = saved && voucher.company_id === selectedCompany?.id;
-    const shareButton = (
+    const shareButton = (<>
         <button type="button" aria-label="Share saved voucher" title="Share saved voucher"
-            disabled={!canShare || saving} onClick={() => setSharing(true)}
+            disabled={!canShare || saving} onClick={() => setSharing('share')}
             className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] px-2 sm:px-4 text-sm font-bold text-[var(--on-surface)] disabled:opacity-40">
             <Share2 size={17} /><span className="hidden sm:inline">Share</span>
         </button>
-    );
+        {isPendingWebSale(saved, shareStatus) && <button type="button" title="Download PDF" aria-label="Download PDF"
+            disabled={!canShare || saving} onClick={() => setSharing('download')}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] disabled:opacity-40">
+            <Download size={17} />
+        </button>}
+    </>);
 
     return (
         <div className="min-h-screen bg-[var(--background)] pb-32">
-            {sharing && canShare && <QueuedVoucherShare savedOnly status={shareStatus}
+            {sharing && canShare && <QueuedVoucherShare autoDownload={sharing === 'download'} savedOnly status={shareStatus}
                 company={selectedCompany.name || selectedCompany.company_name}
                 voucher={savedShareData(saved, voucher.transaction_type)}
-                onDone={() => setSharing(false)} />}
+                onDone={() => setSharing(null)} />}
             {/* Header */}
             <header className="sticky top-0 z-50 bg-[var(--background)]/85 backdrop-blur-xl border-b border-[var(--border)] px-4 py-3.5">
                 <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">

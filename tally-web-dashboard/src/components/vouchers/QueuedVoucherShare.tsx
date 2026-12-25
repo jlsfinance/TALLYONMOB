@@ -6,7 +6,7 @@ import { shareVoucherPdf } from '../../lib/shareVoucherPdf.mjs';
 import { savePdf } from '../../lib/savePdf';
 import type { jsPDF } from 'jspdf';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Clock3, Copy, Share2 } from 'lucide-react';
+import { Check, Download, Clock3, Copy, Share2 } from 'lucide-react';
 
 export interface QueuedVoucher {
     voucher_type: string;
@@ -23,7 +23,7 @@ const money = (amount: number) => Number(amount).toLocaleString('en-IN', {
     style: 'currency', currency: 'INR', minimumFractionDigits: 2,
 });
 
-const pendingLabel = 'Pending queue · Awaiting Tally sync';
+import { pendingLabel, isPendingWebSale } from '../../lib/pendingSale.mjs';
 
 export function queuedSummary(company: string, voucher: QueuedVoucher, status = pendingLabel) {
     const number = voucher.voucher_number;
@@ -41,9 +41,9 @@ export function queuedSummary(company: string, voucher: QueuedVoucher, status = 
     ].filter(Boolean).join('\n');
 }
 
-export default function QueuedVoucherShare({ voucher, company, onDone, status = pendingLabel, savedOnly = false }: {
+export default function QueuedVoucherShare({ voucher, company, onDone, status = pendingLabel, autoDownload = false, savedOnly = false }: {
     voucher: QueuedVoucher; company: string; onDone: () => void;
-    status?: string; savedOnly?: boolean;
+    autoDownload?: boolean; status?: string; savedOnly?: boolean;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const [feedback, setFeedback] = useState('');
@@ -87,7 +87,20 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
 
     const retry = failed || defaults.isError;
     const ready = pdf?.key === key && !defaults.isFetching && !pay.loading;
-    async function share(copy = false) {
+    const sale = isPendingWebSale(voucher, status);
+    const started = useRef(false);
+    useEffect(() => {
+        if (autoDownload && sale && ready && pdf && !started.current) {
+            started.current = true;
+            setBusy(true);
+            savePdf(pdf.doc, pdf.filename).then(onDone).catch(() => {
+                setFeedback('Download failed. Please try again.');
+                setBusy(false);
+            });
+        }
+    }, [autoDownload, sale, ready, pdf, onDone]);
+
+    async function share(copy = false, download = false) {
         setFeedback('');
         setBusy(true);
         try {
@@ -95,7 +108,10 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
                 if (defaults.isError) await defaults.refetch();
                 setAttempt(n=>n+1);
             } else if (!copy && pdf && ready) {
-                if (!await shareVoucherPdf(pdf.doc,pdf.filename)) {
+                if (download) {
+                    await savePdf(pdf.doc,pdf.filename);
+                    setFeedback('PDF download started.');
+                } else if (!await shareVoucherPdf(pdf.doc,pdf.filename)) {
                     await savePdf(pdf.doc,pdf.filename);
                     setFeedback('PDF downloaded. Attach it in your chat.');
                 }
@@ -105,7 +121,7 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
             }
         } catch (error) {
             if ((error as Error).name !== 'AbortError') {
-                setFeedback(copy ? 'Select and copy the details above.' : 'Unable to share the PDF. Please try again.');
+                setFeedback(download ? 'Download failed. Please try again.' : copy ? 'Select and copy the details above.' : 'Unable to share the PDF. Please try again.');
             }
         } finally {
             setBusy(false);
@@ -134,6 +150,11 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
                     className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 font-semibold text-white disabled:opacity-60">
                     <Share2 size={18} /> {retry ? 'Retry PDF' : ready ? 'Share PDF' : 'Preparing PDF…'}
                 </button>
+                {sale && <button type="button" disabled={busy || !ready || retry} aria-label="Download PDF" title="Download PDF"
+                    onClick={() => share(false, true)}
+                    className="flex items-center justify-center gap-1 rounded-xl border border-slate-300 px-3 font-semibold disabled:opacity-50">
+                    <Download size={18} /><span className="hidden sm:inline">Download</span>
+                </button>}
                 <button type="button" disabled={busy} aria-label="Copy voucher" onClick={() => share(true)}
                     className="rounded-xl border border-slate-300 px-4"><Copy size={18} /></button>
             </div>

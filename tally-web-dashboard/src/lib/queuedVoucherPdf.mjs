@@ -1,3 +1,5 @@
+import {isPendingWebSale} from './pendingSale.mjs';
+import {pendingInvoice} from './pendingInvoice.mjs';
 import {buildVoucherPdf, pdfColumns} from './buildVoucherPdf.mjs';
 import {classifyVoucherDocument, getInvoiceTheme} from './invoiceThemes.mjs';
 import {gstDisabled, invoiceLineGst, invoiceGstSummary} from './invoiceLineGst.mjs';
@@ -44,7 +46,7 @@ export async function buildQueuedPdf(voucher, companyInfo, status, preferences, 
     const accounting = classifyVoucherDocument(invoice,items).isAccountingVoucher;
     const {style:template,hidden} = preferences[accounting ? 'voucher' : 'invoice'];
     const columnVisibility = pdfColumns(items,invoice,companyInfo,hidden);
-    const doc = await buildVoucherPdf({...model, companyInfo, columnVisibility, hidden, template,
+    const doc = isPendingWebSale(voucher,status) ? pendingInvoice(model, companyInfo, hidden) : await buildVoucherPdf({...model, companyInfo, columnVisibility, hidden, template,
         activeTemplate:getInvoiceTheme(template), generateQrDataUrl, renderStyledInvoicePDF,
         upiId:companyInfo.qr_enabled ? companyInfo.upi_id : '',
         hsnSummary:columnVisibility.hasGST ? invoiceGstSummary(items,invoice) : [],
