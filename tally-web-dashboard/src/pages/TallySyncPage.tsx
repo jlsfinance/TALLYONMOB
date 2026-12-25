@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import {canCorrectSale,invoiceItems,saleIssue} from '@/lib/saleChecks.mjs';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -21,7 +22,7 @@ function formatCurrency(amount: number) {
 }
 
 export default function TallySyncPage() {
-    const { selectedCompany } = useAuth() as any;
+    const { selectedCompany, can } = useAuth() as any;
     const navigate = useNavigate();
 
     // Tabs: 'tally-to-web' (Pull) vs 'web-to-tally' (Push)
@@ -398,6 +399,9 @@ export default function TallySyncPage() {
                             <div className="divide-y divide-[#1A2634]">
                                 {queue.map((t: any) => {
                                     const vd = t.voucher_data || {};
+                                    const editable = vd.syncora_series==='1' && (t.status==='pending' || canCorrectSale(t)) && can?.('Vouchers:Edit');
+                                    const lines = editable ? invoiceItems(vd) : [];
+                                    const issue = editable && saleIssue(vd);
                                     const isPhoneUpdate = t.transaction_type === 'LEDGER_PHONE_UPDATE';
                                     return (
                                         <div key={t.id} className="flex items-center gap-2.5 sm:gap-3 py-2.5 px-3 sm:px-4">
@@ -424,6 +428,15 @@ export default function TallySyncPage() {
                                                         : ' • Sending to Tally')}
                                                     {t.status === 'failed' && (t.error_message ? ` • ❌ ${t.error_message}` : ' • ❌ Failed')}
                                                 </p>
+                                                {editable && <>
+                                                    {lines.map((item:any,i:number)=><p className="text-xs text-slate-300 break-words" key={i}>
+                                                        {item.stock_item_name} · {item.quantity} {item.unit} × ₹{item.rate}
+                                                    </p>)}
+                                                    {issue && <p className="text-xs text-amber-300">{issue}</p>}
+                                                    <button className="min-h-11 text-xs font-bold text-emerald-300" onClick={()=>navigate('/edit-invoice/'+encodeURIComponent(t.id)+'#line-items')}>
+                                                        Edit items ({lines.length})
+                                                    </button>
+                                                </>}
                                             </div>
                                             <div className="flex items-center gap-2 shrink-0">
                                                 <p className="text-xs sm:text-sm font-black text-white whitespace-nowrap">
@@ -436,7 +449,7 @@ export default function TallySyncPage() {
                                                 }`}>
                                                     {t.status}
                                                 </span>
-                                                {t.status === 'failed' && (
+                                                {t.status === 'failed' && !canCorrectSale(t) && (
                                                     <button
                                                         onClick={() => retryTransaction(t)}
                                                         className="text-[10px] font-bold text-[#00E599] hover:underline"

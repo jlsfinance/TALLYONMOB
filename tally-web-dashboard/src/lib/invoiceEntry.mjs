@@ -91,7 +91,10 @@ export function contactError(bill,ship,same) {
 }
 
 // Both forms must reserve numbers under the same company lock, including custom Sales types.
+import {saleIssue} from './saleChecks.mjs';
 export async function queueSale(db,company,invoice,series) {
+    const issue=saleIssue(invoice);
+    if(issue) return issue;
     const {error}=await db.rpc('queue_series_invoice',{p_company:company,p_invoice:withInvoiceDocuments(invoice)});
     if(error?.code==='23503') return 'A pending party or item was removed. Refresh and select it again.';
     if(error?.code==='23505' || error?.code==='22023') {

@@ -420,7 +420,7 @@ function InvoiceEntry() {
             };
 
             const issue = await queueSale(supabase,selectedCompany.id,invoiceData,series);
-            if (issue) return toast.error(issue);
+            if (issue) return toast.error('Invoice not saved. '+issue, {duration: 9000});
             void queryClient.invalidateQueries(['invoice-series', selectedCompany.id]);
             void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
             setQueued(invoiceData);

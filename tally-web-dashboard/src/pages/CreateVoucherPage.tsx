@@ -532,7 +532,7 @@ function EntryForm({userId}:{userId?:string}) {
 
             if (isSale) {
                 const issue = await queueSale(supabase,selectedCompany.id,voucherData,series);
-                if (issue) return toast.error(issue);
+                if (issue) return toast.error('Invoice not saved. '+issue, {duration: 9000});
                 void queryClient.invalidateQueries(['invoice-series',selectedCompany.id]);
             } else {
                 const {error} = await pendingTransactionApi.create(selectedCompany.id,voucherType,voucherData);

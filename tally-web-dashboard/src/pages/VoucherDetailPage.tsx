@@ -12,6 +12,7 @@ import {
 import { extractVoucherExtendedDetails, extractItemMeta, formatShortDate } from '@/lib/tallyDetails.mjs';
 import { useQrDataUrl } from '@/lib/qrCodeDataUrl';
 import { Badge, Button } from '@/components/ui/GlassUI';
+import {invoiceItems} from '@/lib/saleChecks.mjs';
 import { pendingTransactionApi } from '@/lib/supabase';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -110,9 +111,7 @@ export default function VoucherDetailPage() {
                         buyer_name: vDataRaw.buyer_name ?? null,
                         consignee_name: vDataRaw.consignee_name ?? null,
                         tally_invoice_details: vDataRaw.tally_invoice_details || vDataRaw,
-                        inventory_entries: Array.isArray(vDataRaw.inventory_entries)
-                            ? vDataRaw.inventory_entries
-                            : (Array.isArray(vDataRaw.items) ? vDataRaw.items : []),
+                        inventory_entries: invoiceItems(vDataRaw),
                         ledger_entries: Array.isArray(vDataRaw.ledger_entries) ? vDataRaw.ledger_entries : [],
                         sync_status: pData.status === 'failed' ? 'Sync Failed' : 'Pending Sync',
                         created_at: pData.created_at
@@ -200,14 +199,8 @@ export default function VoucherDetailPage() {
             })();
 
             if (inventoryItems.length === 0) {
-                inventoryItems =
-                    parsedRawData.inventory_entries
-                    || parsedRawData.inventoryEntries
-                    || parsedRawData.items
-                    || parsedRawData.stock_entries
-                    || vData.inventory_entries
-                    || vData.items
-                    || [];
+                inventoryItems = invoiceItems(parsedRawData);
+                if (!inventoryItems.length) inventoryItems = invoiceItems(vData);
             }
             // Fallback to sales_items / purchase_items for older sync datasets.
             const loadItemsFromRelatedTable = async (parentTable: string, childTable: string, childForeignKey: string) => {

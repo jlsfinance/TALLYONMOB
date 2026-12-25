@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import { effectiveGstRate } from '@/lib/effectiveGst.mjs';
 import { resolvePartyStateKey, resolvePartyStateName, stateNameFromGstin } from '@/lib/invoiceMasterFields.mjs';
+import {canCorrectSale,saleIssue} from '@/lib/saleChecks.mjs';
 import { seriesSaleName, hydratePendingVoucher, hydrateSyncedVoucher } from '@/lib/voucherEditHydration.mjs';
 import { isPendingWebSale } from '@/lib/pendingSale.mjs';
 import QueuedVoucherShare, { type QueuedVoucher } from '@/components/vouchers/QueuedVoucherShare';
@@ -464,6 +465,13 @@ export default function EditVoucherPage() {
     }, [partyName, ledgerSuggestions]);
 
     const seriesName = isPending ? seriesSaleName(voucher) : '';
+    const savedIssue = seriesName ? saleIssue(voucher.voucher_data) : '';
+    const correction = canCorrectSale(voucher);
+    useEffect(() => {
+        if (!loading && seriesName && window.location.hash === '#line-items') {
+            document.getElementById('line-items')?.scrollIntoView({block:'start'});
+        }
+    }, [loading, seriesName]);
     const canChangeVoucherType = isPending && !seriesName && !voucher?.voucher_data?.is_modification
         && !voucher?.voucher_data?.original_voucher_id;
     const accountingDebit = roundMoney(accountingEntries.filter(e => e.is_debit).reduce((sum, e) => sum + Number(e.amount || 0), 0));
@@ -556,7 +564,7 @@ export default function EditVoucherPage() {
         setSaving(true);
         try {
             if (isPending) {
-                if (voucher.status !== 'pending') throw new Error('Only an unsynced pending request can be changed. Open the synced voucher to edit it.');
+                if (voucher.status !== 'pending' && !correction) throw new Error('Only an unsynced pending request can be changed. Open the synced voucher to edit it.');
                 const voucherData = revisePendingVoucher(voucher.voucher_data || {}, {
                     voucher_type_name: seriesName || voucherType,
                     party_name: needsLedgerEntries ? '' : partyName,
@@ -571,14 +579,26 @@ export default function EditVoucherPage() {
                     ...(isItemVoucher ? { stock_entries: lineItems } : {})
                 }, user?.email);
 
+                if (seriesName) {
+                    const issue = saleIssue(voucherData);
+                    if (issue) throw new Error(issue);
+                    if ((savedIssue || correction || voucher.transaction_type !== 'Sales') && !window.confirm(
+                        [savedIssue, correction ? 'The last push stopped before import. Saving will retry this invoice.' : '',
+                         'Save '+seriesName+' as a Sales invoice for ₹'+totalAmount.toFixed(2)+' and queue it for Tally?']
+                        .filter(Boolean).join('\n'))) {
+                        setSaving(false);
+                        return;
+                    }
+                }
                 const { error } = await supabase
                     .from('pending_transactions')
                     .update({
+                        ...(correction ? {status:'pending', error_message:null} : {}),
                         transaction_type: voucherData.is_modification ? 'VOUCHER_EDIT' : voucherType,
                         voucher_data: voucherData,
                         updated_at: new Date().toISOString()
                     })
-                    .eq('id', voucher.id).eq('company_id', selectedCompany.id).eq('status', 'pending').select('id').single();
+                    .eq('id', voucher.id).eq('company_id', selectedCompany.id).eq('status', voucher.status).select('id').single();
 
                 if (error) throw error;
                 void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
@@ -756,6 +776,9 @@ export default function EditVoucherPage() {
                     </div>
                 )}
 
+                {seriesName && <a href="#line-items" className="block rounded-xl border border-emerald-500 p-4 text-sm font-bold">
+                    Edit items ({items.length}) · {seriesName} · ₹{totalAmount.toFixed(2)} ↓
+                </a>}
                 {/* Voucher Type */}
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
                     <label className={LABEL_CLS}>Voucher Type{seriesName && ' · ' + seriesName}</label>
@@ -924,7 +947,13 @@ export default function EditVoucherPage() {
 
                 {/* Line Items */}
                 {isItemVoucher && (
-                    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+                    <div id="line-items" className="scroll-mt-24 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+                        {seriesName && (savedIssue || correction || voucher.transaction_type !== 'Sales') &&
+                            <div role="alert" className="rounded-xl border border-amber-500 p-3 text-sm">
+                                {savedIssue && <p>Saved bill: {savedIssue}</p>}
+                                {voucher.transaction_type !== 'Sales' && <p>Tally needs Sales for this invoice. Saving will keep the name {seriesName} and correct the push type.</p>}
+                                <p>Review items and GST before saving. Current total ₹{totalAmount.toFixed(2)}.</p>
+                            </div>}
                         <div className="flex items-center justify-between">
                             <span className={LABEL_CLS}>
                                 <Package size={12} className="inline mr-1" /> Line Items ({items.length})

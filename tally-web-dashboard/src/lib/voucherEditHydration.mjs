@@ -1,3 +1,4 @@
+import {invoiceItems} from './saleChecks.mjs';
 import { extractVoucherAdjustments } from './invoiceAdjustments.mjs';
 import { resolveHsn } from './invoiceMasterFields.mjs';
 import { extractEditableExtendedFields } from './voucherExtendedFields.mjs';
@@ -133,8 +134,7 @@ export function seriesSaleName(row) {
 export function hydratePendingVoucher(pData) {
     const vd = pData?.voucher_data || {};
     const voucherType = seriesSaleName(pData) ? 'Sales' : vd.voucher_type_name || vd.voucher_type || pData?.transaction_type || 'Sales';
-    const rawItems = [vd.inventory_entries, vd.stock_entries, vd.items, vd.sales_items]
-        .find(arr => Array.isArray(arr) && arr.length > 0) || [];
+    const rawItems = invoiceItems(vd);
 
     const items = rawItems.map(item => hydrateLineItem(item, 0));
     const accountingEntries = (vd.ledger_entries || vd.entries || []).map(normalizeAccountingEntry);
