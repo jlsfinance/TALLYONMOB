@@ -38,7 +38,7 @@ export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPa
                         </details>;
                     })}
                     <button className="pdf-reset" onClick={()=>setDraft({...draft,hidden:[]})}><RotateCcw size={14}/> Show all fields</button>
-                </>:<div className="invoice-template-grid">{INVOICE_STYLES.map(item=><button key={item.id} className={'invoice-template-option '+(draft.style===item.id?'selected':'')}
+                </>:<div className="invoice-template-grid">{INVOICE_STYLES.filter(item=>!accounting || item.id!=='prism-grid').map(item=><button key={item.id} className={'invoice-template-option '+(draft.style===item.id?'selected':'')}
                     onClick={()=>setDraft({...draft,style:item.id})}>
                     <span className={'invoice-template-mini invoice-template-mini-'+item.id} style={{'--template-color':item.color}}><i/><i/><i/></span>
                     <span><strong>{item.name}</strong><small>{item.subtitle}</small></span>{draft.style===item.id&&<Check size={15}/>}</button>)}</div>}

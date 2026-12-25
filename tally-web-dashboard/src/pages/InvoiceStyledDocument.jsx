@@ -656,7 +656,7 @@ function VyaparDocument({ invoice, company, docData, info, hsnSummary, irnQr, up
             </div>
 
             <div className="si-doc-footer" style={{ padding: '6px 10px', marginTop: 0 }}>
-                Powered by Syncora · Vyapar Style Layout
+                Powered by Syncora · Crimson
             </div>
         </div>
     );

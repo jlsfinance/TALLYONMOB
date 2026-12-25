@@ -10,15 +10,15 @@ import {
     buildThemeDocumentData,
 } from '../src/lib/invoiceThemes.mjs';
 
-test('INVOICE_STYLES exposes Tally default plus 4 app-authentic billing themes', () => {
+test('INVOICE_STYLES exposes six original display names with stable preference IDs', () => {
     assert.deepEqual(
         INVOICE_STYLES.map((t) => t.id),
-        ['classic', 'mybillbook', 'vyapar', 'busy', 'marg']
+        ['classic', 'mybillbook', 'vyapar', 'busy', 'marg', 'prism-grid']
     );
-    assert.equal(INVOICE_STYLES[0].name, 'Tally');
+    assert.equal(INVOICE_STYLES[0].name, 'Ledger Classic');
     assert.deepEqual(
         INVOICE_STYLES.slice(1).map((t) => t.appName),
-        ['MyBillBook', 'Vyapar', 'BUSY', 'Marg ERP']
+        ['Indigo', 'Crimson', 'Steel', 'Emerald', 'Prism Grid']
     );
 });
 
@@ -141,3 +141,27 @@ test('buildThemeDocumentData swaps Purchase parties and supports Receipt/Payment
     assert.equal(classifyVoucherDocument({ voucher_type: 'Journal' }, []).isAccountingVoucher, true);
     assert.equal(classifyVoucherDocument({ voucher_type: 'Journal' }, [{ stock_item_name: 'Adjust' }]).isAccountingVoucher, false);
 });
+
+import {buildVoucherPdf} from '../src/lib/buildVoucherPdf.mjs';
+import {pdfDefaults} from '../src/lib/invoicePreferences.mjs';
+
+for (const voucher_type of ['Sales','Purchase']) {
+    test('Prism Grid renders saved '+voucher_type+' with correct parties and net values',async()=>{
+        const {style:template,hidden}=pdfDefaults({style:'prism-grid',hidden:['partyGstin']},false);
+        const invoice={voucher_type,party_ledger_name:'Trade Partner',party_gstin:'HIDDEN-GST',
+            voucher_number:'DOC-55',voucher_date:'2026-12-25',grand_total:1062,
+            taxable_amount:900,cgst_amount:81,sgst_amount:81,tally_invoice_details:{dispatch_through:'Road'}};
+        const items=[{stock_item_name:'Item A',quantity:'10',unit:'BOX',rate:100,amount:1000,
+            taxable_value:900,discount_percent:10,gst_rate:18}];
+        const doc=await buildVoucherPdf({invoice,items,companyInfo:{name:'Local Firm',bank_account_no:'BANK-123'},
+            hidden,template,ledgerLineEntries:[]});
+        const page=doc.internal.pages[1].join(' ');
+        for (const value of ['DOC-55','Item A','Road','Discount','10%','900.00','1,062.00','Local Firm','Trade Partner'])
+            assert.ok(page.includes(value),value);
+        assert.doesNotMatch(page,/Pending queue|Awaiting Tally|undefined|HIDDEN-GST|NaN/);
+        const purchase=voucher_type==='Purchase';
+        assert.equal(page.indexOf('Trade Partner')<page.indexOf('Local Firm'),purchase);
+        assert.equal(page.includes('BANK-123'),!purchase);
+        assert.ok(page.includes(purchase?'Purchase Voucher':'Tax Invoice'));
+    });
+}

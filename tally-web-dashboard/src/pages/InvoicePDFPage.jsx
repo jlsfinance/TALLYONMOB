@@ -16,6 +16,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { queryClient } from '../lib/queryClient';
 import { invoiceScope, readInvoiceLines, invoiceStockLookup, invoiceItemName } from '../lib/invoiceLoading.mjs';
 import { supabase } from '../lib/insforge';
+import { invoiceItems } from '../lib/saleChecks.mjs';
 import { buildVoucherPdf, pdfColumns } from '../lib/buildVoucherPdf.mjs';
 import { useQuery } from '@tanstack/react-query';
 
@@ -396,14 +397,8 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 }
 
                 if (inventoryItems.length === 0) {
-                    inventoryItems =
-                        parsedRawData.inventory_entries ||
-                        parsedRawData.inventoryEntries ||
-                        parsedRawData.items ||
-                        parsedRawData.stock_entries ||
-                        voucherData.inventory_entries ||
-                        voucherData.items ||
-                        [];
+                    inventoryItems = invoiceItems(parsedRawData);
+                    if (!inventoryItems.length) inventoryItems = invoiceItems(voucherData);
                 }
 
                 // Final Fallback: Check related Sales/Purchase tables for items
@@ -983,7 +978,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             <div className="invoice-preview-document w-full flex justify-center items-start overflow-x-auto pt-2">
                 <div className="relative w-full">
                     {defaults.isError ? <button className="p-4" onClick={() => defaults.refetch()}>Could not load company PDF settings. Retry</button>
-                    : defaults.isLoading ? <PageSkeleton /> : hidden.length ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
+                    : defaults.isLoading ? <PageSkeleton /> : (hidden.length || template === 'prism-grid') ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
                         className={`invoice-document-style invoice-style-${activeTemplate.id} shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] bg-white border border-gray-300 printable-content text-slate-900 mx-auto`}
                         style={{
                             width: isMobile ? '100%' : `${210 * scale}mm`,

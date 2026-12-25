@@ -6,7 +6,7 @@ const money = n => Number(n || 0).toLocaleString('en-IN',{minimumFractionDigits:
 const join = (...values) => values.filter(Boolean).join(', ');
 const date = d => formatShortDate(d).replace(/ (\w+) \d\d(\d\d)$/, '-$1-$2');
 
-export function pendingInvoice({invoice:v,items,statusLabel}, c, hidden=[]) {
+export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice",purchase=false}, c, hidden=[]) {
     const doc = createInvoicePdf();
     const show = key => !hidden.includes(key);
     const field = (key,value) => show(key) ? value : '';
@@ -40,7 +40,7 @@ export function pendingInvoice({invoice:v,items,statusLabel}, c, hidden=[]) {
         .filter(([name,n])=>Number(n) && show(name==='Cess'?'cessTotal':name.toLowerCase()));
     const tax = taxes.reduce((s,[,n])=>s+Number(n),0);
     const charges = [
-        ...(show('adjustments') ? v.adjustments.map(a=>[a.label,a.amount]) : []),
+        ...(show('adjustments') ? (v.adjustments || []).map(a=>[a.label,a.amount]) : []),
         ...taxes,['Round Off',field('round',v.round_off)]
     ].filter(([,n])=>Number(n));
     const units = new Set(items.map(i=>i.unit||''));
@@ -67,7 +67,7 @@ export function pendingInvoice({invoice:v,items,statusLabel}, c, hidden=[]) {
 
     function header() {
         doc.setLineWidth(0.16).setDrawColor(65);
-        cell(12,10,186,'Tax Invoice',true,'center',12);
+        cell(12,10,186,heading,true,'center',12);
         doc.rect(12,12,186,end-12);
         vertical(105,12,112);
         function block(y,values,highlight) {
@@ -186,23 +186,23 @@ export function pendingInvoice({invoice:v,items,statusLabel}, c, hidden=[]) {
         line(239);
         if(show('words')) cell(12,243,186,'Tax Amount (in words) : INR '+numberToWords(tax),true);
     }
-    if(show('declaration')) {
+    if(!purchase && show('declaration')) {
         cell(12,251,92,'Declaration');
         cell(12,255,92,'We declare that this invoice shows the actual price of',false,'left',8);
         cell(12,259,92,'the goods described and that all particulars are true and correct.',false,'left',8);
     }
     const bank = [label('bank','Bank Name',c.bank_name),label('account','A/c No.',c.bank_account_no),
         label('branch','Branch',c.bank_branch),label('ifsc','IFS Code',c.bank_ifsc)].filter(Boolean);
-    if(bank.length) {
+    if(!purchase && bank.length) {
         cell(105,246.5,93,"Company's Bank Details",true);
         bank.forEach((s,i)=>cell(105,250+i*3.2,93,s,false,'left',8));
     }
     line(260);
     if(show('sign')) {
         vertical(105,260,283);
-        cell(12,264,93,"Customer's Seal and Signature");
+        cell(12,264,93,purchase?"Supplier's Seal and Signature":"Customer's Seal and Signature");
         cell(105,264,46,'Pre Authenticated by',true);
-        cell(151,264,47,'for '+seller,true,'right');
+        cell(151,264,47,'for '+(purchase?buyer:seller),true,'right');
         ['Authorised Signatory','Issuing Signatory'].forEach((title,i)=>{
             const x=105+46*i;
             cell(x,274,46,title);
@@ -212,6 +212,10 @@ export function pendingInvoice({invoice:v,items,statusLabel}, c, hidden=[]) {
     }
     for(let i=1;i<=doc.getNumberOfPages();i++) {
         doc.setPage(i);
+        if (!statusLabel) {
+            if(doc.getNumberOfPages()>1) cell(12,289,186,i+' / '+doc.getNumberOfPages(),false,'center',8);
+            continue;
+        }
         doc.setTextColor(230,230,230);
         cell(12,289,186,statusLabel+'    |    '+i+' / '+doc.getNumberOfPages(),false,'center',7);
     }
