@@ -210,11 +210,10 @@ export function pendingInvoice({invoice:v,items,statusLabel}, c, hidden=[]) {
             cell(x,282,46,'Designation :');
         });
     }
-    if(c.jurisdiction) cell(12,286,186,'SUBJECT TO '+c.jurisdiction+' JURISDICTION',false,'center',7);
-    cell(12,289,186,'This is a Computer Generated Invoice',false,'center',8);
     for(let i=1;i<=doc.getNumberOfPages();i++) {
         doc.setPage(i);
-        cell(12,293,186,statusLabel+'    |    '+i+' / '+doc.getNumberOfPages(),false,'center',8);
+        doc.setTextColor(230,230,230);
+        cell(12,289,186,statusLabel+'    |    '+i+' / '+doc.getNumberOfPages(),false,'center',7);
     }
     return doc;
 }

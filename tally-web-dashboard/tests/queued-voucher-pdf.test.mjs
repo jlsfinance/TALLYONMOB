@@ -98,3 +98,11 @@ test('pending invoice separates item percentages, fixed discounts and bill disco
     const text=doc.internal.pages.flat().join(' ');
     for(const value of ['Discount','10%','12.50','-3.00','174.50']) assert.ok(text.includes(value),value);
 });
+
+test('pending web sale omits declarations below signatures and retains light page status',async()=>{
+    const v={...base,voucher_type:'Sales',syncora_series:'1',items:[line]};
+    const {doc}=await buildQueuedPdf(v,{name:'Demo',jurisdiction:'Etawah'},status,{invoice:prefs});
+    const page=doc.internal.pages[1].join(' ');
+    assert.doesNotMatch(page,/JURISDICTION|Computer Generated Invoice/i);
+    assert.match(page,/0\.902 g[^]*Pending queue - Awaiting Tally sync \| 1 \/ 1/);
+});
