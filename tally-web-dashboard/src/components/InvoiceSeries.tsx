@@ -2,14 +2,14 @@ import {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {supabase} from '@/lib/supabase';
 import {readAllPages} from '../lib/readAllPages.mjs';
-import {invoiceSeriesKey, recommendSeries,seriesSuffix} from '../lib/invoiceSeries.mjs';
+import {invoiceSeriesKey, recommendSeries,seriesSuffix,savedSeriesOption} from '../lib/invoiceSeries.mjs';
 
 type Option = {
     kind: string; series: string; prefix: string; next_number: string | null;
     party_last: string | null; numbering: string | null;
 };
 
-export function useInvoiceSeries(company:string, date:string, party:string) {
+export function useInvoiceSeries(company:string, date:string, party:string,saved?:any) {
     const [kindChoice,setKindChoice] = useState('');
     const [choice,setChoice] = useState('');
     const [manual,setManual] = useState<{key:string; value:string} | null>(null);
@@ -20,16 +20,22 @@ export function useInvoiceSeries(company:string, date:string, party:string) {
         if(error) throw error;
         return data.length ? data : [{kind:'Sales',series:'Default',prefix:'',next_number:null,party_last:null,numbering:null}];
     },{enabled:!!company && !!date,retry:1,refetchOnWindowFocus:true,staleTime:0});
-    const options = query.data || [];
+    const loaded = query.data || [];
+    const original = saved ? savedSeriesOption(loaded,saved) : null;
+    const originalKey = original ? invoiceSeriesKey(original) : '';
+    const options = original && !loaded.some(row=>invoiceSeriesKey(row)===originalKey)
+        ? [original,...loaded] : loaded;
     const kinds = Array.from(new Set(options.map(row=>row.kind)));
-    const kind = kindChoice || recommendSeries(options)?.kind || (kinds.length===1 ? kinds[0] : '');
+    const kind = kindChoice || original?.kind || recommendSeries(options)?.kind || (kinds.length===1 ? kinds[0] : '');
     const seriesRows = options.filter(row=>row.kind===kind);
-    const selected = choice ? seriesRows.find(row=>invoiceSeriesKey(row)===choice) : recommendSeries(seriesRows);
+    const selected = choice ? seriesRows.find(row=>invoiceSeriesKey(row)===choice) : original?.kind===kind ? original : recommendSeries(seriesRows);
     const key = selected ? invoiceSeriesKey(selected) : '';
-    const number = manual && manual.key===key ? manual.value : selected?.next_number || '';
+    const number = manual && manual.key===key ? manual.value : original && key===originalKey
+        ? saved.voucher_number : selected?.next_number || '';
+    const changed = !!original && (key!==originalKey || number!==saved.voucher_number);
     const choose = (key:string) => {setChoice(key); setManual(null);};
     const chooseKind = (value:string) => { setKindChoice(value); choose(''); };
-    return {kinds,kind,chooseKind,seriesRows,selected,key,number,choose,loading:query.isFetching,error:query.isError,
+    return {changed,reserved:!!original && !changed,kinds,kind,chooseKind,seriesRows,selected,key,number,choose,loading:query.isFetching,error:query.isError,
         reset:()=>chooseKind(''), reload:()=>{setManual(null);void query.refetch();},
         edit:(value:string)=>{setKindChoice(kind);setChoice(key);setManual({key,value});}};
 }
@@ -59,11 +65,11 @@ export function InvoiceSeries({model,disabled}:{model:ReturnType<typeof useInvoi
                 </label>
                 <label className="min-w-0">Invoice number
                     <input className={field+' font-mono'} value={number} onChange={e=>edit(e.target.value)}
-                        disabled={!selected || (automatic && !!selected.next_number)} placeholder="Enter number" autoComplete="off" maxLength={16}/>
+                        disabled={!selected || model.reserved || (automatic && !!selected.next_number)} placeholder="Enter number" autoComplete="off" maxLength={16}/>
                 </label>
             </div>
             <p className="mt-2 text-xs text-slate-400" role="status">
-                {!kind?'Choose the Sales voucher type from Tally.':!selected?'Choose an invoice series.':!selected.next_number?'No matching sequence this financial year. Check the first number in Tally.':
+                {model.reserved?'Saved invoice number. Changing the voucher type or series may change this number.':!kind?'Choose the Sales voucher type from Tally.':!selected?'Choose an invoice series.':!selected.next_number?'No matching sequence this financial year. Check the first number in Tally.':
                     (selected.party_last?'Previously used for this customer. ':'')+(automatic?'Automatic numbering. Tally assigns the final number.':'Suggested from synced and queued invoices. Tally confirms the final number.')}
             </p>
             <button type="button" className="mt-2 py-1 text-xs text-[#00E599]" onClick={reload}>Refresh synced voucher types &amp; numbers</button>

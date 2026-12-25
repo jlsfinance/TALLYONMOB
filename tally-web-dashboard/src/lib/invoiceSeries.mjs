@@ -23,3 +23,23 @@ export function invoiceNumberError(row, number) {
         return 'Keep the selected series format and edit only the running number.';
     return '';
 }
+
+// A queued number is already reserved. Match its format, never replace it with
+// the next suggestion just because the form was opened or refreshed.
+export function savedSeriesOption(options, saved) {
+    const candidates = options.filter(row=>row.kind===saved.voucher_type_name &&
+        row.series===(saved.voucher_number_series || 'Default') &&
+        !invoiceNumberError(row,saved.voucher_number));
+    return candidates.sort((a,b)=>b.prefix.length-a.prefix.length)[0] || {
+        kind:saved.voucher_type_name,series:saved.voucher_number_series || 'Default',
+        prefix:'',next_number:null,party_last:null,numbering:saved.tally_auto_number?'Automatic':null
+    };
+}
+
+export function changedSeriesFields(model) {
+    if (!model.selected || !model.changed) return {};
+    const number=model.number.trim();
+    return {voucher_type:model.kind,voucher_type_name:model.kind,
+        voucher_number_series:model.selected.series,voucher_number:number,invoiceNumber:number,
+        tally_auto_number:/^auto(matic)?$/i.test(model.selected.numbering?.trim()||'')};
+}

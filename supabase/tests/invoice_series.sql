@@ -85,3 +85,23 @@ begin
   assert exists(select from invoice_series_options('A','2026-12-24') where kind='Showroom East' and next_number='E/002');
   assert not exists(select from invoice_series_options('A','2026-12-24') where kind in ('Other company','Inactive','Supplier'));
 end $$;
+
+\ir ../migrations/20261225111000_validate_queued_sale_series.sql
+do $$
+declare
+  target text;
+begin
+  target:=queue_series_invoice('A','{"voucher_type_name":"RETAIL INVOICE","voucher_number":"R/1201","voucher_date":"2026-05-11","voucher_number_series":"Default"}');
+  begin
+    update pending_transactions set voucher_data=voucher_data||'{"voucher_type_name":"TAX INVOICE","voucher_number":"TX/0098"}'::jsonb where id=target;
+    raise exception 'Duplicate accepted';
+  exception when unique_violation then null; end;
+  begin
+    update pending_transactions set voucher_data=voucher_data||'{"voucher_type_name":"TAX INVOICE","voucher_number":"R/1201"}'::jsonb where id=target;
+    raise exception 'Wrong prefix accepted';
+  exception when invalid_parameter_value then null; end;
+  update pending_transactions set voucher_data=voucher_data||'{"voucher_type_name":"TAX INVOICE","voucher_number":"TX/1201"}'::jsonb where id=target;
+  assert exists(select from pending_transactions where id=target and transaction_type='Sales'
+    and voucher_data->>'invoiceNumber'='TX/1201' and voucher_data->>'voucher_type'='TAX INVOICE');
+  delete from pending_transactions where id=target;
+end $$;

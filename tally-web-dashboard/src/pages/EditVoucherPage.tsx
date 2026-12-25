@@ -1,3 +1,8 @@
+import {useInvoiceSeries} from '@/components/InvoiceSeries';
+import {SalesInvoiceFields} from '@/components/SalesInvoiceFields';
+import {changedSeriesFields,invoiceNumberError} from '@/lib/invoiceSeries.mjs';
+import {entryGroups} from '@/lib/voucherMasters.mjs';
+import {ledgerApi} from '@/lib/insforge';
 import { SearchPicker } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -465,6 +470,19 @@ export default function EditVoucherPage() {
     }, [partyName, ledgerSuggestions]);
 
     const seriesName = isPending ? seriesSaleName(voucher) : '';
+    const series = useInvoiceSeries(seriesName ? selectedCompany?.id : '',voucherDate,partyName,
+        seriesName ? {...voucher.voucher_data,voucher_type_name:seriesName} : undefined);
+    const [salesGroups,setSalesGroups] = useState<any[]>([]);
+    useEffect(()=>{
+        if (!seriesName || !selectedCompany?.id) return;
+        let stale=false;
+        setSalesGroups([]);
+        ledgerApi.listGroupHierarchy(selectedCompany.id).then(({data}:any)=>{
+            if (!stale) setSalesGroups(data || []);
+        }).catch(()=>{ if(!stale) setSalesGroups([]); });
+        return ()=>{stale=true;};
+    },[seriesName,selectedCompany?.id]);
+    const seriesLedgers = useMemo(()=>entryGroups(allLedgers,salesGroups).sales,[allLedgers,salesGroups]);
     const savedIssue = seriesName ? saleIssue(voucher.voucher_data) : '';
     const correction = canCorrectSale(voucher);
     useEffect(() => {
@@ -482,6 +500,12 @@ export default function EditVoucherPage() {
             toast.error('You do not have permission to edit vouchers');
             return;
         }
+        if (seriesName && series.changed) {
+            if (series.loading || series.error) return toast.error('Refresh the Sales voucher types before saving.');
+            const problem = invoiceNumberError(series.selected,series.number.trim());
+            if (problem) return toast.error(problem);
+        }
+        if (seriesName && !accountLedger) return toast.error('Select a Sales ledger.');
         if (!needsLedgerEntries && !partyName.trim()) {
             toast.error('Party name is required');
             return;
@@ -575,16 +599,16 @@ export default function EditVoucherPage() {
                     ...amountFields,
                     ...extPayload,
                     inventory_entries: lineItems,
-                    ...(seriesName ? { items: lineItems } : {}),
+                    ...(seriesName ? { items: lineItems, ...changedSeriesFields(series) } : {}),
                     ...(isItemVoucher ? { stock_entries: lineItems } : {})
                 }, user?.email);
 
                 if (seriesName) {
                     const issue = saleIssue(voucherData);
                     if (issue) throw new Error(issue);
-                    if ((savedIssue || correction || voucher.transaction_type !== 'Sales') && !window.confirm(
+                    if ((savedIssue || correction || series.changed || voucher.transaction_type !== 'Sales') && !window.confirm(
                         [savedIssue, correction ? 'The last push stopped before import. Saving will retry this invoice.' : '',
-                         'Save '+seriesName+' as a Sales invoice for ₹'+totalAmount.toFixed(2)+' and queue it for Tally?']
+                         'Save '+series.kind+' #'+series.number+' as a Sales invoice for ₹'+totalAmount.toFixed(2)+' and queue it for Tally?']
                         .filter(Boolean).join('\n'))) {
                         setSaving(false);
                         return;
@@ -600,7 +624,12 @@ export default function EditVoucherPage() {
                     })
                     .eq('id', voucher.id).eq('company_id', selectedCompany.id).eq('status', voucher.status).select('id').single();
 
+                if (error?.code==='23505' || error?.code==='22023') {
+                    series.reload();
+                    throw new Error('Invoice number or series unavailable. Review the refreshed number.');
+                }
                 if (error) throw error;
+                if(seriesName) void queryClient.invalidateQueries(['invoice-series',selectedCompany.id]);
                 void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
                 await queryClient.invalidateQueries(['vouchers-all']);
                 toast.success('Pending entry updated!');
@@ -777,11 +806,18 @@ export default function EditVoucherPage() {
                 )}
 
                 {seriesName && <a href="#line-items" className="block rounded-xl border border-emerald-500 p-4 text-sm font-bold">
-                    Edit items ({items.length}) · {seriesName} · ₹{totalAmount.toFixed(2)} ↓
+                    Edit items ({items.length}) · {series.kind} · ₹{totalAmount.toFixed(2)} ↓
                 </a>}
-                {/* Voucher Type */}
+                {seriesName ? <section className="min-w-0 space-y-3">
+                    <p className={LABEL_CLS}>Voucher type · Sales</p>
+                    <SalesInvoiceFields series={series} disabled={saving || !canEditVoucher || (voucher.status!=='pending' && !correction)}
+                        ledger={{value:accountLedger,choose:setAccountLedger,
+                            ledgers:accountLedger && !seriesLedgers.some(row=>row.name===accountLedger)
+                                ? [{name:accountLedger},...seriesLedgers] : seriesLedgers}}
+                        retry={loadSuggestions}/>
+                </section> : (
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
-                    <label className={LABEL_CLS}>Voucher Type{seriesName && ' · ' + seriesName}</label>
+                    <label className={LABEL_CLS}>Voucher Type</label>
                     <div className="flex gap-2 flex-wrap">
                         {['Sales', 'Purchase', 'Receipt', 'Payment', 'Contra', 'Journal', 'Credit Note', 'Debit Note'].map(type => (
                             <button
@@ -800,6 +836,8 @@ export default function EditVoucherPage() {
                         ))}
                     </div>
                 </div>
+
+                )}
 
                 {/* Basic Info */}
                 <div className="voucher-basic min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4 sm:p-5">
@@ -887,7 +925,7 @@ export default function EditVoucherPage() {
                             />
                         </div>
 
-                        {isItemVoucher && availableAccountLedgers.length > 0 && (
+                        {isItemVoucher && !seriesName && availableAccountLedgers.length > 0 && (
                             <div className="md:col-span-2">
                                 <label className={LABEL_CLS}>{isPurchaseAccount ? 'Purchase Account Ledger' : 'Sales Account Ledger'}</label>
                                 <select
@@ -943,7 +981,7 @@ export default function EditVoucherPage() {
                         {seriesName && (savedIssue || correction || voucher.transaction_type !== 'Sales') &&
                             <div role="alert" className="rounded-xl border border-amber-500 p-3 text-sm">
                                 {savedIssue && <p>Saved bill: {savedIssue}</p>}
-                                {voucher.transaction_type !== 'Sales' && <p>Tally needs Sales for this invoice. Saving will keep the name {seriesName} and correct the push type.</p>}
+                                {voucher.transaction_type !== 'Sales' && <p>Tally needs Sales for this invoice. Saving will use {series.kind} and correct the push type.</p>}
                                 <p>Review items and GST before saving. Current total ₹{totalAmount.toFixed(2)}.</p>
                             </div>}
                         <div className="flex items-center justify-between">

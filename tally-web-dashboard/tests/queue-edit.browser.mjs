@@ -6,11 +6,16 @@ const fixture=`
 const selectedCompany={id:'A',name:'Demo',state:'Uttar Pradesh'};
 export const useAuth=()=>({selectedCompany,user:{id:'mock'},can:()=>true});
 export const pendingTransactionApi={};
+export const ledgerApi={listGroupHierarchy:async()=>({data:[]})};
 const row={id:'1',company_id:'A',status:'pending',transaction_type:'RETAIL INVOICE',voucher_data:{
     syncora_series:'1',party_name:'Cash',voucher_date:'2026-12-25',voucher_type_name:'RETAIL INVOICE',
-    sales_ledger:'Local',inventory_entries:[],items:[{stock_item_name:'Demo goods',quantity:100,unit:'BAG',rate:300,gst_rate:18,taxable_amount:30000}],
+    sales_ledger:'Local',voucher_number:'RTL/26-27/00044',voucher_number_series:'Default',inventory_entries:[],items:[{stock_item_name:'Demo goods',quantity:100,unit:'BAG',rate:300,gst_rate:18,taxable_amount:30000}],
     taxable_amount:30000,grand_total:30000,cgst_amount:2700,sgst_amount:2700}};
-export const supabase={from(table){return {
+export const supabase={rpc(){return {range:()=>({data:[
+ {kind:'RETAIL INVOICE',prefix:'RTL/26-27/',series:'Default',next_number:'RTL/26-27/00045'},
+ {kind:'TAX INVOICE',prefix:'TX/',series:'GST',next_number:'TX/0007',numbering:'Automatic'},
+ {kind:'Sales',prefix:'',series:'Default',next_number:'0001'}
+]})}},from(table){return {
     select(){return this},eq(){return this},order(){return this},range(){return {data:[]}},limit(){return {data:[]}},
     update(data){window.saved=data;return this},single(){return {data:table==='pending_transactions'?row:null}}
 }}};`;
@@ -47,6 +52,15 @@ try {
     }
  }
  assert.match(await page.locator('#line-items').innerText(),/35400/);
+ const kind=page.getByLabel('Sales voucher type');
+ const number=page.getByPlaceholder('Enter number');
+ assert.equal(await kind.inputValue(),'RETAIL INVOICE');
+ assert.equal(await number.inputValue(),'RTL/26-27/00044');
+ assert.equal(await page.getByLabel('Sales Ledger').inputValue(),'Local');
+ await kind.selectOption('TAX INVOICE');
+ assert.equal(await number.inputValue(),'TX/0007');
+ await kind.selectOption('RETAIL INVOICE');
+ assert.equal(await number.inputValue(),'RTL/26-27/00044');
  const inputs=page.locator('#line-items input');
  const values=await inputs.evaluateAll(els=>els.map(e=>e.value));
  assert.ok((await page.locator('#line-items').innerText()).includes('Demo goods') && values.includes('300') && values.includes('100'),values.join(','));
@@ -55,12 +69,18 @@ try {
  page.once('dialog',d=>d.dismiss());
  await save.click();
  assert.equal(await page.evaluate(()=>window.saved),undefined);
+ await kind.selectOption('TAX INVOICE');
  page.once('dialog',d=>d.accept());
  await save.click();
  const saved=await page.evaluate(()=>window.saved);
  assert.equal(saved.transaction_type,'Sales');
  assert.equal(saved.voucher_data.inventory_entries[0].quantity,90);
  assert.equal(saved.voucher_data.grand_total,31860);
- assert.equal(saved.voucher_data.voucher_type_name,'RETAIL INVOICE');
+ assert.equal(saved.voucher_data.voucher_type_name,'TAX INVOICE');
+ assert.equal(saved.voucher_data.voucher_type,'TAX INVOICE');
+ assert.equal(saved.voucher_data.voucher_number,'TX/0007');
+ assert.equal(saved.voucher_data.invoiceNumber,'TX/0007');
+ assert.equal(saved.voucher_data.voucher_number_series,'GST');
+ assert.equal(saved.voucher_data.tally_auto_number,true);
  console.log('Queue edit passed');
 } finally {await browser.close()}
