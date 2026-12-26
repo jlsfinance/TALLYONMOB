@@ -1,3 +1,4 @@
+import {addMark} from './invoiceMarks.mjs';
 import {drawPaymentQr,invoiceUpiUri} from './invoiceUpi.mjs';
 import { autoTable } from 'jspdf-autotable';
 import {extractVoucherExtendedDetails, buildInvoiceMetaPairs, formatItemSubLine, formatShortDate} from './tallyDetails.mjs';
@@ -618,6 +619,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
     doc.setFontSize(8);
     if (show('sign')) doc.text('Authorized Signatory', pageWidth - margin - 2, footerY + 28, { align: 'right' });
 
+    if(!isPurchase) addMark(doc,company,pageWidth-margin-61,footerY+5,57,hidden);
     // Bottom border
     if (doc.getNumberOfPages() === 1) doc.rect(margin, contentStartY, pageWidth - 2 * margin, (footerY + 30) - contentStartY); // Re-draw outer box to be sure it covers all
 

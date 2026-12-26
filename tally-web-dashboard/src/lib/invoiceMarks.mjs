@@ -1,0 +1,83 @@
+export const blankMark = {seal:false,ink:'blue',signed:false,strokes:[]};
+export const maxPoints = 950;
+// Each integer encodes a 512 x 128 drawing coordinate. No bitmap is persisted.
+export function cleanMark(data) {
+    if (!data) return blankMark;
+    let count=0;
+    const strokes=data.strokes ?? [];
+    if (!Array.isArray(strokes) || strokes.some(row=>!Array.isArray(row) || !row.length ||
+        row.some(n=>++count>maxPoints || !Number.isInteger(n) || n<0 || n>65535)))
+        throw new Error('Invalid signature');
+    return {seal:data.seal===true,ink:data.ink==='red'?'red':'blue',signed:data.signed===true,strokes};
+}
+
+export function signable(v) {
+    return !!v && !v.is_cancelled && !v.is_optional && !v.is_deleted &&
+        !/purchase|credit note|debit note|order|journal|payment|receipt|contra/i.test(v.voucher_type) &&
+        (v.syncora_series==='1' || v.sales_ledger && v.invoiceNumber != null ||
+         /^(sales?|sales? voucher|.*invoice)$/i.test(String(v.voucher_type||'').trim()));
+}
+
+export function drawStrokes(ctx,strokes,x,y,w,h,crop=true) {
+    const points=strokes.flat();
+    if(!points.length) return;
+    const xs=points.map(n=>n%512), ys=points.map(n=>n>>9);
+    const left=crop?Math.min(...xs):0, top=crop?Math.min(...ys):0;
+    const width=crop?Math.max(...xs)-left:512, height=crop?Math.max(...ys)-top:128;
+    const scale=Math.min(w/Math.max(32,width),h/Math.max(10,height));
+    ctx.save();
+    ctx.translate(x+(w-width*scale)/2,y+(h-height*scale)/2);
+    ctx.strokeStyle='#142e72';ctx.lineWidth=h*.022;ctx.lineCap=ctx.lineJoin='round';
+    for(const stroke of strokes) {
+        ctx.beginPath();
+        const xy=n=>[(n%512-left)*scale,((n>>9)-top)*scale];
+        ctx.moveTo(...xy(stroke[0]));
+        for(let i=1;i<stroke.length;i++){
+            const [a,b]=xy(stroke[i-1]),[c,d]=xy(stroke[i]);
+            ctx.quadraticCurveTo(a,b,(a+c)/2,(b+d)/2);
+        }
+        const [a,b]=xy(stroke.at(-1));
+        ctx.lineTo(a+.1,b);ctx.stroke();
+    }
+    ctx.restore();
+}
+
+export function paintMark(canvas,name,profile) {
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    if(profile.seal && name) {
+        ctx.save();ctx.translate(profile.signed?174:445,150);ctx.rotate(-.17);
+        ctx.strokeStyle=ctx.fillStyle=profile.ink==='red'?'#b51d30':'#174aaa';
+        ctx.globalAlpha=.78;
+        for(const [r,w] of [[143,5],[135,1.8],[99,2.8]]){
+            ctx.lineWidth=w;ctx.beginPath();ctx.arc(0,0,r,0,2*Math.PI);ctx.stroke();
+        }
+        ctx.textAlign='center';ctx.textBaseline='middle';
+        const letters=Array.from(name.trim().toUpperCase());
+        ctx.font='bold 26px Arial';
+        const widths=letters.map(ch=>ctx.measureText(ch).width+2);
+        const size=widths.reduce((s,n)=>s+n,0);
+        const factor=Math.min(1,574/Math.max(size,1));
+        let angle=-size*factor/232;
+        letters.forEach((ch,i)=>{
+            const delta=widths[i]*factor/116;
+            ctx.save();ctx.rotate(angle+delta/2);ctx.translate(0,-116);ctx.scale(factor,Math.max(.62,factor));
+            ctx.fillText(ch,0,0);ctx.restore();angle+=delta;
+        });
+        ctx.font='bold 23px Arial';
+        ctx.fillText('AUTHORISED',0,-15,175);ctx.fillText('SIGNATORY',0,15,174);
+        ctx.font='bold 24px Arial';ctx.fillText('★',0,116);
+        ctx.restore();
+    }
+    if(profile.signed) drawStrokes(ctx,profile.strokes,profile.seal?284:75,63,profile.seal?590:750,157);
+}
+
+export function addMark(doc,company,x,y,width,hidden=[]) {
+    const profile=company?.invoiceMark;
+    if(!profile || hidden.includes('sign') || hidden.includes('company') ||
+        !(profile.seal || profile.signed)) return;
+    const canvas=document.createElement('canvas');
+    canvas.width=900;canvas.height=300;
+    paintMark(canvas,company.name,profile);
+    doc.addImage(canvas.toDataURL('image/png'),'PNG',x,y,width,width/3,undefined,'FAST');
+}

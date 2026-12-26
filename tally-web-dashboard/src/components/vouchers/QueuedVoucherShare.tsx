@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useInvoiceMark } from '../../hooks/useInvoiceMark';
 import { useCompanyPayments } from '../../hooks/useCompanyPayments';
 import { supabase } from '../../lib/insforge';
 import { fetchPdfDefaults, preferenceKey, readPreferences } from '../../lib/invoicePreferences.mjs';
@@ -56,6 +57,7 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
     }, []);
 
     const pay = useCompanyPayments();
+    const mark = useInvoiceMark(pay,voucher);
     const companyId = pay.company?.id;
     const userId = pay.user?.id;
     const defaults = useQuery(['company-pdf-defaults', userId, companyId],
@@ -68,7 +70,7 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
     useEffect(() => {
         setPdf(undefined);
         setFailed(false);
-        if (!defaults.data || defaults.isFetching || defaults.isError || pay.loading) return;
+        if (mark.loading || mark.error || !defaults.data || defaults.isFetching || defaults.isError || pay.loading) return;
         let stale = false;
         async function prepare() {
             const [{buildQueuedPdf},{renderStyledInvoicePDF},{generateQrDataUrl}] = await Promise.all([
@@ -76,17 +78,17 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
             ]);
             const prefs = (kind:'invoice'|'voucher') => defaults.data?.[kind] ??
                 readPreferences(localStorage,preferenceKey(userId,companyId,kind==='voucher'),localStorage.getItem('syncora_invoice_style_'+companyId));
-            const info = {...pay.details,name:company,gstin:pay.details.gstin || pay.details.gst_number};
+            const info = {...pay.details,invoiceMark:mark.active,name:company,gstin:pay.details.gstin || pay.details.gst_number};
             const result = await buildQueuedPdf(voucher,info,status,{invoice:prefs('invoice'),voucher:prefs('voucher')},
                 renderStyledInvoicePDF,generateQrDataUrl);
             if (!stale) setPdf({...result,key});
         }
         prepare().catch(()=>{if (!stale) setFailed(true);});
         return () => {stale = true;};
-    },[key,defaults.data,defaults.isFetching,defaults.isError,pay.loading,pay.details,attempt]);
+    },[key,defaults.data,defaults.isFetching,defaults.isError,pay.loading,pay.details,mark.active,mark.loading,mark.error,attempt]);
 
-    const retry = failed || defaults.isError;
-    const ready = pdf?.key === key && !defaults.isFetching && !pay.loading;
+    const retry = mark.error || failed || defaults.isError;
+    const ready = !mark.loading && !mark.error && pdf?.key === key && !defaults.isFetching && !pay.loading;
     const sale = isPendingWebSale(voucher, status);
     const started = useRef(false);
     useEffect(() => {
@@ -105,6 +107,7 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
         setBusy(true);
         try {
             if (!copy && retry) {
+                if(mark.error) mark.retry();
                 if (defaults.isError) await defaults.refetch();
                 setAttempt(n=>n+1);
             } else if (!copy && pdf && ready) {
@@ -158,7 +161,7 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
                 <button type="button" disabled={busy} aria-label="Copy voucher" onClick={() => share(true)}
                     className="rounded-xl border border-slate-300 px-4"><Copy size={18} /></button>
             </div>
-            <p role="status" className="mt-2 text-center text-sm text-slate-600">{feedback}</p>
+            <p role="status" className="mt-2 text-center text-sm text-slate-600">{mark.error ? 'Signature settings unavailable. Retry PDF.' : feedback}</p>
             <button type="button" onClick={onDone} className="min-h-11 w-full font-semibold text-slate-700">Done</button>
         </dialog>
     );

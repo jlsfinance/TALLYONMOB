@@ -11,6 +11,7 @@ export const PERMISSION_CATEGORIES = {
     Tally: ['Sync', 'Configure'],
     Stock: ['View', 'Create', 'Edit', 'Delete'],
     Billing: ['View', 'Edit', 'Manage'],
+    'Invoice Signature': ['Use'],
 };
 
 const ALL_TRUE = Object.fromEntries(

@@ -193,3 +193,13 @@ body:has(.invoice-phone-sheet[open]) { overflow:hidden; }
   height: 16px;
   background: repeating-linear-gradient(90deg, white 0 5px, #cbd5e1 5px 6px);
 }
+.mark-editor {padding:4px 12px 14px;border-radius:14px;background:var(--surface-container);margin:4px 0 12px;}
+.mark-editor canvas {display:block;width:100%;height:auto;}
+.mark-pad {touch-action:none;user-select:none;-webkit-user-select:none;background:linear-gradient(#fff 76%,#d7e1ef 76%,#d7e1ef 77%,white 77%);border-radius:10px;margin:8px 0;cursor:crosshair;}
+.mark-buttons {display:flex;gap:8px;margin:4px 0 8px;}
+.mark-buttons button {display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;flex:1;border:1px solid var(--border);background:var(--surface);border-radius:10px;font-size:13px;}
+.mark-buttons button:disabled {opacity:.5;}
+.mark-buttons button[aria-pressed=true] {border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary);}
+.mark-buttons i {width:14px;height:14px;border-radius:50%;}
+.mark-proof {background:white;color:#18212c;border-radius:10px;padding:10px;font:13px Arial;text-align:right;overflow-wrap:anywhere;margin:10px 0;}
+.mark-proof canvas {width:80%;margin:-5px 0 -5px auto;}

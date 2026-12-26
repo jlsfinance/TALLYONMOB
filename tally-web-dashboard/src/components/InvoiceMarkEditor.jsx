@@ -1,0 +1,76 @@
+import {useEffect,useRef,useState} from 'react';
+import {drawStrokes,paintMark,maxPoints} from '../lib/invoiceMarks.mjs';
+
+export function InvoiceMarkEditor({name,value,onChange}) {
+    const preview=useRef(null),pad=useRef(null),pen=useRef(null);
+    const [notice,setNotice]=useState('');
+    const update=patch=>onChange({...value,...patch});
+    const redraw=strokes=>{
+        if(!pad.current)return;
+        const ctx=pad.current.getContext('2d');
+        ctx.clearRect(0,0,1024,256);
+        drawStrokes(ctx,strokes,0,0,1024,256,false);
+    };
+    useEffect(()=>{
+        if(preview.current) paintMark(preview.current,name,value);
+        redraw(value.strokes);
+    },[value,name]);
+    function point(e) {
+        const r=pad.current.getBoundingClientRect();
+        return Math.round(Math.min(511,Math.max(0,(e.clientX-r.left)*512/r.width)))+
+            Math.round(Math.min(127,Math.max(0,(e.clientY-r.top)*128/r.height)))*512;
+    }
+    function start(e) {
+        if(pen.current || e.button!==0)return;
+        setNotice('');
+        e.currentTarget.setPointerCapture(e.pointerId);
+        pen.current={id:e.pointerId,path:[point(e)],left:maxPoints-value.strokes.flat().length};
+    }
+    function move(e) {
+        const p=pen.current;
+        if(p?.id!==e.pointerId || p.full)return;
+        const n=point(e),last=p.path.at(-1);
+        if(Math.hypot(n%512-last%512,(n>>9)-(last>>9))<1.8)return;
+        if(p.path.length>=p.left) {
+            p.full=true;setNotice('Stroke too long. Undo or clear and sign again.');
+            redraw(value.strokes);return;
+        }
+        p.path.push(n);
+        redraw([...value.strokes,p.path]);
+    }
+    function finish(e) {
+        const p=pen.current;
+        if(p?.id!==e.pointerId)return;
+        pen.current=null;
+        if(!p.full && e.type==='pointerup' && p.path.length>1)
+            update({strokes:[...value.strokes,p.path]});
+        else redraw(value.strokes);
+    }
+    return <div className="mark-editor">
+        <label>Automatic company seal<input type="checkbox" role="switch" checked={value.seal}
+            onChange={e=>update({seal:e.target.checked})}/></label>
+        {value.seal && <div className="mark-buttons">{['blue','red'].map(ink=>
+            <button key={ink} type="button" aria-pressed={value.ink===ink} onClick={()=>update({ink})}>
+                <i style={{background:ink==='blue'?'#174aaa':'#b51d30'}}/>{ink==='blue'?'Blue':'Red'}
+            </button>)}</div>}
+        <label>Draw signature<input type="checkbox" role="switch" checked={value.signed}
+            onChange={e=>update({signed:e.target.checked})}/></label>
+        {value.signed && <>
+            <small>Sign below with your finger or mouse.</small>
+            <canvas className="mark-pad" ref={pad} width="1024" height="256" aria-label="Draw signature here"
+                onPointerDown={start} onPointerMove={move} onPointerUp={finish}
+                onPointerCancel={finish} onLostPointerCapture={finish}/>
+            <div className="mark-buttons">
+                <button type="button" disabled={!value.strokes.length} onClick={()=>{setNotice('');update({strokes:value.strokes.slice(0,-1)});}}>Undo</button>
+                <button type="button" disabled={!value.strokes.length} onClick={()=>{setNotice('');update({strokes:[]});}}>Clear</button>
+            </div>
+            {notice && <p role="alert">{notice}</p>}
+        </>}
+        {(value.seal || value.signed) && <div className="mark-proof">
+            <strong>for {name}</strong>
+            <canvas width="900" height="300" ref={preview}/>
+            <span>Authorised Signatory</span>
+        </div>}
+        <small>Applies to this company’s sales PDFs, including queued bills and reprints. Only grant Invoice Signature access to trusted users.</small>
+    </div>;
+}

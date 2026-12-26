@@ -1,3 +1,4 @@
+import {addMark} from '../lib/invoiceMarks.mjs';
 import {drawPaymentQr,invoiceUpiUri} from '../lib/invoiceUpi.mjs';
 import {PaymentQr} from '../components/shared/PaymentQr';
 
@@ -1504,13 +1505,19 @@ export async function renderStyledInvoicePDF(
         rightY += 8;
     }
 
-    const sigY = Math.max(leftY, rightY) + 8;
+    let sigY = Math.max(leftY, rightY) + 8;
+    const stamp = business.invoiceMark && show('sign') && show('company') && !docData.docKind.isPurchase;
+    if(stamp && sigY+21>doc.internal.pageSize.getHeight()-11) {
+        doc.addPage();
+        sigY=18;
+    }
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(51, 65, 85);
     if (show('company') && show('sign')) doc.text(`For ${company?.name || ''}`, pageW - M, sigY, { align: 'right' });
     if (show('sign')) doc.text('Authorised Signatory', pageW - M, sigY + 10, { align: 'right' });
 
+    if(stamp) addMark(doc,business,pageW-M-52,sigY-3,51,hidden);
     if (info.terms) {
         doc.setFontSize(7.5);
         doc.text(`Terms: ${info.terms}`, M, sigY, { maxWidth: 115 });

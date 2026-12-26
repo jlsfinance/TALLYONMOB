@@ -1,16 +1,23 @@
 import {CompanyPaymentSettings} from '@/components/shared/CompanyPaymentSettings';
-import {useEffect,useRef,useState} from 'react';
+import {InvoiceMarkEditor} from '../components/InvoiceMarkEditor';
+import {Fragment,useEffect,useRef,useState} from 'react';
 import {Check,ChevronDown,LockKeyhole,RotateCcw,X} from 'lucide-react';
 import {INVOICE_STYLES} from '../lib/invoiceThemes.mjs';
 import {invoiceSections,voucherSections} from '../lib/invoicePreferences.mjs';
 
 
-export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPayment}) {
+export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPayment,mark,companyName}) {
+    const [markDraft,setMarkDraft]=useState(null);
     const [saving,setSaving]=useState(false);
     async function save() {
         setSaving(true);
         setError('');
-        try { await onSave(draft); }
+        if(markDraft?.signed && !markDraft.strokes.length) {
+            setSaving(false);
+            setError('Draw your signature or turn off Draw signature.');
+            return;
+        }
+        try { await onSave(draft,markDraft); }
         catch { setError('Could not save company settings. Check your connection and retry.'); }
         finally { setSaving(false); }
     }
@@ -34,7 +41,11 @@ export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPa
                         const keys=Object.keys(fields).filter(key=>key!=='upi');
                         return <details key={label} open={index===0}>
                             <summary>{label}<small>{keys.filter(k=>!draft.hidden.includes(k)).length} / {keys.length}</small><ChevronDown size={16}/></summary>
-                            {keys.map(key=><label key={key}>{fields[key]}<input type="checkbox" role="switch" checked={!draft.hidden.includes(key)} onChange={()=>toggle(key)}/></label>)}
+                            {keys.map(key=><Fragment key={key}><label>{fields[key]}<input type="checkbox" role="switch" checked={!draft.hidden.includes(key)} onChange={()=>toggle(key)}/></label>
+                                {key==='sign' && !accounting && mark?.manager && canManage && !draft.hidden.includes('sign') &&
+                                    (draft.hidden.includes('company') ? <p>Show Company name to enable the seal and signature.</p> :
+                                    <InvoiceMarkEditor name={companyName} value={markDraft || mark.profile} onChange={setMarkDraft}/>)}
+                            </Fragment>)}
                         </details>;
                     })}
                     <button className="pdf-reset" onClick={()=>setDraft({...draft,hidden:[]})}><RotateCcw size={14}/> Show all fields</button>

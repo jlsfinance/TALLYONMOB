@@ -1,6 +1,7 @@
 import {sellerAddress} from '../lib/invoiceEntry.mjs';
 import {shareVoucherPdf} from '../lib/shareVoucherPdf.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
+import {useInvoiceMark} from '../hooks/useInvoiceMark';
 import {useCompanyPayments} from '../hooks/useCompanyPayments';
 import {PaymentQr} from '../components/shared/PaymentQr';
 import {paymentCompany} from '../lib/companyPayments.mjs';
@@ -169,8 +170,9 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
 
     const [invoice, setInvoice] = useState(() => cached?.invoice || buildInvoiceSeed(navigationVoucher));
     const pay = useCompanyPayments();
+    const mark=useInvoiceMark(pay,invoice);
     const [baseCompany, setCompanyInfo] = useState(() => cached?.companyInfo || selectedCompany || null);
-    const companyInfo=useMemo(()=>paymentCompany(baseCompany,pay.profile),[baseCompany,pay.profile]);
+    const companyInfo=useMemo(()=>({...paymentCompany(baseCompany,pay.profile),invoiceMark:mark.active}),[baseCompany,pay.profile,mark.active]);
     const [items, setItems] = useState(cached?.items || []);
     const [ledgerLineEntries, setLedgerLineEntries] = useState(cached?.ledgerEntries || []);
     const [loading, setLoading] = useState(true);
@@ -192,7 +194,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     const preferences = useMemo(() => defaults.data?.[pdfKind] ??
         readPreferences(localStorage,settingsKey,localStorage.getItem('syncora_invoice_style_'+companyId)),
         [defaults.data,pdfKind,settingsKey,companyId]);
-    const settingsBusy = !settingsKey || defaults.isFetching || defaults.isError;
+    const settingsBusy = mark.loading || mark.error || !settingsKey || defaults.isFetching || defaults.isError;
     const {style:template, hidden} = preferences;
     const [templateSettingsOpen, setTemplateSettingsOpen] = useState(false);
     const [actionsOpen, setActionsOpen] = useState(false);
@@ -978,7 +980,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             <div className="invoice-preview-document w-full flex justify-center items-start overflow-x-auto pt-2">
                 <div className="relative w-full">
                     {defaults.isError ? <button className="p-4" onClick={() => defaults.refetch()}>Could not load company PDF settings. Retry</button>
-                    : defaults.isLoading ? <PageSkeleton /> : (hidden.length || template === 'prism-grid') ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
+                    : defaults.isLoading ? <PageSkeleton /> : (mark.active || hidden.length || template === 'prism-grid') ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
                         className={`invoice-document-style invoice-style-${activeTemplate.id} shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] bg-white border border-gray-300 printable-content text-slate-900 mx-auto`}
                         style={{
                             width: isMobile ? '100%' : `${210 * scale}mm`,
@@ -1596,12 +1598,14 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     <button type="button" className="invoice-preview-done" onClick={() => navigate(backTarget)}>Done</button>
                 </div>
             </section>
+            {mark.error && <button type="button" onClick={mark.retry}>Signature settings unavailable · Retry</button>}
             {pay.error && <button type="button" onClick={()=>pay.retry()}>Payment details unavailable · Retry</button>}
             {templateSettingsOpen && <PdfSettings key={settingsKey} canManage={pay.canManage} accounting={accounting} initial={preferences}
-                invoice={invoice} allowPayment={canCollect(invoice)}
+                invoice={invoice} allowPayment={canCollect(invoice)} mark={mark} companyName={companyInfo.name || selectedCompany?.name || selectedCompany?.company_name}
                 onClose={() => setTemplateSettingsOpen(false)}
-                onSave={async draft => {
+                onSave={async (draft,markDraft) => {
                     if (!settingsKey || !pay.canManage) throw new Error('Missing permission');
+                    if(markDraft && !draft.hidden.includes('sign') && !draft.hidden.includes('company')) await mark.save(markDraft);
                     const saved = await savePdfDefaults(supabase,companyId,pdfKind,draft);
                     await queryClient.cancelQueries({queryKey:defaultsKey});
                     queryClient.setQueryData(defaultsKey, current => ({...current,[pdfKind]:saved}));

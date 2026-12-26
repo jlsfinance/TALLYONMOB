@@ -1,3 +1,4 @@
+import {addMark} from './invoiceMarks.mjs';
 import {createInvoicePdf} from './invoicePdfDocument.mjs';
 import {numberToWords} from './amountInWords.mjs';
 import {formatShortDate} from './tallyDetails.mjs';
@@ -210,6 +211,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
             cell(x,282,46,'Designation :');
         });
     }
+    if(!purchase) addMark(doc,c,134,262.5,54,hidden);
     for(let i=1;i<=doc.getNumberOfPages();i++) {
         doc.setPage(i);
         if (!statusLabel) {
