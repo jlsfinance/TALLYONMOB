@@ -29,6 +29,7 @@ window.roundTrip=async()=>{
     return {data:{company:args.p_company,manager:true,profile:row}};
  }};
  const save=(draft,prev)=>readInvoiceMark(mock,'company',draft,prev);
+ const opts=window.saved.seal_options;
  const size=window.saved.signature_size, strength=window.saved.signature_ink;
  const first=await save(window.saved);
  await save({...first.profile,signature_size:75},first.profile);
@@ -42,6 +43,7 @@ window.roundTrip=async()=>{
  if(files.size!==1) throw Error('Replacement cleanup');
  window.saved=(await save()).profile;
  if(window.saved.signature_ink!==strength || window.saved.signature_size!==size) throw Error('Size lost on reload');
+ if(window.saved.seal_options.shape!==opts.shape || window.saved.seal_options.style!==opts.style) throw Error('Seal lost');
  const {image,blob}=window.saved.png;
  const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
  const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
@@ -87,6 +89,16 @@ try{
  await page.addScriptTag({content:result.outputFiles.find(f=>f.path.endsWith('.js')).text});
  await page.getByText('Payment & footer',{exact:false}).first().click();
  await page.getByText('Automatic company seal').click();
+ for(const style of ['Royal Ring','Monogram','Banner','Classic']){
+   for(const shape of ['Square','Rectangle','Round']){
+     for(const option of [style,shape]){
+       const button=page.locator('.seal-choices').getByText(option,{exact:true});
+       await button.click();
+       assert.equal(await button.getAttribute('aria-pressed'),'true');
+     }
+     assert.ok(await page.locator('.mark-proof canvas').evaluate(c=>c.getContext('2d').getImageData(450,0,300,300).data.some(v=>v)));
+   }
+ }
  await page.getByText('Red',{exact:true}).click();
  await page.getByText('Use signature',{exact:true}).click();
  const pad=page.locator('.mark-pad');

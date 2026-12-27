@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {drawStrokes,paintMark,maxPoints} from '../lib/invoiceMarks.mjs';
+import {drawStrokes,paintMark,maxPoints,sealOptions,sealStyles,sealShapes,sealColors} from '../lib/invoiceMarks.mjs';
 
 import {prepareSignature} from '../lib/signaturePng.mjs';
 
@@ -22,6 +22,9 @@ export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
     const preview=useRef(null),pad=useRef(null),pen=useRef(null);
     const [notice,setNotice]=useState('');
     const update=patch=>onChange({...value,...patch});
+    const seal=sealOptions(value);
+    const setSeal=(key,next)=>update({seal_options:{...seal,[key]:next},
+        ...(key==='color'?{ink:next==='red'?'red':'blue'}:{})});
     const redraw=strokes=>{
         if(!pad.current)return;
         const ctx=pad.current.getContext('2d');
@@ -66,10 +69,21 @@ export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
     return <fieldset disabled={busy} className="mark-editor">
         <label>Automatic company seal<input type="checkbox" role="switch" checked={value.seal}
             onChange={e=>update({seal:e.target.checked})}/></label>
-        {value.seal && <div className="mark-buttons">{['blue','red'].map(ink=>
-            <button key={ink} type="button" aria-pressed={value.ink===ink} onClick={()=>update({ink})}>
-                <i style={{background:ink==='blue'?'#174aaa':'#b51d30'}}/>{ink==='blue'?'Blue':'Red'}
-            </button>)}</div>}
+        {value.seal && <div className="seal-choices">
+            {Object.entries({style:sealStyles,shape:sealShapes,color:sealColors}).map(([key,options])=>
+                <div key={key} className="mark-buttons" role="group" aria-label={'Seal '+key}>
+                    {Object.entries(options).map(([id,label])=><button type="button" key={id}
+                        aria-pressed={seal[key]===id} onClick={()=>setSeal(key,id)}>
+                        {key==='color'?<><i style={{background:label}}/>{id[0].toUpperCase()+id.slice(1)}</>:label}
+                    </button>)}
+                </div>)}
+            {['size','opacity'].map(key=><label key={key}>
+                {key==='size'?'Seal size':'Seal darkness'}
+                <input type="range" min={key==='size'?60:30} max="100" step="5" value={seal[key]}
+                    onChange={e=>setSeal(key,e.target.valueAsNumber)}/>
+                <output>{seal[key]}%</output>
+            </label>)}
+        </div>}
         <p id="signature-photo-tip" className="mark-photo-tip" role="note">
             Use <mark>plain white paper</mark> and a <mark>blue or black pen</mark>. Take a <mark>clear photo</mark> without shadows.
         </p>

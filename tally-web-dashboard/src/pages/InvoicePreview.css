@@ -228,3 +228,9 @@ body:has(.invoice-phone-sheet[open]) { overflow:hidden; }
     .pdf-settings .mark-photo-tip {animation:signature-tip-glow 1.8s ease-in-out 2;}
     @keyframes signature-tip-glow {50% {box-shadow:0 0 16px #f5ad1570;}}
 }
+
+.seal-choices .mark-buttons {flex-wrap:wrap;gap:5px;}
+.seal-choices .mark-buttons button {flex:1 1 62px;font-size:12px;padding:4px;line-height:1.15;}
+.seal-choices label {gap:8px;}
+.seal-choices input {min-width:0;flex:1;width:0;accent-color:var(--primary);}
+.seal-choices output {min-width:38px;text-align:right;font-size:12px;}
