@@ -104,6 +104,16 @@ export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
                 onChange={e=>update({signature_size:e.target.valueAsNumber})}/>
             <div><small>Smaller</small><small>Larger</small></div>
         </div>}
+        {value.signed && <div className="mark-size mark-ink">
+            <div><label htmlFor="signature-ink">Ink intensity</label>
+                <output htmlFor="signature-ink">{value.signature_ink ?? 100}%</output>
+                <button type="button" onClick={()=>update({signature_ink:100})}>Reset</button>
+            </div>
+            <input id="signature-ink" type="range" min="25" max="175" step="5"
+                value={value.signature_ink ?? 100} aria-valuetext={(value.signature_ink ?? 100)+'%'}
+                onChange={e=>update({signature_ink:e.target.valueAsNumber})}/>
+            <div><small>Light</small><small>Dark</small></div>
+        </div>}
         {notice && <p role="status">{notice}</p>}
         {(value.seal || value.signed) && <div className="mark-proof">
             <strong>for {name}</strong>

@@ -41,7 +41,7 @@ window.roundTrip=async()=>{
  await save(window.saved,first.profile);
  if(files.size!==1) throw Error('Replacement cleanup');
  window.saved=(await save()).profile;
- if(window.saved.signature_size!==size) throw Error('Size lost on reload');
+ if(window.saved.signature_ink!==175 || window.saved.signature_size!==size) throw Error('Size lost on reload');
  const {image,blob}=window.saved.png;
  const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
  const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
@@ -123,20 +123,37 @@ try{
     }
     return right-left;
  });
+ const ink=page.getByRole('slider',{name:'Ink intensity'});
+ const density=()=>page.locator('.mark-proof canvas').evaluate(async c=>{
+    await new Promise(requestAnimationFrame);
+    const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    const sums=[0,0];
+    for(let i=0;i<d.length;i+=4) sums[(i/4)%c.width<320?0:1]+=d[i+3]*(765-d[i]-d[i+1]-d[i+2]);
+    return sums;
+ });
  const checkSizes=async()=>{
     await slider.press('Home');
     assert.equal(await slider.inputValue(),'50');
     const small=await inkWidth();
-    await page.locator('.mark-size button').click();
+    await page.locator('.mark-size:not(.mark-ink) button').click();
     assert.equal(await slider.inputValue(),'100');
     const normal=await inkWidth();
     await slider.press('End');
     assert.equal(await slider.inputValue(),'150');
     const large=await inkWidth();
+    await ink.press('Home');
+    const light=await density();
+    await page.locator('.mark-ink button').click();
+    const normalInk=await density();
+    await ink.press('End');
+    const dark=await density();
+    assert.ok(light[1]<normalInk[1] && normalInk[1]<dark[1]);
+    assert.equal(light[0],dark[0]);
     assert.ok(small>0 && normal>small*1.8 && large>normal*1.4,[small,normal,large].join(','));
  };
  await checkSizes();
- await page.locator('.mark-size button').click();
+ await page.locator('.mark-size:not(.mark-ink) button').click();
+ await page.locator('.mark-ink button').click();
  const upload=page.locator('input[aria-label="Signature photo"]');
  const fixture=async (kind,blank=false,width=1000)=>Buffer.from(await page.evaluate(({kind,blank,width})=>{
    const c=document.createElement('canvas'); c.width=width;c.height=width/3;

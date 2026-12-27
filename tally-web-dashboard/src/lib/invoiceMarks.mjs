@@ -1,4 +1,4 @@
-export const blankMark = {seal:false,ink:'blue',signed:false,signature_size:100,strokes:[]};
+export const blankMark = {seal:false,ink:'blue',signed:false,signature_size:100,signature_ink:100,strokes:[]};
 export const maxPoints = 950;
 // Each integer encodes a 512 x 128 drawing coordinate. Uploaded PNGs live separately in private storage.
 export function cleanMark(data) {
@@ -9,7 +9,8 @@ export function cleanMark(data) {
         row.some(n=>++count>maxPoints || !Number.isInteger(n) || n<0 || n>65535)))
         throw new Error('Invalid signature');
     const signature_size=Number.isInteger(data.signature_size) ? Math.max(50,Math.min(150,data.signature_size)) : 100;
-    return {signature_size,seal:data.seal===true,ink:data.ink==='red'?'red':'blue',signed:data.signed===true,strokes};
+    const signature_ink=Number.isInteger(data.signature_ink) ? Math.max(25,Math.min(175,data.signature_ink)) : 100;
+    return {signature_ink,signature_size,seal:data.seal===true,ink:data.ink==='red'?'red':'blue',signed:data.signed===true,strokes};
 }
 
 export function signable(v) {
@@ -81,6 +82,23 @@ export function paintMark(canvas,name,profile) {
         const dw=img.naturalWidth*scale,dh=img.naturalHeight*scale;
         ctx.drawImage(img,cx-dw/2,cy-dh/2,dw,dh);
     } else drawStrokes(ctx,profile.strokes,cx-w/2,cy-h/2,w,h);
+    // The seal ends before x=320. Adjust only rendered ink, never the stored PNG.
+    const strength=(profile.signature_ink ?? 100)/100;
+    if(strength===1) return;
+    const x=profile.seal?320:0;
+    const pixels=ctx.getImageData(x,0,canvas.width-x,canvas.height);
+    const rgba=pixels.data;
+    const shade=1-Math.max(0,strength-1)*0.85;
+    for(let i=0;i<rgba.length;i+=4){
+        if(!rgba[i+3]) continue;
+        rgba[i+3]*=strength;
+        if(strength>1){
+            rgba[i]*=shade;
+            rgba[i+1]*=shade;
+            rgba[i+2]*=shade;
+        }
+    }
+    ctx.putImageData(pixels,x,0);
 }
 
 export function addMark(doc,company,x,y,width,hidden=[]) {
