@@ -42,6 +42,7 @@ export default function SyncoraBrand({
                     {theme === 'light' && (
                         <img
                             src="/syncora-wordmark.svg"
+                            width={Math.round(wordmarkHeight * 818 / 196)} height={wordmarkHeight}
                             alt="SYNCORA"
                             style={{ height: wordmarkHeight, width: wordmarkHeight * 818 / 196 }}
                             className="object-contain object-left"
@@ -50,6 +51,7 @@ export default function SyncoraBrand({
                     {theme === 'dark' && (
                         <img
                             src="/syncora-wordmark-light.svg"
+                            width={Math.round(wordmarkHeight * 818 / 196)} height={wordmarkHeight}
                             alt="SYNCORA"
                             style={{ height: wordmarkHeight, width: wordmarkHeight * 818 / 196 }}
                             className="object-contain object-left"
@@ -59,12 +61,14 @@ export default function SyncoraBrand({
                         <>
                             <img
                                 src="/syncora-wordmark.svg"
+                                width={Math.round(wordmarkHeight * 818 / 196)} height={wordmarkHeight}
                                 alt="SYNCORA"
                                 style={{ height: wordmarkHeight, width: wordmarkHeight * 818 / 196 }}
                                 className="dark:hidden object-contain object-left"
                             />
                             <img
                                 src="/syncora-wordmark-light.svg"
+                                width={Math.round(wordmarkHeight * 818 / 196)} height={wordmarkHeight}
                                 alt="SYNCORA"
                                 style={{ height: wordmarkHeight, width: wordmarkHeight * 818 / 196 }}
                                 className="hidden dark:block object-contain object-left"

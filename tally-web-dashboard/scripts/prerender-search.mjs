@@ -27,6 +27,7 @@ const base = template
 if (!base.includes('<div id="root"></div>')) throw new Error('App root missing from built HTML');
 
 // Static pages never start the native app. Avoid preloading both splash wordmarks.
+const readOnlyPaths = new Set(['/about', '/support', '/security', '/trust-center', '/privacy', '/terms', '/refund']);
 const staticGuideBase = base
     .replace(/<div id="native-boot-splash"[\s\S]*?(?=<div id="root">)/, '')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
@@ -136,7 +137,10 @@ try {
         ];
         const schemaJson = JSON.stringify(buildPageSchema(canonical === siteOrigin + '/' ? '/' : path)).replaceAll('<', '\\u003c');
         head.push(`<script id="public-search-schema" type="application/ld+json">${schemaJson}</script>`);
-        const pageBase = file.endsWith('/SyncoraGuidePage.tsx') ? staticGuideBase
+        if (readOnlyPaths.has(path) && /<(?:form|button|input|select|textarea)\b/i.test(markup)) {
+            throw new Error('Interactive page needs the app runtime: ' + path);
+        }
+        const pageBase = readOnlyPaths.has(path) || file.endsWith('/SyncoraGuidePage.tsx') ? staticGuideBase
             : file.endsWith('/SyncoraLandingPage.tsx') ? landingBase : base;
         const html = pageBase.replace(/<html lang="[^"]+"/, hindi ? '<html lang="hi-IN"' : '<html lang="en-IN"').replace('</head>', () => `${head.join('\n')}\n</head>`)
             .replace('<div id="root"></div>', () => `<div id="root">${markup}</div>`);

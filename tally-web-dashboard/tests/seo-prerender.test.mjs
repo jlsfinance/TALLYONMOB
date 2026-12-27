@@ -238,3 +238,15 @@ test('the homepage and its alias offer customer feedback without unattributed ra
         assert.ok(consent && !consent.includes('checked') && !consent.includes('required'));
     }
 });
+
+test('read-only pages avoid app downloads while forms keep their runtime', () => {
+    for (const path of ['/about', '/support', '/security', '/trust-center', '/privacy', '/terms', '/refund']) {
+        const html = readFileSync(htmlPathFor(siteOrigin + path), 'utf8');
+        assert.doesNotMatch(html, /rel="modulepreload"|<script type="module"|id="native-boot-splash"/, path);
+        assert.match(html, /href="\/login|href="\/contact|href="\/support/, path);
+    }
+    for (const path of ['/contact', '/pricing']) {
+        assert.match(readFileSync(htmlPathFor(siteOrigin + path), 'utf8'), /<script type="module"/, path);
+    }
+    assert.match(readFileSync(htmlPathFor(siteOrigin + '/about'), 'utf8'), /id="guide-sources"/);
+});

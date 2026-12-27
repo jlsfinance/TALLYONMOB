@@ -55,6 +55,12 @@ export default function AboutUsPage() {
             </section>
 
             <section className="pf-card">
+                <h2 id="guide-sources">How to check a Syncora guide</h2>
+                <p>Syncora publishes the <a href="/resources">resource guides</a>. The date on a guide records a content update. Examples use sample amounts, and the <a href="/live-demo?view=ledger">read-only ledger demo</a> uses separate sample records.</p>
+                <p>For Tally settings, follow the linked TallyHelp instructions for your release. To <a href="/contact">report a correction</a>, include the guide URL, your software version and the step that differed. Leave out customer records, passwords and company backups.</p>
+            </section>
+
+            <section className="pf-card">
                 <h2>Explore Syncora</h2>
                 <p>
                     <Link to="/product-overview">Product overview</Link> ·{' '}
