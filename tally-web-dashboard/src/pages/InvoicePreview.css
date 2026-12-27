@@ -214,17 +214,16 @@ body:has(.invoice-phone-sheet[open]) { overflow:hidden; }
 .mark-size input[type=range] {width:100%;display:block;margin:0;height:32px;accent-color:var(--primary);cursor:pointer;}
 
 .pdf-settings .mark-photo-tip {
-    margin:12px 0; padding:11px 13px; border-radius:10px;
+    margin:6px 0; padding:6px 8px; border-radius:7px;
     background:linear-gradient(115deg,#fff9e8,#fffdf6); color:#573803;
     border:1px solid #f1c15e; border-left:3px solid #d68a08;
-    box-shadow:0 0 12px #f5ad1538; font-size:13px; line-height:1.85;
+    box-shadow:0 0 12px #f5ad1538; font-size:12px; line-height:1.5; text-wrap:pretty;
 }
 .mark-photo-tip mark {
     color:#402700; font-weight:700; background:#ffe494;
-    padding:1px 3px; border-radius:4px; box-shadow:0 0 7px #ffbb3280;
+    padding:0 2px; border-radius:3px; box-shadow:0 0 7px #ffbb3280;
     -webkit-box-decoration-break:clone; box-decoration-break:clone;
 }
-.mark-photo-tip span {display:block; margin-top:5px; line-height:1.45;}
 @media (prefers-reduced-motion:no-preference) {
     .pdf-settings .mark-photo-tip {animation:signature-tip-glow 1.8s ease-in-out 2;}
     @keyframes signature-tip-glow {50% {box-shadow:0 0 16px #f5ad1570;}}

@@ -71,8 +71,7 @@ export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
                 <i style={{background:ink==='blue'?'#174aaa':'#b51d30'}}/>{ink==='blue'?'Blue':'Red'}
             </button>)}</div>}
         <p id="signature-photo-tip" className="mark-photo-tip" role="note">
-            Please sign on <mark>plain white paper</mark> with a <mark>dark blue or black pen</mark>.
-            Take a <mark>clear, well-lit photo</mark>. <span>Keep the full signature in view. Avoid shadows and table edges.</span>
+            Use <mark>plain white paper</mark> and a <mark>blue or black pen</mark>. Take a <mark>clear photo</mark> without shadows.
         </p>
         <input hidden ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp"
             aria-label="Signature photo" onChange={upload}/>
