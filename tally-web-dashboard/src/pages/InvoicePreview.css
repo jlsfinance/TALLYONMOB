@@ -212,3 +212,6 @@ body:has(.invoice-phone-sheet[open]) { overflow:hidden; }
 .mark-size output {margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums;}
 .mark-size button {background:transparent;color:var(--primary);font-size:13px;padding:8px 3px;border:none;}
 .mark-size input[type=range] {width:100%;display:block;margin:0;height:32px;accent-color:var(--primary);cursor:pointer;}
+
+.pdf-settings .mark-photo-tip {margin:10px 0;padding:10px 12px;background:#fff6df;color:#684105;border-left:3px solid #d68a08;border-radius:6px;font-size:13px;line-height:1.45;}
+.mark-photo-tip strong {display:block;margin-bottom:3px;}

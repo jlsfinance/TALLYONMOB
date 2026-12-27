@@ -70,14 +70,18 @@ export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
             <button key={ink} type="button" aria-pressed={value.ink===ink} onClick={()=>update({ink})}>
                 <i style={{background:ink==='blue'?'#174aaa':'#b51d30'}}/>{ink==='blue'?'Blue':'Red'}
             </button>)}</div>}
+        <p id="signature-photo-tip" className="mark-photo-tip" role="note">
+            <strong>Please sign on plain white paper with a dark blue or black pen.</strong>
+            Take a clear, well-lit photo. Keep the entire signature in the frame and crop out shadows and table edges.
+        </p>
         <input hidden ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp"
             aria-label="Signature photo" onChange={upload}/>
         <div className="mark-buttons">
-            <button type="button" disabled={busy} onClick={()=>fileInput.current.click()}>
+            <button type="button" disabled={busy} aria-describedby="signature-photo-tip" onClick={()=>fileInput.current.click()}>
                 {busy?'Reading photo...':(value.png?'Replace signature photo':'Upload signature photo')}
             </button>
         </div>
-        <small>JPG, PNG or WebP. Up to 12 MB. Crop to dark ink on white paper. Only the cropped transparent PNG is uploaded.</small>
+        <small>JPG, PNG or WebP. Up to 12 MB. Only the cropped transparent PNG is uploaded.</small>
         <label>Use signature<input type="checkbox" role="switch" checked={value.signed}
             onChange={e=>update({signed:e.target.checked})}/></label>
         {value.png && <div className="mark-buttons">
