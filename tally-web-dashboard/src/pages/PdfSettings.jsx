@@ -13,7 +13,7 @@ export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPa
     async function save() {
         setSaving(true);
         setError('');
-        if(markDraft?.signed && !markDraft.strokes.length) {
+        if(markDraft?.signed && !markDraft.png && !markDraft.strokes.length) {
             setSaving(false);
             setError('Draw or upload a signature, or turn off Signature.');
             return;

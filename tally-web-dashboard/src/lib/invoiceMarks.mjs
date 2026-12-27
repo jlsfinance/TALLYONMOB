@@ -1,6 +1,6 @@
 export const blankMark = {seal:false,ink:'blue',signed:false,strokes:[]};
 export const maxPoints = 950;
-// Each integer encodes a 512 x 128 drawing coordinate. No bitmap is persisted.
+// Each integer encodes a 512 x 128 drawing coordinate. Uploaded PNGs live separately in private storage.
 export function cleanMark(data) {
     if (!data) return blankMark;
     let count=0;
@@ -69,7 +69,13 @@ export function paintMark(canvas,name,profile) {
         ctx.font='bold 24px Arial';ctx.fillText('★',0,116);
         ctx.restore();
     }
-    if(profile.signed) drawStrokes(ctx,profile.strokes,profile.seal?284:75,63,profile.seal?590:750,157);
+    if(profile.signed && profile.png){
+        const img=profile.png.image;
+        const w=profile.seal?590:750;
+        const scale=Math.min(w/img.naturalWidth,157/img.naturalHeight);
+        const dw=img.naturalWidth*scale,dh=img.naturalHeight*scale;
+        ctx.drawImage(img,(profile.seal?284:75)+(w-dw)/2,63+(157-dh)/2,dw,dh);
+    } else if(profile.signed) drawStrokes(ctx,profile.strokes,profile.seal?284:75,63,profile.seal?590:750,157);
 }
 
 export function addMark(doc,company,x,y,width,hidden=[]) {

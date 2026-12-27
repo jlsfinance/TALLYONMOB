@@ -10,11 +10,44 @@ import {buildVoucherPdf,pdfColumns} from './src/lib/buildVoucherPdf.mjs';
 import {buildQueuedPdf} from './src/lib/queuedVoucherPdf.mjs';
 import {renderStyledInvoicePDF} from './src/pages/InvoiceStyledDocument.jsx';
 import {INVOICE_STYLES} from './src/lib/invoiceThemes.mjs';
+import {readInvoiceMark} from './src/lib/invoiceMarkStore.mjs';
 import {blankMark} from './src/lib/invoiceMarks.mjs';
 import './src/pages/InvoicePreview.css';
 const name='DEMO ENTERPRISES';
 createRoot(document.querySelector('main')).render(<PdfSettings initial={{style:'classic',hidden:[]}}
   canManage companyName={name} mark={{manager:true,profile:blankMark}} onSave={(prefs,mark)=>{window.saved=mark;}}/>);
+window.roundTrip=async()=>{
+ const files=new Map();
+ let row=null,fail=false;
+ const mock={storage:{from:()=>({
+   upload:async(path,blob)=>{files.set(path,blob);return {};},
+   download:async path=>({data:files.get(path)}),
+   remove:async names=>{names.forEach(n=>files.delete(n));return {};}
+ })},rpc:async(_,args)=>{
+    if(fail) return {error:true};
+    if(args.p_save) row=JSON.parse(JSON.stringify(args.p_save));
+    return {data:{company:args.p_company,manager:true,profile:row}};
+ }};
+ const save=(draft,prev)=>readInvoiceMark(mock,'company',draft,prev);
+ const first=await save(window.saved);
+ if(files.size!==1 || row.png || row.strokes.length) throw Error('Expected just one PNG');
+ fail=true;
+ await save(window.saved,first.profile).then(()=>{throw Error('Should fail')},()=>{});
+ fail=false;
+ if(files.size!==1) throw Error('Failed save cleanup');
+ await save(window.saved,first.profile);
+ if(files.size!==1) throw Error('Replacement cleanup');
+ window.saved=(await save()).profile;
+ const {image,blob}=window.saved.png;
+ const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+ const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
+ const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+ const alpha=pixels.filter((v,i)=>i%4===3);
+ if(!alpha.includes(0)||!alpha.some(a=>a>160)) throw Error('Missing ink or transparency');
+ await save(blankMark,window.saved);
+ if(files.size) throw Error('Removal cleanup');
+ return [blob.size,image.width,blob.type];
+};
 window.renderAll=async()=>{
  const invoice={voucher_type:'Sales',invoice_number:'DEMO-42',voucher_number:'DEMO-42',voucher_date:'2026-12-25',invoice_date:'2026-12-25',
  party_name:'Demo Buyer',party_ledger_name:'Demo Buyer',taxable_amount:900,net_amount:1062,grand_total:1062,cgst_amount:81,sgst_amount:81};
@@ -67,7 +100,7 @@ try{
  await stroke();
  await page.getByText('Clear',{exact:true}).click();
  await stroke();
- await page.getByText('Save for company').click();
+ await page.getByRole('button',{name:'Save for company'}).click();
  const saved=await page.evaluate(()=>window.saved);
  assert.ok(saved.signed && saved.seal && saved.ink==='red' && saved.strokes.length===1);
  const pdfs=await page.evaluate(()=>window.renderAll());
@@ -92,19 +125,20 @@ try{
  await page.getByText('Choose a JPG', {exact:false}).waitFor();
  await upload.setInputFiles({name:'empty.png',mimeType:'image/png',buffer:await fixture('png',true)});
  await page.getByText('Use a clear', {exact:false}).waitFor();
- await page.getByText('Save for company').click();
+ await page.getByRole('button',{name:'Save for company'}).click();
  assert.deepEqual(await page.evaluate(()=>window.saved),saved);
  for(const kind of ['png','jpeg','webp']){
    await upload.setInputFiles({name:'signature.'+kind,mimeType:'image/'+kind,buffer:await fixture(kind,false,kind==='png'?300:1000)});
-   await page.getByText('Check the traced signature',{exact:false}).waitFor();
-   await page.getByText('Save for company').click();
-   const mark=await page.evaluate(()=>window.saved);
-   const size=JSON.stringify(mark.strokes).length;
-   assert.ok(mark.signed && mark.strokes.flat().length>30 && size<8192 && mark.strokes.flat().every(Number.isInteger));
-   const xs=mark.strokes.flat().map(n=>n%512);
-   assert.ok(Math.max(...xs)-Math.min(...xs)>220);
+   await page.getByText('Check the preview',{exact:false}).waitFor();
+   await page.getByRole('button',{name:'Save for company'}).click();
+   const [size,width,type]=await page.evaluate(()=>window.roundTrip());
+   assert.ok(size>0 && size<=24576 && width>220 && type==='image/png');
    console.log(kind,size,'bytes');
  }
  assert.equal(Object.keys(await page.evaluate(()=>window.renderAll())).length,7);
+ await page.getByRole('button',{name:'Draw instead'}).click();
+ await stroke();
+ await page.getByRole('button',{name:'Save for company'}).click();
+ assert.ok(await page.evaluate(()=>!window.saved.png && window.saved.strokes.length===1));
  console.log('PASS mobile seal, drawing, undo, clear, six PDF themes and queue');
 } finally {await browser.close()}

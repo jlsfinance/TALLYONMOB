@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {drawStrokes,paintMark,maxPoints} from '../lib/invoiceMarks.mjs';
 
-import {traceSignature} from '../lib/traceSignature.mjs';
+import {prepareSignature} from '../lib/signaturePng.mjs';
 
 export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
     const fileInput=useRef(null);
@@ -12,9 +12,9 @@ export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
         onBusy(true);
         setNotice('');
         try {
-            const strokes=await traceSignature(file);
-            onChange({...value,signed:true,strokes});
-            setNotice('Check the traced signature below before saving. Only the ink lines will be saved.');
+            const png=await prepareSignature(file);
+            onChange({...value,signed:true,strokes:[],png});
+            setNotice('Check the preview. Save for company to use this PNG on all devices.');
         } catch(error) {
             setNotice(error.message || 'Try a clearer signature photo.');
         } finally {onBusy(false);}
@@ -74,13 +74,17 @@ export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
             aria-label="Signature photo" onChange={upload}/>
         <div className="mark-buttons">
             <button type="button" disabled={busy} onClick={()=>fileInput.current.click()}>
-                {busy?'Reading photo...':'Upload signature photo'}
+                {busy?'Reading photo...':(value.png?'Replace signature photo':'Upload signature photo')}
             </button>
         </div>
-        <small>JPG, PNG or WebP. Up to 12 MB. Crop to dark ink on white paper. Your photo stays on this device.</small>
+        <small>JPG, PNG or WebP. Up to 12 MB. Crop to dark ink on white paper. Only the cropped transparent PNG is uploaded.</small>
         <label>Use signature<input type="checkbox" role="switch" checked={value.signed}
             onChange={e=>update({signed:e.target.checked})}/></label>
-        {value.signed && <>
+        {value.png && <div className="mark-buttons">
+            <button type="button" onClick={()=>{setNotice('');update({png:null,signed:true,strokes:[]});}}>Draw instead</button>
+            <button type="button" onClick={()=>{setNotice('');update({png:null,signed:false,strokes:[]});}}>Remove PNG</button>
+        </div>}
+        {value.signed && !value.png && <>
             <small>Draw with your finger or mouse, or upload a photo to replace the signature.</small>
             <canvas className="mark-pad" ref={pad} width="1024" height="256" aria-label="Draw signature here"
                 onPointerDown={start} onPointerMove={move} onPointerUp={finish}

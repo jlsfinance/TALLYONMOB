@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {supabase} from '@/lib/supabase';
-import {cleanMark,signable} from '../lib/invoiceMarks.mjs';
+import {readInvoiceMark} from '../lib/invoiceMarkStore.mjs';
+import {signable} from '../lib/invoiceMarks.mjs';
 
 // Keep strokes out of persisted query caches, invoice rows and localStorage.
 export function useInvoiceMark(pay,invoice) {
@@ -9,11 +10,7 @@ export function useInvoiceMark(pay,invoice) {
     const key=enabled?JSON.stringify([id,pay.user.id]):'';
     const [record,setRecord]=useState(null);
     const [attempt,setAttempt]=useState(0);
-    const read=async profile=>{
-        const {data,error}=await supabase.rpc('invoice_marks',{p_company:id,...(profile?{p_save:profile}:{})});
-        if(error || (data && data.company!==id) || (profile && !data?.manager)) throw new Error('Signature unavailable');
-        return {key,manager:!!data?.manager,profile:cleanMark(data?.profile)};
-    };
+    const read=async (draft,previous)=>({key,...await readInvoiceMark(supabase,id,draft,previous)});
     useEffect(()=>{
         if(!key) {setRecord(null);return;}
         let stale=false;
@@ -27,6 +24,6 @@ export function useInvoiceMark(pay,invoice) {
         retry:()=>{setRecord(null);setAttempt(n=>n+1);},
         save:async draft=>{
             if (!current?.manager) throw new Error('Missing permission');
-            setRecord(await read(cleanMark(draft)));
+            setRecord(await read(draft,current.profile));
         }};
 }
