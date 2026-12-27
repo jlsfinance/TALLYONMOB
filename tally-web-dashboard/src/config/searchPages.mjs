@@ -306,16 +306,14 @@ export const pageFaqs = {
   ],
 };
 
-const organizationNode = {
+export const organizationNode = {
   email: supportEmail,
   '@type': 'Organization',
   '@id': siteOrigin + '/#organization',
   name: 'Syncora',
   url: siteOrigin + '/',
   logo: siteOrigin + '/syncora-mark.svg',
-  sameAs: [
-    'https://github.com/jlsfinance/TALLYONMOB',
-  ],
+  contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: supportEmail, url: siteOrigin + '/support' },
 };
 
 const websiteNode = {
@@ -403,7 +401,8 @@ export function buildPageSchema(pathname) {
     organizationNode,
     websiteNode,
     {
-      '@type': 'WebPage',
+      '@type': canonicalPath === '/about' ? 'AboutPage' : 'WebPage',
+      ...(canonicalPath === '/about' ? { mainEntity: { '@id': softwareAppNode['@id'] } } : {}),
       '@id': canonical + '#webpage',
       url: canonical,
       name: title,
@@ -424,7 +423,7 @@ export function buildPageSchema(pathname) {
     },
   ];
 
-  if (canonicalPath === '/pricing' || canonicalPath === '/product-overview') {
+  if (['/about', '/pricing', '/product-overview'].includes(canonicalPath)) {
     graph.push(softwareAppNode);
   }
 

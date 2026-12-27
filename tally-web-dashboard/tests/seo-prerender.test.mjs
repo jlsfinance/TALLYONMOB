@@ -250,3 +250,23 @@ test('read-only pages avoid app downloads while forms keep their runtime', () =>
     }
     assert.match(readFileSync(htmlPathFor(siteOrigin + '/about'), 'utf8'), /id="guide-sources"/);
 });
+
+test('publisher identity, product facts and AI reference links agree', () => {
+    const sitemap = readFileSync(sitemapPath, 'utf8');
+    const readGraph = html => JSON.parse(html.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)[1])['@graph'];
+    const about = readFileSync(htmlPathFor(siteOrigin + '/about'), 'utf8');
+    const graph = readGraph(about);
+    const product = graph.find(node => node['@type'] === 'SoftwareApplication');
+    const org = graph.find(node => node['@type'] === 'Organization');
+    assert.equal(graph.find(node => node['@type'] === 'AboutPage').mainEntity['@id'], product['@id']);
+    assert.equal(product.publisher['@id'], org['@id']);
+    assert.ok(about.includes(product.offers[0].description));
+    for (const [, url] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+        const nodes = readGraph(readFileSync(htmlPathFor(url), 'utf8'));
+        assert.deepEqual(nodes.find(node => node['@type'] === 'Organization'), org, url);
+    }
+    const reference = readFileSync(resolve(distDir, 'llms.txt'), 'utf8');
+    for (const id of ['product-facts', 'sync-timing', 'write-back', 'guide-sources']) {
+        assert.ok(about.includes('id="' + id + '"') && reference.includes(siteOrigin + '/about#' + id), id);
+    }
+});

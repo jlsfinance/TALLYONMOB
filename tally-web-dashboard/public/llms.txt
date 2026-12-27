@@ -41,7 +41,10 @@
 - [Syncora vs Biz Analyst](https://tallyonmob.com/vs/bizanalyst): Per-account vs per-device pricing, web browser access and workflows compared.
 - [Support](https://tallyonmob.com/support) · support@tallyonmob.com: Help with setup and account issues.
 - [Contact](https://tallyonmob.com/contact): Demo and support requests.
-- [About](https://tallyonmob.com/about): Information about the product.
+- [About](https://tallyonmob.com/about#product-facts): Supported software and setup.
+- [Sync timing](https://tallyonmob.com/about#sync-timing): When a payment appears on mobile.
+- [Write-back](https://tallyonmob.com/about#write-back): Which actions can change Tally records.
+- [Guide sources and corrections](https://tallyonmob.com/about#guide-sources): Sample records, update dates and correction requests.
 - [Security](https://tallyonmob.com/security): Account protections and responsible disclosure.
 - [Trust center](https://tallyonmob.com/trust-center): Privacy, security, billing and support policies.
 - [Privacy](https://tallyonmob.com/privacy): How account, Tally and business data is handled.

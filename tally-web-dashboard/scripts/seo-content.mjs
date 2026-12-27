@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { siteOrigin, searchPages, socialImage } from '../src/config/searchPages.mjs';
+import { siteOrigin, searchPages, socialImage, organizationNode } from '../src/config/searchPages.mjs';
 
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const digest = text => createHash('sha256').update(text).digest('hex');
@@ -78,13 +78,7 @@ export async function writeApprovedArticle(slug, release) {
 }
 
 function buildResourceSchema({ path, canonical, title, description, isArticle, category, dateModified }) {
-    const org = {
-        '@type': 'Organization',
-        '@id': siteOrigin + '/#organization',
-        name: 'Syncora',
-        url: siteOrigin + '/',
-        logo: siteOrigin + '/syncora-mark.svg',
-    };
+    const org = organizationNode;
     const breadcrumbItems = isArticle
         ? [['Home', '/'], ['Resources', '/resources'], [title, path]]
         : [['Home', '/'], [title, path]];

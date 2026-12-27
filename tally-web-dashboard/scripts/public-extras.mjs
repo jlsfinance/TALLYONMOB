@@ -1,7 +1,7 @@
 import { guideDirectory, guideIndex } from '../src/config/guideDirectory.mjs'
 import {reviewsContent} from './reviews.mjs'
 import { tools, hindi, features, solutions } from './public-catalog.mjs'
-import {siteOrigin, socialImage, searchPages} from '../src/config/searchPages.mjs'
+import {siteOrigin, socialImage, searchPages, organizationNode} from '../src/config/searchPages.mjs'
 import {escapeHtml as esc} from './seo-content.mjs'
 
 export const demoPath = '/live-demo'
@@ -16,7 +16,7 @@ function page(path,title,description,content,script='',parent=''){
     const url=siteOrigin+path, org=siteOrigin+'/#organization'
     const crumb=[['Home','/'],...(parent?[[parent.slice(1).replace(/^./,c=>c.toUpperCase()),parent]]:[]),[title,path]]
     const schema={'@context':'https://schema.org','@graph':[
-        {'@type':'Organization','@id':org,name:'Syncora',url:siteOrigin+'/',logo:siteOrigin+'/syncora-mark.svg'},
+        organizationNode,
         {'@type':'WebPage','@id':url+'#webpage',url,name:title,description,inLanguage:lang,publisher:{'@id':org},breadcrumb:{'@id':url+'#crumb'}},
         {'@type':'BreadcrumbList','@id':url+'#crumb',itemListElement:crumb.map(([name,p],i)=>({'@type':'ListItem',position:i+1,name,item:siteOrigin+p}))}
     ]}
