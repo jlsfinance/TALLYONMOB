@@ -202,16 +202,26 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     if(show('sign')) {
         vertical(105,260,283);
         cell(12,264,93,purchase?"Supplier's Seal and Signature":"Customer's Seal and Signature");
-        cell(105,264,46,'Pre Authenticated by',true);
-        cell(151,264,47,'for '+(purchase?buyer:seller),true,'right');
-        ['Authorised Signatory','Issuing Signatory'].forEach((title,i)=>{
-            const x=105+46*i;
-            cell(x,274,46,title);
-            cell(x,278,46,'Name :');
-            cell(x,282,46,'Designation :');
-        });
+        const marked=!purchase && show('company') && (c.invoiceMark?.signed || c.invoiceMark?.seal);
+        if(marked){
+            cell(105,264,32,'Pre Authenticated by',true,'left',7);
+            cell(105,273,32,'Authorised Signatory',false,'left',7);
+            cell(105,277,32,'Name :');
+            cell(105,281,32,'Designation :');
+            cell(137,264,61,'for '+seller,true,'right');
+            addMark(doc,c,139,265,56,hidden);
+            cell(137,282,61,'Issuing Signatory',false,'right',8);
+        } else {
+            cell(105,264,46,'Pre Authenticated by',true);
+            cell(151,264,47,'for '+(purchase?buyer:seller),true,'right');
+            ['Authorised Signatory','Issuing Signatory'].forEach((title,i)=>{
+                const x=105+46*i;
+                cell(x,274,46,title);
+                cell(x,278,46,'Name :');
+                cell(x,282,46,'Designation :');
+            });
+        }
     }
-    if(!purchase) addMark(doc,c,134,262.5,54,hidden);
     for(let i=1;i<=doc.getNumberOfPages();i++) {
         doc.setPage(i);
         if (!statusLabel) {

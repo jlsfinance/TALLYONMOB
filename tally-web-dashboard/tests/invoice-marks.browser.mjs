@@ -29,7 +29,10 @@ window.roundTrip=async()=>{
     return {data:{company:args.p_company,manager:true,profile:row}};
  }};
  const save=(draft,prev)=>readInvoiceMark(mock,'company',draft,prev);
+ const size=window.saved.signature_size;
  const first=await save(window.saved);
+ await save({...first.profile,signature_size:75},first.profile);
+ if((await save()).profile.signature_size!==75 || files.size!==1) throw Error('Resize did not persist');
  if(files.size!==1 || row.png || row.strokes.length) throw Error('Expected just one PNG');
  fail=true;
  await save(window.saved,first.profile).then(()=>{throw Error('Should fail')},()=>{});
@@ -38,6 +41,7 @@ window.roundTrip=async()=>{
  await save(window.saved,first.profile);
  if(files.size!==1) throw Error('Replacement cleanup');
  window.saved=(await save()).profile;
+ if(window.saved.signature_size!==size) throw Error('Size lost on reload');
  const {image,blob}=window.saved.png;
  const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
  const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
@@ -108,6 +112,31 @@ try{
  for(const [id,data] of Object.entries(pdfs)){
    if(process.env.SAMPLE_DIR) writeFileSync(process.env.SAMPLE_DIR+'/mark-'+id+'.pdf',Buffer.from(data,'base64'));
  }
+ const slider=page.getByRole('slider',{name:'Signature size'});
+ const inkWidth=async()=>page.locator('.mark-proof canvas').evaluate(async c=>{
+    await new Promise(requestAnimationFrame);
+    const ctx=c.getContext('2d'), data=ctx.getImageData(0,0,c.width,c.height).data;
+    let left=c.width,right=0;
+    for(let i=3;i<data.length;i+=4) if(data[i]>80){
+       const x=((i-3)/4)%c.width;
+       if(x>320){left=Math.min(left,x);right=Math.max(right,x);}
+    }
+    return right-left;
+ });
+ const checkSizes=async()=>{
+    await slider.press('Home');
+    assert.equal(await slider.inputValue(),'50');
+    const small=await inkWidth();
+    await page.locator('.mark-size button').click();
+    assert.equal(await slider.inputValue(),'100');
+    const normal=await inkWidth();
+    await slider.press('End');
+    assert.equal(await slider.inputValue(),'150');
+    const large=await inkWidth();
+    assert.ok(small>0 && normal>small*1.8 && large>normal*1.4,[small,normal,large].join(','));
+ };
+ await checkSizes();
+ await page.locator('.mark-size button').click();
  const upload=page.locator('input[aria-label="Signature photo"]');
  const fixture=async (kind,blank=false,width=1000)=>Buffer.from(await page.evaluate(({kind,blank,width})=>{
    const c=document.createElement('canvas'); c.width=width;c.height=width/3;
@@ -130,12 +159,16 @@ try{
  for(const kind of ['png','jpeg','webp']){
    await upload.setInputFiles({name:'signature.'+kind,mimeType:'image/'+kind,buffer:await fixture(kind,false,kind==='png'?300:1000)});
    await page.getByText('Check the preview',{exact:false}).waitFor();
+   await checkSizes();
    await page.getByRole('button',{name:'Save for company'}).click();
    const [size,width,type]=await page.evaluate(()=>window.roundTrip());
    assert.ok(size>0 && size<=24576 && width>220 && type==='image/png');
    console.log(kind,size,'bytes');
  }
- assert.equal(Object.keys(await page.evaluate(()=>window.renderAll())).length,7);
+ const largePdfs=await page.evaluate(()=>window.renderAll());
+ assert.equal(Object.keys(largePdfs).length,7);
+ if(process.env.SAMPLE_DIR) for(const [id,data] of Object.entries(largePdfs))
+    writeFileSync(process.env.SAMPLE_DIR+'/large-'+id+'.pdf',Buffer.from(data,'base64'));
  await page.getByRole('button',{name:'Draw instead'}).click();
  await stroke();
  await page.getByRole('button',{name:'Save for company'}).click();

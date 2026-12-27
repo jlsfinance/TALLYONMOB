@@ -94,10 +94,20 @@ export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
                 <button type="button" disabled={!value.strokes.length} onClick={()=>{setNotice('');update({strokes:[]});}}>Clear</button>
             </div>
         </>}
+        {value.signed && <div className="mark-size">
+            <div><label htmlFor="signature-size">Signature size</label>
+                <output htmlFor="signature-size">{value.signature_size ?? 100}%</output>
+                <button type="button" onClick={()=>update({signature_size:100})}>Reset</button>
+            </div>
+            <input id="signature-size" type="range" min="50" max="150" step="5"
+                value={value.signature_size ?? 100} aria-valuetext={(value.signature_size ?? 100)+'%'}
+                onChange={e=>update({signature_size:e.target.valueAsNumber})}/>
+            <div><small>Smaller</small><small>Larger</small></div>
+        </div>}
         {notice && <p role="status">{notice}</p>}
         {(value.seal || value.signed) && <div className="mark-proof">
             <strong>for {name}</strong>
-            <canvas width="900" height="300" ref={preview}/>
+            <canvas width="1200" height="300" ref={preview}/>
             <span>Authorised Signatory</span>
         </div>}
         <small>Applies to this company’s sales PDFs, including queued bills and reprints. Only grant Invoice Signature access to trusted users.</small>

@@ -1,4 +1,4 @@
-export const blankMark = {seal:false,ink:'blue',signed:false,strokes:[]};
+export const blankMark = {seal:false,ink:'blue',signed:false,signature_size:100,strokes:[]};
 export const maxPoints = 950;
 // Each integer encodes a 512 x 128 drawing coordinate. Uploaded PNGs live separately in private storage.
 export function cleanMark(data) {
@@ -8,7 +8,8 @@ export function cleanMark(data) {
     if (!Array.isArray(strokes) || strokes.some(row=>!Array.isArray(row) || !row.length ||
         row.some(n=>++count>maxPoints || !Number.isInteger(n) || n<0 || n>65535)))
         throw new Error('Invalid signature');
-    return {seal:data.seal===true,ink:data.ink==='red'?'red':'blue',signed:data.signed===true,strokes};
+    const signature_size=Number.isInteger(data.signature_size) ? Math.max(50,Math.min(150,data.signature_size)) : 100;
+    return {signature_size,seal:data.seal===true,ink:data.ink==='red'?'red':'blue',signed:data.signed===true,strokes};
 }
 
 export function signable(v) {
@@ -46,7 +47,7 @@ export function paintMark(canvas,name,profile) {
     const ctx=canvas.getContext('2d');
     ctx.clearRect(0,0,canvas.width,canvas.height);
     if(profile.seal && name) {
-        ctx.save();ctx.translate(profile.signed?174:445,150);ctx.rotate(-.17);
+        ctx.save();ctx.translate(profile.signed?162:600,150);ctx.rotate(-.17);
         ctx.strokeStyle=ctx.fillStyle=profile.ink==='red'?'#b51d30':'#174aaa';
         ctx.globalAlpha=.78;
         for(const [r,w] of [[143,5],[135,1.8],[99,2.8]]){
@@ -69,13 +70,17 @@ export function paintMark(canvas,name,profile) {
         ctx.font='bold 24px Arial';ctx.fillText('★',0,116);
         ctx.restore();
     }
-    if(profile.signed && profile.png){
+    if(!profile.signed) return;
+    // Reserve a fixed seal area. Scale only the signature about its centre.
+    const factor=(profile.signature_size ?? 100)/100;
+    const w=(profile.seal?560:750)*factor, h=157*factor;
+    const cx=profile.seal?760:600,cy=150;
+    if(profile.png){
         const img=profile.png.image;
-        const w=profile.seal?590:750;
-        const scale=Math.min(w/img.naturalWidth,157/img.naturalHeight);
+        const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
         const dw=img.naturalWidth*scale,dh=img.naturalHeight*scale;
-        ctx.drawImage(img,(profile.seal?284:75)+(w-dw)/2,63+(157-dh)/2,dw,dh);
-    } else if(profile.signed) drawStrokes(ctx,profile.strokes,profile.seal?284:75,63,profile.seal?590:750,157);
+        ctx.drawImage(img,cx-dw/2,cy-dh/2,dw,dh);
+    } else drawStrokes(ctx,profile.strokes,cx-w/2,cy-h/2,w,h);
 }
 
 export function addMark(doc,company,x,y,width,hidden=[]) {
@@ -83,7 +88,7 @@ export function addMark(doc,company,x,y,width,hidden=[]) {
     if(!profile || hidden.includes('sign') || hidden.includes('company') ||
         !(profile.seal || profile.signed)) return;
     const canvas=document.createElement('canvas');
-    canvas.width=900;canvas.height=300;
+    canvas.width=1200;canvas.height=300;
     paintMark(canvas,company.name,profile);
-    doc.addImage(canvas.toDataURL('image/png'),'PNG',x,y,width,width/3,undefined,'FAST');
+    doc.addImage(canvas.toDataURL('image/png'),'PNG',x,y,width,width/4,undefined,'FAST');
 }
