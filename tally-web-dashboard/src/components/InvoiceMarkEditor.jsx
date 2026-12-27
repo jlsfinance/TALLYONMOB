@@ -13,7 +13,7 @@ export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
         setNotice('');
         try {
             const png=await prepareSignature(file);
-            onChange({...value,signed:true,strokes:[],png});
+            onChange({...value,signed:true,strokes:[],png,signature_size:135,signature_ink:135});
             setNotice('Check the preview. Save for company to use this PNG on all devices.');
         } catch(error) {
             setNotice(error.message || 'Try a clearer signature photo.');

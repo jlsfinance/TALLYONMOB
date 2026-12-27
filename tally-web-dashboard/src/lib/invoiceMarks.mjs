@@ -80,6 +80,9 @@ export function paintMark(canvas,name,profile) {
         const img=profile.png.image;
         const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
         const dw=img.naturalWidth*scale,dh=img.naturalHeight*scale;
+        const spread=Math.max(0,(profile.signature_ink ?? 100)-100)*0.045;
+        if(spread) for(const [dx,dy] of [[-spread,0],[spread,0],[0,-spread],[0,spread]])
+            ctx.drawImage(img,cx-dw/2+dx,cy-dh/2+dy,dw,dh);
         ctx.drawImage(img,cx-dw/2,cy-dh/2,dw,dh);
     } else drawStrokes(ctx,profile.strokes,cx-w/2,cy-h/2,w,h);
     // The seal ends before x=320. Adjust only rendered ink, never the stored PNG.

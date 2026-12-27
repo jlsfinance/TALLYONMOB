@@ -34,16 +34,32 @@ export async function prepareSignature(file) {
             sum[(y+1)*stride+x+1]=sum[y*stride+x+1]+row;
         }
         const radius=Math.max(10,Math.round(Math.max(w,h)/30));
+        // Prefer coherent blue pen ink over brown desk edges and grey shadows.
+        const blue=new Uint8Array(w*h);
+        let blueCount=0;
+        if(!transparent) for(let i=0;i<gray.length;i++){
+            const j=i*4;
+            if(rgba[j+2]-Math.max(rgba[j],rgba[j+1])>17 && gray[i]<213){
+                blue[i]=1;
+                blueCount++;
+            }
+        }
+        const bluePen=blueCount>Math.max(45,w*h*.0004) && blueCount<w*h*.28;
         let left=w,right=0,top=h,bottom=0,count=0;
         for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++){
             const a=Math.max(0,x-radius),b=Math.min(w,x+radius);
             const c=Math.max(0,y-radius),d=Math.min(h,y+radius);
             const mean=(sum[d*stride+b]-sum[c*stride+b]-sum[d*stride+a]+sum[c*stride+a])/((b-a)*(d-c));
             const i=y*w+x;
-            if(transparent && original.data[4*i+3]>20 && gray[i]<236){
+            if(bluePen){
+                const neighbours=blue[i-1]+blue[i+1]+blue[i-w]+blue[i+w]+blue[i-w-1]+blue[i-w+1]+blue[i+w-1]+blue[i+w+1];
+                if(neighbours<2 || (!blue[i] && neighbours<3)) continue;
+                rgba[i*4]=22; rgba[i*4+1]=40; rgba[i*4+2]=125;
+                rgba[i*4+3]=blue[i]?255:175;
+            } else if(transparent && original.data[4*i+3]>20 && gray[i]<236){
                 rgba.set(original.data.subarray(4*i,4*i+4),4*i);
             } else if(gray[i]>Math.min(205,mean-34) || Math.min(gray[i-1],gray[i+1],gray[i-w],gray[i+w])>mean-25) continue;
-            else rgba[i*4+3]=Math.min(255,(mean-gray[i]-25)*2);
+            else rgba[i*4+3]=Math.min(255,(mean-gray[i]-18)*4);
             count++;
             left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
         }

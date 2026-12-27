@@ -29,7 +29,7 @@ window.roundTrip=async()=>{
     return {data:{company:args.p_company,manager:true,profile:row}};
  }};
  const save=(draft,prev)=>readInvoiceMark(mock,'company',draft,prev);
- const size=window.saved.signature_size;
+ const size=window.saved.signature_size, strength=window.saved.signature_ink;
  const first=await save(window.saved);
  await save({...first.profile,signature_size:75},first.profile);
  if((await save()).profile.signature_size!==75 || files.size!==1) throw Error('Resize did not persist');
@@ -41,7 +41,7 @@ window.roundTrip=async()=>{
  await save(window.saved,first.profile);
  if(files.size!==1) throw Error('Replacement cleanup');
  window.saved=(await save()).profile;
- if(window.saved.signature_ink!==175 || window.saved.signature_size!==size) throw Error('Size lost on reload');
+ if(window.saved.signature_ink!==strength || window.saved.signature_size!==size) throw Error('Size lost on reload');
  const {image,blob}=window.saved.png;
  const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
  const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
@@ -181,6 +181,13 @@ try{
    const [size,width,type]=await page.evaluate(()=>window.roundTrip());
    assert.ok(size>0 && size<=24576 && width>220 && type==='image/png');
    console.log(kind,size,'bytes');
+ }
+ if(process.env.SIGNATURE_SAMPLE){
+    await upload.setInputFiles(process.env.SIGNATURE_SAMPLE);
+    await page.getByText('Check the preview',{exact:false}).waitFor();
+    await page.getByRole('button',{name:'Save for company'}).click();
+    console.log('Phone photo',await page.evaluate(()=>window.roundTrip()));
+    assert.ok(await inkWidth()>500);
  }
  const largePdfs=await page.evaluate(()=>window.renderAll());
  assert.equal(Object.keys(largePdfs).length,7);
