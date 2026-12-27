@@ -23,7 +23,7 @@
     <button id="settings">Analytics preferences</button>
     <aside aria-label="Analytics preferences" hidden>
         <strong>Allow analytics cookies?</strong>
-        <p>Measure visits, demo use and signups with Google Analytics. <a href="/privacy">Privacy policy</a></p>
+        <p>Measure visits, page performance, demo use and signups with Google Analytics. <a href="/privacy">Privacy policy</a></p>
         <nav><button id="decline">Decline</button><button id="allow">Allow</button></nav>
     </aside>`
     document.body.append(host)
@@ -32,10 +32,28 @@
     const path = location.pathname === '/syncora' ? '/' : location.pathname
     let referrer = ''
     try { referrer = new URL(document.referrer).origin } catch {}
-    function send(event) {
+    const initialPath = location.pathname
+    let started = false, invalidated = false
+    function observePerformance() {
+        if (started || invalidated || !window.PerformanceObserver) return
+        started = true
+        const report = ({name, value, rating}) => {
+            if (invalidated || choice !== 'yes' || location.pathname !== initialPath) return
+            send('web_vital', { name, value, rating })
+        }
+        import('__VITALS_URL__').then(({onCLS, onINP, onLCP}) => {
+            if (choice !== 'yes' || invalidated) return
+            for (const observe of [onCLS, onINP, onLCP]) observe(report)
+        }).catch(() => {})
+    }
+    // A document that navigated into the app must not resume public measurements.
+    window.navigation?.addEventListener('navigate', e => {
+        if (e.destination.sameDocument && new URL(e.destination.url).pathname !== initialPath) invalidated = true
+    })
+    function send(event, metric) {
         if (!frame || choice !== 'yes') return
-        if (!ready) { queue.push(event); return }
-        frame.contentWindow.postMessage({event,path,referrer}, location.origin)
+        if (!ready) { queue.push([event, metric]); return }
+        frame.contentWindow.postMessage({event,path,referrer,metric}, location.origin)
     }
     function start() {
         if (frame) return
@@ -45,16 +63,18 @@
         frame.src = '/learn/measure.html'
         frame.onload = () => {
             ready = true
-            queue.splice(0).forEach(send)
+            queue.splice(0).forEach(args => send(...args))
         }
         document.body.append(frame)
         send('page_view')
+        observePerformance()
         if (path === '/live-demo') send('demo_open')
     }
     function update(value) {
         choice = value
         panel.hidden = value === 'yes' || value === 'no'
         if (value === 'yes') { start(); return }
+        if (started) invalidated = true
         frame?.remove()
         frame = null
         ready = false

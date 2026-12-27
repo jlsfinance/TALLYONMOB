@@ -153,7 +153,10 @@ try {
     const measurement = (await readFile(resolve('scripts/measure.js'), 'utf8'))
         .replace('__PUBLIC_PATHS__', JSON.stringify(publicPaths));
     await writeFile(resolve(dist, 'learn/measure.html'), '<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Syncora analytics</title></head><body><script>'+measurement+'</script></body></html>');
-    const consent = await readFile(resolve('scripts/consent.js'), 'utf8');
+    const vitals = await readFile(resolve('node_modules/web-vitals/dist/web-vitals.js'), 'utf8');
+    const vitalsUrl = '/learn/vitals-' + digest(vitals).slice(0, 12) + '.js';
+    await writeFile(resolve(dist, vitalsUrl.slice(1)), vitals);
+    const consent = (await readFile(resolve('scripts/consent.js'), 'utf8')).replace('__VITALS_URL__', vitalsUrl);
     const events = await readFile(resolve('scripts/public-events.js'), 'utf8');
     for (const [output, html] of outputs) {
         await mkdir(dirname(output), { recursive: true });

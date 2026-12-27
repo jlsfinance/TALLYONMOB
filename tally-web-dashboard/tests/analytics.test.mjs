@@ -12,7 +12,7 @@ function setup(choice='yes',host=origin){
     const window={parent,addEventListener(type,fn){if(type==='message') handle=fn}}
     vm.runInNewContext(code,{window, location:{origin:host},localStorage:{getItem:()=>choice},
         document:{createElement:()=>({}),head:{append:tag=>tags.push(tag)}}})
-    const send=(event,path='/',source=parent)=>handle?.({source,origin,data:{event,path,email:'private@example.com',referrer:'https://host/?otp=1234'}})
+    const send=(event,path='/',source=parent,metric)=>handle?.({source,origin,data:{event,path,metric,email:'private@example.com',referrer:'https://host/?otp=1234'}})
     return {send,tags,events:()=>Array.from(window.dataLayer||[],args=>Array.from(args))}
 }
 test('GA4 is opt-in, production only and rejects unknown events and private routes',()=>{
@@ -40,4 +40,22 @@ test('the app shell has no global marketing tag and the measurement frame is exc
     assert.match(html,/noindex/)
     assert.doesNotMatch(readFileSync('dist/app-shell.html','utf8'),/googletagmanager|syncora\.analytics\.v1|G-B5VXQ00RV6/)
     assert.match(readFileSync('dist/index.html','utf8'),/syncora\.analytics\.v1/)
+})
+
+test('public vitals accept only bounded event names and numeric values, without attribution',()=>{
+    const ctx=setup()
+    const report=(metric, path='/pricing')=>ctx.send('web_vital',path,undefined,metric)
+    const lcp={name:'LCP',rating:'good',value:1321.7,entries:[{url:'secret'}]}
+    report(lcp,'/invoice/customer')
+    for (const bad of [null,{...lcp,name:'email'},{...lcp,rating:'private'},{...lcp,value:NaN},{...lcp,value:-1}]) report(bad)
+    assert.equal(ctx.tags.length,0)
+    const declined=setup('no')
+    declined.send('web_vital','/',undefined,lcp)
+    assert.equal(declined.tags.length,0)
+    report(lcp)
+    report({name:'CLS',value:0.123,rating:'needs-improvement'})
+    report({name:'INP',value:670,rating:'poor'})
+    assert.deepEqual(ctx.events().filter(a=>a[0]==='event').map(a=>[a[1],a[2].value]),
+        [['cwv_lcp_good',1322],['cwv_cls_needs_improvement',123],['cwv_inp_poor',670]])
+    assert.doesNotMatch(JSON.stringify(ctx.events()),/secret|private@|otp=/)
 })
