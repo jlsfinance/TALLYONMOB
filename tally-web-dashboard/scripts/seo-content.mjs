@@ -25,6 +25,10 @@ export function readArticle(text, slug) {
     const article = JSON.parse(text);
     if (!slugPattern.test(slug) || article?.slug !== slug
         || !validText(article.title, 90) || !validText(article.description, 170)
+        || (article.dateModified !== undefined && (typeof article.dateModified !== 'string'
+            || !/^\d{4}-\d{2}-\d{2}$/.test(article.dateModified)
+            || !Number.isFinite(Date.parse(article.dateModified))
+            || new Date(article.dateModified).toISOString().slice(0, 10) !== article.dateModified))
         || !Array.isArray(article.sections) || article.sections.length < 2 || article.sections.length > 12
         || article.sections.some(section => !section || !validText(section.heading, 110) || !validText(section.body, 3000))
         || !Array.isArray(article.relatedPaths) || article.relatedPaths.length === 0
@@ -73,7 +77,7 @@ export async function writeApprovedArticle(slug, release) {
     }
 }
 
-function buildResourceSchema({ path, canonical, title, description, isArticle, category }) {
+function buildResourceSchema({ path, canonical, title, description, isArticle, category, dateModified }) {
     const org = {
         '@type': 'Organization',
         '@id': siteOrigin + '/#organization',
@@ -101,6 +105,7 @@ function buildResourceSchema({ path, canonical, title, description, isArticle, c
                 '@type': 'Article',
                 '@id': canonical + '#article',
                 headline: title,
+                dateModified,
                 url: canonical,
                 image: socialImage,
                 inLanguage: 'en-IN',
@@ -122,10 +127,10 @@ function buildResourceSchema({ path, canonical, title, description, isArticle, c
     return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll('<', '\\u003c');
 }
 
-function articleShell({ path, title, description, body, isArticle = false, category = '' }) {
+function articleShell({ path, title, description, body, isArticle = false, category = '', dateModified }) {
     const canonical = siteOrigin + path;
     const seoTitle = formatArticleTitle(title);
-    const schemaJson = buildResourceSchema({ path, canonical, title, description, isArticle, category });
+    const schemaJson = buildResourceSchema({ path, canonical, title, description, isArticle, category, dateModified });
     return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
         '<meta name="viewport" content="width=device-width, initial-scale=1">' +
         '<title>' + escapeHtml(seoTitle) + '</title>' +
@@ -156,6 +161,9 @@ function articleShell({ path, title, description, body, isArticle = false, categ
         'footer{border-top:1px solid #d6e4ec;color:#466271;font-size:.92rem;display:flex;flex-wrap:wrap;gap:.75rem 1.25rem}' +
         '</style></head><body><header><nav aria-label="Resource navigation"><a href="/" class="brand-link" aria-label="Syncora home"><img src="/app_icon.svg" alt="" width="26" height="26" style="border-radius:7px"><img src="/syncora-wordmark.svg" alt="Syncora" height="17"></a><a href="/resources">Resources</a><a href="/guides/tallyprime-setup">Setup</a><a href="/pricing">Pricing</a><a href="/vs/livekeeping">Compare</a><a href="/support">Support</a><a href="/login" class="nav-cta">Start free trial</a></nav></header>' +
         '<main><h1>' + escapeHtml(title) + '</h1><p class="intro">' + escapeHtml(description) + '</p>' +
+        (isArticle ? '<p>By <a href="/about">Syncora</a>' +
+            (dateModified ? ' · Updated <time datetime="' + dateModified + '">' + dateModified + '</time>' : '') +
+            ' · <a href="/contact">Report a correction</a></p>' : '') +
         body +
         '<section class="cta-box" aria-label="Try Syncora"><h2>Try Syncora free for 90 days</h2><p>Connect TallyPrime or Tally.ERP 9 to review vouchers, party ledgers and financial reports, and share invoice PDFs via WhatsApp on mobile and web.</p><div class="cta-actions"><a class="cta-primary" href="/login">Start 90-day free trial</a><a class="cta-secondary" href="/#try">Try the sample company</a><a class="cta-secondary" href="/api/connector-download">Download Windows Connector</a><a class="cta-secondary" href="/pricing">See plans (₹159/mo)</a></div></section>' +
         '</main><footer><a href="/">Home</a><a href="/product-overview">Product overview</a><a href="/guides/tally-whatsapp-automation">WhatsApp automation</a><a href="/guides/tally-reports-on-mobile">Tally reports on mobile</a><a href="/vs/livekeeping">Syncora vs LiveKeeping</a><a href="/vs/bizanalyst">Syncora vs Biz Analyst</a><a href="/for-accountants">For CAs</a><a href="/about">About Syncora</a><a href="/trust-center">Trust center</a></footer></body></html>';
@@ -261,6 +269,17 @@ function productLinks(slug) {
         ' or explore the <a href="/product-overview">Syncora app features</a>.</p>';
 }
 
+function tallyReference(slug) {
+    const sources = [
+        [['enable-tally-odbc-port-9000'], 'pre-requisites-for-integrations', 'Integration prerequisites'],
+        [['verify-tally-day-book-totals', 'check-tally-voucher-after-sync', 'tally-financial-year-voucher-filter', 'same-tally-voucher-number-different-entries', 'compare-voucher-and-party-ledger'], 'tally/day-book-tally', 'Find and filter vouchers in Day Book'],
+        [['check-syncora-stock-on-phone', 'track-stock-item-name-matches'], 'tally/track-your-inventory-stock-summary-tally', 'Check quantities in Stock Summary'],
+        [['review-customer-dues-after-sync', 'tally-credit-note-ledger-check', 'customer-ledger-month-end-checklist', 'compare-tally-ledger-opening-closing-balance'], 'receivables-payables-tracking-methods', 'Track outstanding bills and balances'],
+    ];
+    const source = sources.find(([slugs]) => slugs.includes(slug));
+    return source ? '<p>Verify in TallyHelp · <a href="https://help.tallysolutions.com/' + source[1] + '/">' + source[2] + '</a></p>' : '';
+}
+
 function comparisonSummary(slug) {
     if (slug !== 'livekeeping-vs-biz-analyst-vs-syncora') return '';
     return '<section class="cta-box"><h2>Which Tally app should you try first?</h2>' +
@@ -317,6 +336,7 @@ export function renderResourcePages(articles) {
         title: article.title,
         description: article.description,
         isArticle: true,
+        dateModified: article.dateModified,
         category: article.category || 'TallyPrime Guides',
         body: '<article>' + comparisonSummary(article.slug) + article.sections.map(section =>
             '<section><h2>' + escapeHtml(section.heading) + '</h2><p>' + escapeHtml(section.body) + '</p></section>').join('') +
@@ -324,9 +344,9 @@ export function renderResourcePages(articles) {
                 ? '<p><a href="https://help.tallysolutions.com/repair-company-data-tally/">Official TallyPrime repair guide and Edit Log precautions</a></p>'
                 : '') +
             (['tally-memory-access-violation-fix', 'compare-tally-ledger-opening-closing-balance'].includes(article.slug)
-                ? '<figure><img loading="lazy" style="width:100%;max-width:960px;height:auto" src="/learn/ledger.png" alt="Syncora demo party ledger with opening and closing balances"><figcaption>Separate Syncora demo with sample amounts. Select the same ledger and reporting period as in Tally before comparing balances.</figcaption></figure>'
+                ? '<figure><img loading="lazy" width="960" height="660" style="width:100%;max-width:960px;height:auto" src="/learn/ledger.png" alt="Syncora demo party ledger with opening and closing balances"><figcaption>Separate Syncora demo with sample amounts. Select the same ledger and reporting period as in Tally before comparing balances.</figcaption></figure>'
                 : '') +
-            productLinks(article.slug) + '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + relatedReading(article, published) + '</ul>',
+            tallyReference(article.slug) + productLinks(article.slug) + '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + relatedReading(article, published) + '</ul>',
     }));
     return [hub, ...pages].map(page => ({ path: page.path, html: articleShell(page) }));
 }

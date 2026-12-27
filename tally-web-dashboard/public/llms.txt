@@ -3,6 +3,10 @@
 > Syncora is an independent mobile and web dashboard for viewing synced TallyPrime and Tally.ERP 9 company data. Install Syncora Connector on the Windows PC running Tally, then review vouchers, party ledgers, Trial Balance, Profit & Loss, Balance Sheet, stock summaries and automated WhatsApp PDFs from Android or any browser.
 
 ## Common tasks
+- [Compare opening and closing balances with a worked example](https://tallyonmob.com/resources/compare-tally-ledger-opening-closing-balance)
+- [Check a Tally crash before attempting data repair](https://tallyonmob.com/resources/tally-memory-access-violation-fix)
+- [Add a signature to an invoice](https://tallyonmob.com/features/invoice-signature)
+- [Customize a company seal](https://tallyonmob.com/features/company-seal)
 - [Find a customer or supplier ledger](https://tallyonmob.com/resources/tally-customer-supplier-ledger-lookup)
 - [Select the correct statement dates](https://tallyonmob.com/resources/tally-ledger-pdf-date-range)
 - [Check a first sync](https://tallyonmob.com/resources/first-tallyprime-sync-verification)
