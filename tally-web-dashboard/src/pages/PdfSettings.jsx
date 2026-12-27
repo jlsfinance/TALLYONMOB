@@ -8,13 +8,14 @@ import {invoiceSections,voucherSections} from '../lib/invoicePreferences.mjs';
 
 export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPayment,mark,companyName}) {
     const [markDraft,setMarkDraft]=useState(null);
+    const [readingPhoto,setReadingPhoto]=useState(false);
     const [saving,setSaving]=useState(false);
     async function save() {
         setSaving(true);
         setError('');
         if(markDraft?.signed && !markDraft.strokes.length) {
             setSaving(false);
-            setError('Draw your signature or turn off Draw signature.');
+            setError('Draw or upload a signature, or turn off Signature.');
             return;
         }
         try { await onSave(draft,markDraft); }
@@ -44,7 +45,7 @@ export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPa
                             {keys.map(key=><Fragment key={key}><label>{fields[key]}<input type="checkbox" role="switch" checked={!draft.hidden.includes(key)} onChange={()=>toggle(key)}/></label>
                                 {key==='sign' && !accounting && mark?.manager && canManage && !draft.hidden.includes('sign') &&
                                     (draft.hidden.includes('company') ? <p>Show Company name to enable the seal and signature.</p> :
-                                    <InvoiceMarkEditor name={companyName} value={markDraft || mark.profile} onChange={setMarkDraft}/>)}
+                                    <InvoiceMarkEditor name={companyName} value={markDraft || mark.profile} onChange={setMarkDraft} busy={readingPhoto || saving} onBusy={setReadingPhoto}/>)}
                             </Fragment>)}
                         </details>;
                     })}
@@ -55,7 +56,7 @@ export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPa
                     <span><strong>{item.name}</strong><small>{item.subtitle}</small></span>{draft.style===item.id&&<Check size={15}/>}</button>)}</div>}
                 <p>Only available data is shown. Check tax details before sharing.</p>
             </section>
-            <footer>{error && <p role="alert">{error}</p>}<button disabled={saving || !canManage} onClick={save}>
+            <footer>{error && <p role="alert">{error}</p>}<button disabled={readingPhoto || saving || !canManage} onClick={save}>
                 {saving ? 'Saving…' : 'Save for company'}</button>
                 <small>{canManage ? 'Applies to all parties on web and mobile' : 'Billing Manage permission required to save'}</small></footer>
         </div>

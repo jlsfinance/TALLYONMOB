@@ -1,7 +1,24 @@
 import {useEffect,useRef,useState} from 'react';
 import {drawStrokes,paintMark,maxPoints} from '../lib/invoiceMarks.mjs';
 
-export function InvoiceMarkEditor({name,value,onChange}) {
+import {traceSignature} from '../lib/traceSignature.mjs';
+
+export function InvoiceMarkEditor({name,value,onChange,busy,onBusy}) {
+    const fileInput=useRef(null);
+    async function upload(event) {
+        const file=event.target.files?.[0];
+        event.target.value='';
+        if(!file || busy) return;
+        onBusy(true);
+        setNotice('');
+        try {
+            const strokes=await traceSignature(file);
+            onChange({...value,signed:true,strokes});
+            setNotice('Check the traced signature below before saving. Only the ink lines will be saved.');
+        } catch(error) {
+            setNotice(error.message || 'Try a clearer signature photo.');
+        } finally {onBusy(false);}
+    }
     const preview=useRef(null),pad=useRef(null),pen=useRef(null);
     const [notice,setNotice]=useState('');
     const update=patch=>onChange({...value,...patch});
@@ -21,7 +38,7 @@ export function InvoiceMarkEditor({name,value,onChange}) {
             Math.round(Math.min(127,Math.max(0,(e.clientY-r.top)*128/r.height)))*512;
     }
     function start(e) {
-        if(pen.current || e.button!==0)return;
+        if(busy || pen.current || e.button!==0)return;
         setNotice('');
         e.currentTarget.setPointerCapture(e.pointerId);
         pen.current={id:e.pointerId,path:[point(e)],left:maxPoints-value.strokes.flat().length};
@@ -46,17 +63,25 @@ export function InvoiceMarkEditor({name,value,onChange}) {
             update({strokes:[...value.strokes,p.path]});
         else redraw(value.strokes);
     }
-    return <div className="mark-editor">
+    return <fieldset disabled={busy} className="mark-editor">
         <label>Automatic company seal<input type="checkbox" role="switch" checked={value.seal}
             onChange={e=>update({seal:e.target.checked})}/></label>
         {value.seal && <div className="mark-buttons">{['blue','red'].map(ink=>
             <button key={ink} type="button" aria-pressed={value.ink===ink} onClick={()=>update({ink})}>
                 <i style={{background:ink==='blue'?'#174aaa':'#b51d30'}}/>{ink==='blue'?'Blue':'Red'}
             </button>)}</div>}
-        <label>Draw signature<input type="checkbox" role="switch" checked={value.signed}
+        <input hidden ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp"
+            aria-label="Signature photo" onChange={upload}/>
+        <div className="mark-buttons">
+            <button type="button" disabled={busy} onClick={()=>fileInput.current.click()}>
+                {busy?'Reading photo...':'Upload signature photo'}
+            </button>
+        </div>
+        <small>JPG, PNG or WebP. Up to 12 MB. Crop to dark ink on white paper. Your photo stays on this device.</small>
+        <label>Use signature<input type="checkbox" role="switch" checked={value.signed}
             onChange={e=>update({signed:e.target.checked})}/></label>
         {value.signed && <>
-            <small>Sign below with your finger or mouse.</small>
+            <small>Draw with your finger or mouse, or upload a photo to replace the signature.</small>
             <canvas className="mark-pad" ref={pad} width="1024" height="256" aria-label="Draw signature here"
                 onPointerDown={start} onPointerMove={move} onPointerUp={finish}
                 onPointerCancel={finish} onLostPointerCapture={finish}/>
@@ -64,13 +89,13 @@ export function InvoiceMarkEditor({name,value,onChange}) {
                 <button type="button" disabled={!value.strokes.length} onClick={()=>{setNotice('');update({strokes:value.strokes.slice(0,-1)});}}>Undo</button>
                 <button type="button" disabled={!value.strokes.length} onClick={()=>{setNotice('');update({strokes:[]});}}>Clear</button>
             </div>
-            {notice && <p role="alert">{notice}</p>}
         </>}
+        {notice && <p role="status">{notice}</p>}
         {(value.seal || value.signed) && <div className="mark-proof">
             <strong>for {name}</strong>
             <canvas width="900" height="300" ref={preview}/>
             <span>Authorised Signatory</span>
         </div>}
         <small>Applies to this company’s sales PDFs, including queued bills and reprints. Only grant Invoice Signature access to trusted users.</small>
-    </div>;
+    </fieldset>;
 }

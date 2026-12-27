@@ -51,7 +51,7 @@ try{
  await page.getByText('Payment & footer',{exact:false}).first().click();
  await page.getByText('Automatic company seal').click();
  await page.getByText('Red',{exact:true}).click();
- await page.getByText('Draw signature',{exact:true}).click();
+ await page.getByText('Use signature',{exact:true}).click();
  const pad=page.locator('.mark-pad');
  await pad.scrollIntoViewIfNeeded();
  const cdp=await page.context().newCDPSession(page);
@@ -75,5 +75,36 @@ try{
  for(const [id,data] of Object.entries(pdfs)){
    if(process.env.SAMPLE_DIR) writeFileSync(process.env.SAMPLE_DIR+'/mark-'+id+'.pdf',Buffer.from(data,'base64'));
  }
+ const upload=page.locator('input[aria-label="Signature photo"]');
+ const fixture=async (kind,blank=false,width=1000)=>Buffer.from(await page.evaluate(({kind,blank,width})=>{
+   const c=document.createElement('canvas'); c.width=width;c.height=width/3;
+   const ctx=c.getContext('2d');ctx.scale(width/1000,width/1000);
+   if(kind!=='png'){ctx.fillStyle='white';ctx.fillRect(0,0,1000,334);}
+   if(!blank){
+     ctx.lineWidth=11;ctx.strokeStyle='#153879';ctx.beginPath();ctx.moveTo(40,240);
+     ctx.bezierCurveTo(400,-220,170,420,480,135);
+     ctx.bezierCurveTo(200,355,590,60,640,190);
+     ctx.lineTo(940,80);ctx.stroke();
+   }
+   return c.toDataURL('image/'+kind).split(',')[1];
+ },{kind,blank,width}),'base64');
+ await upload.setInputFiles({name:'bad.jpg',mimeType:'image/jpeg',buffer:Buffer.from('bad')});
+ await page.getByText('Choose a JPG', {exact:false}).waitFor();
+ await upload.setInputFiles({name:'empty.png',mimeType:'image/png',buffer:await fixture('png',true)});
+ await page.getByText('Use a clear', {exact:false}).waitFor();
+ await page.getByText('Save for company').click();
+ assert.deepEqual(await page.evaluate(()=>window.saved),saved);
+ for(const kind of ['png','jpeg','webp']){
+   await upload.setInputFiles({name:'signature.'+kind,mimeType:'image/'+kind,buffer:await fixture(kind,false,kind==='png'?300:1000)});
+   await page.getByText('Check the traced signature',{exact:false}).waitFor();
+   await page.getByText('Save for company').click();
+   const mark=await page.evaluate(()=>window.saved);
+   const size=JSON.stringify(mark.strokes).length;
+   assert.ok(mark.signed && mark.strokes.flat().length>30 && size<8192 && mark.strokes.flat().every(Number.isInteger));
+   const xs=mark.strokes.flat().map(n=>n%512);
+   assert.ok(Math.max(...xs)-Math.min(...xs)>220);
+   console.log(kind,size,'bytes');
+ }
+ assert.equal(Object.keys(await page.evaluate(()=>window.renderAll())).length,7);
  console.log('PASS mobile seal, drawing, undo, clear, six PDF themes and queue');
 } finally {await browser.close()}
