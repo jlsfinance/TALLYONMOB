@@ -153,7 +153,11 @@ try {
     const events = await readFile(resolve('scripts/public-events.js'), 'utf8');
     for (const [output, html] of outputs) {
         await mkdir(dirname(output), { recursive: true });
-        const tracked = html.replace('</body>', () => '<script>'+events+'</script><script>'+consent+'</script></body>');
+        const localized = ['/pricing','/hindi/pricing'].some(p => html.includes('rel="canonical" href="'+siteOrigin+p+'"'))
+            ? html.replace('</head>', ['en-IN','hi-IN','x-default'].map(lang =>
+                '<link rel="alternate" hreflang="'+lang+'" href="'+siteOrigin+(lang==='hi-IN'?'/hindi':'')+'/pricing">').join('')+'</head>')
+            : html;
+        const tracked = localized.replace('</body>', () => '<script>'+events+'</script><script>'+consent+'</script></body>');
         await writeFile(output, tracked);
     }
     await writeFile(resolve(dist, 'app-shell.html'), base.replace('</head>', `<title>Syncora</title>${robots}</head>`));

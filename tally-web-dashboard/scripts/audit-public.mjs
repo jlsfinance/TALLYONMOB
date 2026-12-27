@@ -92,8 +92,8 @@ for (const p of new Set(paths)) {
   }
   if (p==='/') check(!/100\+?\s+reviews/i.test(body),'Unsupported review count');
   if (p==='/pricing') {
-    check(pageTitle==='Tally Mobile App Price | ₹159/month & 90-Day Trial | Syncora','Pricing title');
-    check(description==='Syncora plans for Tally on mobile and web cost ₹159/month, ₹599 for 6 months or ₹999/year plus 18% GST per account. Try 90 days free without a card.','Pricing description');
+    check(pageTitle==='Tally Mobile App Price | ₹159/month or ₹999/year | Syncora','Pricing title');
+    check(description==='Compare Syncora plans for Tally on mobile. Try 90 days free without a card, then pay ₹159/month, ₹599 for 6 months or ₹999/year plus 18% GST per account.','Pricing description');
     check(body.includes(pricingLine) && body.includes(supportEmail),'Pricing facts');
   }
   if (p==='/guides/tally-voucher-entry-on-mobile')

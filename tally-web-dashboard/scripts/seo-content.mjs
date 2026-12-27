@@ -320,6 +320,12 @@ export function renderResourcePages(articles) {
         category: article.category || 'TallyPrime Guides',
         body: '<article>' + comparisonSummary(article.slug) + article.sections.map(section =>
             '<section><h2>' + escapeHtml(section.heading) + '</h2><p>' + escapeHtml(section.body) + '</p></section>').join('') +
+            (article.slug === 'tally-memory-access-violation-fix'
+                ? '<p><a href="https://help.tallysolutions.com/repair-company-data-tally/">Official TallyPrime repair guide and Edit Log precautions</a></p>'
+                : '') +
+            (['tally-memory-access-violation-fix', 'compare-tally-ledger-opening-closing-balance'].includes(article.slug)
+                ? '<figure><img loading="lazy" style="width:100%;max-width:960px;height:auto" src="/learn/ledger.png" alt="Syncora demo party ledger with opening and closing balances"><figcaption>Separate Syncora demo with sample amounts. Select the same ledger and reporting period as in Tally before comparing balances.</figcaption></figure>'
+                : '') +
             productLinks(article.slug) + '</article><h2>Related guides</h2><ul>' + article.relatedPaths.map(link).join('') + relatedReading(article, published) + '</ul>',
     }));
     return [hub, ...pages].map(page => ({ path: page.path, html: articleShell(page) }));

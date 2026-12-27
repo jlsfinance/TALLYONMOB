@@ -64,6 +64,7 @@ const guides: Record<string, GuideEntry> = {
       }
     ],
     "extraLinks": [
+      { to: '/features/mobile-voucher-entry', label: 'Explore mobile voucher entry and sync status' },
       { "to": "/guides/tally-on-mobile-reddit", "label": "Tally on mobile and Reddit buyer questions" },
       {
         "to": "/guides/tally-day-book-on-mobile",
@@ -378,11 +379,15 @@ const guides: Record<string, GuideEntry> = {
         text: "Open the settings icon in invoice preview. Choose the details to display and save your selection. Review the buyer name, quantities, discounts and total. If a value is wrong, check the original entry and the last completed sync before exporting."
       },
       {
-        title: "3. Check the UPI QR code",
+        title: "3. Add a signature or company seal",
+        text: "In Payment & Footer, keep the company name and signature visible. An authorised manager can draw a signature, upload a cropped photo or enable the automatic company seal. Preview the sales PDF before saving company settings. Reprints also use the saved settings."
+      },
+      {
+        title: "4. Check the UPI QR code",
         text: "To include a payment QR, set the UPI ID for this company and enable the QR option in invoice settings. Download a sample and scan it to check the displayed payee and amount. You can close the payment screen without paying."
       },
       {
-        title: "4. Download or send a copy",
+        title: "5. Download or send a copy",
         text: "Download saves a PDF. Share PDF opens the sharing options available on your device. To use WhatsApp, confirm the party number and check the attachment before sending. On a computer you can also attach the downloaded PDF yourself."
       },
       {
@@ -391,6 +396,8 @@ const guides: Record<string, GuideEntry> = {
       }
     ],
     extraLinks: [
+      { to: '/features/invoice-signature', label: 'Adjust a signature photo on a sales PDF' },
+      { to: '/features/company-seal', label: 'Choose a company seal design' },
       { to: '/guides/tally-ledger-on-mobile', label: "Check the closing party balance" },
       { to: '/guides/tally-whatsapp-automation', label: "Set up automatic invoice delivery" },
       {
