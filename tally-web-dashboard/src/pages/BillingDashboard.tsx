@@ -1,4 +1,5 @@
-﻿import { useState, useEffect } from 'react';
+﻿import DeletePendingInvoice from '@/components/vouchers/DeletePendingInvoice';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 import SafeLink from '../components/common/SafeLink';
@@ -166,7 +167,7 @@ export default function BillingDashboard() {
             const combined = [
                 ...(pending || []).map((p) => {
                     const { id, ...rest } = p.voucher_data || {};
-                    return { ...p, ...rest, status: p.status };
+                    return { ...p, ...rest, status: p.status, queueRow: p };
                 }),
                 ...(recent || []).map((r) => ({ ...r, status: 'synced' })),
             ];
@@ -457,11 +458,11 @@ export default function BillingDashboard() {
                         ) : (
                             <div className="divide-y divide-[var(--border)]">
                                 {recentInvoices.map((invoice) => {
-                                    const invoiceTarget = `/invoice/${encodeURIComponent(invoice.id)}`;
+                                    const invoiceTarget = invoice.queueRow ? `/edit-invoice/${encodeURIComponent(invoice.id)}` : `/invoice/${encodeURIComponent(invoice.id)}`;
 
                                     return (
+                                    <div key={invoice.id}>
                                     <SafeLink
-                                        key={invoice.id}
                                         to={invoiceTarget}
                                         state={{ voucher: invoice, from: '/billing' }}
                                         className="block transition-colors hover:bg-[var(--surface-hover)]"
@@ -491,6 +492,10 @@ export default function BillingDashboard() {
                                             </div>
                                         </div>
                                     </SafeLink>
+                                    {invoice.queueRow && <div className="flex justify-end px-3">
+                                        <DeletePendingInvoice row={invoice.queueRow} refresh={loadStats} />
+                                    </div>}
+                                    </div>
                                     );
                                 })}
                             </div>

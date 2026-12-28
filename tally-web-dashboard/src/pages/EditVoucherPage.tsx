@@ -1,3 +1,4 @@
+import DeletePendingInvoice from '@/components/vouchers/DeletePendingInvoice';
 import {useInvoiceSeries} from '@/components/InvoiceSeries';
 import {SalesInvoiceFields} from '@/components/SalesInvoiceFields';
 import {changedSeriesFields,invoiceNumberError} from '@/lib/invoiceSeries.mjs';
@@ -791,6 +792,8 @@ export default function EditVoucherPage() {
             </header>
 
             <div className="max-w-4xl mx-auto p-4 md:p-8 space-y-6">
+                {isPending && <DeletePendingInvoice row={voucher} disabled={saving}
+                    onDeleted={() => navigate('/vouchers', {replace:true})} />}
                 {!isPending && (
                     <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex gap-3 items-start">
                         <div className="p-2 bg-amber-500/20 rounded-lg text-amber-500 shrink-0">

@@ -1,3 +1,4 @@
+import DeletePendingInvoice from '@/components/vouchers/DeletePendingInvoice';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -478,6 +479,7 @@ export default function SyncHistoryPage() {
                                                 <span>{formatDate(txn.created_at)}</span>
                                                 <span className="font-mono">#{txn.id?.slice(0, 8)}</span>
                                             </div>
+                                            <DeletePendingInvoice row={txn} refresh={loadData} />
                                             {txn.error_message && (
                                                 <div className="mt-2 p-2 rounded-lg bg-[var(--error-bg)] text-[var(--error)] text-[11px] break-words">
                                                     {txn.error_message}
@@ -535,6 +537,7 @@ export default function SyncHistoryPage() {
                                                             {txn.status === 'failed' && <XCircle size={12} />}
                                                             {txn.status?.toUpperCase()}
                                                         </span>
+                                                        <DeletePendingInvoice row={txn} refresh={loadData} />
                                                     </td>
                                                     <td className="px-6 py-4">
                                                         {txn.error_message ? (

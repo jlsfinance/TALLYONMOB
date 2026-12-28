@@ -1,3 +1,4 @@
+import DeletePendingInvoice from '@/components/vouchers/DeletePendingInvoice';
 import {loadFamilies, familyOf, postedVoucher} from '../lib/voucherFamilies.mjs';
 import { mergeVoucherQueue } from '../lib/voucherQueue.mjs';
 import { PageSearch } from '@/components/shared/PageSearch';
@@ -175,7 +176,7 @@ export default function VouchersPage() {
         ['voucher-queue', selectedCompany?.id],
         async () => {
             const { data, error } = await supabase.from('pending_transactions')
-                .select('id, transaction_type, status, voucher_data, created_at, error_message')
+                .select('id, company_id, transaction_type, status, voucher_data, created_at, updated_at, synced_at, tally_voucher_number, error_message')
                 .eq('company_id', selectedCompany.id)
                 .in('status', ['pending', 'processing', 'failed'])
                 .order('created_at', { ascending: false });
@@ -192,6 +193,7 @@ export default function VouchersPage() {
         { enabled: !!selectedCompany?.id && !!selectedFy, staleTime: 0, refetchOnMount: 'always',
           refetchOnWindowFocus: true, refetchInterval: 15000, retry: 1 }
     );
+    const queuedById = useMemo(() => new Map((queue.data || []).map(row => [row.id, row])), [queue.data]);
     const rawVouchers = useMemo<any[]>(() => selectedFy
         ? mergeVoucherQueue(synced || [], queue.data || [], getFyRange(selectedFy)) : [],
         [synced, queue.data, selectedFy]);
@@ -651,6 +653,10 @@ export default function VouchersPage() {
                                                 { state: { voucher: v, from: '/vouchers' } }
                                             )}
                                         />
+                                        {v.is_pending_create && v.pending_status === 'pending' &&
+                                            <aside className="flex justify-end px-2">
+                                                <DeletePendingInvoice row={queuedById.get(v.id)} />
+                                            </aside>}
                                     </div>
                         ))}
                         {voucherList.hasMore && <div ref={voucherList.sentinelRef}><button type="button" onClick={voucherList.loadMore} className="w-full py-3 text-xs text-[var(--text-muted)]">Load more</button></div>}

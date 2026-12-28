@@ -1,3 +1,4 @@
+import DeletePendingInvoice from '@/components/vouchers/DeletePendingInvoice';
 import {useCompanyPayments} from '../hooks/useCompanyPayments';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -96,6 +97,7 @@ export default function VoucherDetailPage() {
                     const vType = pData.transaction_type || vDataRaw.voucherType || vDataRaw.voucher_type || 'Sales';
                     const mappedVoucher = {
                         ...vDataRaw,
+                        queueRow: pData,
                         id: pData.id,
                         status: pData.status,
                         voucher_type: vType,
@@ -496,7 +498,10 @@ export default function VoucherDetailPage() {
                             <Edit size={18} />
                         </button>
                     )}
-                    {canDeleteVoucher && (
+                    {voucher.queueRow ? (
+                        <DeletePendingInvoice compact row={voucher.queueRow}
+                            onDeleted={() => navigate('/vouchers', {replace:true})} />
+                    ) : canDeleteVoucher && (
                         <button
                             onClick={handleDelete}
                             className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10 transition-all"

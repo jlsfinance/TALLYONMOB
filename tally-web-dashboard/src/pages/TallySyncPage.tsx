@@ -1,3 +1,4 @@
+import DeletePendingInvoice from '@/components/vouchers/DeletePendingInvoice';
 import { useState, useEffect, useCallback } from 'react';
 import {canCorrectSale,invoiceItems,saleIssue} from '@/lib/saleChecks.mjs';
 import { useNavigate } from 'react-router-dom';
@@ -74,7 +75,7 @@ export default function TallySyncPage() {
             // Web/mobile-created vouchers are queued here for the PC agent; nothing from Tally import lands here.
             const { data, error } = await supabase
                 .from('pending_transactions')
-                .select('id, transaction_type, status, error_message, tally_voucher_number, created_at, updated_at, synced_at, voucher_data')
+                .select('id, company_id, transaction_type, status, error_message, tally_voucher_number, created_at, updated_at, synced_at, voucher_data')
                 .eq('company_id', selectedCompany.id)
                 .order('created_at', { ascending: false })
                 .limit(200);
@@ -428,6 +429,8 @@ export default function TallySyncPage() {
                                                         : ' • Sending to Tally')}
                                                     {t.status === 'failed' && (t.error_message ? ` • ❌ ${t.error_message}` : ' • ❌ Failed')}
                                                 </p>
+                                                <DeletePendingInvoice row={t} refresh={loadWebVouchers}
+                                                    onDeleted={() => setQueue(rows => rows.filter(row => row.id !== t.id))} />
                                                 {editable && <>
                                                     {lines.map((item:any,i:number)=><p className="text-xs text-slate-300 break-words" key={i}>
                                                         {item.stock_item_name} · {item.quantity} {item.unit} × ₹{item.rate}
