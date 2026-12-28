@@ -1064,47 +1064,39 @@ namespace TallySyncApp.Services
                 DisplayAction = "Refresh License Status"
             };
 
-            if (string.IsNullOrEmpty(_ownerId))
-            {
-                return new LicenseResult
-                {
-                    Allowed = false,
-                    Status = LicenseStatus.NoLicense,
-                    Message = "No user session",
-                    DisplayTitle = "No Active Licence Found",
-                    DisplayMessage = "No valid licence is associated with your account. Please contact the administrator or activate a licence.",
-                    DisplayAction = "Refresh License Status"
-                };
-            }
+            var auth = App.AuthService;
+            var session = auth?.CurrentSession;
+            var owner = _ownerId;
+            if (auth == null || session == null || string.IsNullOrEmpty(owner) || session.UserId != owner)
+                return SignInRequired();
 
             HttpResponseMessage? response = null;
             try
             {
-                response = await LicenseRequestRetry.SendAsync(PostValidateLicenseAsync);
-
-                // A stored session token is only valid for 60 minutes, so an app left
-                // idle for a day hits 401 on the very first licence check and would
-                // block sync forever. Refresh once and retry.
-                if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized && TokenRefresher != null)
+                response = await LicenseRequestRetry.ValidateAsync(auth, owner,
+                    (token, ct) => PostValidateLicenseAsync(owner, token, ct));
+                if (response == null)
                 {
-                    var fresh = await TokenRefresher();
-                    if (!string.IsNullOrEmpty(fresh))
-                    {
-                        SetUserToken(fresh);
-                        response.Dispose();
-                        response = await LicenseRequestRetry.SendAsync(PostValidateLicenseAsync);
-                    }
+                    if (!ReferenceEquals(auth.CurrentSession, session) || string.IsNullOrEmpty(session.RefreshToken))
+                        return SignInRequired();
+                    notAvailable.DisplayMessage = "Session refresh unavailable. Sync paused. Retry without signing out.";
+                    return notAvailable;
                 }
+                if (!ReferenceEquals(auth.CurrentSession, session) || _ownerId != owner) return SignInRequired();
+                SetUserToken(session.AccessToken);
 
                 // Network / transport failure -> distinct from licence expiry
                 if (!response.IsSuccessStatusCode)
                 {
                     SyncLogger.Log($"[License] validate_user_license HTTP {(int)response.StatusCode}");
                     notAvailable.Message = $"Server returned {(int)response.StatusCode}";
+                    if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                        notAvailable.DisplayMessage = "Server rejected the refreshed session (401). Sync paused. Retry or sign in again.";
                     return notAvailable;
                 }
 
                 var json = await response.Content.ReadAsStringAsync();
+                if (!ReferenceEquals(session, auth.CurrentSession) || owner != _ownerId) return SignInRequired();
                 var rows = JsonConvert.DeserializeObject<List<LicenseInfo>>(json) ?? new List<LicenseInfo>();
                 var lic = rows.Count > 0 ? rows[0] : null;
 
@@ -1132,14 +1124,23 @@ namespace TallySyncApp.Services
             finally { response?.Dispose(); }
         }
 
-        private async Task<HttpResponseMessage> PostValidateLicenseAsync(System.Threading.CancellationToken ct)
+        private static LicenseResult SignInRequired() => new LicenseResult
         {
-            AddAuthHeader();
-            var payload = JsonConvert.SerializeObject(new { p_user_id = _ownerId });
+            Allowed = false, Status = LicenseStatus.SignInRequired,
+            Message = "Sign-in required",
+            DisplayTitle = "Sign in again",
+            DisplayMessage = "Your session is no longer valid. Sign in again to resume sync. Your licence has not been marked expired.",
+            DisplayAction = "Sign in again"
+        };
+
+        private async Task<HttpResponseMessage> PostValidateLicenseAsync(string owner, string token, System.Threading.CancellationToken ct)
+        {
+            var payload = JsonConvert.SerializeObject(new { p_user_id = owner });
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{_supabaseUrl}/rest/v1/rpc/validate_user_license")
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json")
             };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             return await _httpClient.SendAsync(request, ct);
         }
 

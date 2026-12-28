@@ -163,7 +163,8 @@ auth.verifyEmail = async ({ email, otp }) => {
 };
 
 const clearLocalSession = async () => {
-  try { await auth.signOut(); } catch (_) {}
+  // Routine logout and expired browser sessions must not revoke the PC Connector.
+  try { await auth.signOut({ scope: 'local' }); } catch (_) {}
 };
 
 // Database shorthand

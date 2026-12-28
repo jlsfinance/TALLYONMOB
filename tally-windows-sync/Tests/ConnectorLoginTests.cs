@@ -8,8 +8,15 @@ namespace TallySyncApp.Services
     internal sealed class SessionStore
     {
         internal SessionStore(string path) { }
-        internal string? Load(out bool legacy) { legacy = false; return null; }
-        internal void Save(string data) { }
+        private string? _saved;
+        internal bool FailWrite { get; set; }
+        internal string? Load(out bool legacy) { legacy = false; return _saved; }
+        internal void Delete() => _saved = null;
+        internal void Save(string data)
+        {
+            if (FailWrite) throw new IOException("Simulated disk error");
+            _saved = data;
+        }
     }
 }
 

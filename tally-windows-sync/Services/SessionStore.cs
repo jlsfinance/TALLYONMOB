@@ -13,6 +13,8 @@ namespace TallySyncApp.Services
 
         internal SessionStore(string path) => _path = path;
 
+        internal void Delete() => File.Delete(_path);
+
         internal void Save(string json)
         {
             var directory = Path.GetDirectoryName(_path);

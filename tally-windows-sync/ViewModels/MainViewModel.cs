@@ -278,7 +278,7 @@ namespace TallySyncApp.ViewModels
             OpenCompanyWebCommand = new RelayCommand(param => OpenCompanyWeb(param as CompanyCardItem));
             OpenCompanyFolderCommand = new RelayCommand(param => OpenCompanyFolder(param as CompanyCardItem));
             _cloudRefreshTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-            _cloudRefreshTimer.Tick += async (_, _) => { await LoadCloudSyncOverviewAsync(); await RefreshCompaniesAsync(); await LoadLicenseAsync(); };
+            _cloudRefreshTimer.Tick += async (_, _) => { await LoadLicenseAsync(); await LoadCloudSyncOverviewAsync(); await RefreshCompaniesAsync(); };
             _cloudRefreshTimer.Start();
             ToggleVoucherReconciliationCommand = new RelayCommand(_ => {
                 if (_syncManager.SetSafeVoucherReconciliation(!Settings.SyncSettings.UseSafeVoucherReconciliation))
@@ -717,6 +717,8 @@ namespace TallySyncApp.ViewModels
             try
             {
                 var lic = await _syncManager.GetApiClient().GetLicenseValidationAsync();
+                if (_disposed) return;
+                _syncManager.ClearRecoveredLicenseError(lic);
                 ApplyLicenseResult(lic);
             }
             catch
@@ -765,11 +767,16 @@ namespace TallySyncApp.ViewModels
         /// </summary>
         private async Task RefreshLicenseAsync()
         {
+            if (_licenseResult?.Status == LicenseStatus.SignInRequired && App.AuthService?.CurrentSession == null)
+            {
+                App.Logout(); // The invalid session is already gone. Open the normal login dialog.
+                return;
+            }
             Log("Refreshing licence status...");
             await LoadLicenseAsync();
-            if (IsLicenseBlocked)
+            if (_licenseResult?.Allowed != true)
             {
-                Log($"⛔ Licence blocked: {LicenseBlockMessage}");
+                Log($"Verification pending: {_licenseResult?.DisplayMessage}");
             }
             else
             {
@@ -822,6 +829,13 @@ namespace TallySyncApp.ViewModels
             Status.IsServerConnected = !lic.IsNetworkError;
             OnPropertyChanged(nameof(Status));
             IsLicenseBlocked = !lic.Allowed && !lic.IsNetworkError;
+            if (lic.Status == LicenseStatus.SignInRequired)
+            {
+                LicenseDetail = LicenseBlockMessage = lic.DisplayMessage;
+                LicenseStatusText = LicenseBlockTitle = lic.DisplayTitle;
+                LicenseBlockAction = App.AuthService?.CurrentSession == null ? "Sign in again" : "Refresh License Status";
+                return;
+            }
             if (lic.IsNetworkError)
             {
                 LicenseDetail = "Verification pending · sync paused";

@@ -408,6 +408,7 @@ namespace TallySyncApp.Services
         public async Task<LicenseResult> ValidateLicenseBeforeSyncAsync()
         {
             var lic = await _apiClient!.GetLicenseValidationAsync();
+            var previous = LastLicenseResult;
             LastLicenseResult = lic;
             Status.IsServerConnected = !lic.IsNetworkError;
 
@@ -424,13 +425,23 @@ namespace TallySyncApp.Services
                 // Clear a previous licence-error state so the UI can return to idle
                 if (Status.State == SyncState.Error
                     && !string.IsNullOrEmpty(Status.Error)
-                    && Status.Error.IndexOf("licence", StringComparison.OrdinalIgnoreCase) >= 0)
+                    && Status.Error == previous?.DisplayMessage && Status.Message == previous?.DisplayTitle)
                 {
                     UpdateStatus(SyncState.Idle, "Ready");
                 }
             }
 
             return lic;
+        }
+
+        internal void ClearRecoveredLicenseError(LicenseResult current)
+        {
+            var previous = LastLicenseResult;
+            if (!current.Allowed || previous?.IsNetworkError != true || _isSyncing ||
+                Status.State != SyncState.Error || Status.Error != previous.DisplayMessage ||
+                Status.Message != previous.DisplayTitle) return;
+            LastLicenseResult = current;
+            UpdateStatus(SyncState.Idle, "Ready");
         }
 
         /// <summary>

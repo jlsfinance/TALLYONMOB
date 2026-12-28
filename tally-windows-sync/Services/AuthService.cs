@@ -30,7 +30,7 @@ namespace TallySyncApp.Services
                 () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })) { }
 
         internal AuthService(string supabaseUrl, string supabaseAnonKey, HttpClient client,
-            Action<string> openBrowser, Func<HttpClient> brokerFactory)
+            Action<string> openBrowser, Func<HttpClient> brokerFactory, SessionStore? sessionStore = null)
         {
             _openBrowser = openBrowser;
             _brokerFactory = brokerFactory;
@@ -41,7 +41,7 @@ namespace TallySyncApp.Services
                 "TallySync",
                 "session.json"
             );
-            _sessionStore = new SessionStore(_sessionFilePath);
+            _sessionStore = sessionStore ?? new SessionStore(_sessionFilePath);
             
             _httpClient = client;
             _httpClient.DefaultRequestHeaders.Add("apikey", _supabaseAnonKey);
@@ -137,7 +137,7 @@ namespace TallySyncApp.Services
                     data = new { full_name = fullName }
                 };
 
-                var content = new StringContent(
+                using var content = new StringContent(
                     JsonSerializer.Serialize(requestBody),
                     Encoding.UTF8,
                     "application/json"
@@ -261,12 +261,11 @@ namespace TallySyncApp.Services
         /// </summary>
         public void SignOut()
         {
-            CurrentSession = null;
-            
-            // Delete session file
-            if (File.Exists(_sessionFilePath))
+            lock (_sessionStore)
             {
-                File.Delete(_sessionFilePath);
+                CurrentSession = null;
+                _pendingSave = null;
+                _sessionStore.Delete();
             }
 
             SessionChanged?.Invoke(this, null);
@@ -297,16 +296,19 @@ namespace TallySyncApp.Services
         public async Task<bool> RefreshTokenAsync() =>
             await RefreshTokenIfNeededAsync(force: true) != null;
 
-        public async Task<string?> RefreshTokenIfNeededAsync(bool force = false)
+        private UserSession? _pendingSave;
+
+        public async Task<string?> RefreshTokenIfNeededAsync(bool force = false, string? rejectedToken = null)
         {
             var session = CurrentSession;
             if (session == null) return null;
-            var original = session.AccessToken;
+            var original = rejectedToken ?? session.AccessToken;
             // Supabase rotates refresh tokens. Never redeem the same token concurrently.
             await _refreshLock.WaitAsync();
             try
             {
                 if (!ReferenceEquals(session, CurrentSession)) return null;
+                if (ReferenceEquals(_pendingSave, session)) SaveSession();
                 if ((!force || session.AccessToken != original) &&
                     session.ExpiresAt > DateTime.UtcNow.AddMinutes(5))
                     return session.AccessToken;
@@ -316,7 +318,7 @@ namespace TallySyncApp.Services
                 {
                     if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(2 * attempt));
                     if (!ReferenceEquals(session, CurrentSession)) return null;
-                    if (await TryRefreshAsync(session)) return session.AccessToken;
+                    if (await TryRefreshAsync(session)) return ReferenceEquals(session, CurrentSession) ? session.AccessToken : null;
                     if (!ReferenceEquals(session, CurrentSession)) return null;
                 }
                 return null;
@@ -333,7 +335,7 @@ namespace TallySyncApp.Services
                     refresh_token = session.RefreshToken
                 };
 
-                var content = new StringContent(
+                using var content = new StringContent(
                     JsonSerializer.Serialize(requestBody),
                     Encoding.UTF8,
                     "application/json"
@@ -353,29 +355,37 @@ namespace TallySyncApp.Services
                     if (!ReferenceEquals(session, CurrentSession)) return false;
                     if (authResponse != null && !string.IsNullOrWhiteSpace(authResponse.access_token) && authResponse.expires_in > 0)
                     {
-                        session.AccessToken = authResponse.access_token ?? "";
-                        session.RefreshToken = authResponse.refresh_token ?? session.RefreshToken;
-                        session.ExpiresAt = DateTime.UtcNow.AddSeconds(authResponse.expires_in);
+                        if (!string.IsNullOrEmpty(authResponse.user?.id) && authResponse.user.id != session.UserId)
+                            return false;
+                        var expires = DateTime.UtcNow.AddSeconds(authResponse.expires_in);
+                        session.AccessToken = authResponse.access_token;
+                        if (!string.IsNullOrWhiteSpace(authResponse.refresh_token))
+                            session.RefreshToken = authResponse.refresh_token;
+                        session.ExpiresAt = expires;
                         
                         SaveSession();
                         return true;
                     }
                 }
 
-                // Refresh failed — log the reason. Only sign out when the refresh
-                // token itself is rejected (400/401); transient network/5xx failures
-                // must keep the session so the next sync can retry.
-                var failCode = (int)response.StatusCode;
-                SyncLogger.Log($"⚠️ Token refresh failed: HTTP {failCode}");
-                if ((failCode == 400 || failCode == 401) && ReferenceEquals(session, CurrentSession))
+                // A proxy error or an invalid API key must not destroy a saved session.
+                var status = (int)response.StatusCode;
+                SyncLogger.Log($"Token refresh failed: HTTP {status}");
+                if (status is 400 or 401)
                 {
-                    SignOut();
+                    var body = await response.Content.ReadAsStringAsync();
+                    var code = JsonSerializer.Deserialize<SupabaseErrorResponse>(body)?.error_code;
+                    if (code is "refresh_token_not_found" or "refresh_token_already_used"
+                        or "session_not_found" or "session_expired" or "user_banned" or "user_not_found")
+                    {
+                        if (ReferenceEquals(session, CurrentSession)) SignOut();
+                    }
                 }
                 return false;
             }
             catch (Exception rex)
             {
-                SyncLogger.Log($"⚠️ Token refresh error: {rex.Message}");
+                SyncLogger.Log($"⚠️ Token refresh error: {rex.GetType().Name}");
                 return false;
             }
         }
@@ -387,8 +397,14 @@ namespace TallySyncApp.Services
         {
             try
             {
-                var json = JsonSerializer.Serialize(CurrentSession);
-                _sessionStore.Save(json);
+                lock (_sessionStore)
+                {
+                    var session = CurrentSession;
+                    if (session == null) return;
+                    _pendingSave = session;
+                    _sessionStore.Save(JsonSerializer.Serialize(session));
+                    _pendingSave = null;
+                }
             }
             catch (Exception ex)
             {

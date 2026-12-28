@@ -31,6 +31,7 @@ namespace TallySyncApp.Models
         NoLicense,     // No licence assigned – sync blocked
         TallyMismatch, // Tally serial bound to another account – sync blocked
         NetworkError,  // Could not reach the server – sync blocked, distinct from expiry
+        SignInRequired,
     }
 
     /// <summary>
