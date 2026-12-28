@@ -43,13 +43,18 @@ export function PdfSettings({canManage,accounting,initial,onClose,onSave,allowPa
                         return <details key={label} open={index===0}>
                             <summary>{label}<small>{keys.filter(k=>!draft.hidden.includes(k)).length} / {keys.length}</small><ChevronDown size={16}/></summary>
                             {keys.map(key=><Fragment key={key}><label>{fields[key]}<input type="checkbox" role="switch" checked={!draft.hidden.includes(key)} onChange={()=>toggle(key)}/></label>
+                                {key==='rate' && !accounting && <label>Show Rate as MRP
+                                    <input type="checkbox" role="switch" disabled={draft.hidden.includes('rate')}
+                                        checked={!draft.hidden.includes('rate') && draft.hidden.includes('showRateAsMrp')}
+                                        onChange={()=>toggle('showRateAsMrp')} />
+                                </label>}
                                 {key==='sign' && !accounting && mark?.manager && canManage && !draft.hidden.includes('sign') &&
                                     (draft.hidden.includes('company') ? <p>Show Company name to enable the seal and signature.</p> :
                                     <InvoiceMarkEditor name={companyName} value={markDraft || mark.profile} onChange={setMarkDraft} busy={readingPhoto || saving} onBusy={setReadingPhoto}/>)}
                             </Fragment>)}
                         </details>;
                     })}
-                    <button className="pdf-reset" onClick={()=>setDraft({...draft,hidden:[]})}><RotateCcw size={14}/> Show all fields</button>
+                    <button className="pdf-reset" onClick={()=>setDraft({...draft,hidden:draft.hidden.filter(k=>k==='showRateAsMrp')})}><RotateCcw size={14}/> Show all fields</button>
                 </>:<div className="invoice-template-grid">{INVOICE_STYLES.filter(item=>!accounting || item.id!=='prism-grid').map(item=><button key={item.id} className={'invoice-template-option '+(draft.style===item.id?'selected':'')}
                     onClick={()=>setDraft({...draft,style:item.id})}>
                     <span className={'invoice-template-mini invoice-template-mini-'+item.id} style={{'--template-color':item.color}}><i/><i/><i/></span>

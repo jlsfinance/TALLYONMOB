@@ -328,6 +328,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
     if (columnVisibility.hasGST) tableColumns.push({ header: 'GST Rate', dataKey: 'gst' });
     if (columnVisibility.hasCess) tableColumns.push({ header: 'Cess %', dataKey: 'cess' });
     if (columnVisibility.hasQty) tableColumns.push({ header: 'Quantity', dataKey: 'qty' });
+    if (columnVisibility.hasMrp) tableColumns.push({ header: 'MRP', dataKey: 'mrp' });
     if (columnVisibility.hasRate) tableColumns.push({ header: 'Rate', dataKey: 'rate' });
     if (columnVisibility.hasUnit) tableColumns.push({ header: 'Per', dataKey: 'unit' });
     if (_hasDisc) tableColumns.push({ header: 'Disc %', dataKey: 'disc' });
@@ -346,6 +347,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
             gst: displayGst > 0 ? `${displayGst}%` : '',
             cess: cessVal > 0 ? `${cessVal}%` : '',
             qty: item.quantity || 0,
+            mrp: formatNumber(item.rate),
             rate: formatNumber(item.rate),
             unit: item.unit || '',
             disc: (Number(item.discount) || Number(item.discount_percent)) ? `${item.discount || item.discount_percent}%` : '',
@@ -405,7 +407,8 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
             hsn: { halign: 'center', cellWidth: 20 },
             gst: { halign: 'center', cellWidth: 15 },
             qty: { halign: 'right', cellWidth: 20 },
-            rate: { halign: 'right', cellWidth: 25 },
+            mrp: { halign: 'right', cellWidth: 18 },
+            rate: { halign: 'right', cellWidth: columnVisibility.hasMrp ? 18 : 25 },
             unit: { halign: 'center', cellWidth: 15 },
             disc: { halign: 'center', cellWidth: 15 },
             amount: { halign: 'right', cellWidth: 30 }

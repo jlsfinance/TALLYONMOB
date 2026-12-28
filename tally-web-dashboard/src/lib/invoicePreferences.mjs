@@ -63,6 +63,7 @@ export function printFields(source, business, visibility, details, hidden) {
     ext.hasBankAllocations &&= show('instruments');
     ext.hasCostCentres &&= show('costs');
     const columns = {...visibility};
+    if (visibility.hasRate && show('rate') && hidden.includes('showRateAsMrp')) columns.hasMrp = true;
     for (const [key,name] of Object.entries({hsn:'HSN',gst:'GST',cess:'Cess',qty:'Qty',rate:'Rate',unit:'Unit',discount:'Discount'})) {
         if (!show(key)) columns['has'+name] = false;
     }
@@ -72,6 +73,8 @@ export function printFields(source, business, visibility, details, hidden) {
 export function pdfDefaults(value, accounting) {
     const sections = accounting ? voucherSections : invoiceSections;
     const fields = new Set(sections.flatMap(([, group]) => Object.keys(group)));
+    // Store this opt-in alongside the existing per-company PDF field flags.
+    if (!accounting) fields.add('showRateAsMrp');
     return {
         style: resolveInvoiceStyleId(value.style),
         hidden: [...new Set((value.hidden || []).filter(field => fields.has(field)))],

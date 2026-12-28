@@ -45,3 +45,20 @@ test('compress the same A4 invoice and full-resolution UPI QR',async()=>{
     console.log('Invoice bytes before and after',sizes);
     assert.ok(sizes[1]<sizes[0]/2);
 });
+
+test('MRP copies each pre-discount rate only for opted-in invoice PDFs',async()=>{
+    for(const hidden of [[],['showRateAsMrp'],['showRateAsMrp','rate']]){
+        const doc=new jsPDF();
+        await renderPersonalInvoice(doc,{
+            invoice:{voucher_type:'Sales',invoice_number:'TEST',invoice_date:'2026-12-26',taxable_amount:1697.8,net_amount:1697.8},
+            company:{name:'Sample'},hsnSummary:[],hidden,
+            visibility:{hasRate:true,hasQty:true,hasDiscount:true,hasUnit:true,hasHSN:true},
+            items:[319,329].map((rate,i)=>({stock_item_name:'20014',rate,quantity:i?6:2,unit:'PAIR',discount_percent:35,amount:i?1283.10:414.70}))
+        });
+        const pdf=doc.output();
+        assert.equal(pdf.includes('(MRP)'),hidden.length===1);
+        for(const rate of ['319.00','329.00'])
+            assert.equal(pdf.split('('+rate+')').length-1,[1,2,0][hidden.length]);
+        assert.ok(pdf.includes('1,697.80') || pdf.includes('1697.80'));
+    }
+});

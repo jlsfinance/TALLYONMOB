@@ -25,7 +25,8 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     const state = (key,name,gstin) => label(key,'State Name',name && name+(gstin ? ', Code : '+gstin.slice(0,2) : ''));
     const buyer = v.party_mailing_name || v.party_ledger_name;
     const seller = field('company',c.name);
-    const columns = [12,19,79,98,110,129,147,156,172,198];
+    const showMrp = show('rate') && hidden.includes('showRateAsMrp') && items.some(r=>Number(r.rate)>0);
+    const columns = showMrp ? [12,19,61,80,92,111,129,147,156,172,198] : [12,19,79,98,110,129,147,156,172,198];
     function discount(item) {
         const percent=Number(item.discount_percent || 0);
         if (item.discount_type!=='AMOUNT' && percent) return percent+'%';
@@ -35,7 +36,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     const rows = items.map((r,i)=>[
         field('sno',i+1),field('name',r.stock_item_name),field('hsn',r.hsn_code),
         field('gst',r.gst_rate+' %'),field('qty',r.quantity+' '+field('unit',r.unit||'')),
-        field('rate',money(r.rate)),field('unit',r.unit),field('discount',discount(r)),field('amount',money(r.amount))
+        ...(showMrp ? [money(r.rate)] : []),field('rate',money(r.rate)),field('unit',r.unit),field('discount',discount(r)),field('amount',money(r.amount))
     ]);
     const taxes = [['CGST',v.cgst_amount],['SGST',v.sgst_amount],['IGST',v.igst_amount],['Cess',v.cess_amount]]
         .filter(([name,n])=>Number(n) && show(name==='Cess'?'cessTotal':name.toLowerCase()));
@@ -114,7 +115,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
         line(112);
         line(120);
         columns.slice(1,-1).forEach(x=>vertical(x,112,end));
-        ['Sl. No.','Description of Goods','HSN/SAC','GST Rate','Quantity','Rate','per','Discount','Amount'].forEach((s,i)=>
+        ['Sl. No.','Description of Goods','HSN/SAC','GST Rate','Quantity',...(showMrp ? ['MRP'] : []),'Rate','per','Discount','Amount'].forEach((s,i)=>
             cell(columns[i],117,columns[i+1]-columns[i],s,false,'center',8));
     }
 
@@ -131,7 +132,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     header();
     for(const row of rows) {
         nextRow();
-        row.forEach((s,i)=>cell(columns[i],y,columns[i+1]-columns[i],s,[1,4,8].includes(i),i===1?'left':'right'));
+        row.forEach((s,i)=>cell(columns[i],y,columns[i+1]-columns[i],s,[1,4,row.length-1].includes(i),i===1?'left':'right'));
         y+=5;
     }
     nextRow();
