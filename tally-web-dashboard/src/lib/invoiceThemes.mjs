@@ -231,7 +231,7 @@ export function buildThemeDocumentData({
     if (hasMfgExpData) columns.push({ key: 'mfgExp', title: 'Mfg / Exp', align: 'center' });
     if (visibility.hasQty) columns.push({ key: 'qty', title: 'Qty', align: 'right' });
     if (visibility.hasUnit) columns.push({ key: 'unit', title: 'Unit', align: 'center' });
-    if (visibility.hasMrp) columns.push({ key: 'mrp', title: 'MRP', align: 'right' });
+    if (visibility.mrpValues) columns.push({ key: 'mrp', title: 'MRP', align: 'right' });
     if (visibility.hasRate) columns.push({ key: 'rate', title: isVyapar ? 'Price/Unit' : 'Rate', align: 'right' });
     if (visibility.hasDiscount) columns.push({ key: 'discount', title: 'Disc %', align: 'right' });
     if (visibility.hasGST) columns.push({ key: 'gst', title: 'GST %', align: 'right' });
@@ -268,7 +268,7 @@ export function buildThemeDocumentData({
             mfgExp: mfgExpParts.join(' / '),
             qty: qtyNum,
             unit: item.unit || '',
-            mrp: formatMoneyIN(rateNum),
+            mrp: visibility.mrpValues?.[idx] ? formatMoneyIN(visibility.mrpValues[idx]) : '',
             rate: formatMoneyIN(rateNum),
             discount: discPct > 0 ? `${discPct}%` : '',
             gst: itemGst > 0 ? `${itemGst}%` : '',

@@ -62,3 +62,25 @@ test('MRP copies each pre-discount rate only for opted-in invoice PDFs',async()=
         assert.ok(pdf.includes('1,697.80') || pdf.includes('1697.80'));
     }
 });
+
+test('MRP selection survives company preferences and omits missing prices',async()=>{
+    const {mrpValues,setMrpMode}=await import('../src/lib/pdfMrp.mjs');
+    const {pdfDefaults}=await import('../src/lib/invoicePreferences.mjs');
+    const items=[{rate:289,discount_percent:33,raw_data:{mrp_rate:310},master_mrp:320},
+        {rate:80,discount_amount:5},{rate:70,master_mrp:95},{rate:99}];
+    const flags=mode=>pdfDefaults({hidden:setMrpMode(['showRateAsMrp'],mode)},false).hidden;
+    assert.deepEqual(mrpValues(items,flags('discountedMrp')),[289,80,null,null]);
+    assert.deepEqual(mrpValues(items.slice(2),flags('discountedMrp')),[]);
+    assert.deepEqual(mrpValues(items,flags('actualMrp')),[310,null,95,null]);
+    assert.deepEqual(mrpValues(items.slice(3),flags('actualMrp')),[]);
+    assert.deepEqual(mrpValues(items,flags('')),[]);
+    for(const [mode,rows,header,price] of [['discountedMrp',items,true,'289.00'],['actualMrp',items,true,'310.00'],['discountedMrp',items.slice(2),false,'']]){
+        const doc=new jsPDF();
+        await renderPersonalInvoice(doc,{invoice:{voucher_type:'Sales',invoice_number:'Test',invoice_date:'2026-12-26'},company:{name:'Test'},
+            items:rows,visibility:{hasRate:true},hidden:flags(mode),hsnSummary:[]});
+        const pdf=doc.output();
+        assert.equal(pdf.includes('(MRP)'),header);
+        if(price) assert.ok(pdf.includes('('+price+')'));
+        assert.equal(pdf.split('(99.00)').length-1,1);
+    }
+});

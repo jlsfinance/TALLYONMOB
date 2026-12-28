@@ -80,7 +80,7 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
                 readPreferences(localStorage,preferenceKey(userId,companyId,kind==='voucher'),localStorage.getItem('syncora_invoice_style_'+companyId));
             const info = {...pay.details,invoiceMark:mark.active,name:company,gstin:pay.details.gstin || pay.details.gst_number};
             const result = await buildQueuedPdf(voucher,info,status,{invoice:prefs('invoice'),voucher:prefs('voucher')},
-                renderStyledInvoicePDF,generateQrDataUrl);
+                renderStyledInvoicePDF,generateQrDataUrl,supabase,companyId);
             if (!stale) setPdf({...result,key});
         }
         prepare().catch(()=>{if (!stale) setFailed(true);});

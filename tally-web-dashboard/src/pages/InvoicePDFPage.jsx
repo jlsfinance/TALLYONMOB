@@ -484,6 +484,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     return {
                         ...item,
                         stock_item_id: master.id,
+                        master_mrp: master.is_deleted ? null : master.master_mrp,
                         stock_item_name: itemName,
                         item_description: itemMeta.description,
                         batch_name: itemMeta.batchName,

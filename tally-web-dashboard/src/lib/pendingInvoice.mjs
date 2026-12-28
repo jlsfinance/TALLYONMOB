@@ -1,3 +1,4 @@
+import {mrpValues} from './pdfMrp.mjs';
 import {addMark} from './invoiceMarks.mjs';
 import {createInvoicePdf} from './invoicePdfDocument.mjs';
 import {numberToWords} from './amountInWords.mjs';
@@ -25,7 +26,8 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     const state = (key,name,gstin) => label(key,'State Name',name && name+(gstin ? ', Code : '+gstin.slice(0,2) : ''));
     const buyer = v.party_mailing_name || v.party_ledger_name;
     const seller = field('company',c.name);
-    const showMrp = show('rate') && hidden.includes('showRateAsMrp') && items.some(r=>Number(r.rate)>0);
+    const prices = mrpValues(items,hidden);
+    const showMrp = prices.length > 0;
     const columns = showMrp ? [12,19,61,80,92,111,129,147,156,172,198] : [12,19,79,98,110,129,147,156,172,198];
     function discount(item) {
         const percent=Number(item.discount_percent || 0);
@@ -36,7 +38,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     const rows = items.map((r,i)=>[
         field('sno',i+1),field('name',r.stock_item_name),field('hsn',r.hsn_code),
         field('gst',r.gst_rate+' %'),field('qty',r.quantity+' '+field('unit',r.unit||'')),
-        ...(showMrp ? [money(r.rate)] : []),field('rate',money(r.rate)),field('unit',r.unit),field('discount',discount(r)),field('amount',money(r.amount))
+        ...(showMrp ? [prices[i] ? money(prices[i]) : ''] : []),field('rate',money(r.rate)),field('unit',r.unit),field('discount',discount(r)),field('amount',money(r.amount))
     ]);
     const taxes = [['CGST',v.cgst_amount],['SGST',v.sgst_amount],['IGST',v.igst_amount],['Cess',v.cess_amount]]
         .filter(([name,n])=>Number(n) && show(name==='Cess'?'cessTotal':name.toLowerCase()));

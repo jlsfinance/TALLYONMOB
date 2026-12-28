@@ -1,3 +1,4 @@
+import {mrpModes,mrpValues} from './pdfMrp.mjs';
 import {resolveInvoiceStyleId} from './invoiceThemes.mjs';
 
 export const invoiceSections = [
@@ -21,7 +22,7 @@ export function preferenceKey(user, company, accounting) {
 export function readPreferences(storage,key,legacyStyle) {
     try {
         const raw = JSON.parse(storage.getItem(key) || 'null');
-        const allowed = new Set([...invoiceSections,...voucherSections].flatMap(([,fields])=>Object.keys(fields)));
+        const allowed = new Set([...Object.keys(mrpModes),...[...invoiceSections,...voucherSections].flatMap(([,fields])=>Object.keys(fields))]);
         return {style:resolveInvoiceStyleId(raw?.style || legacyStyle),
             ...(typeof raw?.upiId === 'string' ? {upiId:raw.upiId} : {}),
             hidden:Array.isArray(raw?.hidden) ? raw.hidden.filter(k=>allowed.has(k)) : []};
@@ -33,7 +34,7 @@ export function visibleReferences(pairs,show) {
 }
 
 // Work on copies. Hidden print fields never change the invoice, party or financial calculations.
-export function printFields(source, business, visibility, details, hidden) {
+export function printFields(source, business, visibility, details, hidden, items = []) {
     const show = key => !hidden.includes(key);
     const mask = (data, map) => {
         const copy = {...data};
@@ -63,7 +64,8 @@ export function printFields(source, business, visibility, details, hidden) {
     ext.hasBankAllocations &&= show('instruments');
     ext.hasCostCentres &&= show('costs');
     const columns = {...visibility};
-    if (visibility.hasRate && show('rate') && hidden.includes('showRateAsMrp')) columns.hasMrp = true;
+    const prices = mrpValues(items,hidden);
+    if (prices.length) columns.mrpValues = prices;
     for (const [key,name] of Object.entries({hsn:'HSN',gst:'GST',cess:'Cess',qty:'Qty',rate:'Rate',unit:'Unit',discount:'Discount'})) {
         if (!show(key)) columns['has'+name] = false;
     }
@@ -74,7 +76,7 @@ export function pdfDefaults(value, accounting) {
     const sections = accounting ? voucherSections : invoiceSections;
     const fields = new Set(sections.flatMap(([, group]) => Object.keys(group)));
     // Store this opt-in alongside the existing per-company PDF field flags.
-    if (!accounting) fields.add('showRateAsMrp');
+    if (!accounting) Object.keys(mrpModes).forEach(key => fields.add(key));
     return {
         style: resolveInvoiceStyleId(value.style),
         hidden: [...new Set((value.hidden || []).filter(field => fields.has(field)))],

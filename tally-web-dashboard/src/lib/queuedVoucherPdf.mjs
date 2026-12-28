@@ -1,3 +1,5 @@
+import {invoiceStockLookup} from './invoiceLoading.mjs';
+import {masterNameKey} from './invoiceMasterFields.mjs';
 import {isPendingWebSale} from './pendingSale.mjs';
 import {pendingInvoice} from './pendingInvoice.mjs';
 import {buildVoucherPdf, pdfColumns} from './buildVoucherPdf.mjs';
@@ -40,11 +42,18 @@ export function queuedDocument(v, status) {
     return {invoice, items, ledgerLineEntries, statusLabel: synced ? '' : status.replace('·','-')};
 }
 
-export async function buildQueuedPdf(voucher, companyInfo, status, preferences, renderStyledInvoicePDF, generateQrDataUrl) {
+export async function buildQueuedPdf(voucher, companyInfo, status, preferences, renderStyledInvoicePDF, generateQrDataUrl, db, companyId) {
     const model = queuedDocument(voucher,status);
     const {invoice,items} = model;
     const accounting = classifyVoucherDocument(invoice,items).isAccountingVoucher;
     const {style:template,hidden} = preferences[accounting ? 'voucher' : 'invoice'];
+    if (hidden.includes('actualMrp') && db && companyId) {
+        const stock = await invoiceStockLookup(db,companyId,items);
+        for (const item of items) {
+            const master = stock[item.stock_item_name] || stock[masterNameKey(item.stock_item_name)];
+            if (master && !master.is_deleted) item.master_mrp = master.master_mrp;
+        }
+    }
     const columnVisibility = pdfColumns(items,invoice,companyInfo,hidden);
     const doc = isPendingWebSale(voucher,status) ? pendingInvoice(model, companyInfo, hidden) : await buildVoucherPdf({...model, companyInfo, columnVisibility, hidden, template,
         activeTemplate:getInvoiceTheme(template), generateQrDataUrl, renderStyledInvoicePDF,

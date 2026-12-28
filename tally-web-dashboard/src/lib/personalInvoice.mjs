@@ -9,7 +9,7 @@ import {numberToWords} from './amountInWords.mjs';
 // The original Classic renderer is shared by normal and customised exports.
 export async function renderPersonalInvoice(doc, {invoice:source, company, items, visibility, hsnSummary, hidden=[], qr, upiId:upi, formatDate=formatShortDate}) {
     const {invoice,company:companyInfo,columns:columnVisibility,ext:extPdf,show} =
-        printFields(source,company,visibility,extractVoucherExtendedDetails(source,source.party_ledger),hidden);
+        printFields(source,company,visibility,extractVoucherExtendedDetails(source,source.party_ledger),hidden,items);
     const activeTemplate = getInvoiceTheme('classic');
     const upiId = show('upi') ? upi : '';
     const formatNumber = num => new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}).format(num || 0);
@@ -328,7 +328,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
     if (columnVisibility.hasGST) tableColumns.push({ header: 'GST Rate', dataKey: 'gst' });
     if (columnVisibility.hasCess) tableColumns.push({ header: 'Cess %', dataKey: 'cess' });
     if (columnVisibility.hasQty) tableColumns.push({ header: 'Quantity', dataKey: 'qty' });
-    if (columnVisibility.hasMrp) tableColumns.push({ header: 'MRP', dataKey: 'mrp' });
+    if (columnVisibility.mrpValues) tableColumns.push({ header: 'MRP', dataKey: 'mrp' });
     if (columnVisibility.hasRate) tableColumns.push({ header: 'Rate', dataKey: 'rate' });
     if (columnVisibility.hasUnit) tableColumns.push({ header: 'Per', dataKey: 'unit' });
     if (_hasDisc) tableColumns.push({ header: 'Disc %', dataKey: 'disc' });
@@ -347,7 +347,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
             gst: displayGst > 0 ? `${displayGst}%` : '',
             cess: cessVal > 0 ? `${cessVal}%` : '',
             qty: item.quantity || 0,
-            mrp: formatNumber(item.rate),
+            mrp: columnVisibility.mrpValues?.[index] ? formatNumber(columnVisibility.mrpValues[index]) : '',
             rate: formatNumber(item.rate),
             unit: item.unit || '',
             disc: (Number(item.discount) || Number(item.discount_percent)) ? `${item.discount || item.discount_percent}%` : '',
@@ -408,7 +408,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
             gst: { halign: 'center', cellWidth: 15 },
             qty: { halign: 'right', cellWidth: 20 },
             mrp: { halign: 'right', cellWidth: 18 },
-            rate: { halign: 'right', cellWidth: columnVisibility.hasMrp ? 18 : 25 },
+            rate: { halign: 'right', cellWidth: columnVisibility.mrpValues ? 18 : 25 },
             unit: { halign: 'center', cellWidth: 15 },
             disc: { halign: 'center', cellWidth: 15 },
             amount: { halign: 'right', cellWidth: 30 }

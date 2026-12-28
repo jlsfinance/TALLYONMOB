@@ -1043,7 +1043,7 @@ export async function renderStyledInvoicePDF(
     { invoice:source, company:business, items = [], ledgerEntries = [], visibility:original = {}, theme, formatDate, numberToWords, hsnSummary = [], upiId, hidden=[] }
 ) {
     const {invoice, company, columns:visibility, ext, show} = printFields(source,business,original,
-        extractVoucherExtendedDetails(source,source?.party_ledger),hidden);
+        extractVoucherExtendedDetails(source,source?.party_ledger),hidden,items);
     const resolvedTheme = getInvoiceTheme(theme?.id);
     const palette = PDF_THEMES[resolvedTheme.id] || PDF_THEMES.mybillbook;
     const docData = buildThemeDocumentData({

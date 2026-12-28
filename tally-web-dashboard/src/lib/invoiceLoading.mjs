@@ -37,7 +37,7 @@ async function batches(values, fn) {
 export async function invoiceStockLookup(db, companyId, items) {
     const names = [...new Set(items.map(item => String(invoiceItemName(item)).trim()).filter(Boolean))];
     const lookup = Object.create(null);
-    const query = () => db.from('stock_items').select('id, name, hsn_code, unit, gst_rate')
+    const query = () => db.from('stock_items').select('id, name, hsn_code, unit, gst_rate, master_mrp:raw_data->mrp_rate, is_deleted')
         .eq('company_id', companyId).order('id');
     const groups = [];
     let size = 0;
