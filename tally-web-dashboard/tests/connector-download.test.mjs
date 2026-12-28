@@ -36,3 +36,22 @@ test('ignores mismatched asset destinations', () => {
     untrusted.assets[0].browser_download_url = 'https://example.com/installer.exe';
     assert.equal(selectWindowsRelease([untrusted]), null);
 });
+
+test('Windows download and PC updater agree when GitHub is unavailable', async t => {
+    const {default: handler} = await import('../api/_lib/connector-download.js');
+    t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
+    const headers = {};
+    const res = {
+        setHeader(key,value) { headers[key]=value; },
+        status(code) { this.code=code; return this; },
+        json(data) { this.body=data; },
+        end() {},
+    };
+    await handler({method:'GET',query:{format:'json'}},res);
+    assert.equal(res.code,200);
+    assert.equal(res.body.version,'3.2.62');
+    await handler({method:'HEAD',query:{}},res);
+    assert.equal(res.code,307);
+    assert.equal(headers.Location,res.body.downloadUrl);
+    assert.equal(headers.Location,release('3.2.62').assets[0].browser_download_url);
+});
