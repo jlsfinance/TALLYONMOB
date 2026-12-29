@@ -4,9 +4,28 @@ namespace TallySyncApp.Services;
 
 internal static class VoucherInventoryPayload
 {
+    // A cached allow flag can be stale in either direction. Check once per
+    // pending batch, before claiming any voucher or sending XML to Tally.
+    internal static bool RequiresFreshMrp(object? payload)
+    {
+        JObject data;
+        if (payload is JObject json) data = json;
+        else
+        {
+            try { data = JObject.Parse(payload?.ToString() ?? "{}"); }
+            catch (Newtonsoft.Json.JsonException) { return false; }
+        }
+        return Rows(data).OfType<JObject>().Any(item =>
+            bool.TryParse(item["mrp_modified"]?.ToString(), out var modified) && modified);
+    }
+
+    private static JArray Rows(JObject data) =>
+        new[] { "inventory_entries", "items", "stock_entries" }
+            .Select(key => data[key] as JArray).FirstOrDefault(rows => rows?.Count > 0) ?? new JArray();
+
     public static JArray Read(JObject data)
     {
-        var source = data["inventory_entries"] as JArray ?? data["items"] as JArray ?? data["stock_entries"] as JArray ?? new JArray();
+        var source = Rows(data);
         return new JArray(source.OfType<JObject>().Select(original =>
         {
             var item = (JObject)original.DeepClone();

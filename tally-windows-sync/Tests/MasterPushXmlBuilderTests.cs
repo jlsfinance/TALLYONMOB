@@ -70,6 +70,7 @@ public class MasterPushXmlBuilderTests
             ["has_mfg_date"] = true,
             ["is_perishable"] = true,
             ["mrp_rate"] = 500,
+            ["allow_mrp_modification"] = true,
             ["opening_stock"] = 5,
             ["rate"] = 200,
             ["description"] = "Heavy duty coil",
@@ -95,6 +96,8 @@ public class MasterPushXmlBuilderTests
         Assert.False(LedgerPhoneEditXml.IsLedgerAlterRequest(xml));
 
         var item = doc.Descendants("STOCKITEM").Single();
+        Assert.Equal("Yes", item.Element("MODIFYMRPRATE")?.Value);
+        Assert.Equal("500/BOX", item.Descendants("MRPRATE").Single().Value);
         Assert.Equal("BOX", item.Element("BASEUNITS")?.Value);
         Assert.Equal("pcs", item.Element("ADDITIONALUNITS")?.Value);
         Assert.Equal("5 BOX", item.Element("OPENINGBALANCE")?.Value);

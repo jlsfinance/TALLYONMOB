@@ -534,6 +534,8 @@ internal static class MasterPushXmlBuilder
 
         if (mrpRate.HasValue && mrpRate.Value > 0m)
         {
+            var modifyMrp = ReadBool(data, "allow_mrp_modification") == true ? "Yes" : "No";
+            xml.AppendLine($"            <MODIFYMRPRATE>{modifyMrp}</MODIFYMRPRATE>");
             xml.AppendLine("            <MRPDETAILS.LIST>");
             xml.AppendLine($"              <FROMDATE>{applicableFrom}</FROMDATE>");
             xml.AppendLine("              <STATEWISEDETAILS.LIST>");

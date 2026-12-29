@@ -9,6 +9,7 @@ internal class VoucherPushContext
 {
     public List<Ledger> Ledgers = new();
     public DateTime LedgersAt = DateTime.MinValue;
+    public HashSet<string> EditableMrpItems = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> StockUnits = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, List<GstRateSlab>> StockGstSlabs = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> StockParents = new(StringComparer.OrdinalIgnoreCase);
@@ -411,6 +412,15 @@ internal static class VoucherPushXmlBuilder
             }
             itemsXml.AppendLine($"              <ISDEEMEDPOSITIVE>{itemDeemedPositive}</ISDEEMEDPOSITIVE>");
             itemsXml.AppendLine($"              <RATE>{Rate(rate, unit)}</RATE>");
+            // The stock master supplies the default. Only push an explicit line override.
+            if (item["mrp_modified"]?.Value<bool?>() == true)
+            {
+                if (!ctx.EditableMrpItems.Contains(itemName.Trim()))
+                    return ("", $"MRP modification is not enabled in Tally for {itemName}.");
+                var mrp = item["mrp_rate"]?.Value<decimal?>() ?? 0m;
+                if (mrp <= 0m) return ("", $"Check MRP for {itemName}.");
+                itemsXml.AppendLine($"              <MRPRATE>{Rate(mrp, unit)}</MRPRATE>");
+            }
             if (itemDiscountPct > 0m)
             {
                 itemsXml.AppendLine($"              <DISCOUNT>{Fmt(itemDiscountPct)}</DISCOUNT>");
@@ -504,7 +514,9 @@ internal static class VoucherPushXmlBuilder
         xml.AppendLine($"            <VOUCHERTYPENAME>{EscapeXml(voucherType)}</VOUCHERTYPENAME>");
         xml.AppendLine($"            <PARTYNAME>{EscapeXml(partyName)}</PARTYNAME>");
         xml.AppendLine($"            <PARTYLEDGERNAME>{EscapeXml(partyName)}</PARTYLEDGERNAME>");
-        AppendIdentity(xml, guid, voucherType, voucherNumber, useSeries);
+        var manualNumber = data.Value<bool?>("manual_voucher_number") == true
+            && data.Value<bool?>("tally_auto_number") != true && !voucherNumber.StartsWith("MOBILE-", StringComparison.OrdinalIgnoreCase);
+        AppendIdentity(xml, guid, voucherType, voucherNumber, useSeries || manualNumber);
         xml.AppendLine($"            <BASICBUYERNAME>{EscapeXml(partyName)}</BASICBUYERNAME>");
         xml.AppendLine($"            <PARTYMAILINGNAME>{EscapeXml(partyMailingName)}</PARTYMAILINGNAME>");
         xml.AppendLine($"            <CONSIGNEEMAILINGNAME>{EscapeXml(consigneeName)}</CONSIGNEEMAILINGNAME>");

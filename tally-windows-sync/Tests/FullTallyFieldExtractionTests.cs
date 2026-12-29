@@ -120,6 +120,7 @@ public class FullTallyFieldExtractionTests
               <IRNQRCODE>eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.demo_irn_qr_payload.signature</IRNQRCODE>
               <ALLINVENTORYENTRIES.LIST>
                 <STOCKITEMNAME>Shoe A</STOCKITEMNAME>
+                <MRPRATE>1,299.50/pcs</MRPRATE>
                 <GSTHSNNAME>6403</GSTHSNNAME>
                 <ACTUALQTY>50 pcs</ACTUALQTY>
                 <BILLEDQTY>50 pcs</BILLEDQTY>
@@ -149,6 +150,7 @@ public class FullTallyFieldExtractionTests
         };
         var item = new VoucherInventoryEntry { StockItemName = "Shoe A", Quantity = 50, Rate = 1000, Amount = 47500, DiscountPercent = 5 };
         VoucherInvoiceXml.ReadItem(xml.Element("ALLINVENTORYENTRIES.LIST")!, item, null);
+        Assert.Equal(1299.50m, item.MrpRate);
         voucher.InventoryEntries.Add(item);
         voucher.LedgerEntries.Add(new VoucherLedgerEntry { LedgerName = "CGST", Amount = 4680m });
         voucher.LedgerEntries.Add(new VoucherLedgerEntry { LedgerName = "SGST", Amount = 4680m });

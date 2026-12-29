@@ -8,6 +8,23 @@ namespace TallySyncApp.Tests;
 
 public class VoucherPushXmlBuilderTests
 {
+    [Theory]
+    [InlineData("items")]
+    [InlineData("inventory_entries")]
+    [InlineData("stock_entries")]
+    public void RecheckLiveMrpForWebOverrideOnly(string field)
+    {
+        var item = new JObject { ["stock_item_name"] = "New GST item", ["mrp_rate"] = 1040 };
+        var data = new JObject { ["inventory_entries"] = new JArray(), [field] = new JArray(item) };
+        Assert.False(VoucherInventoryPayload.RequiresFreshMrp(data));
+        item["mrp_modified"] = true;
+        Assert.True(VoucherInventoryPayload.RequiresFreshMrp(data));
+        Assert.True(VoucherInventoryPayload.RequiresFreshMrp(data.ToString()));
+        Assert.Single(VoucherInventoryPayload.Read(data));
+        item["mrp_modified"] = false;
+        Assert.False(VoucherInventoryPayload.RequiresFreshMrp(data));
+    }
+
     private static VoucherPushContext CreateContext()
     {
         var ctx = new VoucherPushContext
@@ -43,6 +60,22 @@ public class VoucherPushXmlBuilderTests
             },
         };
         return ctx;
+    }
+
+    [Theory]
+    [InlineData("PUR/26/001", "PUR/26/001")]
+    [InlineData("MOBILE-123456789", null)]
+    public void EditedPurchaseRespectsManualNumbers(string number, string? expected)
+    {
+        var data = JObject.Parse("""
+            {"grand_total":100,"inventory_entries":[{"stock_item_name":"Shoe A","quantity":1,"rate":100,"taxable_amount":100}]}
+            """);
+        data["voucher_number"] = number;
+        data["manual_voucher_number"] = true;
+        var (xml, error) = VoucherPushXmlBuilder.BuildPurchaseVoucherXml("Demo", data, new DateTime(2026,12,24),
+            "Supplier Co", "Test", "Purchase", CreateContext(), "manual-test");
+        Assert.Null(error);
+        Assert.Equal(expected, XDocument.Parse(xml).Descendants("VOUCHER").Single().Element("VOUCHERNUMBER")?.Value);
     }
 
     [Fact]
@@ -184,6 +217,19 @@ public class VoucherPushXmlBuilderTests
         Assert.Equal("180", inv1[0].Element("AMOUNT")?.Value);
         Assert.Equal("16.67", inv1[1].Element("DISCOUNT")?.Value);
         Assert.Equal("125", inv1[1].Element("AMOUNT")?.Value);
+
+        Assert.Null(inv1[0].Element("MRPRATE"));
+        var mrpSale = (JObject)sales1.DeepClone();
+        var first = (JObject)mrpSale["stock_entries"]![0]!;
+        first["mrp_rate"] = 389;
+        first["mrp_modified"] = true;
+        var mrpCtx = CreateContext();
+        Assert.Contains("MRP modification", VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", mrpSale, d, "Jaipur Customer", "", "Sales", mrpCtx, "mrp-1").Item2);
+        mrpCtx.EditableMrpItems.Add("Shoe A");
+        var (mrpXml, mrpError) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", mrpSale, d, "Jaipur Customer", "", "Sales", mrpCtx, "mrp-2");
+        Assert.Null(mrpError);
+        var mrpDoc = AssertBalancedVoucher(mrpXml, isInvoiceView: true);
+        Assert.StartsWith("389", mrpDoc.Descendants("MRPRATE").Single().Value);
 
         // 2. Sales #2: Edited HSN persists into Tally XML and VoucherEditXml.Apply
         var sales2 = JObject.Parse("""

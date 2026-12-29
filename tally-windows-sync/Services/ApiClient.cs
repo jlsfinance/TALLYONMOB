@@ -832,7 +832,11 @@ namespace TallySyncApp.Services
                             }
                             stockRow["gst_details"] = new Dictionary<string, object>();
                             // raw_data is NOT NULL in Supabase (default '{}'), so mixed batches must never emit null.
-                            var rawStockMeta = new Dictionary<string, string>();
+                            var rawStockMeta = new Dictionary<string, string>
+                            {
+                                ["line_index"] = stockIdx.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            };
+                            if (entry.MrpRate is > 0m) rawStockMeta["mrp_rate"] = entry.MrpRate.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
                             if (!string.IsNullOrWhiteSpace(entry.ItemDescription)) rawStockMeta["description"] = entry.ItemDescription;
                             if (!string.IsNullOrWhiteSpace(entry.MfgDate)) rawStockMeta["mfg_date"] = entry.MfgDate;
                             if (!string.IsNullOrWhiteSpace(entry.ExpiryDate)) rawStockMeta["expiry_date"] = entry.ExpiryDate;

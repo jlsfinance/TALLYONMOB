@@ -73,7 +73,7 @@ internal static class VoucherEditXml
     private static readonly string[] AllocationLists = ["BILLALLOCATIONS.LIST", "BANKALLOCATIONS.LIST", "CATEGORYALLOCATIONS.LIST"];
 
     internal const string EditFetch = "VOUCHERTYPENAME, ALLLEDGERENTRIES.LEDGERNAME, ALLLEDGERENTRIES.AMOUNT, " +
-        "ALLLEDGERENTRIES.BILLALLOCATIONS.*, LEDGERENTRIES.BILLALLOCATIONS.*, ALLINVENTORYENTRIES.STOCKITEMNAME, " +
+        "ALLLEDGERENTRIES.BILLALLOCATIONS.*, LEDGERENTRIES.BILLALLOCATIONS.*, ALLINVENTORYENTRIES.STOCKITEMNAME, ALLINVENTORYENTRIES.MRPRATE, " +
         "ALLINVENTORYENTRIES.AMOUNT, ALLINVENTORYENTRIES.ACTUALQTY, ALLINVENTORYENTRIES.BILLEDQTY, " +
         "ALLINVENTORYENTRIES.BATCHALLOCATIONS.*, ALLINVENTORYENTRIES.ACCOUNTINGALLOCATIONS.*, ALLINVENTORYENTRIES.RATEDETAILS.*";
 
@@ -93,6 +93,18 @@ internal static class VoucherEditXml
         {
             PreserveOriginalFields(original, voucher, editData);
             ApplyReferenceChanges(voucher, editData);
+            if (editData?.Value<string>("voucher_family") is "Sales" or "Purchase")
+            {
+                var type = Value(original, "VOUCHERTYPENAME");
+                if (string.IsNullOrWhiteSpace(type) || !string.Equals(type,
+                    editData.Value<string>("voucher_type_name")?.Trim(), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Original invoice type could not be confirmed.");
+                voucher.SetAttributeValue("VCHTYPE", type);
+                voucher.SetElementValue("VOUCHERTYPENAME", type);
+                voucher.SetElementValue("VCHSTATUSVOUCHERTYPE", type);
+                var number = editData.Value<string>("voucher_number")?.Trim();
+                if (!string.IsNullOrWhiteSpace(number)) voucher.SetElementValue("VOUCHERNUMBER", number);
+            }
         }
         voucher.Attributes().Where(a => a.Name.LocalName.Equals("ACTION", StringComparison.OrdinalIgnoreCase)).Remove();
         voucher.SetAttributeValue("Action", action);
@@ -185,6 +197,12 @@ internal static class VoucherEditXml
             var oldItem = oldItems[idx];
             var name = Value(oldItem, "STOCKITEMNAME");
             var draftItemJson = FindDraftItem(editData, name, idx);
+            if (!string.IsNullOrWhiteSpace(Value(oldItem, "MRPRATE")))
+            {
+                var occurrence = oldItems.Take(idx).Count(x => Same(Value(x, "STOCKITEMNAME"), name));
+                var match = ItemRows(draft).Where(x => Same(Value(x, "STOCKITEMNAME"), name)).ElementAtOrDefault(occurrence);
+                if (match != null && match.Element("MRPRATE") == null) CopyFields(oldItem, match, ["MRPRATE"]);
+            }
             var editDesc = draftItemJson?.ContainsKey("item_description") == true;
             var editCostCentre = draftItemJson?.ContainsKey("cost_centre") == true;
             var editQtySplit = draftItemJson != null && (draftItemJson.ContainsKey("actual_quantity") || draftItemJson.ContainsKey("billed_quantity"));

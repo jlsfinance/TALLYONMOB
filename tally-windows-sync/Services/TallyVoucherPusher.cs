@@ -34,7 +34,7 @@ namespace TallySyncApp.Services
         private readonly Dictionary<string, CompanyContext> _companyCache = new(StringComparer.OrdinalIgnoreCase);
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(30);
 
-        private async Task<CompanyContext> GetContextAsync(string companyName)
+        private async Task<CompanyContext> GetContextAsync(string companyName, bool freshMrp = false)
         {
             if (!_companyCache.TryGetValue(companyName, out var ctx))
             {
@@ -55,11 +55,16 @@ namespace TallySyncApp.Services
                 }
             }
 
-            if ((DateTime.UtcNow - ctx.UnitsAt) > CacheTtl)
+            if (freshMrp || (DateTime.UtcNow - ctx.UnitsAt) > CacheTtl)
             {
                 try
                 {
                     var items = await _tallyConnector.GetStockItemsAsync(companyName) ?? new List<StockItem>();
+                    if (freshMrp && items.Count == 0)
+                        throw new InvalidOperationException("Tally returned no stock items for MRP verification.");
+                    ctx.EditableMrpItems = items
+                        .Where(i => !string.IsNullOrWhiteSpace(i.Name) && i.RawData?.GetValueOrDefault("allow_mrp_modification") is true)
+                        .Select(i => i.Name!.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
                     ctx.StockUnits = items
                         .Where(i => !string.IsNullOrWhiteSpace(i.Name))
                         .GroupBy(i => i.Name!.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -91,6 +96,11 @@ namespace TallySyncApp.Services
                 catch (Exception ex)
                 {
                     SyncLogger.Log($"⚠️ Stock unit fetch failed for {companyName}: {ex.Message}");
+                    if (freshMrp)
+                    {
+                        ctx.UnitsAt = DateTime.MinValue;
+                        throw;
+                    }
                 }
             }
 
@@ -196,7 +206,9 @@ namespace TallySyncApp.Services
                 SyncLogger.Log($"📦 Found {pendingTransactions.Count} pending transactions to push to Tally");
 
                 // Masters are fetched once per cycle; generators resolve real ledger/unit names from it.
-                var context = await GetContextAsync(companyName);
+                var freshMrp = pendingTransactions.Any(t =>
+                    VoucherInventoryPayload.RequiresFreshMrp((object?)t.VoucherData));
+                var context = await GetContextAsync(companyName, freshMrp);
 
                 foreach (var transaction in pendingTransactions.OrderBy(InvoiceMasters.Priority))
                 {
@@ -609,6 +621,11 @@ namespace TallySyncApp.Services
                     rawType = typeFromData.Trim().ToUpper();
                 }
                 
+                // ValidateOriginal already checked the exact custom type against the live voucher.
+                // Use its family only to select the appropriate invoice writer.
+                if (isVoucherEdit && voucherData.Value<string>("voucher_family") is "Sales" or "Purchase")
+                    rawType = voucherData.Value<string>("voucher_family")!.ToUpperInvariant();
+
                 if (!isVoucherEdit && transaction.TransactionType?.Equals("Sales", StringComparison.OrdinalIgnoreCase) == true
                     && voucherData.Value<string>("syncora_series") == "1")
                     rawType = "SALES";

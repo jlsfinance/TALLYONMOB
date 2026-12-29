@@ -301,6 +301,9 @@ namespace TallySyncApp.Models
         [JsonProperty("amount")]
         public decimal Amount { get; set; }
 
+        [JsonIgnore]
+        public decimal? MrpRate { get; set; }
+
         [JsonProperty("discount_percent")]
         public decimal DiscountPercent { get; set; }
 

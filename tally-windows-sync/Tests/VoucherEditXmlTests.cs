@@ -16,6 +16,25 @@ public class VoucherEditXmlTests
         "<VOUCHERNUMBER>5</VOUCHERNUMBER>",
         "</VOUCHER></BODY></ENVELOPE>");
 
+    [Theory]
+    [InlineData("Sales", "Retail GST")]
+    [InlineData("Purchase", "Local inward")]
+    public void CustomInvoiceKeepsItsOriginalTypeAndManualNumber(string family, string type)
+    {
+        var original = new XElement("VOUCHER", new XElement("VOUCHERTYPENAME", type));
+        var data = new JObject { ["voucher_family"] = family, ["voucher_type_name"] = type,
+            ["voucher_number"] = "INV/26-27/03" };
+        string Apply() => VoucherEditXml.Apply(CreateXml().Replace("Receipt", family), ExistingGuid,
+            "53", "70", "key", "Alter", "20261101", original, data);
+        var invoice = XDocument.Parse(Apply()).Descendants("VOUCHER").Single();
+        Assert.Equal(type, invoice.Attribute("VCHTYPE")?.Value);
+        Assert.Equal(type, invoice.Element("VOUCHERTYPENAME")?.Value);
+        Assert.Equal(type, invoice.Element("VCHSTATUSVOUCHERTYPE")?.Value);
+        Assert.Equal("INV/26-27/03", invoice.Element("VOUCHERNUMBER")?.Value);
+        data["voucher_type_name"] = "Wrong";
+        Assert.Throws<InvalidOperationException>(() => Apply());
+    }
+
     [Fact]
     public void Edit_Reuses_Existing_Voucher_Identity()
     {
