@@ -1,3 +1,4 @@
+import {ledgerNoteTotals,taxOnCharges} from '../lib/createNote.mjs';
 import {useSaleMrp} from '@/lib/useSaleMrp';
 import {ItemMrp, type MrpLine} from '@/components/vouchers/ItemMrp';
 import {itemMrp} from '@/lib/itemMrp.mjs';
@@ -149,6 +150,13 @@ function EntryForm({userId}:{userId?:string}) {
     const [cashBankLedger, setCashBankLedger] = useState('');
     const [accountLedger, setAccountLedger] = useState('');
     const [taxMode, setTaxMode] = useState<'intra' | 'inter'>('intra');
+    const [taxCharges,setTaxCharges] = useState(false);
+    const [ledgerMode,setLedgerMode] = useState(false);
+    const [noteAmount,setNoteAmount] = useState(0);
+    const [noteRate,setNoteRate] = useState('');
+    const [noteAccount,setNoteAccount] = useState('');
+    const [freightLedger,setFreightLedger] = useState('');
+    const [packingLedger,setPackingLedger] = useState('');
     const [freight, setFreight] = useState(0);
     const [packing, setPacking] = useState(0);
     const [billPercent, setBillPercent] = useState(0);
@@ -202,6 +210,9 @@ function EntryForm({userId}:{userId?:string}) {
 
     const availableAccountLedgers = isPurchaseAccount ? purchaseLedgers : salesLedgers;
 
+    const isNote = voucherType==='Credit Note' || voucherType==='Debit Note';
+    const ledgerNote = isNote && ledgerMode;
+    const postingAccount = ledgerNote ? noteAccount : accountLedger;
     const isSale = voucherType==='Sales';
     const sales = useSalesLedger(salesLedgers);
     const series = useInvoiceSeries(isSale && step==='form' && canCreateVoucher ? companyId : '',voucherDate,partyName.trim());
@@ -296,6 +307,12 @@ function EntryForm({userId}:{userId?:string}) {
     const switchVoucherType = (type: VoucherType, resetAll = false) => {
         const nextIsItem = ['Sales', 'Purchase', 'Debit Note', 'Credit Note'].includes(type);
         const nextIsLedger = ['Contra', 'Journal'].includes(type);
+        if (!resetAll && type===voucherType) return;
+        setTaxCharges(false);
+        setLedgerMode(false);
+        setNoteAccount('');
+        setNoteRate('');
+        setNoteAmount(0);
         setVoucherType(type);
         setStep('form');
         if (resetAll) {
@@ -310,6 +327,8 @@ function EntryForm({userId}:{userId?:string}) {
             setAmount('');
             setReferenceNumber('');
             setReferenceDate('');
+            setFreightLedger('');
+            setPackingLedger('');
             setFreight(0);
             setPacking(0);
             setBillDiscount(0);
@@ -403,16 +422,16 @@ function EntryForm({userId}:{userId?:string}) {
     const roundMode = rounding.rule?.mode || 'nearest';
     const autoRound = manualAuto ?? !!rounding.rule;
     const calculation = useMemo(() => {
-        if (!hasStockEntries || stockEntries.length === 0) return { totals: null, error: '' };
+        if (!hasStockEntries || (!ledgerNote && stockEntries.length === 0)) return { totals: null, error: '' };
         try {
-            return {
-                totals: calculateVoucherEdit(stockEntries, { taxMode, roundOff, billDiscount, billDiscountPercent: isSale ? billPercent : null, freight, packing, autoRound, roundMode }),
-                error: '',
-            };
+            const options = {taxMode,roundOff,billDiscount,billDiscountPercent:isSale ? billPercent : null,freight,packing,autoRound,roundMode};
+            const totals = ledgerNote ? ledgerNoteTotals(noteAmount,noteRate,options) : calculateVoucherEdit(stockEntries,options);
+            const includeCharges = !ledgerNote && !isSale && taxCharges && (freight || packing);
+            return { totals: includeCharges ? taxOnCharges(totals,options) : totals, error:'' };
         } catch (err: any) {
             return { totals: null, error: err.message };
         }
-    }, [stockEntries, hasStockEntries, taxMode, roundOff, billDiscount, isSale, billPercent, freight, packing, autoRound, roundMode]);
+    }, [taxCharges, ledgerNote, noteAmount, noteRate, stockEntries, hasStockEntries, taxMode, roundOff, billDiscount, isSale, billPercent, freight, packing, autoRound, roundMode]);
 
     const drTotal = roundMoney(ledgerEntries.reduce((s, e) => s + (e.type === 'Dr' ? Number(e.amount) || 0 : 0), 0));
     const crTotal = roundMoney(ledgerEntries.reduce((s, e) => s + (e.type === 'Cr' ? Number(e.amount) || 0 : 0), 0));
@@ -436,11 +455,17 @@ function EntryForm({userId}:{userId?:string}) {
             toast.error('Please enter a party name');
             return;
         }
-        if (hasStockEntries && stockEntries.length === 0) {
+        if (hasStockEntries && !isSale) {
+            const valid = (name:string) => name !== partyName.trim() && allLedgers.some(l=>!l.is_deleted && l.name===name);
+            if (ledgerNote && !valid(noteAccount)) return toast.error('Select a synced particulars ledger.');
+            if ((freight && freightLedger && !valid(freightLedger)) || (packing && packingLedger && !valid(packingLedger)))
+                return toast.error('Select a synced charge ledger.');
+        }
+        if (hasStockEntries && !ledgerNote && stockEntries.length === 0) {
             toast.error('Please add at least one item');
             return;
         }
-        if (hasStockEntries && stockEntries.some(e => !e.item_name.trim() || e.quantity <= 0 || e.rate < 0 || !Number.isFinite(e.gst_rate) || e.gst_rate < 0 || e.gst_rate > 100)) {
+        if (hasStockEntries && !ledgerNote && stockEntries.some(e => !e.item_name.trim() || e.quantity <= 0 || e.rate < 0 || !Number.isFinite(e.gst_rate) || e.gst_rate < 0 || e.gst_rate > 100)) {
             if (stockEntries.some(e=>!Number.isFinite(e.gst_rate) || e.gst_rate<0 || e.gst_rate>100)) fields.revealAmounts();
             toast.error('Enter item name, quantity, rate and a valid GST percentage');
             return;
@@ -460,7 +485,7 @@ function EntryForm({userId}:{userId?:string}) {
             if (issue) { if (contactError(bill,ship,same)) fields.revealContacts(); return toast.error(issue); }
             if (!sales.value || groups.isFetching || ledgers.isFetching) return toast.error('Select a sales ledger from synced accounts.');
         }
-        if (!isSale && hasStockEntries && availableAccountLedgers.length > 0 && !availableAccountLedgers.some(l => l.name === accountLedger)) {
+        if (!isSale && !ledgerNote && hasStockEntries && availableAccountLedgers.length > 0 && !availableAccountLedgers.some(l => l.name === accountLedger)) {
             toast.error(`Select a ${isPurchaseAccount ? 'purchase' : 'sales'} ledger from synced accounts`);
             return;
         }
@@ -522,8 +547,9 @@ function EntryForm({userId}:{userId?:string}) {
                 voucher_type: voucherType,
                 voucher_type_name: voucherType,
                 voucher_number: voucherNumber.trim() || `MOBILE-${Date.now()}`,
-                ...(hasStockEntries && accountLedger
-                    ? (isPurchaseAccount ? {purchase_ledger:accountLedger} : {sales_ledger:accountLedger})
+                ...(ledgerNote ? {note_gst_rate:Number(noteRate)} : {}),
+                ...(hasStockEntries && postingAccount
+                    ? (isPurchaseAccount ? {purchase_ledger:postingAccount} : {sales_ledger:postingAccount})
                     : {})
             };
             const voucherData = {
@@ -534,13 +560,16 @@ function EntryForm({userId}:{userId?:string}) {
                 narration,
                 tax_mode: taxMode,
                 company_state: companyState || undefined,
-                total_amount: hasStockEntries ? (totals?.taxable_amount ?? 0) : grandTotal,
+                total_amount: hasStockEntries ? (totals?.subtotal ?? 0) : grandTotal,
                 taxable_amount: hasStockEntries ? (totals?.taxable_amount ?? 0) : grandTotal,
+                ...(totals?.charge_gst_rate ? {charge_gst_rate:totals.charge_gst_rate,item_subtotal:totals.subtotal} : {}),
                 gst_amount: totals?.gst_amount ?? 0,
                 cgst_amount: totals?.cgst_amount ?? 0,
                 sgst_amount: totals?.sgst_amount ?? 0,
                 igst_amount: totals?.igst_amount ?? 0,
                 cess_amount: totals?.cess_amount ?? 0,
+                ...(hasStockEntries && !isSale && freight && freightLedger ? {freight_ledger:freightLedger} : {}),
+                ...(hasStockEntries && !isSale && packing && packingLedger ? {packing_ledger:packingLedger} : {}),
                 freight_amount: totals?.freight_amount ?? 0,
                 packing_amount: totals?.packing_amount ?? 0,
                 discount_amount: totals?.discount_amount ?? 0,
@@ -861,7 +890,7 @@ function EntryForm({userId}:{userId?:string}) {
 
                         {isSale ? <div className="sm:col-span-2 space-y-4 min-w-0">
                             <InvoiceAddresses hide={hide} ledgers={partyLedgers} {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>
-                        </div> : hasStockEntries && (
+                        </div> : hasStockEntries && !ledgerNote && (
                             <div className="sm:col-span-2">
                                 <label className={LABEL_CLS}>{isPurchaseAccount ? 'Purchase Account Ledger' : 'Sales Account Ledger'}</label>
                                 <select
@@ -985,8 +1014,25 @@ function EntryForm({userId}:{userId?:string}) {
                     </div>
                 )}
 
-                {/* Line Items (Sales / Purchase / Credit Note / Debit Note) */}
-                {hasStockEntries && (
+                {isNote && <div className="space-y-3">
+                    <label className={LABEL_CLS}>Note type
+                        <select className={INPUT_CLS} value={ledgerNote?'ledger':'items'} onChange={e=>setLedgerMode(e.target.value==='ledger')}>
+                            <option value="items">With stock items</option>
+                            <option value="ledger" disabled={stockEntries.length>0}>Ledger only (no stock movement)</option>
+                        </select>
+                    </label>
+                    {stockEntries.length>0 && <p className="text-xs">Remove items before switching to a ledger-only note.</p>}
+                    {ledgerNote && <div className="grid sm:grid-cols-3 gap-3">
+                        <div><span className={LABEL_CLS}>Particulars ledger</span>
+                            <LedgerField rows={allLedgers} value={noteAccount} index={0} onChange={setNoteAccount}
+                                loading={ledgers.isFetching} error={!!ledgerError} retry={()=>ledgers.refetch()}/></div>
+                        <label className={LABEL_CLS}>Amount before GST (₹)
+                            <input type="number" min="0" step="0.01" value={noteAmount || ''} onChange={e=>setNoteAmount(Number(e.target.value))} className={INPUT_CLS}/></label>
+                        <label className={LABEL_CLS}>GST %
+                            <input type="number" min="0" max="100" step="0.01" value={noteRate} onChange={e=>setNoteRate(e.target.value)} className={INPUT_CLS}/></label>
+                    </div>}
+                </div>}
+                {hasStockEntries && !ledgerNote && (
                     <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
                         <div className="flex items-center justify-between">
                             <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
@@ -1253,7 +1299,7 @@ function EntryForm({userId}:{userId?:string}) {
                                 <label hidden={hide('freight')} className={LABEL_CLS}>Freight (₹)
                                     <input type="number" step="0.01" aria-label="Freight (₹)" value={freight} onChange={e => setFreight(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
-                                <label hidden={hide('packing')} className={LABEL_CLS}>Packing (₹)
+                                <label hidden={hide('packing')} className={LABEL_CLS}>{isSale?'Packing':'Packing / other charge'} (₹)
                                     <input type="number" step="0.01" aria-label="Packing (₹)" value={packing} onChange={e => setPacking(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
                                 {isSale ? <div hidden={hide('bill_discount')}>
@@ -1265,6 +1311,19 @@ function EntryForm({userId}:{userId?:string}) {
                                     <input type="number" step="0.01" disabled={autoRound} aria-label="Round Off (₹)" value={autoRound ? calculation.totals?.round_off || 0 : roundOff} onChange={e => setRoundOff(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
                             </div>
+                            {!isSale && (!!freight || !!packing) && <div className="space-y-2">
+                                {!ledgerNote && <label className="flex items-center gap-2">
+                                    <input type="checkbox" checked={taxCharges} onChange={e=>setTaxCharges(e.target.checked)}/>
+                                    Apply the item GST rate to both charges
+                                </label>}
+                                <p className="text-xs">{!ledgerNote && taxCharges ? 'Requires a connector that supports GST on charges.' : 'Charges are added after GST.'} Leave the ledger blank for automatic matching in Tally.</p>
+                                {!!freight && <div><span className={LABEL_CLS}>Freight ledger</span>
+                                    <LedgerField rows={allLedgers} index={1} value={freightLedger} onChange={setFreightLedger}
+                                        loading={ledgers.isFetching} error={!!ledgerError} retry={()=>ledgers.refetch()}/></div>}
+                                {!!packing && <div><span className={LABEL_CLS}>Packing or other charge ledger</span>
+                                    <LedgerField rows={allLedgers} index={2} value={packingLedger} onChange={setPackingLedger}
+                                        loading={ledgers.isFetching} error={!!ledgerError} retry={()=>ledgers.refetch()}/></div>}
+                            </div>}
                             <label hidden={hide('auto_round')} className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input type="checkbox" checked={autoRound} onChange={e => setAutoRound(e.target.checked)} />
                                 Auto round ({roundMode} rupee)
@@ -1272,15 +1331,16 @@ function EntryForm({userId}:{userId?:string}) {
                             {calculation.error && <p role="alert" className="text-xs text-rose-500">{calculation.error}</p>}
                             {calculation.totals && (
                                 <dl className="grid grid-cols-2 gap-1.5 pt-2 border-t border-[var(--border)]/50 text-xs">
-                                    <dt className="text-[var(--text-muted)]">Taxable value</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.taxable_amount || 0)}</dd>
+                                    {!!calculation.totals.charge_gst_rate && <><dt>Item subtotal</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.subtotal)}</dd></>}
+                                    <dt className="text-[var(--text-muted)]">Taxable value{calculation.totals.charge_gst_rate ? ' incl. charges' : ''}</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.taxable_amount || 0)}</dd>
                                     {taxMode === 'intra' ? (
                                         <><dt className="text-[var(--text-muted)]">CGST</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.cgst_amount || 0)}</dd>
                                         <dt className="text-[var(--text-muted)]">SGST</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.sgst_amount || 0)}</dd></>
                                     ) : (
                                         <><dt className="text-[var(--text-muted)]">IGST</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.igst_amount || 0)}</dd></>
                                     )}
-                                    {freight !== 0 && <><dt className="text-[var(--text-muted)]">Freight</dt><dd className="text-right font-mono">{formatCurrency(freight)}</dd></>}
-                                    {packing !== 0 && <><dt className="text-[var(--text-muted)]">Packing</dt><dd className="text-right font-mono">{formatCurrency(packing)}</dd></>}
+                                    {freight !== 0 && <><dt className="text-[var(--text-muted)]">{(!isSale && freightLedger) || 'Freight'}</dt><dd className="text-right font-mono">{formatCurrency(freight)}</dd></>}
+                                    {packing !== 0 && <><dt className="text-[var(--text-muted)]">{(!isSale && packingLedger) || 'Packing'}</dt><dd className="text-right font-mono">{formatCurrency(packing)}</dd></>}
                                     {(calculation.totals.cess_amount || 0) > 0 && <><dt className="text-[var(--text-muted)]">Cess</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.cess_amount || 0)}</dd></>}
                                     {calculation.totals.discount_amount > 0 && <><dt className="text-[var(--text-muted)]">Bill discount</dt><dd className="text-right font-mono">-{formatCurrency(calculation.totals.discount_amount)}</dd></>}
                                     {(calculation.totals.round_off || 0) !== 0 && <><dt className="text-[var(--text-muted)]">Round off</dt><dd className="text-right font-mono">{(calculation.totals.round_off || 0) < 0 ? '-' : '+'}{formatCurrency(Math.abs(calculation.totals.round_off || 0))}</dd></>}
@@ -1293,7 +1353,7 @@ function EntryForm({userId}:{userId?:string}) {
                         <div>
                             <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest">Grand Total</p>
                             <p className="text-xs text-[var(--text-muted)]">
-                                {hasStockEntries ? `${stockEntries.length} item(s)` : isLedgerVoucher ? `${ledgerEntries.length} ledger(s)` : voucherType}
+                                {ledgerNote ? 'Ledger only' : hasStockEntries ? `${stockEntries.length} item(s)` : isLedgerVoucher ? `${ledgerEntries.length} ledger(s)` : voucherType}
                             </p>
                         </div>
                         <p className="text-3xl font-black text-[var(--on-surface)] tracking-tight font-mono">

@@ -706,4 +706,115 @@ public class VoucherPushXmlBuilderTests
         Assert.Equal("IMPS", rDoc.Descendants("BANKALLOCATIONS.LIST").Single().Element("TRANSFERMODE")?.Value);
         Assert.Equal("BILL-EXT-01", rDoc.Descendants("BILLALLOCATIONS.LIST").Single().Element("NAME")?.Value);
     }
+    private sealed class MockRegister(XDocument posted) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var query = XDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            var voucher = new XElement(posted.Descendants("VOUCHER").Single());
+            Assert.Equal(voucher.Element("VOUCHERTYPENAME")!.Value,query.Descendants("VOUCHERTYPENAME").Single().Value);
+            voucher.SetElementValue("MASTERID","51");
+            voucher.SetElementValue("ALTERID","75");
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) {
+                Content = new StringContent(new XElement("ENVELOPE",voucher).ToString())
+            };
+        }
+    }
+
+    private static async Task<Voucher> ReadBack(XDocument posted,string type)
+    {
+        using var extractor = new TallyFastExtractor(handler:new MockRegister(posted));
+        return Assert.Single(await extractor.GetVouchersByTypeAsync("Demo",type,
+            new DateTime(2026,1,1),new DateTime(2026,12,31)));
+    }
+
+    [Fact]
+    public async Task PurchaseWithTaxableNamedChargesBalancesAndRejectsWrongGst()
+    {
+        var ctx = CreateContext();
+        ctx.Ledgers.Add(new Ledger { Name = "Freight Insurance" });
+        ctx.Ledgers.Add(new Ledger { Name = "Additional Fuel & Input Cost" });
+        ctx.StockGstSlabs["IVORY PRM"] = ctx.StockGstSlabs["Steel Rod"];
+        var payload = JObject.Parse("""
+        {"voucher_number":"2926442311","total_amount":193685.76,"taxable_amount":215184.88,
+         "freight_amount":1936.86,"packing_amount":19562.26,"freight_ledger":"Freight Insurance",
+         "packing_ledger":"Additional Fuel & Input Cost","charge_gst_rate":18,
+         "igst_amount":38733.28,"round_off":-0.16,"grand_total":253918,
+         "inventory_entries":[{"stock_item_name":"IVORY PRM","quantity":500,"rate":387.37152,
+         "unit":"BOX","taxable_amount":193685.76,"gst_rate":18,"hsn_code":"69072100"}]}
+        """);
+        (string Xml,string? Error) Build() => VoucherPushXmlBuilder.BuildPurchaseVoucherXml("Demo",payload,
+            new DateTime(2026,12,27),"Supplier Co","","Purchase",ctx,"purchase-with-cost");
+        var result = Build();
+        Assert.Null(result.Error);
+        var doc = AssertBalancedVoucher(result.Xml,true);
+        decimal Amount(string name) => decimal.Parse(doc.Descendants("LEDGERENTRIES.LIST")
+            .Single(e=>e.Element("LEDGERNAME")?.Value==name).Element("AMOUNT")!.Value,CultureInfo.InvariantCulture);
+        Assert.Equal(-1936.86m, Amount("Freight Insurance"));
+        Assert.Equal(-19562.26m, Amount("Additional Fuel & Input Cost"));
+        Assert.Equal(253918m, Amount("Supplier Co"));
+        Assert.Equal(-38733.28m, Amount("IGST"));
+        var read = await ReadBack(doc,"Purchase");
+        Assert.Equal(253918m,read.TotalAmount);
+        Assert.Equal("69072100",Assert.Single(read.InventoryEntries).HsnCode);
+        Assert.Contains(read.LedgerEntries,e=>e.LedgerName=="Additional Fuel & Input Cost" && e.Amount==19562.26m);
+        payload["packing_ledger"]="Removed charge";
+        Assert.Contains("Removed charge",Build().Error);
+        payload["packing_ledger"]="Additional Fuel & Input Cost";
+        payload["purchase_ledger"]="Missing purchase account";
+        Assert.Contains("Missing purchase account",Build().Error);
+        payload["purchase_ledger"]="Purchase";
+        payload["igst_amount"]=38732.28m;
+        payload["grand_total"]=253917m;
+        Assert.NotNull(Build().Error);
+    }
+
+    [Theory]
+    [InlineData(true,true)]
+    [InlineData(true,false)]
+    [InlineData(false,true)]
+    [InlineData(false,false)]
+    public async Task NotePostingWithAndWithoutStock(bool credit,bool stock)
+    {
+        var ctx = CreateContext();
+        const string ledger = "CD ON CEMENT WITH GST@18%";
+        ctx.Ledgers.Add(new Ledger { Name=ledger });
+        var net = credit ? 400m : 173.57m;
+        var tax = credit ? 30.51m : 13.24m;
+        var amount = net-tax*2;
+        var data = new JObject { ["total_amount"]=amount,["taxable_amount"]=amount,
+            ["cgst_amount"]=tax,["sgst_amount"]=tax,["grand_total"]=net,
+            ["original_invoice_number"]="INV-42",["original_invoice_date"]="2026-09-01",
+            ["inventory_entries"]=new JArray() };
+        var account = stock ? (credit ? "Sales" : "Purchase") : ledger;
+        if (stock) {
+            foreach (var part in new[]{100m,amount-100m})
+                ((JArray)data["inventory_entries"]!).Add(new JObject {["stock_item_name"]=part==100m?"Cement A":"Cement B",
+                    ["quantity"]=1,["rate"]=part,["unit"]="BAG",["hsn_code"]="25232930",["gst_rate"]=18,["taxable_amount"]=part});
+        }
+        var date = new DateTime(2026,10,8);
+        var result = credit
+            ? VoucherPushXmlBuilder.BuildCreditNoteVoucherXml("Demo",data,date,"Jaipur Customer","",account,ctx,"cn")
+            : VoucherPushXmlBuilder.BuildDebitNoteVoucherXml("Demo",data,date,"Supplier Co","",account,ctx,"dn");
+        Assert.Null(result.Error);
+        var doc = AssertBalancedVoucher(result.Xml,true);
+        Assert.Equal(stock ? 2 : 0,doc.Descendants("ALLINVENTORYENTRIES.LIST").Count());
+        Assert.Equal("INV-42",doc.Descendants("ORIGINALVCHNUMBER").Single().Value);
+        Assert.Equal("20260901",doc.Descendants("ORIGINALVCHDATE").Single().Value);
+        var read = await ReadBack(doc,credit?"Credit Note":"Debit Note");
+        Assert.Equal(net,read.TotalAmount);
+        Assert.Equal("INV-42",read.InvoiceDetails.OriginalInvoiceNumber);
+        Assert.Equal(stock?2:0,read.InventoryEntries.Count);
+        if (stock) {
+            Assert.Equal(amount,read.InventoryEntries.Sum(i=>i.Amount));
+            Assert.All(read.InventoryEntries,i=>{
+                Assert.Equal("25232930",i.HsnCode);
+                Assert.Equal(18m,i.InvoiceTaxRate);
+                Assert.Equal(1m,i.Quantity);
+            });
+        } else Assert.Contains(read.LedgerEntries,e=>e.LedgerName==ledger && e.Amount==amount && e.IsDebit==credit);
+        var rows = doc.Descendants(stock?"ACCOUNTINGALLOCATIONS.LIST":"LEDGERENTRIES.LIST")
+            .Where(x=>x.Element("LEDGERNAME")?.Value==account);
+        Assert.Equal(credit ? -amount : amount,rows.Sum(x=>decimal.Parse(x.Element("AMOUNT")!.Value,CultureInfo.InvariantCulture)));
+    }
 }

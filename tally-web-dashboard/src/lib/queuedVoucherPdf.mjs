@@ -1,3 +1,4 @@
+import {noteParticular} from './createNote.mjs';
 import {discountIssue} from './saleChecks.mjs';
 import {isPendingWebSale} from './pendingSale.mjs';
 import {pendingInvoice} from './pendingInvoice.mjs';
@@ -21,14 +22,18 @@ export function queuedDocument(v, status) {
             gst_rate: gstDisabled(v) ? 0 : invoiceLineGst(row, Number(v.igst_amount)>0),
         };
     });
+    if (!items.length) {
+        const line = noteParticular(v);
+        if (line) items.push(line);
+    }
     const invoice = {
         ...v, invoice_number: number && !number.startsWith('MOBILE-') ? number : synced ? '-' : 'Pending',
         invoice_date: v.voucher_date, party_ledger_name: v.party_name || v.party_ledger_name,
         party_gstin: v.party_gstin || v.customerGstin, party_state: v.party_state || v.customerState,
         net_amount: v.grand_total, taxable_amount: v.taxable_amount ?? items.reduce((sum,r)=>sum+r.amount,0),
         status: synced ? 'synced' : /failed/i.test(status) ? 'failed' : 'pending',
-        adjustments: v.adjustments || [['Freight',v.freight_amount],['Packing',v.packing_amount],
-            ['Discount',-Math.abs(v.discount_amount || 0)]].filter(([,n])=>Number(n)).map(([label,n])=>({label,amount:Number(n)})),
+        adjustments: v.adjustments || [[v.freight_ledger || 'Freight',v.freight_amount],[v.packing_ledger || 'Packing',v.packing_amount],
+            [v.discount_ledger || 'Discount',-Math.abs(v.discount_amount || 0)]].filter(([,n])=>Number(n)).map(([label,n])=>({label,amount:Number(n)})),
     };
     invoice.voucher_number = invoice.invoice_number;
     const ledgerLineEntries = (v.ledger_entries || []).map(row=>({...row,

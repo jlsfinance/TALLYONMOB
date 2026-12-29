@@ -23,7 +23,7 @@ export function editPriceInput(line) {
     discount_type:mrp_discount_type || 'PERCENTAGE'};
 }
 
-export function editPrice({priceEdited, ...row}) {
+export function editPrice({priceEdited = false, ...row}) {
   // Preserve existing Tally line discounts until the user edits pricing.
   return priceEdited ? salePrice(row) : row;
 }

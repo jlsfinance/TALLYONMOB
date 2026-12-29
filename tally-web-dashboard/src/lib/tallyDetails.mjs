@@ -178,9 +178,9 @@ export function extractVoucherExtendedDetails(voucher, partyLedger = null) {
     const hasEInvoice = Boolean(eInvoice.irn || eInvoice.ackNo || eInvoice.ackDate || eInvoice.qrCode);
 
     const originalInvoice = {
-        number: firstNonEmpty(d.original_invoice_number),
-        date: firstNonEmpty(d.original_invoice_date),
-        reason: firstNonEmpty(d.gst_nature_of_return),
+        number: firstNonEmpty(d.original_invoice_number, v.original_invoice_number),
+        date: firstNonEmpty(d.original_invoice_date, v.original_invoice_date),
+        reason: firstNonEmpty(d.gst_nature_of_return, v.gst_nature_of_return),
     };
     const hasOriginalInvoice = Boolean(originalInvoice.number || originalInvoice.reason);
 

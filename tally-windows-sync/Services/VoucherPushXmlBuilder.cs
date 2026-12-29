@@ -215,6 +215,15 @@ internal static class VoucherPushXmlBuilder
         JObject data, DateTime date, string partyName, string narration, string accountLedger,
         VoucherPushContext ctx, string guid, bool isPurchaseOrCreditNote, bool isInputTax)
     {
+        // Explicit posting choices must survive stale master caches. Only
+        // unspecified accounts may use the connector's automatic lookup.
+        if (voucherType is "Purchase" or "Credit Note" or "Debit Note")
+        {
+            var chosen = data.Value<string>(voucherType == "Credit Note" ? "sales_ledger" : "purchase_ledger");
+            if (!string.IsNullOrWhiteSpace(chosen) &&
+                !string.Equals(chosen.Trim(), accountLedger.Trim(), StringComparison.OrdinalIgnoreCase))
+                return ("", $"Selected account '{chosen}' unavailable. Refresh ledgers before retrying.");
+        }
         var items = VoucherInventoryPayload.Read(data);
         var totalAmount = data["total_amount"]?.Value<decimal?>() ?? 0m;
         var cgst = data["cgst_amount"]?.Value<decimal?>() ?? 0m;
@@ -267,7 +276,8 @@ internal static class VoucherPushXmlBuilder
             partyName = "Cash";
         }
 
-        var (gstError, useExplicitItemRates) = ValidateItemGst(ctx, items, date, cgst, sgst, igst);
+        var (gstError, useExplicitItemRates) = ValidateItemGst(ctx, items, date, cgst, sgst, igst,
+            data.Value<decimal?>("charge_gst_rate"), freight + packing);
         if (gstError != null) return ("", gstError);
 
         var tax = ResolveTaxLedgers(ctx, data, isInputTax, cgst, sgst, igst, cess);
@@ -276,6 +286,15 @@ internal static class VoucherPushXmlBuilder
         var adjustmentError = ResolveAdjustments(ctx, data, freight, packing, billDiscount, roundOff,
             out var freightLedger, out var packingLedger, out var discountLedger, out var roundOffLedger);
         if (adjustmentError != null) return ("", adjustmentError);
+        foreach (var (key, value, resolved) in new[] {
+            ("freight_ledger", freight, freightLedger), ("packing_ledger", packing, packingLedger)
+        })
+        {
+            var chosen = data.Value<string>(key);
+            if (value != 0m && !string.IsNullOrWhiteSpace(chosen) &&
+                !string.Equals(chosen.Trim(), resolved?.Trim(), StringComparison.OrdinalIgnoreCase))
+                return ("", $"Selected charge ledger '{chosen}' unavailable. Refresh ledgers before retrying.");
+        }
 
         var partyLedger = ctx.Ledgers.FirstOrDefault(l =>
             string.Equals(l.Name?.Trim(), partyName.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -1120,8 +1139,21 @@ internal static class VoucherPushXmlBuilder
     }
 
     private static (string? Error, bool UseExplicitRates) ValidateItemGst(VoucherPushContext ctx, JArray items,
-        DateTime date, decimal cgst, decimal sgst, decimal igst)
+        DateTime date, decimal cgst, decimal sgst, decimal igst, decimal? chargeRate, decimal charges)
     {
+        if (chargeRate is decimal rateOnCharges)
+        {
+            if (items.Count == 0 || rateOnCharges <= 0m || rateOnCharges > 100m ||
+                items.Any(i => ExplicitItemGstRate(i) != rateOnCharges))
+                return ("GST on charges requires one matching item GST rate.", false);
+            var taxable = RoundMoney(items.Sum(i => ItemLineTaxable(i)) + charges);
+            var half = RoundMoney(taxable * rateOnCharges / 200m);
+            var valid = igst > 0m
+                ? cgst == 0m && sgst == 0m && igst == RoundMoney(taxable * rateOnCharges / 100m)
+                : cgst == half && sgst == half;
+            if (taxable <= 0m || !valid) return ("GST does not match items plus charges.", false);
+            return (null, true);
+        }
         if (items.Count == 0) return (null, false);
 
         var sent = cgst + sgst + igst;

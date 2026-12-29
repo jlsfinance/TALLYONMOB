@@ -22,7 +22,7 @@ const names: Record<string,string> = {
     is_reverse_charge:'Reverse charge', is_ecommerce_supply:'E-commerce supply',
 };
 function label(key:string) {
-    return names[key] || key.replace(/^eway_/,'').replaceAll('_',' ').replace(/\b(gstin|gst|lr|lut|rr)\b/g,s=>s.toUpperCase())
+    return names[key] || key.replace(/^eway_/,'').replace(/_/g,' ').replace(/\b(gstin|gst|lr|lut|rr)\b/g,s=>s.toUpperCase())
         .replace(/^./,s=>s.toUpperCase());
 }
 
@@ -137,7 +137,7 @@ function Picker({groups,hidden,change,close,saving,error,save}:{
     const keys=groups.flatMap(([,items])=>items);
     const term=query.trim().toLowerCase();
     const results=groups.map(([title,items]):Group=>[title,items.filter(key=>
-        (title+' '+label(key)+' '+key.replaceAll('_',' ')).toLowerCase().includes(term))]).filter(([,items])=>items.length);
+        (title+' '+label(key)+' '+key.replace(/_/g,' ')).toLowerCase().includes(term))]).filter(([,items])=>items.length);
     return <dialog ref={ref} className="invoice-field-picker" aria-label="Invoice fields"
         onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===e.currentTarget)close();}}>
         <div className="if-body" aria-busy={saving}>
