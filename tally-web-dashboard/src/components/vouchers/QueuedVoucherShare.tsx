@@ -1,3 +1,4 @@
+import {discountIssue} from '../../lib/saleChecks.mjs';
 import { useQuery } from '@tanstack/react-query';
 import { useInvoiceMark } from '../../hooks/useInvoiceMark';
 import { useCompanyPayments } from '../../hooks/useCompanyPayments';
@@ -49,6 +50,7 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
     const dialog = useRef<HTMLDialogElement>(null);
     const [feedback, setFeedback] = useState('');
     const [busy, setBusy] = useState(false);
+    const issue = discountIssue(voucher);
     const text = queuedSummary(company, voucher, status);
     useEffect(() => {
         const node = dialog.current!;
@@ -70,7 +72,7 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
     useEffect(() => {
         setPdf(undefined);
         setFailed(false);
-        if (mark.loading || mark.error || !defaults.data || defaults.isFetching || defaults.isError || pay.loading) return;
+        if (issue || mark.loading || mark.error || !defaults.data || defaults.isFetching || defaults.isError || pay.loading) return;
         let stale = false;
         async function prepare() {
             const [{buildQueuedPdf},{renderStyledInvoicePDF},{generateQrDataUrl}] = await Promise.all([
@@ -142,13 +144,13 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
             {savedOnly && <p className="mt-2 text-sm text-slate-600">Unsaved changes are excluded.</p>}
             <div className="my-4 rounded-2xl bg-slate-50 p-4">
                 <div className="max-h-[30dvh] overflow-auto whitespace-pre-line break-words text-sm leading-6 select-text">
-                    {text.slice(0, text.lastIndexOf('\n'))}
+                    {issue || text.slice(0, text.lastIndexOf('\n'))}
                 </div>
                 <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
                     <Clock3 size={14} /> {status}
                 </p>
             </div>
-            <div className="flex gap-2">
+            {!issue && <div className="flex gap-2">
                 <button type="button" disabled={busy || (!retry && !ready)} onClick={() => share()}
                     className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 font-semibold text-white disabled:opacity-60">
                     <Share2 size={18} /> {retry ? 'Retry PDF' : ready ? 'Share PDF' : 'Preparing PDF…'}
@@ -160,7 +162,7 @@ export default function QueuedVoucherShare({ voucher, company, onDone, status = 
                 </button>}
                 <button type="button" disabled={busy} aria-label="Copy voucher" onClick={() => share(true)}
                     className="rounded-xl border border-slate-300 px-4"><Copy size={18} /></button>
-            </div>
+            </div>}
             <p role="status" className="mt-2 text-center text-sm text-slate-600">{mark.error ? 'Signature settings unavailable. Retry PDF.' : feedback}</p>
             <button type="button" onClick={onDone} className="min-h-11 w-full font-semibold text-slate-700">Done</button>
         </dialog>

@@ -1,4 +1,4 @@
-import {mrpModes,mrpValues} from './pdfMrp.mjs';
+import {mrpValues} from './pdfMrp.mjs';
 import {resolveInvoiceStyleId} from './invoiceThemes.mjs';
 
 export const invoiceSections = [
@@ -22,7 +22,7 @@ export function preferenceKey(user, company, accounting) {
 export function readPreferences(storage,key,legacyStyle) {
     try {
         const raw = JSON.parse(storage.getItem(key) || 'null');
-        const allowed = new Set([...Object.keys(mrpModes),...[...invoiceSections,...voucherSections].flatMap(([,fields])=>Object.keys(fields))]);
+        const allowed = new Set([...invoiceSections,...voucherSections].flatMap(([,fields])=>Object.keys(fields)));
         return {style:resolveInvoiceStyleId(raw?.style || legacyStyle),
             ...(typeof raw?.upiId === 'string' ? {upiId:raw.upiId} : {}),
             hidden:Array.isArray(raw?.hidden) ? raw.hidden.filter(k=>allowed.has(k)) : []};
@@ -64,7 +64,7 @@ export function printFields(source, business, visibility, details, hidden, items
     ext.hasBankAllocations &&= show('instruments');
     ext.hasCostCentres &&= show('costs');
     const columns = {...visibility};
-    const prices = mrpValues(items,hidden);
+    const prices = mrpValues(items);
     if (prices.length) columns.mrpValues = prices;
     for (const [key,name] of Object.entries({hsn:'HSN',gst:'GST',cess:'Cess',qty:'Qty',rate:'Rate',unit:'Unit',discount:'Discount'})) {
         if (!show(key)) columns['has'+name] = false;
@@ -75,8 +75,6 @@ export function printFields(source, business, visibility, details, hidden, items
 export function pdfDefaults(value, accounting) {
     const sections = accounting ? voucherSections : invoiceSections;
     const fields = new Set(sections.flatMap(([, group]) => Object.keys(group)));
-    // Store this opt-in alongside the existing per-company PDF field flags.
-    if (!accounting) Object.keys(mrpModes).forEach(key => fields.add(key));
     return {
         style: resolveInvoiceStyleId(value.style),
         hidden: [...new Set((value.hidden || []).filter(field => fields.has(field)))],

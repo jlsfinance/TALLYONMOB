@@ -1,3 +1,9 @@
+import {useSaleMrp} from '@/lib/useSaleMrp';
+import {ItemMrp, type MrpLine} from '@/components/vouchers/ItemMrp';
+import {itemMrp} from '@/lib/itemMrp.mjs';
+import {BillDiscount} from '@/components/vouchers/BillDiscount';
+import {useCompanyRounding} from '@/lib/useCompanyRounding';
+import {useInvoiceFields, extraItemFields} from '@/components/vouchers/InvoiceFields';
 import { SalesInvoiceFields } from '../components/SalesInvoiceFields';
 import '../styles/MobileEntry.css';
 import {useSalesLedger} from '../components/SalesLedger';
@@ -21,7 +27,7 @@ import QueuedVoucherShare, { type QueuedVoucher } from '../components/vouchers/Q
 import { VOUCHER_TYPES, type VoucherType } from '../lib/voucherTypes';
 import { effectiveGstRate } from '../lib/effectiveGst.mjs';
 import { resolvePartyStateKey, resolvePartyStateName, stateNameFromGstin } from '../lib/invoiceMasterFields.mjs';
-import { calculateVoucherEdit, roundMoney } from '../lib/voucherEditTotals.mjs';
+import { calculateVoucherEdit, salePrice, roundMoney, percentageAmount } from '../lib/voucherEditTotals.mjs';
 import {
     emptyExtendedFields,
     serializeExtendedFieldsForPayload,
@@ -36,7 +42,7 @@ interface LedgerEntry {
     type: 'Dr' | 'Cr';
 }
 
-interface StockEntry {
+interface StockEntry extends MrpLine {
     stock_item_name: string;
     item_name: string;
     hsn_code: string;
@@ -77,7 +83,7 @@ function applyStockRowTotals(row: StockEntry): StockEntry {
     const val = Math.max(0, Number(row.discount_value) || 0);
     const discountAmount = row.discount_type === 'AMOUNT'
         ? roundMoney(val)
-        : roundMoney((gross * val) / 100);
+        : percentageAmount(gross,val);
     const discountPercent = row.discount_type === 'AMOUNT'
         ? (gross > 0 ? roundMoney((discountAmount / gross) * 100) : 0)
         : roundMoney(val);
@@ -145,14 +151,15 @@ function EntryForm({userId}:{userId?:string}) {
     const [taxMode, setTaxMode] = useState<'intra' | 'inter'>('intra');
     const [freight, setFreight] = useState(0);
     const [packing, setPacking] = useState(0);
+    const [billPercent, setBillPercent] = useState(0);
     const [billDiscount, setBillDiscount] = useState(0);
     const [roundOff, setRoundOff] = useState(0);
-    const [autoRound, setAutoRound] = useState(false);
+    const [manualAuto, setAutoRound] = useState<boolean>();
     const [extended, setExtended] = useState<Record<string, any>>(emptyExtendedFields);
     const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({});
 
     const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
-    const [stockEntries, setStockEntries] = useState<StockEntry[]>([]);
+    const [inputLines, setStockEntries] = useState<StockEntry[]>([]);
     const [saving, setSaving] = useState(false);
     const [queued, setQueued] = useState<QueuedVoucher | null>(null);
     const [showPartyDropdown, setShowPartyDropdown] = useState(false);
@@ -198,7 +205,13 @@ function EntryForm({userId}:{userId?:string}) {
     const isSale = voucherType==='Sales';
     const sales = useSalesLedger(salesLedgers);
     const series = useInvoiceSeries(isSale && step==='form' && canCreateVoucher ? companyId : '',voucherDate,partyName.trim());
+    const mrpHistory=useSaleMrp(supabase,userId,companyId,voucherDate,isSale ? series.kinds : [],inputLines,
+        row=>isSale && row.stock_item_name && allStockItems.some(s=>s.name===row.stock_item_name) ? row.stock_item_name : '');
+    const stockEntries = mrpHistory.lines.map(salePrice);
+
     const [same,setSame] = useState(true);
+    const fields = useInvoiceFields(userId,selectedCompany?.id,'voucher',isSale,isSale && !same);
+    const hide = (key:string) => hasStockEntries && fields.hidden(key);
     const [ship,setShip] = useState(()=>contactFor());
     const bill = {
         name:extended.party_mailing_name ?? partyName, address:extended.party_address || '',
@@ -300,8 +313,9 @@ function EntryForm({userId}:{userId?:string}) {
             setFreight(0);
             setPacking(0);
             setBillDiscount(0);
+            setBillPercent(0);
             setRoundOff(0);
-            setAutoRound(false);
+            setAutoRound(undefined);
             setExtended(emptyExtendedFields());
             if (!nextIsLedger) applyEntryParty();
         } else {
@@ -322,7 +336,7 @@ function EntryForm({userId}:{userId?:string}) {
     }, [voucherDate, allStockItems]);
 
     const addStockEntry = () => {
-        setStockEntries([...stockEntries, {
+        setStockEntries([...inputLines, {
             stock_item_name: '',
             item_name: '',
             hsn_code: '',
@@ -350,9 +364,10 @@ function EntryForm({userId}:{userId?:string}) {
     };
 
     const updateStockEntry = (index: number, field: keyof StockEntry, value: any) => {
-        const updated = [...stockEntries];
+        const updated = [...inputLines];
         let next: StockEntry = { ...updated[index], [field]: value };
-        if (field === 'item_name') next.stock_item_name = value;
+        if (field === 'item_name') { next.stock_item_name = value; Object.assign(next,itemMrp(null)); }
+        if (field === 'mrp_rate') next.mrp_modified=true;
         if (field === 'gst_rate') next.gst_manual = true;
         if (field === 'quantity' || field === 'rate' || field === 'discount_type' || field === 'discount_value') {
             next = applyStockRowTotals(next);
@@ -362,10 +377,11 @@ function EntryForm({userId}:{userId?:string}) {
     };
 
     const selectStockItem = (index: number, item: any) => {
-        const updated = [...stockEntries];
+        const updated = [...inputLines];
         const itemRate = Number(item.last_sale_rate || item.rate || 0);
         updated[index] = applyStockRowTotals({
             ...updated[index],
+            ...itemMrp(item),
             stock_item_name: item.name,
             item_name: item.name,
             hsn_code: item.hsn_code || '',
@@ -379,20 +395,24 @@ function EntryForm({userId}:{userId?:string}) {
     };
 
     const removeStockEntry = (index: number) => {
-        setStockEntries(stockEntries.filter((_, i) => i !== index));
+        setStockEntries(inputLines.filter((_, i) => i !== index));
     };
 
+    const rounding = useCompanyRounding(supabase,companyId,
+        step==='form' ? (isSale ? series.selected?.kind : voucherType) : '',voucherType);
+    const roundMode = rounding.rule?.mode || 'nearest';
+    const autoRound = manualAuto ?? !!rounding.rule;
     const calculation = useMemo(() => {
         if (!hasStockEntries || stockEntries.length === 0) return { totals: null, error: '' };
         try {
             return {
-                totals: calculateVoucherEdit(stockEntries, { taxMode, roundOff, billDiscount, freight, packing, autoRound }),
+                totals: calculateVoucherEdit(stockEntries, { taxMode, roundOff, billDiscount, billDiscountPercent: isSale ? billPercent : null, freight, packing, autoRound, roundMode }),
                 error: '',
             };
         } catch (err: any) {
             return { totals: null, error: err.message };
         }
-    }, [stockEntries, hasStockEntries, taxMode, roundOff, billDiscount, freight, packing, autoRound]);
+    }, [stockEntries, hasStockEntries, taxMode, roundOff, billDiscount, isSale, billPercent, freight, packing, autoRound, roundMode]);
 
     const drTotal = roundMoney(ledgerEntries.reduce((s, e) => s + (e.type === 'Dr' ? Number(e.amount) || 0 : 0), 0));
     const crTotal = roundMoney(ledgerEntries.reduce((s, e) => s + (e.type === 'Cr' ? Number(e.amount) || 0 : 0), 0));
@@ -406,6 +426,7 @@ function EntryForm({userId}:{userId?:string}) {
     const partyRequired = !isLedgerVoucher;
 
     const handleSave = async () => {
+        if (mrpHistory.loading || rounding.loading) return;
         if (saving || queued) return;
         if (!canCreateVoucher) {
             toast.error('You do not have permission to create vouchers');
@@ -420,10 +441,12 @@ function EntryForm({userId}:{userId?:string}) {
             return;
         }
         if (hasStockEntries && stockEntries.some(e => !e.item_name.trim() || e.quantity <= 0 || e.rate < 0 || !Number.isFinite(e.gst_rate) || e.gst_rate < 0 || e.gst_rate > 100)) {
+            if (stockEntries.some(e=>!Number.isFinite(e.gst_rate) || e.gst_rate<0 || e.gst_rate>100)) fields.revealAmounts();
             toast.error('Enter item name, quantity, rate and a valid GST percentage');
             return;
         }
         if (hasStockEntries && calculation.error) {
+            fields.revealAmounts();
             toast.error(calculation.error);
             return;
         }
@@ -434,7 +457,7 @@ function EntryForm({userId}:{userId?:string}) {
         if (isSale) {
             if (!voucherDate || series.error || series.loading) return toast.error('Check the date and refresh the invoice series.');
             const issue = invoiceNumberError(series.selected,series.number.trim()) || contactError(bill,ship,same);
-            if (issue) return toast.error(issue);
+            if (issue) { if (contactError(bill,ship,same)) fields.revealContacts(); return toast.error(issue); }
             if (!sales.value || groups.isFetching || ledgers.isFetching) return toast.error('Select a sales ledger from synced accounts.');
         }
         if (!isSale && hasStockEntries && availableAccountLedgers.length > 0 && !availableAccountLedgers.some(l => l.name === accountLedger)) {
@@ -467,6 +490,10 @@ function EntryForm({userId}:{userId?:string}) {
                         stock_item: line.stock_item_name || line.item_name,
                         item_name: line.stock_item_name || line.item_name,
                     };
+                    delete out.invalidMrpDiscount;
+                    delete out.mrp_from_sale;
+                    delete out.previous_mrp;
+                    delete out.mrp_error;
                     if (!(line.actual_quantity != null && Number(line.actual_quantity) !== Number(line.quantity))) delete out.actual_quantity;
                     if (!(line.billed_quantity != null && Number(line.billed_quantity) !== Number(line.quantity))) delete out.billed_quantity;
                     return out;
@@ -517,8 +544,12 @@ function EntryForm({userId}:{userId?:string}) {
                 freight_amount: totals?.freight_amount ?? 0,
                 packing_amount: totals?.packing_amount ?? 0,
                 discount_amount: totals?.discount_amount ?? 0,
+                ...(isSale ? {discount_type:'PERCENTAGE', discount_value:billPercent,
+                    discountType:'PERCENTAGE', discountValue:billPercent, discountAmount:totals?.discount_amount ?? 0} : {}),
                 round_off: totals?.round_off ?? 0,
                 auto_round: autoRound,
+                round_mode: autoRound ? roundMode : undefined,
+                round_off_ledger: autoRound ? rounding.rule?.ledger : undefined,
                 grand_total: grandTotal,
                 amount: isMoneyVoucher ? Number(amount) : grandTotal,
                 cash_bank_ledger: isMoneyVoucher ? cashBankLedger.trim() : undefined,
@@ -623,7 +654,7 @@ function EntryForm({userId}:{userId?:string}) {
                     <button
                         type="button"
                         onClick={handleSave}
-                        disabled={saving || (partyRequired && !partyName.trim())}
+                        disabled={saving || mrpHistory.loading || rounding.loading || (partyRequired && !partyName.trim())}
                         className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-xl font-bold text-xs uppercase tracking-wider shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50 shrink-0"
                     >
                         {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
@@ -633,6 +664,9 @@ function EntryForm({userId}:{userId?:string}) {
             </header>
 
             <div className="max-w-4xl mx-auto p-4 md:p-6 space-y-5">
+                {hasStockEntries && fields.controls}
+                {mrpHistory.failed && <p role="status">Last sale unavailable. Check the stock item MRP before saving.</p>}
+                {rounding.failed && <p role="status">Could not check previous invoices. Verify round off before saving.</p>}
                 {/* Inline Voucher Type Switcher */}
                 <div className="entry-types bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-4">
                     <span className={LABEL_CLS}>Voucher Type</span>
@@ -767,7 +801,7 @@ function EntryForm({userId}:{userId?:string}) {
                             <SalesInvoiceFields ledger={sales} series={series} disabled={saving}
                                 loadingLedgers={groups.isFetching || ledgers.isFetching}
                                 retry={() => { void groups.refetch(); void ledgers.refetch(); }} />
-                        </div> : <div>
+                        </div> : <div hidden={hide('voucher_number')}>
                             <label className={LABEL_CLS}>Voucher No.</label>
                             <input
                                 type="text"
@@ -779,7 +813,7 @@ function EntryForm({userId}:{userId?:string}) {
                             />
                         </div>}
 
-                        <div>
+                        <div hidden={hide('reference_number')}>
                             <label className={LABEL_CLS}>Reference No.</label>
                             <input
                                 type="text"
@@ -791,7 +825,7 @@ function EntryForm({userId}:{userId?:string}) {
                             />
                         </div>
 
-                        <div>
+                        <div hidden={hide('reference_date')}>
                             <label className={LABEL_CLS}>Reference Date</label>
                             <input
                                 type="date"
@@ -802,7 +836,7 @@ function EntryForm({userId}:{userId?:string}) {
                             />
                         </div>
 
-                        <div>
+                        <div hidden={hide('effective_date')}>
                             <label className={LABEL_CLS}>Effective Date</label>
                             <input
                                 type="date"
@@ -813,7 +847,7 @@ function EntryForm({userId}:{userId?:string}) {
                             />
                         </div>
 
-                        {!isSale && <div>
+                        {!isSale && <div hidden={hide('voucher_number_series')}>
                             <label className={LABEL_CLS}>Number Series</label>
                             <input
                                 type="text"
@@ -826,7 +860,7 @@ function EntryForm({userId}:{userId?:string}) {
                         </div>}
 
                         {isSale ? <div className="sm:col-span-2 space-y-4 min-w-0">
-                            <InvoiceAddresses ledgers={partyLedgers} {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>
+                            <InvoiceAddresses hide={hide} ledgers={partyLedgers} {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>
                         </div> : hasStockEntries && (
                             <div className="sm:col-span-2">
                                 <label className={LABEL_CLS}>{isPurchaseAccount ? 'Purchase Account Ledger' : 'Sales Account Ledger'}</label>
@@ -846,7 +880,7 @@ function EntryForm({userId}:{userId?:string}) {
                         )}
 
                         <div className="sm:col-span-2 flex flex-wrap gap-5 pt-1">
-                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                            <label hidden={hide('is_optional')} className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input
                                     type="checkbox"
                                     checked={Boolean(extended.is_optional)}
@@ -854,7 +888,7 @@ function EntryForm({userId}:{userId?:string}) {
                                 />
                                 Optional Voucher
                             </label>
-                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                            <label hidden={hide('is_post_dated')} className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input
                                     type="checkbox"
                                     checked={Boolean(extended.is_post_dated)}
@@ -864,7 +898,7 @@ function EntryForm({userId}:{userId?:string}) {
                             </label>
                         </div>
 
-                        <div className="sm:col-span-2">
+                        <div hidden={hide('narration')} className="sm:col-span-2">
                             <label className={LABEL_CLS}>Narration</label>
                             <textarea
                                 aria-label="Narration"
@@ -1022,7 +1056,8 @@ function EntryForm({userId}:{userId?:string}) {
                                         </div>
 
                                         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-                                            <div>
+                                            {!hide('mrp_rate') && !!entry.stock_item_name && <ItemMrp line={entry} change={rate=>updateStockEntry(i,'mrp_rate',rate)}/>}
+                                            <div hidden={hide('hsn_code')}>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">HSN</label>
                                                 <input
                                                     type="text"
@@ -1032,7 +1067,7 @@ function EntryForm({userId}:{userId?:string}) {
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
                                                 />
                                             </div>
-                                            <div>
+                                            <div hidden={hide('unit')}>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Unit</label>
                                                 <input
                                                     type="text"
@@ -1059,13 +1094,14 @@ function EntryForm({userId}:{userId?:string}) {
                                                     type="number"
                                                     min="0"
                                                     step="0.01"
-                                                    value={entry.rate}
+                                                    readOnly={!!entry.mrp_discount_value}
+                                                    value={entry.mrp_discount_value ? entry.rate.toFixed(2) : entry.rate}
                                                     onChange={(e) => updateStockEntry(i, 'rate', Number(e.target.value))}
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)] text-right font-mono"
                                                 />
                                             </div>
-                                            <div className="col-span-2 sm:col-span-1">
-                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Discount</label>
+                                            <div hidden={hide('item_discount')} className="col-span-2 sm:col-span-1">
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">{entry.mrp_discount_value ? 'MRP discount' : 'Discount'}</label>
                                                 <div className="mt-1 flex items-center gap-1">
                                                     <select
                                                         aria-label={`Discount type for item ${i + 1}`}
@@ -1080,7 +1116,7 @@ function EntryForm({userId}:{userId?:string}) {
                                                         type="number"
                                                         min="0"
                                                         step="0.01"
-                                                        value={entry.discount_value || ''}
+                                                        value={entry.mrp_discount_value || entry.discount_value || ''}
                                                         placeholder="0"
                                                         aria-label={`Discount for item ${i + 1}`}
                                                         onChange={(e) => updateStockEntry(i, 'discount_value', Number(e.target.value) || 0)}
@@ -1088,7 +1124,7 @@ function EntryForm({userId}:{userId?:string}) {
                                                     />
                                                 </div>
                                             </div>
-                                            <div>
+                                            <div hidden={hide('gst_rate')}>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">GST %</label>
                                                 <input
                                                     type="number"
@@ -1101,7 +1137,7 @@ function EntryForm({userId}:{userId?:string}) {
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
                                                 />
                                             </div>
-                                            <div>
+                                            <div hidden={hide('cess_rate')}>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Cess %</label>
                                                 <input
                                                     type="number"
@@ -1116,50 +1152,50 @@ function EntryForm({userId}:{userId?:string}) {
                                             <div>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Taxable</label>
                                                 <div className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs font-bold text-[var(--on-surface)] text-right font-mono">
-                                                    {formatCurrency(entry.amount)}
+                                                    {formatCurrency(calculation.totals?.lines[i]?.taxable_amount ?? entry.amount)}
                                                 </div>
                                             </div>
                                         </div>
 
-                                        <button
+                                        <button hidden={extraItemFields.every(hide)}
                                             type="button"
                                             onClick={() => setExpandedItems(prev => ({ ...prev, [i]: !prev[i] }))}
                                             className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--primary)] hover:underline cursor-pointer"
                                         >
                                             {isMoreOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                                            More item columns (Description, Godown, Batch, Mfg/Exp, Tracking, Order, Cost Centre)
+                                            {isMoreOpen ? 'Hide item details' : 'More item columns'}
                                         </button>
 
-                                        {isMoreOpen && (
+                                        {isMoreOpen && !extraItemFields.every(hide) && (
                                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-[var(--border)]/50">
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase sm:col-span-2 lg:col-span-3">Item Description
+                                                <label hidden={hide('item_description')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase sm:col-span-2 lg:col-span-3">Item Description
                                                     <textarea rows={2} value={entry.item_description || ''} onChange={e => updateStockEntry(i, 'item_description', e.target.value)} placeholder="Multi-line item description" className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)] resize-y" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Godown
+                                                <label hidden={hide('godown_name')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Godown
                                                     <input type="text" value={entry.godown_name || ''} onChange={e => updateStockEntry(i, 'godown_name', e.target.value)} placeholder="Main Location" className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Batch / Lot
+                                                <label hidden={hide('batch_name')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Batch / Lot
                                                     <input type="text" value={entry.batch_name || ''} onChange={e => updateStockEntry(i, 'batch_name', e.target.value)} placeholder="Primary Batch" className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Cost Centre
+                                                <label hidden={hide('cost_centre')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Cost Centre
                                                     <input type="text" value={entry.cost_centre || ''} onChange={e => updateStockEntry(i, 'cost_centre', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Mfg Date
+                                                <label hidden={hide('mfg_date')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Mfg Date
                                                     <input type="date" value={entry.mfg_date || ''} onChange={e => updateStockEntry(i, 'mfg_date', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Expiry Date
+                                                <label hidden={hide('expiry_date')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Expiry Date
                                                     <input type="date" value={entry.expiry_date || ''} onChange={e => updateStockEntry(i, 'expiry_date', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Tracking No.
+                                                <label hidden={hide('tracking_number')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Tracking No.
                                                     <input type="text" value={entry.tracking_number || ''} onChange={e => updateStockEntry(i, 'tracking_number', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Order No.
+                                                <label hidden={hide('order_number')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Order No.
                                                     <input type="text" value={entry.order_number || ''} onChange={e => updateStockEntry(i, 'order_number', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Actual Qty
+                                                <label hidden={hide('actual_quantity')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Actual Qty
                                                     <input type="number" min="0" step="0.01" value={entry.actual_quantity ?? ''} placeholder={String(entry.quantity)} onChange={e => updateStockEntry(i, 'actual_quantity', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Billed Qty
+                                                <label hidden={hide('billed_quantity')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Billed Qty
                                                     <input type="number" min="0" step="0.01" value={entry.billed_quantity ?? ''} placeholder={String(entry.quantity)} onChange={e => updateStockEntry(i, 'billed_quantity', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
                                             </div>
@@ -1180,7 +1216,7 @@ function EntryForm({userId}:{userId?:string}) {
                 )}
 
                 {/* Extended Tally Sections */}
-                <TallyExtendedSections
+                <TallyExtendedSections hide={hide}
                     separateContacts={isSale}
                     voucherType={voucherType}
                     values={extended}
@@ -1200,7 +1236,7 @@ function EntryForm({userId}:{userId?:string}) {
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
                     {hasStockEntries && (
                         <div className="space-y-3 text-sm">
-                            <div>
+                            <div hidden={hide('tax_mode')}>
                                 <label htmlFor="create-gst-treatment" className={LABEL_CLS}>GST Treatment</label>
                                 <select
                                     id="create-gst-treatment"
@@ -1214,22 +1250,24 @@ function EntryForm({userId}:{userId?:string}) {
                                 </select>
                             </div>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                <label className={LABEL_CLS}>Freight (₹)
+                                <label hidden={hide('freight')} className={LABEL_CLS}>Freight (₹)
                                     <input type="number" step="0.01" aria-label="Freight (₹)" value={freight} onChange={e => setFreight(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
-                                <label className={LABEL_CLS}>Packing (₹)
+                                <label hidden={hide('packing')} className={LABEL_CLS}>Packing (₹)
                                     <input type="number" step="0.01" aria-label="Packing (₹)" value={packing} onChange={e => setPacking(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
-                                <label className={LABEL_CLS}>Bill Discount (₹)
-                                    <input type="number" min="0" step="0.01" aria-label="Bill Discount (₹)" value={billDiscount} onChange={e => setBillDiscount(Number(e.target.value) || 0)} className={INPUT_CLS} />
-                                </label>
-                                <label className={LABEL_CLS}>Round Off (₹)
+                                {isSale ? <div hidden={hide('bill_discount')}>
+                                    <BillDiscount percent={billPercent} amount={calculation.totals?.discount_amount ?? 0} onChange={setBillPercent}/>
+                                </div> : <label hidden={hide('bill_discount')} className={LABEL_CLS}>Bill Discount (₹)
+                                    <input type="number" min="0" step="0.01" aria-label="Bill Discount (₹)" value={billDiscount} onChange={e => setBillDiscount(Math.abs(Number(e.target.value) || 0))} className={INPUT_CLS} />
+                                </label>}
+                                <label hidden={hide('round_off')} className={LABEL_CLS}>Round Off (₹)
                                     <input type="number" step="0.01" disabled={autoRound} aria-label="Round Off (₹)" value={autoRound ? calculation.totals?.round_off || 0 : roundOff} onChange={e => setRoundOff(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
                             </div>
-                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                            <label hidden={hide('auto_round')} className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input type="checkbox" checked={autoRound} onChange={e => setAutoRound(e.target.checked)} />
-                                Automatically round total to nearest rupee
+                                Auto round ({roundMode} rupee)
                             </label>
                             {calculation.error && <p role="alert" className="text-xs text-rose-500">{calculation.error}</p>}
                             {calculation.totals && (
@@ -1244,7 +1282,7 @@ function EntryForm({userId}:{userId?:string}) {
                                     {freight !== 0 && <><dt className="text-[var(--text-muted)]">Freight</dt><dd className="text-right font-mono">{formatCurrency(freight)}</dd></>}
                                     {packing !== 0 && <><dt className="text-[var(--text-muted)]">Packing</dt><dd className="text-right font-mono">{formatCurrency(packing)}</dd></>}
                                     {(calculation.totals.cess_amount || 0) > 0 && <><dt className="text-[var(--text-muted)]">Cess</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.cess_amount || 0)}</dd></>}
-                                    {billDiscount > 0 && <><dt className="text-[var(--text-muted)]">Bill discount</dt><dd className="text-right font-mono">-{formatCurrency(billDiscount)}</dd></>}
+                                    {calculation.totals.discount_amount > 0 && <><dt className="text-[var(--text-muted)]">Bill discount</dt><dd className="text-right font-mono">-{formatCurrency(calculation.totals.discount_amount)}</dd></>}
                                     {(calculation.totals.round_off || 0) !== 0 && <><dt className="text-[var(--text-muted)]">Round off</dt><dd className="text-right font-mono">{(calculation.totals.round_off || 0) < 0 ? '-' : '+'}{formatCurrency(Math.abs(calculation.totals.round_off || 0))}</dd></>}
                                 </dl>
                             )}
@@ -1278,7 +1316,7 @@ function EntryForm({userId}:{userId?:string}) {
                     <button
                         type="button"
                         onClick={handleSave}
-                        disabled={saving || (partyRequired && !partyName.trim())}
+                        disabled={saving || mrpHistory.loading || rounding.loading || (partyRequired && !partyName.trim())}
                         className="flex-[2] h-12 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-2xl shadow-lg font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                     >
                         {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}

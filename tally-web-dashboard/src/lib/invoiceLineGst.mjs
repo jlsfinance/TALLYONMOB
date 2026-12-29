@@ -1,3 +1,4 @@
+import {invoiceTaxCalculator} from './voucherEditTotals.mjs';
 import {summaryHsn} from './invoiceMasterFields.mjs';
 
 const money = value => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -42,15 +43,14 @@ export function invoiceGstSummary(items, invoice) {
         groups.set(key, row);
     }
     const inter = positive(invoice?.igst_amount) > 0;
+    const lineTax = invoiceTaxCalculator(inter);
     const rows = [...groups.values()].map(row => {
-        const tax = money(row.taxable * row.gst_rate / 100);
-        const cgst = inter ? 0 : money(tax / 2);
-        return {...row, cgst, sgst:inter ? 0 : money(tax - cgst), igst:inter ? tax : 0,
-            total:money(row.taxable + tax)};
+        const {cgst,sgst,igst,gst} = lineTax(row.taxable,row.gst_rate);
+        return {...row,cgst,sgst,igst,total:money(row.taxable+gst)};
     });
     // Keep the posted amounts on the bill. Do not invent an allocation when
     // the available item details cannot explain those amounts.
     const posted = ['cgst_amount','sgst_amount','igst_amount'].reduce((s,k) => s + positive(invoice?.[k]), 0);
     const calculated = rows.reduce((s,r) => s + r.cgst + r.sgst + r.igst, 0);
-    return posted && money(Math.abs(posted - calculated)) > 0.01 ? [] : rows;
+    return posted && money(Math.abs(posted - calculated)) > 0 ? [] : rows;
 }

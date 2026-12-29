@@ -44,6 +44,7 @@ export default function CreateStockItemPage({initialName='',onBack,onQueued,exis
     const [showAdvanced, setShowAdvanced] = useState(false);
     const [openingStock, setOpeningStock] = useState('');
     const [rate, setRate] = useState('');
+    const [allowMrp,setAllowMrp] = useState(false);
     const [mrpRate, setMrpRate] = useState('');
     const [reorderLevel, setReorderLevel] = useState('');
     const [isBatchWise, setIsBatchWise] = useState(false);
@@ -146,7 +147,10 @@ export default function CreateStockItemPage({initialName='',onBack,onQueued,exis
             if (hsnDescription.trim()) payload.hsn_description = hsnDescription.trim();
             if (Number(openingStock) > 0) payload.opening_stock = Number(openingStock);
             if (Number(rate) > 0) payload.rate = Number(rate);
-            if (Number(mrpRate) > 0) payload.mrp_rate = Number(mrpRate);
+            if (Number(mrpRate) > 0) {
+                payload.mrp_rate = Number(mrpRate);
+                payload.allow_mrp_modification = allowMrp;
+            }
             if (Number(reorderLevel) > 0) payload.reorder_level = Number(reorderLevel);
 
             const { data:queuedRow, error } = await pendingTransactionApi.createStockItem(selectedCompany.id, payload);
@@ -399,7 +403,7 @@ export default function CreateStockItemPage({initialName='',onBack,onQueued,exis
                         className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-[var(--surface-variant)]/50 transition-colors cursor-pointer"
                     >
                         <span className="text-xs font-black uppercase tracking-widest text-[var(--on-surface)]">
-                            Opening Stock, Alternate Unit &amp; Batch Controls (Optional)
+                            MRP, Opening Stock, Alternate Unit &amp; Batch Controls (Optional)
                         </span>
                         {showAdvanced ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                     </button>
@@ -444,6 +448,10 @@ export default function CreateStockItemPage({initialName='',onBack,onQueued,exis
                                         placeholder="0.00"
                                         className={INPUT_CLS}
                                     />
+                                    {Number(mrpRate)>0 && <label className="mt-2 flex gap-2 items-center text-xs">
+                                        <input type="checkbox" checked={allowMrp} onChange={e=>setAllowMrp(e.target.checked)}/>
+                                        Allow MRP modification in voucher
+                                    </label>}
                                 </div>
                                 <div>
                                     <label htmlFor="item-reorder" className={LABEL_CLS}>Reorder Level</label>

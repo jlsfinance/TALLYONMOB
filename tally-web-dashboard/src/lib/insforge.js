@@ -284,9 +284,11 @@ const companyApi = {
   },
   deleteCompanyData: async (companyId) => {
     // Cascade-deletes all company-scoped rows via SECURITY DEFINER RPC (see
-    // supabase/migrations/20251025_0000_delete_company_data.sql). Owner-only.
+    // supabase/migrations/20261228182100_company_delete_permissions.sql). Owner or authorized platform admin.
     const { data, error } = await db.rpc("delete_company_data", { p_company_id: companyId });
-    if (error) return { success: false, error: error.code === '57014'
+    if (error) return { success: false, error: error.code === '42501'
+      ? 'Only the company owner or an authorized platform admin can delete this company.'
+      : error.code === '57014'
       ? 'Company deletion timed out. No changes were saved. Please try again later.'
       : error.message };
     if (data !== true) return { success: false, error: 'Company was not deleted. Refresh and try again.' };

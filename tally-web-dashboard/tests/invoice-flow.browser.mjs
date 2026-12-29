@@ -3,6 +3,7 @@
 import {build} from 'esbuild';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {pendingLabel} from '../src/lib/pendingSale.mjs';
 import {buildQueuedPdf} from '../src/lib/queuedVoucherPdf.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
@@ -14,13 +15,25 @@ export const useAuth=()=>({user:{id:'mock'},selectedCompany:{id:'A',name:'Demo S
 export const ledgerApi={listGroupHierarchy:async()=>({data:[{name:'Exports',parent_group:'Sales Accounts'}]}),list:async()=>({data:[]})},stockApi=ledgerApi;
 export const supabase={
  auth:{getSession:async()=>({data:{session:null}})},
- from(table){return {select(){return this},eq(){return this},in(){return this},order(){return this},range:async()=>({data:table==='pending_transactions'?await window.masters():
+ from(table){if(table==='invoice_field_preferences')return {
+    select(){return this},eq(){return this},
+    maybeSingle:async()=>({data:JSON.parse(sessionStorage.getItem('mockFields')||'null')}),
+    upsert:async row=>{sessionStorage.setItem('mockFields',JSON.stringify(row));return {error:null}}
+ };return {select(cols){this.history=cols?.includes('!inner');return this},eq(key,value){this[key]=value;return this},in(){return this},order(){return this},lte(){return this},
+    not(){return this},limit(){return this},ilike(){return this},
+    abortSignal:async()=>({data:[1,2,3].map(id=>table==='vouchers'?{id,total_amount:145}:
+        {voucher_id:id,ledger_name:'ROUND OFF',amount:0.23,is_debit:id===1})}),
+    range(){if(this.history) return {abortSignal:async()=>({data:this['voucher_stock_entries.stock_item_name']==='Test Widget' &&
+        this.company_id==='A' ? ['99','100'].map(master_id=>({master_id,voucher_date:'2026-12-23',
+        voucher_stock_entries:[{mrp:master_id==='100'?'429':'375'}]})):[]})};
+        return this.otherRows()},
+    otherRows:async()=>({data:table==='pending_transactions'?await window.masters():
     table==='ledgers'?[{id:'1',name:'Local Sales',parent:'Sales Accounts'},{id:'2',name:'Export Sales',parent:'Exports'},
         {id:'3',name:'Mock Debtor',parent:'Sundry Debtors',address:'Buyer Street',state:'Uttar Pradesh'},
         {id:'6',name:'Delivery Branch',parent:'Sundry Creditors',
          tally_party_details:{gstin:'07ABCDE1234F1Z5',mailing_name:'Warehouse',address:'Depot Street',state:'Delhi',pincode:110001,country:'India'}},
         {id:'4',name:'Other',parent:'Purchase Accounts'}]:
-    table==='stock_items'?[{id:'5',name:'Test Widget',unit:'PC',gst_rate:18}]:[]})}},
+    table==='stock_items'?[{id:'5',name:'Test Widget',unit:'PC',gst_rate:18,raw_data:{mrp_rate:389,allow_mrp_modification:true}}]:[]})}},
  rpc(name,args){if(name==='invoice_series_options')return {range:async(start,end)=>({data:(await window.options(args.p_party)).slice(start,end+1)})};return window.queueBill(args.p_invoice)}
 };
 export const pendingTransactionApi={
@@ -159,16 +172,57 @@ try {
      await ship.getByLabel('State').fill('Delhi');
  }
  await click('+ Add New Item');
+ await page.getByPlaceholder('Search stock product...').fill('Test Widget');
+ await page.locator('.sync-search-options').getByRole('button',{name:/Test Widget/}).click();
+ await page.getByText(/Last sale/).waitFor();
+ assert.equal(await page.getByLabel('MRP',{exact:true}).inputValue(),'429');
+ await page.getByRole('button',{name:'Search stock product...',exact:true}).click();
  await page.getByPlaceholder('Search stock product...').fill('Mock item');
  await click('Add New');
+ await page.getByRole('button',{name:/MRP, Opening Stock/}).click();
+ await page.locator('#item-mrp').fill('399');
+ await page.getByLabel('Allow MRP modification in voucher').check();
  await click('Save & use in invoice');
- await page.getByText('Rate (₹)',{exact:true}).locator('..').locator('input').fill('100');
+ const mrp=page.getByLabel('MRP',{exact:true});
+ assert.equal(await mrp.inputValue(),'399');
+ await mrp.fill(desktop?'480':'379');
+ await page.getByText('Rate (₹)',{exact:true}).locator('..').locator('input').fill(desktop?'93.38':'200');
+ if(desktop){
+    await page.getByText('Discount Value',{exact:true}).locator('..').locator('input').fill('33');
+    assert.equal(await page.getByText('Rate (\u20b9)',{exact:true}).locator('..').locator('input').inputValue(),'321.60');
+    await page.getByText('GST Rate (%)',{exact:true}).locator('..').locator('input').fill('5');
+ }
  await click('Save & Done');
  assert.equal(await ledger.inputValue(),'Export Sales');
  assert.equal(await number.inputValue(),'WH/0027/26-27');
  assert.equal(await ship.getByLabel('Address').inputValue(),'Depot Street');
+ await page.locator('.invoice-field-bar button').first().click();
+ await page.getByRole('dialog',{name:'Invoice fields'}).getByText('Required only').click();
+ await page.getByRole('dialog',{name:'Invoice fields'}).getByText('Done').click();
+ assert.ok(await ship.getByLabel('Address').isVisible());
+ assert.ok(await ship.getByLabel('State').isVisible());
+ assert.ok(!await ship.getByLabel('GSTIN').isVisible());
+ await page.locator('.invoice-field-bar').getByText('Show all').click();
  await fillDocuments();
- await click('Save Invoice');
+ assert.ok(await page.getByLabel(/Auto round/).isChecked());
+ const checkDiscount=async()=>{
+    const discount=page.getByLabel('Bill discount (%)',{exact:true});
+    assert.equal(await discount.locator('..').locator('select').count(),0);
+    if(desktop){
+        await discount.fill('4.76');
+        assert.ok(await discount.locator('..').getByText('-\u20b916.07',{exact:true}).isVisible());
+        return;
+    }
+    await discount.fill('5');
+    assert.ok(await discount.locator('..').getByText('-\u20b911.80',{exact:true}).isVisible());
+    await discount.fill('101');
+    assert.ok(await page.getByText('Max 100%',{exact:true}).isVisible());
+    await discount.fill('-3.19');
+    assert.equal(await discount.inputValue(),'3.19');
+    assert.ok(await discount.locator('..').getByText('-\u20b97.53',{exact:true}).isVisible());
+ };
+ await checkDiscount();
+ await page.locator('.entry-save').getByRole('button',{name:'Save Invoice'}).click();
  await page.getByText('Invoice saved').waitFor();
  const bill=(await rows('select voucher_data from pending_transactions where id=$1',[id]))[0].voucher_data;
  checkDocuments(bill);
@@ -183,11 +237,21 @@ try {
  assert.equal(bill.party_address,'Billing Avenue');
  assert.equal(bill.consignee_address,'Depot Street');
  assert.equal(bill.items[0].stock_item_name,'Mock item');
- assert.equal(bill.grand_total,118);
- assert.equal(bill.cgst_amount,9);
+ assert.equal(bill.items[0].mrp_rate,desktop?480:379);
+ assert.equal(bill.items[0].mrp_modified,true);
+ assert.equal(bill.items[0].rate,desktop?321.60:200);
+ assert.equal(bill.cgst_amount,bill.sgst_amount);
+ assert.equal(bill.grand_total,desktop?322:228);
+ assert.equal(bill.discount_type,'PERCENTAGE');
+ assert.equal(bill.discount_value,desktop?4.76:3.19);
+ assert.equal(bill.discount_amount,desktop?16.07:7.53);
+ assert.equal(bill.round_off,desktop?0.39:-0.47);
+ assert.equal(bill.round_off_ledger,'ROUND OFF');
+ assert.equal(bill.cgst_amount,desktop?8.04:18);
  const {doc}=await buildQueuedPdf(bill,{name:'Test seller',address:'Seller Lane'},'Pending queue',{invoice:{style:'classic',hidden:[]}});
  const content=doc.internal.pages.flat().join(' ');
- for(const s of ['Mock Buyer','Billing Avenue','Depot Street','Seller Lane','Mock item','WH/0027/26-27']) assert.ok(content.includes(s),s);
+
+ for(const s of [desktop?'-16.07':'-7.53',desktop?'322.00':'228.00','Mock Buyer','Billing Avenue','Depot Street','Seller Lane','Mock item','WH/0027/26-27']) assert.ok(content.includes(s),s);
  const claim=()=>rows("update pending_transactions set status='processing' where id=$1 and status='pending' returning id",[id]);
  assert.equal((await claim()).length,0);
  await rows("update pending_transactions set status='synced' where id=$1",[bill.master_dependencies[0]]);
@@ -207,6 +271,7 @@ try {
     assert.equal(await page.getByText('Ship To · Same as Billing').count(),0);
  }
  await click('Sales');
+ await page.locator('.invoice-field-bar').getByText('Show all temporarily').click();
  await page.getByRole('button',{name:'Party Name'}).click();
  await page.getByRole('button',{name:/Mock Debtor/}).click();
  await switchSeries('WH/0028/26-27');
@@ -220,11 +285,28 @@ try {
     await ship.getByLabel('State').fill('Delhi');
  }
  await ship.getByLabel('Address').fill('Second depot');
+ await page.locator('.invoice-field-bar button').first().click();
+ await page.getByRole('dialog',{name:'Invoice fields'}).getByText('Required only').click();
+ await page.getByRole('dialog',{name:'Invoice fields'}).getByText('Done').click();
+ assert.ok(await ship.getByLabel('Address').isVisible());
+ assert.ok(await ship.getByLabel('State').isVisible());
+ assert.ok(!await ship.getByLabel('GSTIN').isVisible());
+ await page.locator('.invoice-field-bar').getByText('Show all').click();
  await fillDocuments();
  await click('Add Item');
  await page.getByRole('button',{name:'Item 1',exact:true}).click();
  await page.getByRole('button',{name:/Test Widget/}).click();
- await page.getByText('Rate',{exact:true}).locator('..').locator('input').fill('100');
+ await page.getByText(/Last sale/).waitFor();
+ assert.equal(await mrp.inputValue(),'429');
+ assert.equal(await mrp.isEditable(),true);
+ if(desktop) await mrp.fill('480');
+ await page.getByText('Rate',{exact:true}).locator('..').locator('input').fill(desktop?'93.38':'200');
+ if(desktop){
+    await page.getByLabel('Discount for item 1',{exact:true}).fill('33');
+    assert.equal(await page.getByText('Rate',{exact:true}).locator('..').locator('input').inputValue(),'321.60');
+    await page.getByLabel('GST percentage for item 1').fill('5');
+ }
+ await checkDiscount();
  await click('Save');
  await page.getByText('Select a sales ledger from synced accounts.').waitFor();
  await ledger.selectOption('Local Sales');
@@ -241,6 +323,11 @@ try {
  await page.getByText('Invoice saved').waitFor();
  const voucher=(await rows('select voucher_data from pending_transactions where id=$1',[id]))[0].voucher_data;
  checkDocuments(voucher);
+ assert.equal(voucher.stock_entries[0].mrp_rate,desktop?480:429);
+ assert.equal(voucher.stock_entries[0].mrp_modified,true);
+ assert.equal(voucher.stock_entries[0].rate,desktop?321.60:200);
+ for(const key of ['cgst_amount','sgst_amount','grand_total','taxable_amount','discount_type','discount_value','discount_amount','round_off','round_off_ledger'])
+    assert.equal(voucher[key],bill[key],key);
  assert.equal(voucher.party_ledger_name,'Mock Debtor');
  assert.equal(voucher.consignee_gstin,desktop?'':'07ABCDE1234F1Z5');
  assert.equal(voucher.consignee_pincode,'110001');
@@ -256,7 +343,19 @@ try {
  assert.equal(voucher.tally_invoice_details.consignee_name,'Warehouse');
  const pdf=await buildQueuedPdf(voucher,{name:'Test seller',address:'Seller Lane'},'Pending queue',{invoice:{style:'classic',hidden:[]}});
  const text=pdf.doc.internal.pages.flat().join(' ');
- for(const s of ['Mock Debtor','Buyer Street','Second depot','Test Widget','WH/0028/26-27']) assert.ok(text.includes(s),s);
+ for(const s of [desktop?'-16.07':'-7.53',desktop?'322.00':'228.00','Mock Debtor','Buyer Street','Second depot','Test Widget','WH/0028/26-27']) assert.ok(text.includes(s),s);
+ for (const saved of [bill,voucher]) {
+    if(desktop){
+        const line=(saved.items || saved.stock_entries)[0];
+        assert.equal(line.taxable_amount,321.60);
+        assert.equal(line.discount_amount,0);
+        assert.equal(line.mrp_discount_value,33);
+    }
+    const pending=await buildQueuedPdf(saved,{name:'Test seller'},pendingLabel,{invoice:{style:'classic',hidden:[]}});
+    const pageText=pending.doc.internal.pages.flat().join(' ');
+    assert.ok(pageText.includes(desktop?'(480.00)':saved===bill?'(379.00)':'(429.00)'));
+    for (const value of desktop?['(-16.07)','(0.39)','(Rs. 322.00)','(8.04)']:['(-7.53)','(-0.47)','(Rs. 228.00)']) assert.ok(pageText.includes(value),value);
+ }
  console.log('PASS Create Voucher → Sales, ledger selection, consecutive numbers, addresses, PDF and non-sales controls');
  assert.deepEqual(errors,[]);
  console.log(desktop?'Desktop':'Mobile','PASS Create Invoice, PostgreSQL, queued PDF, blocked sync, retry and single claim');

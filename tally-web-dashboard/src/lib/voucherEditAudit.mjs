@@ -95,7 +95,7 @@ const BOOL_SET = new Set(['is_optional', 'is_post_dated', 'is_reverse_charge', '
 
 export function voucherSnapshot(value = {}) {
   const vtype = text(value.voucher_type_name || value.voucher_type);
-  const isItem = ITEM_TYPES.has(vtype);
+  const isItem = ITEM_TYPES.has(value.voucher_family || vtype);
   const details = (value.tally_invoice_details && typeof value.tally_invoice_details === 'object')
     ? value.tally_invoice_details
     : {};
@@ -103,6 +103,10 @@ export function voucherSnapshot(value = {}) {
 
   const snap = {
     voucher_type_name: vtype,
+    voucher_family: value.voucher_family || vtype,
+    voucher_number: text(value.voucher_number),
+    sales_ledger: text(value.sales_ledger),
+    purchase_ledger: text(value.purchase_ledger),
     party_name: text(value.party_name),
     voucher_date: isoDate(value.voucher_date),
     reference_number: text(readExt('reference_number')),
@@ -160,6 +164,7 @@ export function makeEditAudit(original, proposed, editor, priorAudit) {
   const before = voucherSnapshot(priorAudit?.original || original);
   const after = voucherSnapshot(proposed);
   const labels = {
+    voucher_number: 'Voucher number', sales_ledger: 'Sales ledger', purchase_ledger: 'Purchase ledger',
     voucher_type_name: 'Voucher type', party_name: 'Party', voucher_date: 'Date',
     reference_number: 'Reference number', reference_date: 'Reference date',
     taxable_amount: 'Taxable value (INR)', total_amount: 'Amount (INR)',

@@ -1,3 +1,10 @@
+import {useSaleMrp} from '@/lib/useSaleMrp';
+import {ItemMrp, type MrpLine} from '@/components/vouchers/ItemMrp';
+import {itemMrp} from '@/lib/itemMrp.mjs';
+import {BillDiscount} from '@/components/vouchers/BillDiscount';
+import {useCompanyRounding} from '@/lib/useCompanyRounding';
+import {roundMoney,roundInvoice,salePrice,percentageAmount,billDiscountAmount,invoiceTaxCalculator} from '@/lib/voucherEditTotals.mjs';
+import {useInvoiceFields} from '@/components/vouchers/InvoiceFields';
 import { SalesInvoiceFields } from '../components/SalesInvoiceFields';
 import CreatePartyPage from './CreatePartyPage';
 import CreateStockItemPage from './CreateStockItemPage';
@@ -31,7 +38,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Autocomplete from '@/components/shared/Autocomplete';
 
 // Types
-interface InvoiceItem {
+interface InvoiceItem extends MrpLine {
     productId: string;
     description: string;
     quantity: number;
@@ -87,7 +94,7 @@ export default function CreateInvoicePage() {
 
 function InvoiceEntry() {
     const queryClient = useQueryClient();
-    const { selectedCompany, can } = useAuth() as any;
+    const { selectedCompany, can, user } = useAuth() as any;
     const canCreateVoucher = typeof can === 'function' ? can('Vouchers:Create') : true;
     const navigate = useNavigate();
 
@@ -104,11 +111,11 @@ function InvoiceEntry() {
     const [selectedCustomerId, setSelectedCustomerId] = useState('');
     const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
     const [dueDate, setDueDate] = useState(format(new Date(), 'yyyy-MM-dd'));
-    const [items, setItems] = useState<InvoiceItem[]>([]);
+    const [inputLines, setItems] = useState<InvoiceItem[]>([]);
     const [paymentMode, setPaymentMode] = useState<'CASH' | 'CREDIT'>('CASH');
     const [documents, setDocuments] = useState<Record<string, string>>({});
     const [notes, setNotes] = useState('');
-    const [discountType, setDiscountType] = useState<'PERCENTAGE' | 'AMOUNT'>('PERCENTAGE');
+    const discountType = 'PERCENTAGE' as const;
     const [discountValue, setDiscountValue] = useState(0);
     const [includePreviousBalance, setIncludePreviousBalance] = useState(false);
 
@@ -123,6 +130,7 @@ function InvoiceEntry() {
     const [bill,setBill]=useState(()=>contactFor());
     const [ship,setShip]=useState(()=>contactFor());
     const [same,setSame]=useState(true);
+    const {hidden:hide, controls, revealContacts} = useInvoiceFields(user?.id,selectedCompany?.id,'invoice',true,!same);
     const [place,setPlace]=useState('');
     const supply=(place.trim() || bill.state.trim()).toLowerCase();
     const interstate=!!(supply && selectedCompany?.state && supply!==selectedCompany.state.trim().toLowerCase());
@@ -138,6 +146,23 @@ function InvoiceEntry() {
 
     const selectedCustomer = ledgers.find(l => l.id === selectedCustomerId);
     const series = useInvoiceSeries(selectedCompany?.id,date,selectedCustomer?.name || selectedCustomerId);
+    const mrpHistory=useSaleMrp(supabase,user?.id,selectedCompany?.id,date,series.kinds,inputLines,
+        row=>row.productId && !String(row.productId).startsWith('pending:') ? row.description : '');
+    const lineTax = invoiceTaxCalculator(interstate);
+    const items = mrpHistory.lines.map(row=>{
+        const price = salePrice({rate:row.rate,mrp_rate:row.mrp_rate,discount_type:row.discountType,discount_value:row.discountValue});
+        const gross = roundMoney(Number(row.quantity)*Number(price.rate));
+        const discountAmount = row.discountType==='AMOUNT'
+            ? roundMoney(price.discount_value || 0) : percentageAmount(gross,price.discount_value || 0);
+        const baseAmount = roundMoney(gross-discountAmount);
+        const {cgst,sgst,igst,gst} = lineTax(baseAmount,row.gstRate || 0);
+        return {...row,rate:price.rate,fromMrp:!!price.mrp_discount_value,invalidMrpDiscount:price.invalidMrpDiscount,discountAmount,baseAmount,cgstAmount:cgst,sgstAmount:sgst,
+            igstAmount:igst,totalAmount:roundMoney(baseAmount+gst)};
+    });
+    const rounding = useCompanyRounding(supabase,selectedCompany?.id,series.selected?.kind,'Sales');
+    const [manualAuto,setManualAuto] = useState<boolean>();
+    const autoRound = manualAuto ?? !!rounding.rule;
+    const roundMode = rounding.rule?.mode || 'nearest';
     const invoiceNumber = series.number.trim();
     const previousBalance = selectedCustomer?.closing_balance || 0;
 
@@ -231,67 +256,40 @@ function InvoiceEntry() {
         return filtered;
     }, [ledgers,salesLedgers]);
 
-    // Calculation Logic
-    const calculateTaxes = (item: InvoiceItem, isInterState: boolean) => {
-        const baseAmount = (item.quantity * item.rate) - (item.discountAmount || 0);
-        item.baseAmount = baseAmount;
-        const gstRate = item.gstRate || 0;
-
-        if (isInterState) {
-            item.igstAmount = (baseAmount * gstRate) / 100;
-            item.cgstAmount = 0;
-            item.sgstAmount = 0;
-        } else {
-            item.igstAmount = 0;
-            item.cgstAmount = (baseAmount * (gstRate / 2)) / 100;
-            item.sgstAmount = (baseAmount * (gstRate / 2)) / 100;
-        }
-        item.totalAmount = baseAmount + item.igstAmount + item.cgstAmount + item.sgstAmount;
-    };
-
     const handleUpdateItem = (index: number, field: keyof InvoiceItem, value: any, created?:any) => {
-        const newItems = [...items];
+        const newItems = [...inputLines];
         const item = { ...newItems[index] };
-        const isInterState = interstate;
 
         if (field === 'productId') {
             const stock = created || stockItems.find(s => s.id === value);
             if (stock) {
+                Object.assign(item,itemMrp(stock));
                 item.productId = stock.id;
                 item.description = stock.name;
                 item.rate = stock.last_sale_rate || stock.rate || 0;
                 item.gstRate = effectiveGstRate(stock, date);
                 item.hsn = stock.hsn_code || '';
                 item.unit = stock.base_unit || stock.unit || stock.uom || 'PC';
+            } else if (!value) {
+                Object.assign(item,itemMrp(null),{productId:'',description:'',rate:0,gstRate:0,hsn:'',unit:''});
             }
         } else {
             (item as any)[field] = value;
         }
 
-        const qty = parseFloat(item.quantity as any) || 0;
-        const rate = parseFloat(item.rate as any) || 0;
-
-        if (item.discountType === 'AMOUNT') {
-            item.discountAmount = item.discountValue || 0;
-        } else {
-            item.discountAmount = ((qty * rate) * (item.discountValue || 0)) / 100;
-        }
-
-        calculateTaxes(item, !!isInterState);
+        if (field==='mrp_rate') item.mrp_modified=true;
         newItems[index] = item;
         setItems(newItems);
     };
 
     useEffect(() => {
-        const interState = interstate;
         setItems(rows => rows.map(row => {
             const stock = stockItems.find(s => s.id === row.productId);
             const updated = { ...row };
             if (stock?.gst_details?.effective_rates?.length) updated.gstRate = effectiveGstRate(stock, date);
-            calculateTaxes(updated, interState);
             return updated;
         }));
-    }, [date, stockItems, selectedCustomerId, interstate]);
+    }, [date, stockItems]);
 
     const handleAddItem = () => {
         const newItem: InvoiceItem = {
@@ -306,33 +304,34 @@ function InvoiceEntry() {
             igstAmount: 0,
             totalAmount: 0
         };
-        setItems([...items, newItem]);
+        setItems([...inputLines, newItem]);
         setActiveItemIndex(items.length);
         setShowItemModal(true);
     };
 
     const handleRemoveItem = (index: number) => {
-        setItems(items.filter((_, i) => i !== index));
+        setItems(inputLines.filter((_, i) => i !== index));
     };
 
     const totals = () => {
-        const subtotal = items.reduce((sum, i) => sum + i.baseAmount, 0);
-        const cgst = items.reduce((sum, i) => sum + i.cgstAmount, 0);
-        const sgst = items.reduce((sum, i) => sum + i.sgstAmount, 0);
-        const igst = items.reduce((sum, i) => sum + i.igstAmount, 0);
-
-        let billDiscount = 0;
-        if (discountType === 'AMOUNT') billDiscount = discountValue;
-        else billDiscount = (subtotal * discountValue) / 100;
-
-        const total = subtotal + cgst + sgst + igst - billDiscount;
-        return { subtotal, cgst, sgst, igst, total, billDiscount };
+        const subtotal = roundMoney(items.reduce((sum, i) => sum + i.baseAmount, 0));
+        const cgst = roundMoney(items.reduce((sum, i) => sum + i.cgstAmount, 0));
+        const sgst = roundMoney(items.reduce((sum, i) => sum + i.sgstAmount, 0));
+        const igst = roundMoney(items.reduce((sum, i) => sum + i.igstAmount, 0));
+        const billDiscount = billDiscountAmount(subtotal,cgst + sgst + igst,discountValue);
+        const beforeRound = roundMoney(subtotal + cgst + sgst + igst - billDiscount);
+        const roundOff = autoRound ? roundInvoice(beforeRound,roundMode) : 0;
+        return { subtotal, cgst, sgst, igst, total:roundMoney(beforeRound+roundOff), billDiscount, roundOff };
     };
 
-    const { subtotal, cgst, sgst, igst, total, billDiscount } = totals();
+    const { subtotal, cgst, sgst, igst, total, billDiscount, roundOff } = totals();
 
     const handleSubmit = async () => {
-        if (submitting || queued) return;
+        if (submitting || queued || mrpHistory.loading || rounding.loading) return;
+        if (items.some(i=>i.mrp_modified && !(Number(i.mrp_rate)>0))) return toast.error('Enter a positive MRP.');
+        if (discountValue > 100) return toast.error('Enter a bill discount between 0 and 100%.');
+        if (billDiscount > roundMoney(subtotal + cgst + sgst + igst) || items.some(item=>item.baseAmount<0 || item.invalidMrpDiscount))
+            return toast.error('Discount cannot exceed the item or invoice value.');
         if (!canCreateVoucher) {
             toast.error('You do not have permission to create invoices');
             return;
@@ -346,7 +345,7 @@ function InvoiceEntry() {
 
         if (!sales.value) return toast.error('Select a sales ledger from synced accounts.');
         const invalidContact = contactError(bill,ship,same);
-        if (invalidContact) return toast.error(invalidContact);
+        if (invalidContact) { revealContacts(); return toast.error(invalidContact); }
         if (paymentMode === 'CREDIT') {
             const customer = ledgers.find(l => l.id === selectedCustomerId);
             const currentBal = Math.abs(Number(customer?.closing_balance || customer?.current_balance || 0));
@@ -388,6 +387,9 @@ function InvoiceEntry() {
                 total,
                 total_amount: subtotal,
                 grand_total: total,
+                round_off: roundOff, roundUpAmount: roundOff, auto_round: autoRound,
+                round_off_ledger: autoRound ? rounding.rule?.ledger : undefined,
+                round_mode: autoRound ? roundMode : undefined,
                 discountType,
                 discountValue,
                 discountAmount: billDiscount,
@@ -404,13 +406,15 @@ function InvoiceEntry() {
                 narration: notes || `Invoice ${invoiceNumber}`,
                 items: items.map(item => ({
                     stock_item_name: item.description,
-                    quantity: item.quantity,
-                    qty: item.quantity,
-                    rate: item.rate,
+                    mrp_rate:item.mrp_rate, mrp_modified:item.mrp_modified,
+                    quantity: Number(item.quantity),
+                    qty: Number(item.quantity),
+                    rate: Number(item.rate),
                     base_amount: item.baseAmount,
                     taxable_amount: item.baseAmount,
                     discount_amount: item.discountAmount || 0,
-                    discount_value: item.discountValue || 0,
+                    discount_value: item.fromMrp ? 0 : item.discountValue || 0,
+                    ...(item.fromMrp ? {mrp_discount_value:item.discountValue,mrp_discount_type:item.discountType || 'PERCENTAGE'} : {}),
                     discount_type: item.discountType,
                     amount: item.totalAmount,
                     hsn_code: item.hsn,
@@ -463,6 +467,7 @@ function InvoiceEntry() {
                 handleUpdateItem(existingIndex, 'quantity', items[existingIndex].quantity + qty);
             } else {
                 const newItem: InvoiceItem = {
+                    ...itemMrp(stock),
                     productId: stock.id,
                     description: stock.name,
                     quantity: qty,
@@ -474,8 +479,6 @@ function InvoiceEntry() {
                     igstAmount: 0,
                     totalAmount: 0
                 };
-                const isInterState = interstate;
-                calculateTaxes(newItem, !!isInterState);
                 setItems(prev => [...prev, newItem]);
             }
         }
@@ -555,8 +558,9 @@ function InvoiceEntry() {
                         </button>
                         <button
                             type="button"
+                            aria-label="Save Invoice"
                             onClick={handleSubmit}
-                            disabled={submitting || !date || series.loading || series.error}
+                            disabled={submitting || mrpHistory.loading || rounding.loading || !date || series.loading || series.error}
                             className="flex items-center gap-1.5 px-3 sm:px-4 py-2 bg-[#00E599] hover:bg-[#00c985] text-[#0B1118] rounded-xl font-black text-xs uppercase tracking-wider shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                         >
                             <Save size={14} />
@@ -568,6 +572,7 @@ function InvoiceEntry() {
 
             {/* Main Form Body */}
             <div className="max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
+                {controls}
                 <SalesInvoiceFields ledger={sales} series={series} disabled={submitting} retry={loadMasters} />
                 {/* ========================================================================= */}
                 {/* 2. CUSTOMER / PARTY SECTION CARD                                          */}
@@ -599,14 +604,14 @@ function InvoiceEntry() {
 
                     <button type="button" className="text-sm font-bold text-[#00E599] py-2"
                         onClick={()=>setCreating({kind:'party',name:''})}>+ Create new party</button>
-                    {selectedCustomer ? <InvoiceAddresses ledgers={partyLedgers} {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/> :
+                    {selectedCustomer ? <InvoiceAddresses hide={hide} ledgers={partyLedgers} {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/> :
                         <p className="text-sm text-slate-300">Select a customer to edit Bill To and Ship To.</p>}
                     {dependencyIds(selectedCustomer,items,stockItems).length>0 &&
                         <p className="text-sm text-amber-300">Pending sync · This invoice will wait for the new party and items. Check failed syncs before retrying.</p>}
 
                     {/* Previous Balance Add-on toggle if balance > 0 */}
                     {previousBalance > 0 && (
-                        <div className="pt-2 border-t border-[#1E2B38] flex items-center justify-between">
+                        <div hidden={hide('include_previous')} className="pt-2 border-t border-[#1E2B38] flex items-center justify-between">
                             <span className="text-[11px] text-slate-400">Include previous balance in receipt tracking</span>
                             <button
                                 type="button"
@@ -643,7 +648,7 @@ function InvoiceEntry() {
                     </div>
 
                     {/* Payment Mode (High-contrast Cash / Credit Segmented Pill Toggle) */}
-                    <div className="bg-[#121B24] border border-[#1E2B38] rounded-2xl p-4 shadow-sm flex flex-col justify-between">
+                    <div hidden={hide('payment_mode')} className="bg-[#121B24] border border-[#1E2B38] rounded-2xl p-4 shadow-sm flex flex-col justify-between">
                         <div className="flex items-center justify-between mb-2">
                             <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">
                                 Payment Mode
@@ -725,6 +730,7 @@ function InvoiceEntry() {
                                         </p>
                                         <div className="flex items-center gap-2 mt-1 flex-wrap">
                                             <span className="text-[11px] font-bold text-slate-400">
+                                                {!hide('mrp_rate') && !!item.mrp_rate && <span className="block">MRP {formatCurrency(item.mrp_rate)}</span>}
                                                 Qty: {item.quantity} {item.unit || 'PCS'} × ₹{item.rate.toLocaleString('en-IN')}
                                             </span>
                                             {item.gstRate > 0 && (
@@ -770,12 +776,19 @@ function InvoiceEntry() {
                 </div>
 
                 {/* ========================================================================= */}
-                <TallyExtendedSections invoiceOnly voucherType="Sales" values={documents}
+                <TallyExtendedSections hide={hide} invoiceOnly voucherType="Sales" values={documents}
                     onChange={patch => setDocuments(prev => ({ ...prev, ...patch }))} />
 
+                <label hidden={hide('auto_round')} className="flex items-center gap-2 p-3 text-sm rounded-xl bg-[#121B24]">
+                    <input type="checkbox" checked={autoRound} onChange={e=>setManualAuto(e.target.checked)}/>
+                    Auto round ({roundMode} rupee)
+                    {autoRound && <strong className="ml-auto">{roundOff>0?'+':''}{roundOff.toFixed(2)}</strong>}
+                </label>
+                {mrpHistory.failed && <p role="status">Last sale unavailable. Check the stock item MRP before saving.</p>}
+                {rounding.failed && <p role="status">Could not check previous invoices. Verify round off before saving.</p>}
                 {/* 5. OPTIONAL REMARKS / NOTES                                               */}
                 {/* ========================================================================= */}
-                <div className="bg-[#121B24] border border-[#1E2B38] rounded-2xl p-4 shadow-sm">
+                <div hidden={hide('narration')} className="bg-[#121B24] border border-[#1E2B38] rounded-2xl p-4 shadow-sm">
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">
                         Remarks / Notes (Optional)
                     </label>
@@ -793,44 +806,20 @@ function InvoiceEntry() {
             {/* 6. BOTTOM STICKY SUMMARY BAR (Stitch Docked Bottom Sheet)                 */}
             {/* ========================================================================= */}
             <div className="entry-save fixed bottom-0 left-0 right-0 bg-[#0B1118]/95 backdrop-blur-xl border-t border-[#1E2B38] p-3.5 sm:p-4 z-30 shadow-2xl">
-                <div className="max-w-5xl mx-auto flex items-center justify-between gap-3 px-1">
+                <div className="max-w-5xl mx-auto flex items-center justify-between gap-1 sm:gap-3">
                     {/* Left: Net Payable Total & Discount */}
-                    <div className="flex items-center gap-3">
-                        <div className="px-3.5 py-2 rounded-xl bg-[#00E599]/10 border border-[#00E599]/25 flex flex-col items-start justify-center">
+                    <div className="flex items-center gap-2 sm:gap-3">
+                        <div className="px-2 sm:px-3.5 py-2 rounded-xl bg-[#00E599]/10 border border-[#00E599]/25 flex flex-col items-start justify-center">
                             <span className="text-[8px] font-black uppercase text-[#00E599] tracking-wider leading-none">
                                 Net Payable
                             </span>
                             <span className="text-base sm:text-xl font-black font-mono text-white leading-tight mt-0.5">
-                                ₹{Math.ceil(total).toLocaleString('en-IN')}
+                                ₹{total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
                             </span>
                         </div>
 
-                        <div>
-                            <div className="flex items-center gap-1.5">
-                                <span className="text-[10px] font-bold text-slate-400 uppercase">Discount</span>
-                                {billDiscount > 0 && (
-                                    <span className="text-[9px] font-black text-[#00E599]">
-                                        -₹{billDiscount.toLocaleString()}
-                                    </span>
-                                )}
-                            </div>
-                            <div className="flex items-center gap-1 mt-0.5">
-                                <select
-                                    value={discountType}
-                                    onChange={e => setDiscountType(e.target.value as any)}
-                                    className="bg-[#16202C] border border-[#22334C] text-[10px] font-bold text-slate-200 py-1 px-1.5 rounded-lg outline-none"
-                                >
-                                    <option value="PERCENTAGE">%</option>
-                                    <option value="AMOUNT">₹</option>
-                                </select>
-                                <input
-                                    type="number"
-                                    value={discountValue || ''}
-                                    onChange={e => setDiscountValue(parseFloat(e.target.value) || 0)}
-                                    placeholder="0"
-                                    className="w-16 bg-[#16202C] border border-[#22334C] text-xs font-black text-white py-1 px-2 rounded-lg outline-none focus:border-[#00E599]"
-                                />
-                            </div>
+                        <div hidden={hide('bill_discount')}>
+                            <BillDiscount compact percent={discountValue} amount={billDiscount} onChange={setDiscountValue}/>
                         </div>
                     </div>
 
@@ -846,12 +835,13 @@ function InvoiceEntry() {
                         </button>
                         <button
                             type="button"
+                            aria-label="Save Invoice"
                             onClick={handleSubmit}
-                            disabled={submitting || !date || series.loading || series.error}
-                            className="bg-[#00E599] hover:bg-[#00c985] text-[#0B1118] px-5 sm:px-8 py-2.5 sm:py-3 rounded-xl font-black text-xs uppercase tracking-wider shadow-lg shadow-[#00E599]/20 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            disabled={submitting || mrpHistory.loading || rounding.loading || !date || series.loading || series.error}
+                            className="bg-[#00E599] hover:bg-[#00c985] text-[#0B1118] px-3 sm:px-8 py-2.5 sm:py-3 rounded-xl font-black text-xs uppercase tracking-wider shadow-lg shadow-[#00E599]/20 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                         >
                             <Save size={16} />
-                            <span>{submitting ? 'Saving...' : 'Save Invoice'}</span>
+                            <span className="hidden sm:inline">{submitting ? 'Saving...' : 'Save Invoice'}</span>
                         </button>
                     </div>
                 </div>
@@ -930,7 +920,8 @@ function InvoiceEntry() {
                                         </label>
                                         <input
                                             type="number"
-                                            value={items[activeItemIndex].rate || ''}
+                                            readOnly={items[activeItemIndex].fromMrp}
+                                            value={items[activeItemIndex].fromMrp ? items[activeItemIndex].rate.toFixed(2) : items[activeItemIndex].rate || ''}
                                             onChange={e => handleUpdateItem(activeItemIndex, 'rate', e.target.value)}
                                             className="w-full bg-transparent text-2xl font-black text-white outline-none"
                                             placeholder="0"
@@ -938,7 +929,10 @@ function InvoiceEntry() {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-3">
+                                {items[activeItemIndex].fromMrp && <small className="text-slate-400">Rate includes the discount on MRP per unit.</small>}
+                                {!hide('mrp_rate') && <ItemMrp line={items[activeItemIndex]}
+                                    change={rate=>handleUpdateItem(activeItemIndex,'mrp_rate',rate)}/>}
+                                <div hidden={hide('item_discount')} className="grid grid-cols-2 gap-3">
                                     <div className="bg-[#121B24] border border-[#1E2B38] p-3.5 rounded-2xl">
                                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1 block">
                                             Discount Type
@@ -959,7 +953,7 @@ function InvoiceEntry() {
                                         <input
                                             type="number"
                                             value={items[activeItemIndex].discountValue || ''}
-                                            onChange={e => handleUpdateItem(activeItemIndex, 'discountValue', parseFloat(e.target.value))}
+                                            onChange={e => handleUpdateItem(activeItemIndex, 'discountValue', Math.abs(parseFloat(e.target.value) || 0))}
                                             className="w-full bg-transparent text-2xl font-black text-white outline-none"
                                             placeholder="0"
                                         />
@@ -975,7 +969,7 @@ function InvoiceEntry() {
                                             ₹{items[activeItemIndex].totalAmount.toLocaleString()}
                                         </p>
                                     </div>
-                                    <div className="text-right">
+                                    <div hidden={hide('gst_rate')} className="text-right">
                                         <div className="bg-[#0B1118]/80 border border-[#1E2B38] px-2.5 py-1 rounded-xl">
                                             <p className="text-[9px] font-bold text-slate-400 uppercase">GST Rate (%)</p>
                                             <input
@@ -1159,6 +1153,10 @@ function InvoiceEntry() {
                                         ))}
                                     </tbody>
                                     <tfoot className="bg-[#16202C]/60 border-t border-[#1E2B38]">
+                                        {billDiscount>0 && <tr><td colSpan={2} className="text-right">Bill discount</td>
+                                            <td className="px-4 text-right">-{billDiscount.toFixed(2)}</td></tr>}
+                                        {roundOff!==0 && <tr><td colSpan={2} className="text-right">Round off</td>
+                                            <td className="px-4 text-right">{roundOff>0?'+':''}{roundOff.toFixed(2)}</td></tr>}
                                         <tr>
                                             <td colSpan={2} className="px-4 py-3 text-xs font-black text-slate-300 uppercase text-right">Net Payable:</td>
                                             <td className="px-4 py-3 text-right text-base font-black text-[#00E599]">₹{total.toLocaleString()}</td>

@@ -18,7 +18,18 @@ export default defineConfig(({ mode }) => {
     const rawSupabaseUrl = String(env.VITE_SUPABASE_URL || '').trim()
     const server = {
         port: 3000,
-        proxy: { '/api/v1/subscriptions': { target: 'http://127.0.0.1:5000', changeOrigin: true } },
+        proxy: {
+            '/api/v1/subscriptions': { target: 'http://127.0.0.1:5000', changeOrigin: true },
+            '^/api/whatsapp-otp$': {
+                target: 'https://tallyonmob.com', changeOrigin: true, secure: true,
+                configure(proxy) {
+                    proxy.on('proxyReq', req => {
+                        req.removeHeader('cookie')
+                        req.removeHeader('authorization')
+                    })
+                }
+            },
+        },
         watch: {
             ignored: ['**/android/**', '**/ios/**', '**/node_modules/**'],
         },

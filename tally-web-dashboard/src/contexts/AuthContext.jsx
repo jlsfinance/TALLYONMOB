@@ -5,7 +5,9 @@ import { Capacitor } from '@capacitor/core';
 import { hasAdminAccess } from '../lib/adminAccess';
 import { evaluatePermission, normalizeRoleKey } from '../lib/rbacPermissions.mjs';
 
-const AuthContext = createContext({});
+// Lazy routes and an already mounted provider must share context across Vite updates.
+const AuthContext = import.meta.hot?.data.authContext ?? createContext({});
+if (import.meta.hot) import.meta.hot.data.authContext = AuthContext;
 
 export const useAuth = () => useContext(AuthContext);
 
@@ -369,7 +371,7 @@ export const AuthProvider = ({ children }) => {
         try {
             const { success, error } = await companyApi.deleteCompanyData(companyId);
             if (success) {
-                await loadCompanies();
+                setCompanies(current=>current.filter(c=>c.id!==companyId));
                 if (selectedCompany?.id === companyId) {
                     setSelectedCompany(null);
                     localStorage.removeItem('selectedCompanyId');

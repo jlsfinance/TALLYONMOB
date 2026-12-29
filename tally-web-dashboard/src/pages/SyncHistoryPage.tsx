@@ -2,14 +2,14 @@ import DeletePendingInvoice from '@/components/vouchers/DeletePendingInvoice';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { syncHistoryApi, companyApi, supabase } from '@/lib/supabase';
+import { syncHistoryApi, supabase } from '@/lib/supabase';
 import { RefreshCw, Trash2, CheckCircle, XCircle, Clock, ArrowLeft, AlertTriangle, FileEdit } from 'lucide-react';
 import { HeaderPortal } from '@/components/layout/HeaderPortal';
 import toast from 'react-hot-toast';
 
 export default function SyncHistoryPage() {
     const navigate = useNavigate();
-    const { selectedCompany } = useAuth() as any;
+    const { selectedCompany, user, isPlatformAdmin, deleteCompany } = useAuth() as any;
     const [syncHistory, setSyncHistory] = useState<any[]>([]);
     const [pendingTxns, setPendingTxns] = useState<any[]>([]);
     const [stats, setStats] = useState<any>(null);
@@ -127,10 +127,10 @@ export default function SyncHistoryPage() {
         setLoading(true);
 
         try {
-            const result = await companyApi.deleteCompanyData(selectedCompany.id);
+            const result = await deleteCompany(selectedCompany.id);
             if (result.success) {
                 toast.success('All data deleted! Re-sync from Windows App.');
-                navigate('/');
+                navigate('/select-company',{replace:true});
             } else {
                 toast.error('Error: ' + result.error);
             }
@@ -209,6 +209,7 @@ export default function SyncHistoryPage() {
                     </button>
                     <button
                         type="button"
+                        disabled={loading || (!isPlatformAdmin && (!user?.id || selectedCompany.owner_id!==user.id))}
                         onClick={() => setShowDeleteAllModal(true)}
                         className="sync-status-reset-btn px-2.5 sm:px-3 py-1.5 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 text-[11px] font-bold rounded-full md:rounded-xl hover:bg-red-500 hover:text-white transition-colors flex items-center gap-1.5 whitespace-nowrap"
                     >
@@ -595,7 +596,7 @@ export default function SyncHistoryPage() {
                     <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl md:rounded-3xl p-5 md:p-6 max-w-md w-full text-[var(--on-surface)] shadow-xl">
                         <h3 className="text-lg font-bold text-[var(--error)] mb-2 flex items-center gap-2">
                             <AlertTriangle size={20} />
-                            Delete ALL Data?
+                            Delete company from Syncora?
                         </h3>
                         <p className="text-sm text-[var(--text-muted)] mb-3">
                             This will permanently delete <strong className="text-[var(--on-surface)]">ALL</strong> data for <strong className="text-[var(--on-surface)]">{selectedCompany.name}</strong>:

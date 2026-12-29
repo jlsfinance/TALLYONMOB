@@ -28,7 +28,7 @@ import toast from 'react-hot-toast';
 import { getAdminAccessMessage, hasAdminAccess, isAdminConsoleEnabled } from '@/lib/adminAccess';
 
 const AdminDashboardPage = () => {
-    const { user, signOut, selectCompany, setAppMode } = useAuth();
+    const { user, signOut, selectCompany, setAppMode, deleteCompany: removeCompany } = useAuth();
     const { navigate } = useSafeNavigate();
     const [activeTab, setActiveTab] = useState('dashboard');
     const [isAdmin, setIsAdmin] = useState(false);
@@ -265,7 +265,8 @@ const AdminDashboardPage = () => {
         if (!confirm('Delete this company and all its data? This cannot be undone.')) return;
 
         try {
-            await supabase.from('companies').delete().eq('id', id);
+            const {success,error}=await removeCompany(id);
+            if (!success) return toast.error(error || 'Delete failed');
             toast.success('Company deleted');
             loadData();
             closeCompanyView();

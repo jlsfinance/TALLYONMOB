@@ -24,10 +24,24 @@ export function saleIssue(data) {
     const n=key=>Number(data[key]??0);
     const base=rows.reduce((sum,item)=>sum+Number(item.taxable_amount??item.base_amount??item.quantity*item.rate),0);
     const tax=n('cgst_amount')+n('sgst_amount')+n('igst_amount')+n('cess_amount');
+    if (n('discount_amount')<0) return 'Enter a positive bill discount and check the total.';
     const expected=base+tax+n('freight_amount')+n('packing_amount')-n('discount_amount')+n('round_off');
     if (!Number.isFinite(expected) || !Number.isFinite(Number(data.grand_total))) return 'Check item amounts and tax values.';
     if (Math.abs(base-n('taxable_amount'))>0.011 || Math.abs(expected-n('grand_total'))>0.011)
         return 'Check quantity, rate and GST. Items ₹'+base.toFixed(2)+' + tax ₹'+tax.toFixed(2)+
             ' gives ₹'+expected.toFixed(2)+' after adjustments. Bill shows ₹'+n('grand_total').toFixed(2)+'.';
+    return '';
+}
+
+export function discountIssue(voucher) {
+    // Older quick invoices could subtract a negative input. Do not print a
+    // corrected payable that disagrees with the stored transaction.
+    if (Number(voucher.discount_amount)<0 && voucher.taxable_amount!=null) {
+        const n=key=>Number(voucher[key] || 0);
+        const expected=n('taxable_amount')+n('cgst_amount')+n('sgst_amount')+n('igst_amount')
+            +n('cess_amount')+n('freight_amount')+n('packing_amount')+n('round_off')-Math.abs(n('discount_amount'));
+        if (Math.abs(expected-n('grand_total'))>0.011)
+            return 'Bill discount does not match the saved total. Edit and save the invoice before sharing.';
+    }
     return '';
 }

@@ -1,3 +1,5 @@
+import {hasMrpColumn} from '../lib/pdfMrp.mjs';
+import {invoiceTaxCalculator} from '../lib/voucherEditTotals.mjs';
 import {sellerAddress} from '../lib/invoiceEntry.mjs';
 import {shareVoucherPdf} from '../lib/shareVoucherPdf.mjs';
 import { PageSkeleton } from '../components/ui/Skeleton';
@@ -484,7 +486,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     return {
                         ...item,
                         stock_item_id: master.id,
-                        master_mrp: master.is_deleted ? null : master.master_mrp,
+                        mrp_rate: item.mrp_rate ?? item.raw_data?.mrp_rate,
                         stock_item_name: itemName,
                         item_description: itemMeta.description,
                         batch_name: itemMeta.batchName,
@@ -586,16 +588,12 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
 
             // Only explicit line tax can supply missing totals. Charges and rounding are not GST.
             if (cgstAmount === 0 && sgstAmount === 0 && igstAmount === 0) {
-                totalGST = round2(enrichedItems.reduce((sum, item) =>
-                    sum + absNumber(item.amount) * item.gst_rate / 100, 0));
-
-                if (totalGST > 0) {
-                    if (resolvedIsInterState) {
-                        igstAmount = totalGST;
-                    } else {
-                        cgstAmount = round2(totalGST / 2);
-                        sgstAmount = round2(totalGST - cgstAmount);
-                    }
+                const tax = invoiceTaxCalculator(resolvedIsInterState);
+                for (const item of enrichedItems) {
+                    const parts = tax(absNumber(item.amount), Number(item.gst_rate) || 0);
+                    cgstAmount = round2(cgstAmount + parts.cgst);
+                    sgstAmount = round2(sgstAmount + parts.sgst);
+                    igstAmount = round2(igstAmount + parts.igst);
                 }
             }
 
@@ -981,7 +979,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             <div className="invoice-preview-document w-full flex justify-center items-start overflow-x-auto pt-2">
                 <div className="relative w-full">
                     {defaults.isError ? <button className="p-4" onClick={() => defaults.refetch()}>Could not load company PDF settings. Retry</button>
-                    : defaults.isLoading ? <PageSkeleton /> : (mark.active || hidden.length || template === 'prism-grid') ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
+                    : defaults.isLoading ? <PageSkeleton /> : (mark.active || hidden.length || hasMrpColumn(items) || template === 'prism-grid') ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
                         className={`invoice-document-style invoice-style-${activeTemplate.id} shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] bg-white border border-gray-300 printable-content text-slate-900 mx-auto`}
                         style={{
                             width: isMobile ? '100%' : `${210 * scale}mm`,

@@ -1,5 +1,5 @@
 import { PageSearch } from '@/components/shared/PageSearch';
-﻿import { useState, useEffect } from 'react';
+﻿import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSafeNavigate } from '@/hooks/useSafeNavigate';
 import { useAuth } from '@/contexts/AuthContext';
@@ -14,12 +14,12 @@ import { APP_INFO } from '@/config/appInfo';
 import { getPartyMobileNumbersDestination } from '@/lib/partyMobileNumbersNavigation';
 
 // Row-list design (like the approved mock) with full dark-mode support.
-// Selection, delete and refresh logic unchanged.
+
 
 import ContactProfile from '@/components/shared/ContactProfile';
 
 export default function SelectCompanyPage() {
-    const { companies, selectCompany, deleteCompany, refreshCompanies, appMode, signOut } = useAuth() as AuthContextType;
+    const { user, isPlatformAdmin, companies, selectCompany, deleteCompany, refreshCompanies, appMode, signOut } = useAuth() as AuthContextType;
     const { navigate } = useSafeNavigate();
     const { search } = useLocation();
     const destination = getPartyMobileNumbersDestination(search);
@@ -85,22 +85,27 @@ export default function SelectCompanyPage() {
         navigate(destination || '/dashboard');
     };
 
-    const handleDelete = async (e: React.MouseEvent, id: string) => {
-        e.stopPropagation();
-        setMenuFor(null);
-        if (!confirm('Are you sure you want to delete this company? This action cannot be undone.')) return;
-
+    const [target,setTarget] = useState<{id:string,name:string}|null>(null);
+    const [deleting,setDeleting] = useState(false);
+    const dialog = useRef<HTMLDialogElement>(null);
+    useEffect(()=>{if(target) dialog.current?.showModal();},[target]);
+    async function handleDelete() {
+        if (!target || deleting) return;
+        setDeleting(true);
         try {
-            const { success, error } = await deleteCompany(id);
+            const {success,error} = await deleteCompany(target.id);
             if (success) {
+                setTarget(null);
                 toast.success('Company deleted');
             } else {
-                toast.error(error || 'Failed to delete');
+                setTarget(null);
+                toast.error(error || 'Could not delete company');
             }
-        } catch (err) {
-            console.error(err);
-        }
-    };
+        } catch {
+            setTarget(null);
+            toast.error('Could not delete company. Check your connection.');
+        } finally {setDeleting(false);}
+    }
 
     const q = searchQ.trim().toLowerCase();
     const visible = q ? companies.filter((c: any) => c.name?.toLowerCase().includes(q)) : companies;
@@ -117,6 +122,18 @@ export default function SelectCompanyPage() {
 
     return (
         <div className={`company-picker min-h-screen flex flex-col ${bg} transition-colors duration-300`}>
+            {target && <dialog ref={dialog} aria-labelledby="delete-company-title"
+                className="m-auto w-[min(90vw,400px)] rounded-2xl bg-[var(--surface)] text-[var(--on-surface)] p-6 backdrop:bg-black/60"
+                onCancel={e=>{e.preventDefault();if(!deleting)setTarget(null);}}>
+                <h2 id="delete-company-title" className="font-bold text-lg break-words">Delete {target.name}?</h2>
+                <p className="my-4 text-sm">This permanently deletes the company and its data from Syncora for everyone. Tally data stays on your PC.</p>
+                <div className="flex gap-3 justify-end">
+                    <button type="button" disabled={deleting} onClick={()=>setTarget(null)}>Cancel</button>
+                    <button type="button" disabled={deleting} className="rounded-xl px-4 py-2 bg-red-600 text-white" onClick={handleDelete}>
+                        {deleting ? 'Deleting...' : 'Delete company'}
+                    </button>
+                </div>
+            </dialog>}
             {/* Top bar: back | centered title | search */}
             <div className={`sticky top-0 z-40 ${isDark ? 'bg-[#070D1A]/90' : 'bg-[#F7F9FB]/90'} backdrop-blur border-b ${isDark ? 'border-white/5' : 'border-slate-200'}`}>
                 <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
@@ -194,13 +211,13 @@ export default function SelectCompanyPage() {
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0 }}
                                     transition={{ duration: 0.18 }}
-                                    className="relative"
+                                    className="relative" style={{zIndex:menuFor===company.id ? 30 : 0}}
                                 >
                                     <div
                                         role="button"
                                         tabIndex={0}
                                         onClick={() => handleSelect(company)}
-                                        onKeyDown={(e) => { if (e.key === 'Enter') handleSelect(company); }}
+                                        onKeyDown={(e) => { if (e.target===e.currentTarget && e.key === 'Enter') handleSelect(company); }}
                                         data-native-feedback
                                         className={`company-picker-row group flex items-center gap-3 py-4 pr-1 cursor-pointer ${hoverRow} focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 transition-colors rounded-md px-1`}
                                     >
@@ -244,10 +261,11 @@ export default function SelectCompanyPage() {
                                                         </button>
                                                         <button
                                                             role="menuitem"
-                                                            onClick={(e) => handleDelete(e, company.id)}
+                                                            disabled={!isPlatformAdmin && (!user?.id || company.owner_id!==user.id)}
+                                                            onClick={() => {setMenuFor(null);setTarget({id:company.id,name:company.name});}}
                                                             className="flex w-full items-center gap-2 px-3.5 py-2.5 text-[13px] font-semibold text-left text-rose-500 hover:bg-rose-500/10"
                                                         >
-                                                            <Trash2 size={14} /> Delete
+                                                            <Trash2 size={14} /> {isPlatformAdmin || (user?.id && company.owner_id===user.id) ? 'Delete' : 'Owner only'}
                                                         </button>
                                                     </motion.div>
                                                 )}

@@ -1,3 +1,4 @@
+import {lineMrp} from './itemMrp.mjs';
 import {invoiceItems} from './saleChecks.mjs';
 import { extractVoucherAdjustments } from './invoiceAdjustments.mjs';
 import { resolveHsn } from './invoiceMasterFields.mjs';
@@ -98,6 +99,9 @@ function hydrateLineItem(item, defaultGstRate = 0) {
         : defaultGstRate;
 
     return {
+        ...lineMrp(item),
+        ...(item.mrp_discount_value > 0 ? {mrp_discount_value:item.mrp_discount_value,
+            mrp_discount_type:item.mrp_discount_type} : {}),
         stock_item_name: item?.stock_item || item?.stock_item_name || item?.item_name || item?.name || item?.description || '',
         hsn_code: resolveHsn(item?.hsn_code, item?.hsn) || String(item?.hsn_code ?? item?.hsn ?? '').trim(),
         unit: item?.unit || '',
@@ -257,6 +261,9 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
         ) || 0;
 
         return {
+            ...lineMrp(item,stock),
+            ...(item.mrp_discount_value > 0 ? {mrp_discount_value:item.mrp_discount_value,
+            mrp_discount_type:item.mrp_discount_type} : {}),
             stock_item_name: item?.stock_item_name || item?.item_name || item?.name || '',
             hsn_code: item?.hsn_code || stock?.hsn_code || '',
             unit: item?.unit || stock?.unit || '',
@@ -296,7 +303,7 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
         }
     }
 
-    const adj = extractVoucherAdjustments(normalizedEntries, vData?.voucher_type, vData?.party_name);
+    const adj = extractVoucherAdjustments(normalizedEntries, vData?.voucher_family || vData?.voucher_type, vData?.party_name);
     const freight = adj.freight !== 0 ? adj.freight : (Number(vData?.freight_amount) || 0);
     const packing = adj.packing !== 0 ? adj.packing : (Number(vData?.packing_amount) || 0);
     const billDiscount = adj.discount !== 0
@@ -320,7 +327,7 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
         )?.ledger_name
         || '';
 
-    const isPurchaseLike = ['Purchase', 'Debit Note'].includes(vData?.voucher_type);
+    const isPurchaseLike = ['Purchase', 'Debit Note'].includes(vData?.voucher_family || vData?.voucher_type);
     const cessInfo = findTax(u => /\bCESS\b/.test(u));
     const recordedCess = cessInfo.amount || Number(vData?.cess_amount) || 0;
     const lineCess = items.reduce((sum, row) => sum + (row.cess_rate == null
@@ -347,8 +354,8 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
         packingLedger: adj.packingLedger || '',
         discountLedger: adj.discountLedger || '',
         roundOffLedger: adj.roundOffLedger || '',
-        salesLedger: !isPurchaseLike ? fallbackAccountLedger : '',
-        purchaseLedger: isPurchaseLike ? fallbackAccountLedger : '',
+        salesLedger: !isPurchaseLike ? (vData.sales_ledger || tallyDetails.sales_ledger || fallbackAccountLedger) : '',
+        purchaseLedger: isPurchaseLike ? (vData.purchase_ledger || tallyDetails.purchase_ledger || fallbackAccountLedger) : '',
         cgstLedger: cgstInfo.ledger || '',
         sgstLedger: sgstInfo.ledger || '',
         igstLedger: igstInfo.ledger || '',

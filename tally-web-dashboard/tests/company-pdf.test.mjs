@@ -46,41 +46,33 @@ test('compress the same A4 invoice and full-resolution UPI QR',async()=>{
     assert.ok(sizes[1]<sizes[0]/2);
 });
 
-test('MRP copies each pre-discount rate only for opted-in invoice PDFs',async()=>{
-    for(const hidden of [[],['showRateAsMrp'],['showRateAsMrp','rate']]){
-        const doc=new jsPDF();
-        await renderPersonalInvoice(doc,{
-            invoice:{voucher_type:'Sales',invoice_number:'TEST',invoice_date:'2026-12-26',taxable_amount:1697.8,net_amount:1697.8},
-            company:{name:'Sample'},hsnSummary:[],hidden,
-            visibility:{hasRate:true,hasQty:true,hasDiscount:true,hasUnit:true,hasHSN:true},
-            items:[319,329].map((rate,i)=>({stock_item_name:'20014',rate,quantity:i?6:2,unit:'PAIR',discount_percent:35,amount:i?1283.10:414.70}))
-        });
-        const pdf=doc.output();
-        assert.equal(pdf.includes('(MRP)'),hidden.length===1);
-        for(const rate of ['319.00','329.00'])
-            assert.equal(pdf.split('('+rate+')').length-1,[1,2,0][hidden.length]);
-        assert.ok(pdf.includes('1,697.80') || pdf.includes('1697.80'));
+test('Obsolete MRP settings cannot copy selling rates or current master prices to invoices',async()=>{
+    const {mrpValues}=await import('../src/lib/pdfMrp.mjs');
+    const {pdfDefaults}=await import('../src/lib/invoicePreferences.mjs');
+    const items=[{rate:289,discount_percent:33,master_mrp:320},{rate:80,discount_amount:5}];
+    for(const flag of ['showRateAsMrp','discountedMrp','actualMrp','hideMrp']){
+        assert.deepEqual(pdfDefaults({hidden:[flag,'hsn']},false).hidden,['hsn']);
+        assert.deepEqual(mrpValues(items,[flag]),[]);
+        assert.deepEqual(mrpValues([...items,{raw_data:{mrp_rate:'219'}}],[flag]),[null,null,219]);
     }
+    assert.deepEqual(mrpValues([{rate:90,raw_data:{line_index:'0'}}]),[null]);
+    assert.deepEqual(mrpValues([{rate:90,mrp_modified:false}]),[null]);
 });
 
-test('MRP selection survives company preferences and omits missing prices',async()=>{
-    const {mrpValues,setMrpMode}=await import('../src/lib/pdfMrp.mjs');
-    const {pdfDefaults}=await import('../src/lib/invoicePreferences.mjs');
-    const items=[{rate:289,discount_percent:33,raw_data:{mrp_rate:310},master_mrp:320},
-        {rate:80,discount_amount:5},{rate:70,master_mrp:95},{rate:99}];
-    const flags=mode=>pdfDefaults({hidden:setMrpMode(['showRateAsMrp'],mode)},false).hidden;
-    assert.deepEqual(mrpValues(items,flags('discountedMrp')),[289,80,null,null]);
-    assert.deepEqual(mrpValues(items.slice(2),flags('discountedMrp')),[]);
-    assert.deepEqual(mrpValues(items,flags('actualMrp')),[310,null,95,null]);
-    assert.deepEqual(mrpValues(items.slice(3),flags('actualMrp')),[]);
-    assert.deepEqual(mrpValues(items,flags('')),[]);
-    for(const [mode,rows,header,price] of [['discountedMrp',items,true,'289.00'],['actualMrp',items,true,'310.00'],['discountedMrp',items.slice(2),false,'']]){
+test('Default PDF keeps the MRP column and separate prices for repeated stock across companies',async()=>{
+    const {orderedStockLines}=await import('../src/lib/itemMrp.mjs');
+    for (const company of ['First','Second']) {
+        const items=orderedStockLines([
+            {stock_item_name:'Th',quantity:100,rate:10,amount:1000,master_mrp:209,raw_data:{line_index:'2',mrp_rate:'219.00'}},
+            {stock_item_name:'Other',quantity:1,rate:7770,amount:7770,master_mrp:999,raw_data:{line_index:'0'}},
+            {stock_item_name:'Th',quantity:1,rate:100,amount:100,master_mrp:209,raw_data:{line_index:'1',mrp_rate:'209.00'}}
+        ]);
         const doc=new jsPDF();
-        await renderPersonalInvoice(doc,{invoice:{voucher_type:'Sales',invoice_number:'Test',invoice_date:'2026-12-26'},company:{name:'Test'},
-            items:rows,visibility:{hasRate:true},hidden:flags(mode),hsnSummary:[]});
+        await renderPersonalInvoice(doc,{invoice:{voucher_type:'Sales',invoice_number:'104',invoice_date:'2026-12-24',taxable_amount:8870,net_amount:8870},
+            company:{name:company},items,visibility:{hasQty:true,hasRate:true},hidden:[],hsnSummary:[]});
         const pdf=doc.output();
-        assert.equal(pdf.includes('(MRP)'),header);
-        if(price) assert.ok(pdf.includes('('+price+')'));
-        assert.equal(pdf.split('(99.00)').length-1,1);
+        assert.ok(pdf.includes('(MRP)') && pdf.includes('(209.00)'));
+        assert.ok(pdf.indexOf('(219.00)')>pdf.indexOf('(209.00)'));
+        assert.ok(!pdf.includes('(999.00)') && /8,?870\.00/.test(pdf));
     }
 });

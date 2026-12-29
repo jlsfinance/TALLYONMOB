@@ -65,11 +65,11 @@ export function InvoiceSeries({model,disabled}:{model:ReturnType<typeof useInvoi
                 </label>
                 <label className="min-w-0">Invoice number
                     <input className={field+' font-mono'} value={number} onChange={e=>edit(e.target.value)}
-                        disabled={!selected || model.reserved || (automatic && !!selected.next_number)} placeholder="Enter number" autoComplete="off" maxLength={16}/>
+                        disabled={!selected || (automatic && (model.reserved || !!selected.next_number))} placeholder="Enter number" autoComplete="off" maxLength={16}/>
                 </label>
             </div>
             <p className="mt-2 text-xs text-slate-400" role="status">
-                {model.reserved?'Saved invoice number. Changing the voucher type or series may change this number.':!kind?'Choose the Sales voucher type from Tally.':!selected?'Choose an invoice series.':!selected.next_number?'No matching sequence this financial year. Check the first number in Tally.':
+                {model.reserved && automatic?'Automatic numbering. The saved number is reserved for this invoice.':!kind?'Choose the Sales voucher type from Tally.':!selected?'Choose an invoice series.':!selected.next_number?'No matching sequence this financial year. Check the first number in Tally.':
                     (selected.party_last?'Previously used for this customer. ':'')+(automatic?'Automatic numbering. Tally assigns the final number.':'Suggested from synced and queued invoices. Tally confirms the final number.')}
             </p>
             <button type="button" className="mt-2 py-1 text-xs text-[#00E599]" onClick={reload}>Refresh synced voucher types &amp; numbers</button>

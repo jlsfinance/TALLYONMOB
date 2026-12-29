@@ -1,7 +1,13 @@
+import {ItemMrp, type MrpLine} from '@/components/vouchers/ItemMrp';
+import {itemMrp,lineMrp,orderedStockLines} from '@/lib/itemMrp.mjs';
+import {useCompanyRounding} from '@/lib/useCompanyRounding';
+import {useInvoiceFields, extraItemFields} from '@/components/vouchers/InvoiceFields';
 import DeletePendingInvoice from '@/components/vouchers/DeletePendingInvoice';
 import {useInvoiceSeries} from '@/components/InvoiceSeries';
 import {SalesInvoiceFields} from '@/components/SalesInvoiceFields';
 import {changedSeriesFields,invoiceNumberError} from '@/lib/invoiceSeries.mjs';
+import {voucherFamilies} from '@/lib/voucherFamilies.mjs';
+import {readAllPages} from '@/lib/readAllPages.mjs';
 import {entryGroups} from '@/lib/voucherMasters.mjs';
 import {ledgerApi} from '@/lib/insforge';
 import { SearchPicker } from '@/components/shared/PageSearch';
@@ -24,7 +30,7 @@ import {canCorrectSale,saleIssue} from '@/lib/saleChecks.mjs';
 import { seriesSaleName, hydratePendingVoucher, hydrateSyncedVoucher } from '@/lib/voucherEditHydration.mjs';
 import { isPendingWebSale } from '@/lib/pendingSale.mjs';
 import QueuedVoucherShare, { type QueuedVoucher } from '@/components/vouchers/QueuedVoucherShare';
-import { calculateVoucherEdit, roundMoney } from '@/lib/voucherEditTotals.mjs';
+import { calculateVoucherEdit, roundMoney, editPrice, editPriceInput } from '@/lib/voucherEditTotals.mjs';
 import { makeEditAudit, revisePendingVoucher } from '@/lib/voucherEditAudit.mjs';
 import {
     emptyExtendedFields,
@@ -44,7 +50,8 @@ const INPUT_CLS =
 const LABEL_CLS =
     'text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1.5 block';
 
-interface LineItem {
+interface LineItem extends MrpLine {
+    priceEdited?: boolean;
     stock_item_name: string;
     hsn_code: string;
     unit: string;
@@ -69,24 +76,6 @@ interface LineItem {
     cost_centre?: string;
 }
 
-function applyEditLineTotals(row: LineItem): LineItem {
-    const qty = Number(row.quantity) || 0;
-    const rate = Number(row.rate) || 0;
-    const gross = roundMoney(qty * rate);
-    const val = Math.max(0, Number(row.discount_value) || 0);
-    const discAmt = row.discount_type === 'AMOUNT'
-        ? roundMoney(val)
-        : roundMoney((gross * val) / 100);
-    const discPct = row.discount_type === 'AMOUNT'
-        ? (gross > 0 ? roundMoney((discAmt / gross) * 100) : 0)
-        : roundMoney(val);
-    return {
-        ...row,
-        discount: discPct,
-        amount: roundMoney(Math.max(0, gross - discAmt)),
-    };
-}
-
 export default function EditVoucherPage() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -109,12 +98,15 @@ export default function EditVoucherPage() {
     const [packing, setPacking] = useState(0);
     const [roundOff, setRoundOff] = useState(0);
     const [billDiscount, setBillDiscount] = useState(0);
-    const [autoRound, setAutoRound] = useState(false);
+    const [manualAuto, setAutoRound] = useState<boolean>();
     const [unallocatedCess, setUnallocatedCess] = useState(0);
 
     // Editable fields
     const [partyName, setPartyName] = useState('');
     const [voucherDate, setVoucherDate] = useState('');
+    const [voucherNumber, setVoucherNumber] = useState('');
+    const [typeMasters, setTypeMasters] = useState<any[]>([]);
+    const [ledgerGroups, setLedgerGroups] = useState<any[]>([]);
     const [voucherType, setVoucherType] = useState('Sales');
     const [narration, setNarration] = useState('');
     const [referenceNumber, setReferenceNumber] = useState('');
@@ -138,24 +130,28 @@ export default function EditVoucherPage() {
     const [accountingEntries, setAccountingEntries] = useState<any[]>([]);
 
     const [allLedgers, setAllLedgers] = useState<any[]>([]);
-    const [cashBankLedgers, setCashBankLedgers] = useState<any[]>([]);
-    const [ledgerSuggestions, setLedgerSuggestions] = useState<string[]>([]);
-    const [partyMasters, setPartyMasters] = useState<any[]>([]);
+
     const [stockSuggestions, setStockSuggestions] = useState<any[]>([]);
+    useEffect(()=>{
+        if (!isPending || !stockSuggestions.length || loading) return;
+        const masters=new Map(stockSuggestions.map(s=>[s.name?.trim().toLowerCase(),s]));
+        setItems(lines=>lines.map(line=>{
+            const stock=masters.get(line.stock_item_name.trim().toLowerCase());
+            return stock ? {...line,...lineMrp(line,stock)} : line;
+        }));
+    },[stockSuggestions,isPending,loading]);
     const [showPartySuggestions, setShowPartySuggestions] = useState(false);
     const [activeStockIdx, setActiveStockIdx] = useState<number | null>(null);
 
-    const isItemVoucher = ['Sales', 'Purchase', 'Credit Note', 'Debit Note'].includes(voucherType);
-    const isPurchaseAccount = ['Purchase', 'Debit Note'].includes(voucherType);
-    const needsLedgerEntries = ['Journal', 'Contra'].includes(voucherType);
-
-    const salesLedgers = useMemo(() => allLedgers.filter(l =>
-        String(l.parent || '').trim().toLowerCase() === 'sales accounts'
-    ), [allLedgers]);
-    const purchaseLedgers = useMemo(() => allLedgers.filter(l =>
-        String(l.parent || '').trim().toLowerCase() === 'purchase accounts'
-    ), [allLedgers]);
-    const availableAccountLedgers = isPurchaseAccount ? purchaseLedgers : salesLedgers;
+    const family = useMemo(() => voucherFamilies(typeMasters).family(voucherType), [typeMasters,voucherType]);
+    const isItemVoucher = ['Sales', 'Purchase', 'Credit Note', 'Debit Note'].includes(family);
+    const isPurchaseAccount = ['Purchase', 'Debit Note'].includes(family);
+    const needsLedgerEntries = ['Journal', 'Contra'].includes(family);
+    const numbering = typeMasters.find(t => t.name?.trim().toLowerCase() === voucherType.trim().toLowerCase())?.numbering_method || '';
+    const groups = useMemo(() => entryGroups(allLedgers,ledgerGroups), [allLedgers,ledgerGroups]);
+    const {parties: partyMasters, cash: cashBankLedgers} = groups;
+    const ledgerSuggestions = useMemo(() => partyMasters.map(row => row.name),[partyMasters]);
+    const availableAccountLedgers = isPurchaseAccount ? groups.purchase : groups.sales;
 
     const applyPartySelection = (nextName: string) => {
         setPartyName(nextName);
@@ -205,17 +201,9 @@ export default function EditVoucherPage() {
         }
         setAllLedgers(ledgerRows);
 
-        const parties = ledgerRows.filter(l =>
-            /debtor|creditor/i.test(String(l.parent || '')) || /debtor|creditor/i.test(String(l.ledger_type || ''))
-        );
-        setLedgerSuggestions(parties.map(l => l.name));
-        setPartyMasters(parties);
-
-        const cashBank = ledgerRows.filter(l =>
-            ['cash-in-hand', 'bank accounts', 'bank od accounts', 'bank occ a/c'].includes(String(l.parent || '').trim().toLowerCase())
-        );
-        setCashBankLedgers(cashBank);
-
+        const hierarchy = await ledgerApi.listGroupHierarchy(companyId).catch(() => ({data:[]}));
+        const groupRows = hierarchy.data || [];
+        setLedgerGroups(groupRows);
         const { data: stocks } = await supabase
             .from('stock_items')
             .select('*')
@@ -229,6 +217,11 @@ export default function EditVoucherPage() {
         setLoading(true);
         try {
             const decodedId = decodeURIComponent(id!);
+            const {data: types} = await readAllPages(() => supabase.from('voucher_types')
+                .select('name,parent,numbering_method').eq('company_id',selectedCompany.id).order('id'));
+            setTypeMasters(types || []);
+            const families = voucherFamilies(types || []);
+            setExpandedItems({});
 
             const { data: vData, error: vError } = await supabase
                 .from('vouchers')
@@ -238,6 +231,9 @@ export default function EditVoucherPage() {
                 .single();
 
             if (vData && !vError) {
+                const originalType = vData.voucher_type || 'Sales';
+                const originalFamily = families.family(originalType);
+                setVoucherNumber(vData.voucher_number || '');
                 setVoucher(vData);
                 setIsPending(false);
                 setPartyName(vData.party_name || '');
@@ -264,7 +260,7 @@ export default function EditVoucherPage() {
                 ]);
                 if (mastersError) throw mastersError;
 
-                const hydrated = hydrateSyncedVoucher(vData, ledgerEntries || [], stockEntries || [], masters || [], effectiveGstRate);
+                const hydrated = hydrateSyncedVoucher({...vData, voucher_family:originalFamily}, ledgerEntries || [], orderedStockLines(stockEntries || []), masters || [], effectiveGstRate);
                 const ext: typeof hydrated.extended & Partial<Record<"party_state" | "place_of_supply" | "party_gstin" | "party_address", string>> = { ...(hydrated.extended || emptyExtendedFields()) };
 
                 if (vData.party_name && (!ext.place_of_supply || !ext.party_gstin || !ext.party_address)) {
@@ -293,12 +289,12 @@ export default function EditVoucherPage() {
                 setPacking(hydrated.packing);
                 setRoundOff(hydrated.roundOff);
                 setBillDiscount(hydrated.billDiscount);
-                setAutoRound(hydrated.autoRound);
+                setAutoRound(hydrated.autoRound || (hydrated.roundOff !== 0 ? false : undefined));
                 setUnallocatedCess(hydrated.unallocatedCess);
                 setExtended(ext);
                 setBaselineExtended(ext);
                 setAccountLedger(
-                    (['Purchase', 'Debit Note'].includes(vData.voucher_type) ? hydrated.purchaseLedger : hydrated.salesLedger) || ''
+                    (['Purchase', 'Debit Note'].includes(originalFamily) ? hydrated.purchaseLedger : hydrated.salesLedger) || ''
                 );
                 setPreservedLedgers({
                     freightLedger: hydrated.freightLedger,
@@ -314,6 +310,9 @@ export default function EditVoucherPage() {
                 });
                 setOriginalSnapshot({
                     ...vData,
+                    voucher_family: originalFamily,
+                    sales_ledger: hydrated.salesLedger,
+                    purchase_ledger: hydrated.purchaseLedger,
                     ...ext,
                     reference_number: hydrated.referenceNumber || '',
                     reference_date: hydrated.referenceDate || '',
@@ -330,7 +329,7 @@ export default function EditVoucherPage() {
                     inventory_entries: hydrated.items,
                     ledger_entries: hydrated.accountingEntries,
                 });
-                setItems(hydrated.items as LineItem[]);
+                setItems(hydrated.items.map(editPriceInput) as LineItem[]);
             } else {
                 const { data: pData, error: pError } = await supabase
                     .from('pending_transactions')
@@ -343,6 +342,7 @@ export default function EditVoucherPage() {
                     const hydrated = hydratePendingVoucher(pData);
                     const ext = { ...(hydrated.extended || emptyExtendedFields()) };
                     setVoucher(pData);
+                    setVoucherNumber(pData.voucher_data?.voucher_number || pData.voucher_data?.invoiceNumber || pData.voucher_data?.voucherNumber || '');
                     setIsPending(true);
                     setPartyName(hydrated.partyName);
                     setVoucherDate(hydrated.voucherDate || format(new Date(), 'yyyy-MM-dd'));
@@ -358,12 +358,12 @@ export default function EditVoucherPage() {
                     setPacking(hydrated.packing);
                     setRoundOff(hydrated.roundOff);
                     setBillDiscount(hydrated.billDiscount);
-                    setAutoRound(hydrated.autoRound);
+                    setAutoRound(pData.voucher_data?.auto_round ?? (hydrated.roundOff !== 0 ? false : undefined));
                     setUnallocatedCess(hydrated.unallocatedCess);
                     setExtended(ext);
                     setBaselineExtended(ext);
                     setAccountLedger(
-                        (['Purchase', 'Debit Note'].includes(hydrated.voucherType) ? hydrated.purchaseLedger : hydrated.salesLedger) || ''
+                        (['Purchase', 'Debit Note'].includes(families.family(hydrated.voucherType)) ? hydrated.purchaseLedger : hydrated.salesLedger) || ''
                     );
                     setPreservedLedgers({
                         freightLedger: hydrated.freightLedger,
@@ -377,7 +377,7 @@ export default function EditVoucherPage() {
                         igstLedger: hydrated.igstLedger,
                         cessLedger: hydrated.cessLedger,
                     });
-                    setItems(hydrated.items as LineItem[]);
+                    setItems(hydrated.items.map(editPriceInput) as LineItem[]);
                 } else {
                     toast.error('Voucher not found');
                     navigate(-1);
@@ -394,12 +394,14 @@ export default function EditVoucherPage() {
     const updateItem = (idx: number, field: keyof LineItem, value: any) => {
         const newItems = [...items];
         let next: LineItem = { ...newItems[idx], [field]: value };
+        if (field === 'stock_item_name') Object.assign(next,itemMrp(null));
+        if (field === 'mrp_rate') next.mrp_modified=true;
         if (field === 'discount') {
             next.discount_type = 'PERCENTAGE';
             next.discount_value = Number(value) || 0;
         }
-        if (field === 'quantity' || field === 'rate' || field === 'discount_type' || field === 'discount_value' || field === 'discount') {
-            next = applyEditLineTotals(next);
+        if (['mrp_rate','discount_type','discount_value','discount','stock_item_name'].includes(field)) {
+            next.priceEdited = true;
         }
         newItems[idx] = next;
         setItems(newItems);
@@ -436,8 +438,9 @@ export default function EditVoucherPage() {
     const selectStockItem = (idx: number, stock: any) => {
         const newItems = [...items];
         const nextRate = Number(stock.last_sale_rate || stock.rate) || newItems[idx].rate;
-        newItems[idx] = applyEditLineTotals({
+        newItems[idx] = {
             ...newItems[idx],
+            ...itemMrp(stock),
             stock_item_name: stock.name,
             hsn_code: stock.hsn_code || '',
             unit: stock.unit || stock.base_unit || '',
@@ -445,7 +448,8 @@ export default function EditVoucherPage() {
             cess_rate: stock.cess_rate ?? stock.raw_data?.cess_rate ?? null,
             cess_amount: 0,
             rate: nextRate,
-        });
+            priceEdited: true,
+        };
         setItems(newItems);
         setActiveStockIdx(null);
     };
@@ -457,10 +461,15 @@ export default function EditVoucherPage() {
             .slice(0, 10);
     };
 
+    const rounding = useCompanyRounding(supabase,selectedCompany?.id,
+        voucher ? (isPending ? seriesSaleName(voucher) || voucherType : voucherType) : '',family);
+    const roundMode = (isPending && voucher?.voucher_data?.round_mode) || rounding.rule?.mode || 'nearest';
+    const autoRound = manualAuto ?? !!rounding.rule;
+    const pricedItems = useMemo(() => items.map(editPrice), [items]);
     const calculation = useMemo(() => {
-        try { return { totals: calculateVoucherEdit(items, { taxMode, roundOff, billDiscount, freight, packing, unallocatedCess, autoRound }), error: '' }; }
+        try { return { totals: calculateVoucherEdit(pricedItems, { taxMode, roundOff, billDiscount, freight, packing, unallocatedCess, autoRound, roundMode }), error: '' }; }
         catch (error: any) { return { totals: null, error: error.message }; }
-    }, [items, taxMode, roundOff, billDiscount, freight, packing, unallocatedCess, autoRound]);
+    }, [pricedItems, taxMode, roundOff, billDiscount, freight, packing, unallocatedCess, autoRound, roundMode]);
     const totalAmount = calculation.totals?.grand_total || 0;
 
     const filteredParties = useMemo(() => {
@@ -472,18 +481,14 @@ export default function EditVoucherPage() {
 
     const seriesName = isPending ? seriesSaleName(voucher) : '';
     const series = useInvoiceSeries(seriesName ? selectedCompany?.id : '',voucherDate,partyName,
-        seriesName ? {...voucher.voucher_data,voucher_type_name:seriesName} : undefined);
-    const [salesGroups,setSalesGroups] = useState<any[]>([]);
-    useEffect(()=>{
-        if (!seriesName || !selectedCompany?.id) return;
-        let stale=false;
-        setSalesGroups([]);
-        ledgerApi.listGroupHierarchy(selectedCompany.id).then(({data}:any)=>{
-            if (!stale) setSalesGroups(data || []);
-        }).catch(()=>{ if(!stale) setSalesGroups([]); });
-        return ()=>{stale=true;};
-    },[seriesName,selectedCompany?.id]);
-    const seriesLedgers = useMemo(()=>entryGroups(allLedgers,salesGroups).sales,[allLedgers,salesGroups]);
+        seriesName ? {...voucher.voucher_data,voucher_type_name:seriesName,voucher_number:voucherNumber} : undefined);
+    const seriesLedgers = groups.sales;
+    const pendingCreate = isPending && voucher?.status === 'pending' && !voucher?.voucher_data?.is_modification
+        && !voucher?.voucher_data?.original_voucher_id && voucher?.transaction_type !== 'VOUCHER_EDIT';
+    const canEditNumber = !seriesName && !voucher?.voucher_data?.tally_auto_number &&
+        (pendingCreate ? !/^auto/i.test(numbering) : /^manual$/i.test(numbering));
+    const fields = useInvoiceFields(user?.id,selectedCompany?.id,'edit',!!seriesName,false,!pendingCreate && canEditNumber);
+    const hide = (key:string) => isItemVoucher && fields.hidden(key);
     const savedIssue = seriesName ? saleIssue(voucher.voucher_data) : '';
     const correction = canCorrectSale(voucher);
     useEffect(() => {
@@ -491,16 +496,18 @@ export default function EditVoucherPage() {
             document.getElementById('line-items')?.scrollIntoView({block:'start'});
         }
     }, [loading, seriesName]);
-    const canChangeVoucherType = isPending && !seriesName && !voucher?.voucher_data?.is_modification
-        && !voucher?.voucher_data?.original_voucher_id;
+    const canChangeVoucherType = pendingCreate && !seriesName;
     const accountingDebit = roundMoney(accountingEntries.filter(e => e.is_debit).reduce((sum, e) => sum + Number(e.amount || 0), 0));
     const accountingCredit = roundMoney(accountingEntries.filter(e => !e.is_debit).reduce((sum, e) => sum + Number(e.amount || 0), 0));
 
     const handleSave = async () => {
+        if (rounding.loading) return;
         if (!canEditVoucher) {
             toast.error('You do not have permission to edit vouchers');
             return;
         }
+        if (isItemVoucher && canEditNumber && !isPending && !voucherNumber.trim())
+            return toast.error('Enter a voucher number.');
         if (seriesName && series.changed) {
             if (series.loading || series.error) return toast.error('Refresh the Sales voucher types before saving.');
             const problem = invoiceNumberError(series.selected,series.number.trim());
@@ -515,7 +522,7 @@ export default function EditVoucherPage() {
             toast.error('At least one item is required');
             return;
         }
-        if (isItemVoucher && calculation.error) { toast.error(calculation.error); return; }
+        if (isItemVoucher && calculation.error) { fields.revealAmounts(); toast.error(calculation.error); return; }
         if (needsLedgerEntries && (accountingEntries.length < 2 || accountingEntries.some(e => !e.ledger_name?.trim() || Number(e.amount) <= 0) || Math.abs(accountingDebit - accountingCredit) > 0.009)) {
             toast.error('Enter balanced debit and credit ledger entries.'); return;
         }
@@ -534,7 +541,7 @@ export default function EditVoucherPage() {
             || stateNameFromGstin(selectedCompany?.gstin || selectedCompany?.gst_number)
             || undefined;
 
-        const extPayload = serializeExtendedFieldsForPayload(extended, baselineExtended, voucherType);
+        const extPayload = serializeExtendedFieldsForPayload(extended, baselineExtended, family);
 
         const resolvedSalesLedger = isPurchaseAccount ? undefined : (accountLedger || preservedLedgers.salesLedger || undefined);
         const resolvedPurchaseLedger = isPurchaseAccount ? (accountLedger || preservedLedgers.purchaseLedger || undefined) : undefined;
@@ -543,12 +550,22 @@ export default function EditVoucherPage() {
             ? {
                 ...calculation.totals,
                 lines: undefined,
+                ...(isPending ? {
+                    total: calculation.totals?.grand_total,
+                    amount: calculation.totals?.grand_total,
+                    roundUpAmount: calculation.totals?.round_off,
+                    discountAmount: calculation.totals?.discount_amount,
+                    discountValue: calculation.totals?.discount_amount,
+                    discount_value: calculation.totals?.discount_amount,
+                    discount_type: 'AMOUNT', discountType:'AMOUNT',
+                } : {}),
                 auto_round: autoRound,
+                round_mode: autoRound ? roundMode : undefined,
                 company_state: companyState,
                 freight_ledger: preservedLedgers.freightLedger || undefined,
                 packing_ledger: preservedLedgers.packingLedger || undefined,
                 discount_ledger: preservedLedgers.discountLedger || undefined,
-                round_off_ledger: preservedLedgers.roundOffLedger || undefined,
+                round_off_ledger: preservedLedgers.roundOffLedger || (autoRound ? rounding.rule?.ledger : undefined),
                 sales_ledger: resolvedSalesLedger,
                 purchase_ledger: resolvedPurchaseLedger,
                 cgst_ledger: preservedLedgers.cgstLedger || undefined,
@@ -580,6 +597,7 @@ export default function EditVoucherPage() {
                     discount_amount: i.discount_amount,
                     discount: i.discount,
                 };
+                delete row.invalidMrpDiscount;
                 if (!(i.actual_quantity != null && Number(i.actual_quantity) !== Number(i.quantity))) delete row.actual_quantity;
                 if (!(i.billed_quantity != null && Number(i.billed_quantity) !== Number(i.quantity))) delete row.billed_quantity;
                 return row;
@@ -592,6 +610,12 @@ export default function EditVoucherPage() {
                 if (voucher.status !== 'pending' && !correction) throw new Error('Only an unsynced pending request can be changed. Open the synced voucher to edit it.');
                 const voucherData = revisePendingVoucher(voucher.voucher_data || {}, {
                     voucher_type_name: seriesName || voucherType,
+                    voucher_family: family,
+                    ...(!seriesName && isItemVoucher ? {voucher_type:voucherType} : {}),
+                    ...(isItemVoucher && canEditNumber ? {
+                        voucher_number: voucherNumber.trim(), invoiceNumber: voucherNumber.trim(),
+                        manual_voucher_number: !!voucherNumber.trim() && !/^MOBILE-\d+$/.test(voucherNumber.trim()),
+                    } : {}),
                     party_name: needsLedgerEntries ? '' : partyName,
                     voucher_date: voucherDate,
                     reference_number: referenceNumber.trim(),
@@ -637,13 +661,14 @@ export default function EditVoucherPage() {
             } else {
                 const modificationData = {
                     voucher_type_name: voucherType,
+                    voucher_family: family,
                     party_name: needsLedgerEntries ? '' : partyName,
                     voucher_date: voucherDate,
                     narration,
                     ...amountFields,
                     ...extPayload,
                     original_voucher_id: voucher.id,
-                    voucher_number: voucher.voucher_number,
+                    voucher_number: isItemVoucher && canEditNumber ? voucherNumber.trim() : voucher.voucher_number,
                     tally_guid: voucher.guid,
                     tally_master_id: voucher.master_id,
                     original_alter_id: voucher.alter_id,
@@ -781,7 +806,7 @@ export default function EditVoucherPage() {
                     <button
                         type="button"
                         onClick={handleSave}
-                        disabled={saving || !canEditVoucher}
+                        disabled={saving || rounding.loading || !canEditVoucher}
                         className="px-4 sm:px-5 py-2.5 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 hover:opacity-90 transition-all disabled:opacity-40 cursor-pointer shrink-0"
                     >
                         {saving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
@@ -792,6 +817,8 @@ export default function EditVoucherPage() {
             </header>
 
             <div className="max-w-4xl mx-auto p-4 md:p-8 space-y-6">
+                {isItemVoucher && fields.controls}
+                {rounding.failed && <p role="status">Could not check previous invoices. Verify round off before saving.</p>}
                 {isPending && <DeletePendingInvoice row={voucher} disabled={saving}
                     onDeleted={() => navigate('/vouchers', {replace:true})} />}
                 {!isPending && (
@@ -813,7 +840,7 @@ export default function EditVoucherPage() {
                 </a>}
                 {seriesName ? <section className="min-w-0 space-y-3">
                     <p className={LABEL_CLS}>Voucher type · Sales</p>
-                    <SalesInvoiceFields series={series} disabled={saving || !canEditVoucher || (voucher.status!=='pending' && !correction)}
+                    <SalesInvoiceFields series={series} disabled={saving || rounding.loading || !canEditVoucher || (voucher.status!=='pending' && !correction)}
                         ledger={{value:accountLedger,choose:setAccountLedger,
                             ledgers:accountLedger && !seriesLedgers.some(row=>row.name===accountLedger)
                                 ? [{name:accountLedger},...seriesLedgers] : seriesLedgers}}
@@ -822,13 +849,14 @@ export default function EditVoucherPage() {
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
                     <label className={LABEL_CLS}>Voucher Type</label>
                     <div className="flex gap-2 flex-wrap">
-                        {['Sales', 'Purchase', 'Receipt', 'Payment', 'Contra', 'Journal', 'Credit Note', 'Debit Note'].map(type => (
+                        {!canChangeVoucherType ? <p className="font-semibold">{voucherType} <span className="text-xs font-normal text-[var(--text-muted)]">· Original Tally type</span></p> :
+                        Array.from(new Set([voucherType, 'Sales', 'Purchase', 'Receipt', 'Payment', 'Contra', 'Journal', 'Credit Note', 'Debit Note'])).map(type => (
                             <button
                                 key={type}
                                 type="button"
                                 disabled={!canChangeVoucherType}
                                 aria-pressed={voucherType === type}
-                                onClick={() => setVoucherType(type)}
+                                onClick={() => { if (type !== voucherType) { setAccountLedger(''); setVoucherType(type); } }}
                                 className={`px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-all ${voucherType === type
                                     ? 'bg-[var(--primary)] text-white shadow-sm'
                                     : 'bg-[var(--surface-variant)] text-[var(--on-surface)] border border-[var(--border)] opacity-70'
@@ -894,7 +922,7 @@ export default function EditVoucherPage() {
                                 onChange={e => setVoucherDate(e.target.value)} className={INPUT_CLS} />
                         </div>
 
-                        <div>
+                        <div hidden={hide('effective_date')}>
                             <label className={LABEL_CLS}>Effective Date</label>
                             <input
                                 type="date"
@@ -905,7 +933,7 @@ export default function EditVoucherPage() {
                             />
                         </div>
 
-                        <div>
+                        <div hidden={hide('reference_number')}>
                             <label className={LABEL_CLS}>Reference Number</label>
                             <input
                                 type="text"
@@ -917,7 +945,7 @@ export default function EditVoucherPage() {
                             />
                         </div>
 
-                        <div>
+                        <div hidden={hide('reference_date')}>
                             <label className={LABEL_CLS}>Reference Date</label>
                             <input
                                 type="date"
@@ -928,7 +956,18 @@ export default function EditVoucherPage() {
                             />
                         </div>
 
-                        {isItemVoucher && !seriesName && availableAccountLedgers.length > 0 && (
+                        {isItemVoucher && !seriesName && <>
+                            <label hidden={hide('voucher_number')} className={LABEL_CLS}>Voucher No.
+                                <input aria-label="Voucher No." value={voucherNumber} readOnly={!canEditNumber}
+                                    onChange={e => setVoucherNumber(e.target.value)} className={INPUT_CLS}/>
+                                {!canEditNumber && <span className="normal-case tracking-normal">Number controlled by Tally</span>}
+                            </label>
+                            <label hidden={hide('voucher_number_series')} className={LABEL_CLS}>Number Series
+                                <input aria-label="Voucher Number Series" value={extended.voucher_number_series || ''}
+                                    onChange={e => setExtended(prev => ({...prev,voucher_number_series:e.target.value}))} className={INPUT_CLS}/>
+                            </label>
+                        </>}
+                        {isItemVoucher && !seriesName && (
                             <div className="md:col-span-2">
                                 <label className={LABEL_CLS}>{isPurchaseAccount ? 'Purchase Account Ledger' : 'Sales Account Ledger'}</label>
                                 <select
@@ -938,6 +977,8 @@ export default function EditVoucherPage() {
                                     className={INPUT_CLS}
                                 >
                                     <option value="">Keep existing account</option>
+                                    {accountLedger && !availableAccountLedgers.some(l => l.name === accountLedger) &&
+                                        <option value={accountLedger}>{accountLedger}</option>}
                                     {availableAccountLedgers.map(l => (
                                         <option key={l.id} value={l.name}>{l.name}</option>
                                     ))}
@@ -946,7 +987,7 @@ export default function EditVoucherPage() {
                         )}
 
                         <div className="md:col-span-2 grid grid-cols-1 min-[370px]:grid-cols-2 gap-2">
-                            <label className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                            <label hidden={hide('is_optional')} className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input
                                     type="checkbox"
                                     checked={Boolean(extended.is_optional)}
@@ -954,7 +995,7 @@ export default function EditVoucherPage() {
                                 />
                                 Optional Voucher
                             </label>
-                            <label className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                            <label hidden={hide('is_post_dated')} className="inline-flex min-h-10 items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input
                                     type="checkbox"
                                     checked={Boolean(extended.is_post_dated)}
@@ -964,7 +1005,7 @@ export default function EditVoucherPage() {
                             </label>
                         </div>
 
-                        <div className="md:col-span-2">
+                        <div hidden={hide('narration')} className="md:col-span-2">
                             <label className={LABEL_CLS}>Narration</label>
                             <textarea
                                 aria-label="Narration"
@@ -1002,7 +1043,8 @@ export default function EditVoucherPage() {
 
                         <div className="space-y-3">
                             {items.map((item, idx) => {
-                                const isMoreOpen = Boolean(expandedItems[idx]);
+                                const price = pricedItems[idx];
+                                const isMoreOpen = expandedItems[idx] ?? true;
                                 return (
                                     <motion.div
                                         key={idx}
@@ -1057,7 +1099,8 @@ export default function EditVoucherPage() {
                                         </div>
 
                                         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-                                            <div>
+                                            {!hide('mrp_rate') && <ItemMrp line={item} change={rate=>updateItem(idx,'mrp_rate',rate)}/>}
+                                            <div hidden={hide('hsn_code')}>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">HSN</label>
                                                 <input
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
@@ -1066,7 +1109,7 @@ export default function EditVoucherPage() {
                                                     onChange={e => updateItem(idx, 'hsn_code', e.target.value)}
                                                 />
                                             </div>
-                                            <div>
+                                            <div hidden={hide('unit')}>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Unit</label>
                                                 <input
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
@@ -1093,12 +1136,14 @@ export default function EditVoucherPage() {
                                                     min="0"
                                                     step="0.01"
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)] text-right font-mono"
-                                                    value={item.rate}
+                                                    aria-label={`Rate for item ${idx + 1}`}
+                                                    readOnly={!!price.mrp_discount_value}
+                                                    value={price.mrp_discount_value ? price.rate.toFixed(2) : item.rate}
                                                     onChange={e => updateItem(idx, 'rate', parseFloat(e.target.value) || 0)}
                                                 />
                                             </div>
-                                            <div className="col-span-2 sm:col-span-1">
-                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Discount</label>
+                                            <div hidden={hide('item_discount')} className="col-span-2 sm:col-span-1">
+                                                <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">{price.mrp_discount_value ? 'MRP discount' : 'Discount'}</label>
                                                 <div className="mt-1 flex items-center gap-1">
                                                     <select
                                                         aria-label={`Discount type for item ${idx + 1}`}
@@ -1120,14 +1165,14 @@ export default function EditVoucherPage() {
                                                     />
                                                 </div>
                                             </div>
-                                            <div>
+                                            <div hidden={hide('gst_rate')}>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">GST %</label>
                                                 <input type="number" min="0" max="100" step="0.01" value={item.gst_rate}
                                                     aria-label={`GST rate for item ${idx + 1}`}
                                                     onChange={e => updateItem(idx, 'gst_rate', e.target.value === '' ? '' : Number(e.target.value))}
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]" />
                                             </div>
-                                            <div>
+                                            <div hidden={hide('cess_rate')}>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">
                                                     {item.cess_rate == null && Number(item.cess_amount) > 0 ? 'Cess (₹)' : 'Cess %'}
                                                 </label>
@@ -1141,50 +1186,50 @@ export default function EditVoucherPage() {
                                             <div>
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">Taxable</label>
                                                 <div className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs font-bold text-[var(--on-surface)] text-right font-mono">
-                                                    {formatCurrency(item.amount)}
+                                                    {calculation.totals ? formatCurrency(calculation.totals.lines[idx].amount) : '—'}
                                                 </div>
                                             </div>
                                         </div>
 
-                                        <button
+                                        <button hidden={extraItemFields.every(hide)}
                                             type="button"
-                                            onClick={() => setExpandedItems(prev => ({ ...prev, [idx]: !prev[idx] }))}
+                                            onClick={() => setExpandedItems(prev => ({ ...prev, [idx]: !isMoreOpen }))}
                                             className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--primary)] hover:underline cursor-pointer"
                                         >
                                             {isMoreOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                                            More item columns (Description, Godown, Batch, Mfg/Exp, Tracking, Order, Cost Centre)
+                                            {isMoreOpen ? 'Hide item details' : 'More item columns'}
                                         </button>
 
-                                        {isMoreOpen && (
+                                        {isMoreOpen && !extraItemFields.every(hide) && (
                                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-[var(--border)]/50">
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase sm:col-span-2 lg:col-span-3">Item Description
+                                                <label hidden={hide('item_description')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase sm:col-span-2 lg:col-span-3">Item Description
                                                     <textarea rows={2} value={item.item_description || ''} onChange={e => updateItem(idx, 'item_description', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)] resize-y" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Godown
+                                                <label hidden={hide('godown_name')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Godown
                                                     <input type="text" value={item.godown_name || ''} onChange={e => updateItem(idx, 'godown_name', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Batch / Lot
+                                                <label hidden={hide('batch_name')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Batch / Lot
                                                     <input type="text" value={item.batch_name || ''} onChange={e => updateItem(idx, 'batch_name', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Cost Centre
+                                                <label hidden={hide('cost_centre')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Cost Centre
                                                     <input type="text" value={item.cost_centre || ''} onChange={e => updateItem(idx, 'cost_centre', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Mfg Date
+                                                <label hidden={hide('mfg_date')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Mfg Date
                                                     <input type="date" value={item.mfg_date || ''} onChange={e => updateItem(idx, 'mfg_date', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Expiry Date
+                                                <label hidden={hide('expiry_date')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Expiry Date
                                                     <input type="date" value={item.expiry_date || ''} onChange={e => updateItem(idx, 'expiry_date', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Tracking No.
+                                                <label hidden={hide('tracking_number')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Tracking No.
                                                     <input type="text" value={item.tracking_number || ''} onChange={e => updateItem(idx, 'tracking_number', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Order No.
+                                                <label hidden={hide('order_number')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Order No.
                                                     <input type="text" value={item.order_number || ''} onChange={e => updateItem(idx, 'order_number', e.target.value)} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Actual Qty
+                                                <label hidden={hide('actual_quantity')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Actual Qty
                                                     <input type="number" min="0" step="0.01" value={item.actual_quantity ?? ''} placeholder={String(item.quantity)} onChange={e => updateItem(idx, 'actual_quantity', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
-                                                <label className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Billed Qty
+                                                <label hidden={hide('billed_quantity')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase">Billed Qty
                                                     <input type="number" min="0" step="0.01" value={item.billed_quantity ?? ''} placeholder={String(item.quantity)} onChange={e => updateItem(idx, 'billed_quantity', e.target.value === '' ? null : Number(e.target.value))} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-xs text-[var(--on-surface)]" />
                                                 </label>
                                             </div>
@@ -1314,8 +1359,9 @@ export default function EditVoucherPage() {
                 )}
 
                 {/* Extended Tally Sections */}
-                <TallyExtendedSections
-                    voucherType={voucherType}
+                <TallyExtendedSections hide={hide}
+                    voucherType={family}
+                    invoiceEdit={isItemVoucher}
                     values={extended}
                     onChange={patch => setExtended(prev => ({ ...prev, ...patch }))}
                     partyDefaults={{
@@ -1333,29 +1379,29 @@ export default function EditVoucherPage() {
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5">
                     {isItemVoucher && (
                         <div className="space-y-3 mb-4 text-sm">
-                            <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">GST treatment
+                            <label hidden={hide('tax_mode')} className="block text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">GST treatment
                                 <select value={taxMode} onChange={e => setTaxMode(e.target.value)} className={`${INPUT_CLS} mt-1`}>
                                     <option value="intra">Within state — CGST + SGST</option>
                                     <option value="inter">Interstate — IGST</option>
                                 </select>
                             </label>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                <label className={LABEL_CLS}>Freight (₹)
+                                <label hidden={hide('freight')} className={LABEL_CLS}>Freight (₹)
                                     <input type="number" step="0.01" aria-label="Freight (₹)" value={freight} onChange={e => setFreight(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
-                                <label className={LABEL_CLS}>Packing (₹)
+                                <label hidden={hide('packing')} className={LABEL_CLS}>Packing (₹)
                                     <input type="number" step="0.01" aria-label="Packing (₹)" value={packing} onChange={e => setPacking(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
-                                <label className={LABEL_CLS}>Bill discount (₹)
-                                    <input type="number" min="0" step="0.01" value={billDiscount} onChange={e => setBillDiscount(Number(e.target.value) || 0)} className={INPUT_CLS} />
+                                <label hidden={hide('bill_discount')} className={LABEL_CLS}>Bill discount (₹)
+                                    <input type="number" min="0" step="0.01" value={billDiscount} onChange={e => setBillDiscount(Math.abs(Number(e.target.value) || 0))} className={INPUT_CLS} />
                                 </label>
-                                <label className={LABEL_CLS}>Round off (₹)
+                                <label hidden={hide('round_off')} className={LABEL_CLS}>Round off (₹)
                                     <input type="number" step="0.01" disabled={autoRound} value={autoRound ? calculation.totals?.round_off || 0 : roundOff} onChange={e => setRoundOff(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
                             </div>
-                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
+                            <label hidden={hide('auto_round')} className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input type="checkbox" checked={autoRound} onChange={e => setAutoRound(e.target.checked)} />
-                                Automatically round total to nearest rupee
+                                Auto round ({roundMode} rupee)
                             </label>
                             {calculation.error ? (
                                 <p role="alert" className="text-xs text-rose-500">{calculation.error}</p>
@@ -1372,7 +1418,7 @@ export default function EditVoucherPage() {
                                     {packing !== 0 && <><dt className="text-[var(--text-muted)]">Packing</dt><dd className="text-right font-mono">{packing < 0 ? '-' : ''}{formatCurrency(packing)}</dd></>}
                                     {(calculation.totals?.cess_amount || 0) > 0 && <><dt className="text-[var(--text-muted)]">Cess</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals?.cess_amount || 0)}</dd></>}
                                     {billDiscount > 0 && <><dt className="text-[var(--text-muted)]">Bill discount</dt><dd className="text-right font-mono">-{formatCurrency(billDiscount)}</dd></>}
-                                    {(calculation.totals?.round_off || 0) !== 0 && <><dt className="text-[var(--text-muted)]">Round off</dt><dd className="text-right font-mono">{(calculation.totals?.round_off || 0) < 0 ? '-' : '+'}{formatCurrency(calculation.totals?.round_off || 0)}</dd></>}
+                                    {(calculation.totals?.round_off || 0) !== 0 && <><dt className="text-[var(--text-muted)]">Round off</dt><dd className="text-right font-mono">{(calculation.totals?.round_off || 0) < 0 ? '-' : '+'}{formatCurrency(Math.abs(calculation.totals?.round_off || 0))}</dd></>}
                                 </dl>
                             )}
                         </div>
@@ -1407,7 +1453,7 @@ export default function EditVoucherPage() {
                     <button
                         type="button"
                         onClick={handleSave}
-                        disabled={saving || !canEditVoucher}
+                        disabled={saving || rounding.loading || !canEditVoucher}
                         className="flex-[2] h-12 bg-gradient-to-r from-[var(--primary)] to-[var(--secondary)] text-white rounded-2xl shadow-lg font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
                     >
                         {saving ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}

@@ -26,7 +26,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     const state = (key,name,gstin) => label(key,'State Name',name && name+(gstin ? ', Code : '+gstin.slice(0,2) : ''));
     const buyer = v.party_mailing_name || v.party_ledger_name;
     const seller = field('company',c.name);
-    const prices = mrpValues(items,hidden);
+    const prices = mrpValues(items);
     const showMrp = prices.length > 0;
     const columns = showMrp ? [12,19,61,80,92,111,129,147,156,172,198] : [12,19,79,98,110,129,147,156,172,198];
     function discount(item) {

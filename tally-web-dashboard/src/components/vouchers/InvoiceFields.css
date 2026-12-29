@@ -1,0 +1,40 @@
+:is(.mobile-entry-form,.voucher-editor) :is(div,section,button,label,fieldset)[hidden] { display:none !important; }
+.invoice-field-bar {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.invoice-field-bar button, .invoice-field-picker button {
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;
+    font-size:13px;font-weight:600;padding:0 12px;border-radius:12px;cursor:pointer;
+}
+.invoice-field-bar button:first-child {background:var(--surface-variant,#eee);color:var(--on-surface,#1c2430);border:1px solid var(--border)}
+.invoice-field-bar span {font-size:11px;opacity:.75}
+.invoice-field-picker {
+    --if-blue:#1263d6;--if-ink:#182130;--if-dim:#58647a;--if-paper:#fff;--if-well:#f0f3f8;--if-line:#e4e8ef;
+    position:fixed;inset:0;margin:auto;width:min(440px,94vw);padding:0;border:none;
+    border-radius:24px;max-height:92dvh;overflow:hidden;color:var(--if-ink);background:var(--if-paper);
+    box-shadow:0 18px 80px #05142940;font:14px/1.4 Inter,system-ui,sans-serif;
+}
+.dark .invoice-field-picker {--if-blue:#76b6ff;--if-paper:#16202e;--if-ink:#eff6ff;--if-dim:#b8c4d3;--if-well:#243044;--if-line:#344257}
+.invoice-field-picker::backdrop {background:#07122480}
+.invoice-field-picker .if-body {display:flex;flex-direction:column;height:min(740px,90dvh);padding:14px 18px 0}
+.invoice-field-picker :is(header,footer,h3,label,.if-search,.if-presets) {display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+.invoice-field-picker header {font-size:21px;letter-spacing:-.03em}
+.invoice-field-picker header button {background:var(--if-well);border-radius:50%;width:40px}
+.invoice-field-picker p,.invoice-field-picker small {color:var(--if-dim);font-size:13px;line-height:1.45}
+.invoice-field-picker p {margin:6px 0 12px}
+.invoice-field-picker .if-search {background:var(--if-well);padding:0 12px;border-radius:12px}
+.invoice-field-picker .if-search:focus-within {outline:2px solid var(--if-blue)}
+.invoice-field-picker .if-search input {flex:1;min-width:0;background:transparent;border:none;padding:10px 0;font-size:16px;color:inherit;outline:none}
+.invoice-field-picker .if-presets {margin:12px 0}
+.invoice-field-picker .if-presets button {flex:1;color:var(--if-blue);background:var(--if-well)}
+.invoice-field-picker .if-list {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.invoice-field-picker h3 {position:sticky;top:0;z-index:1;background:var(--if-paper);font-size:14px;font-weight:700;color:var(--if-dim);border-bottom:1px solid var(--if-line)}
+.invoice-field-picker h3 button {color:var(--if-blue);padding:0 2px}
+.invoice-field-picker label {font-size:14px;cursor:pointer;min-height:45px;border-bottom:1px solid var(--if-line)}
+.invoice-field-picker input[role=switch] {appearance:none;cursor:pointer;width:42px;flex:none;height:25px;background:#939eae;border-radius:24px;padding:3px;border:0}
+.invoice-field-picker input[role=switch]::before {content:'';display:block;background:white;border-radius:50%;height:19px;width:19px;box-shadow:0 1px 3px #0002}
+.invoice-field-picker input[role=switch]:checked {background:#1373e5}
+.invoice-field-picker input[role=switch]:checked::before {transform:translateX(17px)}
+.invoice-field-picker footer {border-top:1px solid var(--if-line);padding:12px 0 max(12px,env(safe-area-inset-bottom))}
+.invoice-field-picker footer button {background:#1263d6;color:#fff;padding:0 20px}
+@media(prefers-reduced-motion:no-preference) {
+    .invoice-field-picker input[role=switch]::before {transition:transform .14s}
+}
