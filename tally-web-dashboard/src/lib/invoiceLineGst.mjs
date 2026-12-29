@@ -42,6 +42,10 @@ export function invoiceGstSummary(items, invoice) {
         row.taxable += Math.abs(Number(item.taxable_value ?? item.amount) || 0);
         groups.set(key, row);
     }
+    if (groups.size === 1 && invoice?.item_subtotal != null) {
+        const [group] = groups.values();
+        if (money(group.taxable) === money(invoice.item_subtotal)) group.taxable = invoice.taxable_amount;
+    }
     const inter = positive(invoice?.igst_amount) > 0;
     const lineTax = invoiceTaxCalculator(inter);
     const rows = [...groups.values()].map(row => {

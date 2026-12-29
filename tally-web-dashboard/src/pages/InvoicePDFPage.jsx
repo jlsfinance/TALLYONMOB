@@ -31,7 +31,7 @@ import toast from 'react-hot-toast';
 import { removeMirroredStockEntries } from '../lib/invoiceStockEntries';
 import { gstDisabled, invoiceLineGst, invoiceGstSummary } from '../lib/invoiceLineGst.mjs';
 import { masterNameKey, resolveHsn } from '../lib/invoiceMasterFields.mjs';
-import { invoiceAdjustments } from '../lib/invoiceAdjustments.mjs';
+import { invoiceAdjustments, invoiceTaxBase } from '../lib/invoiceAdjustments.mjs';
 import {
     ArrowLeft, Edit, Trash2, MoreVertical, Pencil, MessageCircle, Share2, Download, Printer, Share, Settings2, X, Check
 } from 'lucide-react';
@@ -605,14 +605,15 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             // Total row no longer matches the sum of the line amounts.)
             const ledgerCessAmount = (ledgerEntries || []).reduce((sum, entry) => {
                 const name = String(entry.ledger_name || '').toUpperCase();
-                return name.includes('CESS') ? sum + absNumber(entry.amount) : sum;
+                return /\bCESS\b/.test(name) ? sum + absNumber(entry.amount) : sum;
             }, 0);
             const itemCessAmount = enrichedItems.reduce((sum, it) => sum + absNumber(it.cess_amount), 0);
             const cessAmount = round2(ledgerCessAmount > 0 ? ledgerCessAmount : (Number(voucherData.cess_amount) || itemCessAmount));
             const totalGSTAmount = cgstAmount + sgstAmount + igstAmount + cessAmount;
             const netAmount = Math.abs(Number(voucherData.grand_total) || Number(voucherData.total_amount) || 0);
             const lineItemTotal = enrichedItems.reduce((s, it) => s + absNumber(it.amount), 0);
-            const adjustments = invoiceAdjustments(ledgerEntries, voucherData.voucher_type, partyName);
+            const adjustments = invoiceAdjustments(ledgerEntries, voucherData.voucher_type, partyName, lineItemTotal,
+                netAmount - totalGSTAmount - lineItemTotal);
             const adjustmentTotal = adjustments.rows.reduce((sum, row) => sum + row.amount, 0);
             let taxableAmount;
             if (adjustments.rows.length && lineItemTotal > 0) taxableAmount = round2(lineItemTotal);
@@ -631,6 +632,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 invoice_number: voucherData.invoice_number || voucherData.voucher_number,
                 invoice_date: voucherData.voucher_date,
                 party_ledger_name: voucherData.party_name || voucherData.party_ledger_name,
+                party_mailing_name: extLoaded.partyMailingName || voucherData.party_mailing_name,
                 party_ledger_id: partyDetails.id || voucherData.party_ledger_id,
                 party_ledger: partyDetails,
                 party_gstin: extLoaded.partyGstin || partyGstin,
@@ -642,7 +644,9 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 party_phone: partyDetails.phone?.trim() || partyDetails.mobile || voucherData.party_phone || voucherData.party_mobile || '',
                 place_of_supply: extLoaded.placeOfSupply || placeOfSupply,
                 net_amount: netAmount,
-                taxable_amount: taxableAmount,
+                item_subtotal: taxableAmount,
+                taxable_amount: invoiceTaxBase(enrichedItems, taxableAmount, adjustmentTotal,
+                    totalGSTAmount - cessAmount, voucherData.taxable_amount || voucherData.taxable_value),
                 cgst_amount: cgstAmount,
                 sgst_amount: sgstAmount,
                 igst_amount: igstAmount,
@@ -794,6 +798,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             party_phone: invoice.party_phone || invoice.phone,
             party_address: invoice.party_address,
             taxable_amount: invoice.taxable_amount,
+            item_subtotal: invoice.item_subtotal, adjustments: invoice.adjustments,
             cgst_amount: invoice.cgst_amount,
             sgst_amount: invoice.sgst_amount,
             igst_amount: invoice.igst_amount,
@@ -1304,7 +1309,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                                         {columnVisibility.hasRate && <div className="w-10 md:w-20 p-0.5 md:p-1.5 border-r border-black"></div>}
                                         {columnVisibility.hasUnit && <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black"></div>}
                                         {columnVisibility.hasDiscount && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black"></div>}
-                                        <div className="w-12 md:w-24 p-0.5 md:p-1.5 text-right font-bold">{formatNumber(invoice.taxable_amount)}</div>
+                                        <div className="w-12 md:w-24 p-0.5 md:p-1.5 text-right font-bold">{formatNumber(invoice.item_subtotal ?? invoice.taxable_amount)}</div>
                                     </div>
                                   </div>
                                 </div>
@@ -1343,8 +1348,8 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                                                 <span className="font-semibold px-1 md:px-2">{formatNumber(invoice.cess_amount)}</span>
                                             </div>
                                         )}
-                                        {(invoice.adjustments || []).map(({ label, amount }) => (
-                                            <div key={label} className="flex justify-between p-0.5 md:p-1.5 border-b border-dotted border-gray-400">
+                                        {(invoice.adjustments || []).map(({ label, amount }, index) => (
+                                            <div key={index} className="flex justify-between p-0.5 md:p-1.5 border-b border-dotted border-gray-400">
                                                 <span className="italic px-1 md:px-2">{label}</span>
                                                 <span className="font-semibold px-1 md:px-2">{formatNumber(amount)}</span>
                                             </div>
@@ -1573,7 +1578,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
 
                                     {/* Signatory (40%) */}
                                     <div className="col-span-2 p-2 flex flex-col justify-between h-full text-center">
-                                        <p className="text-right text-xs font-bold">for {companyInfo?.name}</p>
+                                        <p className="text-right text-xs font-bold">for {isPurchaseVch ? (invoice.party_mailing_name || invoice.party_ledger_name) : companyInfo?.name}</p>
                                         <div className="h-16"></div>
                                         <div className="text-right">
                                             <p className="border-t border-black inline-block px-8 pt-1 text-xs font-bold">Authorized Signatory</p>

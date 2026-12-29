@@ -57,6 +57,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     const posted = heads.map(k=>Number(v[k.toLowerCase()+'_amount']||0));
     const bases = new Map();
     for(const item of items) bases.set(item.gst_rate,(bases.get(item.gst_rate)||0)+item.amount);
+    if (bases.size === 1 && v.item_subtotal != null) bases.set(items[0].gst_rate,v.taxable_amount);
     const groups = [...bases].map(([gst,base])=>{
         const percent = gst/(inter?1:2);
         return {base,percent,amounts:heads.map(()=>Math.round(base*percent)/100)};
@@ -139,7 +140,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     }
     nextRow();
     line(y-4,172);
-    cell(172,y,26,field('taxable',money(v.taxable_amount)),false,'right');
+    cell(172,y,26,field('taxable',money(v.item_subtotal ?? v.taxable_amount)),false,'right');
     y+=6;
     for(const [name,n] of charges) {
         nextRow();
@@ -216,7 +217,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
             cell(137,282,61,'Issuing Signatory',false,'right',8);
         } else {
             cell(105,264,46,'Pre Authenticated by',true);
-            cell(151,264,47,'for '+(purchase?buyer:seller),true,'right');
+            cell(151,264,47,'for '+(seller),true,'right');
             ['Authorised Signatory','Issuing Signatory'].forEach((title,i)=>{
                 const x=105+46*i;
                 cell(x,274,46,title);

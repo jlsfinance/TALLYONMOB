@@ -41,7 +41,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
     // LEFT: Header info — sale = apna company, purchase = supplier (party) upar
     const vTypePdf = invoice?.voucher_type?.toLowerCase() || '';
     const isPurchase = vTypePdf.includes('purchase');
-    const hfName = isPurchase ? (invoice?.party_ledger_name || invoice.party_name || 'Supplier') : (show('company') ? companyInfo.name || 'Company Name' : '');
+    const hfName = isPurchase ? (invoice?.party_mailing_name || invoice?.party_ledger_name || invoice.party_name || 'Supplier') : (show('company') ? companyInfo.name || 'Company Name' : '');
     const hfSrc = isPurchase ? {
         gstin: invoice?.party_gstin,
         state: invoice?.party_state || invoice?.place_of_supply,
@@ -366,7 +366,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
         ...(columnVisibility.hasRate ? { rate: '' } : {}),
         ...(columnVisibility.hasUnit ? { unit: '' } : {}),
         ...(_hasDisc ? { disc: '' } : {}),
-        amount: show('taxable') ? formatNumber(invoice.taxable_amount) : '',
+        amount: show('taxable') ? formatNumber(invoice.item_subtotal ?? invoice.taxable_amount) : '',
     };
 
     const visibleColumns = tableColumns.filter(c => c.dataKey === 'desc'
@@ -618,7 +618,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
     doc.setFont('helvetica', 'normal');
 
     // Right: Signature
-    if (show('sign') && show('company')) doc.text(`for ${companyInfo?.name}`, pageWidth - margin - 2, footerY + 4, { align: 'right' });
+    if (show('sign') && show('company')) doc.text(`for ${hfName}`, pageWidth - margin - 2, footerY + 4, { align: 'right' });
     doc.setFontSize(8);
     if (show('sign')) doc.text('Authorized Signatory', pageWidth - margin - 2, footerY + 28, { align: 'right' });
 

@@ -1,11 +1,5 @@
 const money = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 
-const adjustmentLabels = {
-    freight: 'Freight',
-    packing: 'Packing',
-    discount: 'Bill Discount',
-};
-
 export function extractVoucherAdjustments(ledgerEntries, voucherType, partyName) {
     const type = String(voucherType || '').toLowerCase();
     const addsOnDebit = type.includes('purchase') || type.includes('credit note');
@@ -49,18 +43,44 @@ export function extractVoucherAdjustments(ledgerEntries, voucherType, partyName)
     };
 }
 
-export function invoiceAdjustments(ledgerEntries, voucherType, partyName) {
-    const extracted = extractVoucherAdjustments(ledgerEntries, voucherType, partyName);
-    const amounts = {
-        freight: extracted.freight,
-        packing: extracted.packing,
-        discount: extracted.discount,
-    };
+// Print each posted ledger separately. Editing still uses the grouped fields above.
+export function invoiceAdjustments(entries, type, party, subtotal = 0, expected) {
+    const {roundOff} = extractVoucherAdjustments(entries, type, party);
+    if (expected != null) expected -= roundOff ?? 0;
+    const addsOnDebit = /purchase|credit note/i.test(type);
+    const rows = [];
+    for (const entry of entries || []) {
+        const label = String(entry.ledger_name || '').trim();
+        const value = Number(entry.amount);
+        if (!label || !value || !Number.isFinite(value) || entry.is_party_ledger === true ||
+            label.toLowerCase() === String(party || '').trim().toLowerCase()) continue;
+        if (/\bround(?:[\s-]*off|ing)?\b|([csi]|ut)gst|\b(?:central|state|integrated) gst|\bcess\b/i.test(label)) continue;
+        const debit = entry.is_debit;
+        const amount = debit == null ? value :
+            ((debit === true || debit === 'true') === addsOnDebit ? 1 : -1) * Math.abs(value);
+        rows.push({label, amount:money(amount)});
+    }
+    // Some connectors include the stock posting, others send only charges.
+    const sum = rows.reduce((n,r)=>n+r.amount,0);
+    if (expected == null || money(sum) !== money(expected)) {
+        const main = rows.filter(r=>/^(?:sales?|purchases?)\b/i.test(r.label));
+        if (main.length && (!subtotal || money(main.reduce((n,r)=>n+r.amount,0)) === money(subtotal))) {
+            return {rows:rows.filter(r=>!main.includes(r)),roundOff};
+        }
+        if (subtotal && money(sum-subtotal) === money(expected)) {
+            const index = rows.findIndex(r=>r.amount === money(subtotal));
+            if (index >= 0) rows.splice(index,1);
+        }
+    }
+    return {rows,roundOff};
+}
 
-    return {
-        rows: Object.entries(amounts)
-            .map(([key, amount]) => ({ label: adjustmentLabels[key], amount: money(amount) }))
-            .filter(({ amount }) => amount !== 0),
-        roundOff: extracted.roundOff,
-    };
+// Include adjustments only when supported by the posted GST or an explicit base.
+export function invoiceTaxBase(items, subtotal, charges, gst, postedBase) {
+    const adjusted = money(subtotal + charges);
+    const rates = new Set(items.map(item=>Number(item.gst_rate)));
+    const [rate] = rates;
+    if (charges && rates.size === 1 && rate > 0 && gst > 0 &&
+        Math.abs(money(adjusted * rate / 100) - gst) < 0.011) return adjusted;
+    return Number(postedBase) > 0 ? money(Number(postedBase)) : subtotal;
 }

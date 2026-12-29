@@ -284,7 +284,7 @@ export function buildThemeDocumentData({
     }
 
     const totals = [
-        ['Taxable Value', invoice?.taxable_amount],
+        invoice?.adjustments?.length && invoice.item_subtotal != null ? ['Item Subtotal', invoice.item_subtotal] : ['Taxable Value', invoice?.taxable_amount],
         ['CGST', invoice?.cgst_amount],
         ['SGST', invoice?.sgst_amount],
         ['IGST', invoice?.igst_amount],

@@ -531,7 +531,7 @@ function MyBillBookDocument({ invoice, company, docData, info, hsnSummary, irnQr
                         </div>
 
                         <div className="mbb-sign">
-                            <div>For <strong>{firmName}</strong></div>
+                            <div>For <strong>{parties.seller?.name || firmName}</strong></div>
                             <div style={{ marginTop: 26, color: '#64748b', fontSize: '0.88em' }}>Authorised Signatory</div>
                         </div>
                     </div>
@@ -650,7 +650,7 @@ function VyaparDocument({ invoice, company, docData, info, hsnSummary, irnQr, up
                     </div>
 
                     <div className="vy-sign-box">
-                        <div>For <strong>{firmName}</strong></div>
+                        <div>For <strong>{parties.seller?.name || firmName}</strong></div>
                         <div style={{ marginTop: 26, color: '#64748b' }}>Authorised Signatory</div>
                     </div>
                 </div>
@@ -790,7 +790,7 @@ function BusyDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQ
                 </div>
 
                 <div className="busy-footer-cell">
-                    <div>For <strong>{firmName}</strong></div>
+                    <div>For <strong>{parties.seller?.name || firmName}</strong></div>
                     <div style={{ marginTop: 28 }}>Authorised Signatory</div>
                 </div>
             </div>
@@ -906,7 +906,7 @@ function MargDocument({ invoice, company, docData, info, hsnSummary, irnQr, upiQ
                     </div>
                 </div>
                 <div style={{ textAlign: 'right', flex: 'none' }}>
-                    <div>For <strong>{firmName}</strong></div>
+                    <div>For <strong>{parties.seller?.name || firmName}</strong></div>
                     <div style={{ marginTop: 22, color: '#475569', fontSize: '0.88em' }}>Authorised Signatory</div>
                 </div>
             </div>
@@ -1068,7 +1068,7 @@ export async function renderStyledInvoicePDF(
         for (const [key,prop] of Object.entries({bank:'name',account:'accountNo',ifsc:'ifsc',branch:'branch'})) {
             if (!show(key)) info.bank[prop] = '';
         }
-        const totals = {'Taxable Value':'taxable',CGST:'cgst',SGST:'sgst',IGST:'igst',Cess:'cessTotal','Round Off':'round'};
+        const totals = {'Item Subtotal':'taxable','Taxable Value':'taxable',CGST:'cgst',SGST:'sgst',IGST:'igst',Cess:'cessTotal','Round Off':'round'};
         docData.totals = docData.totals.filter(([label]) => show(totals[label] || 'adjustments'));
         const hasBatch = docData.columns.some(c => c.key === 'batch');
         docData.rows.forEach((row,i) => {
@@ -1514,7 +1514,7 @@ export async function renderStyledInvoicePDF(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(51, 65, 85);
-    if (show('company') && show('sign')) doc.text(`For ${company?.name || ''}`, pageW - M, sigY, { align: 'right' });
+    if (show('company') && show('sign')) doc.text(`For ${firmName}`, pageW - M, sigY, { align: 'right' });
     if (show('sign')) doc.text('Authorised Signatory', pageW - M, sigY + (stamp ? 22 : 10), { align: 'right' });
 
     if(stamp) addMark(doc,business,pageW-M-69,sigY+1,68,hidden);
