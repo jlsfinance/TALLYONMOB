@@ -62,7 +62,7 @@ export function invoiceAdjustments(entries, type, party, subtotal = 0, expected)
     }
     // Some connectors include the stock posting, others send only charges.
     const sum = rows.reduce((n,r)=>n+r.amount,0);
-    if (expected == null || money(sum) !== money(expected)) {
+    if ((!/credit note|debit note/i.test(type) || subtotal) && (expected == null || money(sum) !== money(expected))) {
         const main = rows.filter(r=>/^(?:sales?|purchases?)\b/i.test(r.label));
         if (main.length && (!subtotal || money(main.reduce((n,r)=>n+r.amount,0)) === money(subtotal))) {
             return {rows:rows.filter(r=>!main.includes(r)),roundOff};

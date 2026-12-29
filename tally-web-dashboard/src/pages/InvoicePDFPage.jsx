@@ -19,7 +19,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { queryClient } from '../lib/queryClient';
 import { invoiceScope, readInvoiceLines, invoiceStockLookup, invoiceItemName } from '../lib/invoiceLoading.mjs';
 import { supabase } from '../lib/insforge';
-import { invoiceItems } from '../lib/saleChecks.mjs';
+import { documentStock, noteLines, noteTitle } from '../lib/noteLines.mjs';
 import { buildVoucherPdf, pdfColumns } from '../lib/buildVoucherPdf.mjs';
 import { useQuery } from '@tanstack/react-query';
 
@@ -31,7 +31,7 @@ import toast from 'react-hot-toast';
 import { removeMirroredStockEntries } from '../lib/invoiceStockEntries';
 import { gstDisabled, invoiceLineGst, invoiceGstSummary } from '../lib/invoiceLineGst.mjs';
 import { masterNameKey, resolveHsn } from '../lib/invoiceMasterFields.mjs';
-import { invoiceAdjustments, invoiceTaxBase } from '../lib/invoiceAdjustments.mjs';
+import { invoiceTaxBase } from '../lib/invoiceAdjustments.mjs';
 import {
     ArrowLeft, Edit, Trash2, MoreVertical, Pencil, MessageCircle, Share2, Download, Printer, Share, Settings2, X, Check
 } from 'lucide-react';
@@ -134,7 +134,7 @@ const buildInvoiceSeed = (voucherData) => {
 
     return {
         ...voucherData,
-        invoice_number: voucherData.invoice_number || voucherData.voucher_number || '---',
+        invoice_number: (noteTitle(voucherData.voucher_type) && voucherData.voucher_number) || voucherData.invoice_number || voucherData.voucher_number || '---',
         invoice_date: voucherData.invoice_date || voucherData.voucher_date || voucherData.date,
         party_ledger_name: voucherData.party_ledger_name || voucherData.party_name || voucherData.customerName || 'Unknown party',
         net_amount: netAmount,
@@ -400,10 +400,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     try { parsedRawData = JSON.parse(parsedRawData) ?? {}; } catch { parsedRawData = {}; }
                 }
 
-                if (inventoryItems.length === 0) {
-                    inventoryItems = invoiceItems(parsedRawData);
-                    if (!inventoryItems.length) inventoryItems = invoiceItems(voucherData);
-                }
+                inventoryItems = documentStock(stockEntries, parsedRawData, voucherData);
 
                 // Final Fallback: Check related Sales/Purchase tables for items
                 if (inventoryItems.length === 0) {
@@ -457,9 +454,11 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     const gstRate = taxOff ? 0 : invoiceLineGst(item, hasInterStateLedgers);
 
                     // --- QUANTITY, RATE, AMOUNT ---
-                    const quantity = Number(item.quantity ?? item.billed_qty ?? item.Quantity ?? 0);
+                    const isNote = Boolean(noteTitle(voucherData.voucher_type));
+                    const quantity = Number((isNote ? item.billed_quantity : null) ?? item.quantity ?? item.billed_qty ?? item.Quantity ?? 0);
                     const rate = Number(item.rate ?? item.unit_price ?? item.Rate ?? 0);
-                    const amount = Number(item.amount ?? item.Amount ?? (quantity * rate));
+                    const lineAmount = Number(item.amount ?? item.Amount ?? (quantity * rate));
+                    const amount = isNote ? Math.abs(lineAmount) : lineAmount;
 
                     // --- DISCOUNT DETECTION ---
                     // discount_percent comes from voucher_stock_entries (synced from Tally's DISCOUNT field)
@@ -499,7 +498,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                         cess_rate: itemMeta.cessRate || 0,
                         cess_amount: itemMeta.cessAmount || 0,
                         hsn_code: resolveHsn(item.hsn_code, item.hsn, item.HsnCode, master.hsn_code),
-                        unit: item.unit || item.Unit || master.unit || 'pcs',
+                        unit: (isNote && item.billed_unit) || item.unit || item.Unit || master.unit || (isNote ? '' : 'pcs'),
                         gst_rate: gstRate,
                         quantity: quantity,
                         rate: rate,
@@ -514,10 +513,11 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 return {ledgerEntries, enrichedItems, hasIntraStateLedgers, hasInterStateLedgers};
             };
 
-            const [{ledgerEntries, enrichedItems, hasIntraStateLedgers, hasInterStateLedgers}, {resolvedCompanyInfo, partyDetails, ambiguousParty}] =
+            const [{ledgerEntries, enrichedItems: stockItems, hasIntraStateLedgers, hasInterStateLedgers}, {resolvedCompanyInfo, partyDetails, ambiguousParty}] =
                 await Promise.all([lines(), metadata()]);
             if (!isActive()) return;
             setCompanyInfo(resolvedCompanyInfo);
+            let enrichedItems = stockItems;
             const voucherTax = {
                 cgst: absNumber(voucherData.cgst_amount),
                 sgst: absNumber(voucherData.sgst_amount),
@@ -611,12 +611,13 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             const cessAmount = round2(ledgerCessAmount > 0 ? ledgerCessAmount : (Number(voucherData.cess_amount) || itemCessAmount));
             const totalGSTAmount = cgstAmount + sgstAmount + igstAmount + cessAmount;
             const netAmount = Math.abs(Number(voucherData.grand_total) || Number(voucherData.total_amount) || 0);
-            const lineItemTotal = enrichedItems.reduce((s, it) => s + absNumber(it.amount), 0);
-            const adjustments = invoiceAdjustments(ledgerEntries, voucherData.voucher_type, partyName, lineItemTotal,
-                netAmount - totalGSTAmount - lineItemTotal);
+            const {items: displayItems, adj: adjustments} = noteLines(stockItems, ledgerEntries,
+                voucherData.voucher_type, partyName, netAmount, totalGSTAmount, voucherData.round_off, gstDisabled(voucherData));
+            enrichedItems = displayItems;
+            const lineItemTotal = enrichedItems.reduce((s, it) => s + (it.ledgerOnly ? it.amount : absNumber(it.amount)), 0);
             const adjustmentTotal = adjustments.rows.reduce((sum, row) => sum + row.amount, 0);
             let taxableAmount;
-            if (adjustments.rows.length && lineItemTotal > 0) taxableAmount = round2(lineItemTotal);
+            if ((noteTitle(voucherData.voucher_type) || adjustments.rows.length) && lineItemTotal > 0) taxableAmount = round2(lineItemTotal);
             else if (Number(voucherData.taxable_amount) > 0) taxableAmount = absNumber(voucherData.taxable_amount);
             else if (Number(voucherData.taxable_value) > 0) taxableAmount = absNumber(voucherData.taxable_value);
             else taxableAmount = round2(lineItemTotal);
@@ -629,7 +630,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             const extLoaded = extractVoucherExtendedDetails(voucherData, partyDetails);
             const sale = {
                 ...voucherData,
-                invoice_number: voucherData.invoice_number || voucherData.voucher_number,
+                invoice_number: (noteTitle(voucherData.voucher_type) && voucherData.voucher_number) || voucherData.invoice_number || voucherData.voucher_number,
                 invoice_date: voucherData.voucher_date,
                 party_ledger_name: voucherData.party_name || voucherData.party_ledger_name,
                 party_mailing_name: extLoaded.partyMailingName || voucherData.party_mailing_name,
@@ -878,7 +879,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     <button type="button" className="invoice-preview-back" aria-label="Back" onClick={() => navigate(backTarget)}><ArrowLeft size={18} /></button>
                     <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-nowrap">
-                        <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none whitespace-nowrap">{kind.isAccountingVoucher ? vchDocTitle : 'Invoice'} #{invoice?.invoice_number}</h1>
+                        <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none whitespace-nowrap">{(kind.isAccountingVoucher || kind.isCreditNote || kind.isDebitNote) ? vchDocTitle : 'Invoice'} #{invoice?.invoice_number}</h1>
                         <div className="hidden md:flex items-center gap-1.5 shrink-0">
                             <TallyPushBadge narration={invoice?.narration} />
                             <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
@@ -1005,7 +1006,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                                     {/* Mobile: All-in-one compact row */}
                                     <div className="md:hidden">
                                         <div className="flex items-center justify-between p-1 border-b border-black bg-gray-50">
-                                            <span className="text-[8px] font-bold uppercase">{kind.isAccountingVoucher ? vchDocTitle : isPurchaseVch ? 'Purchase Voucher' : 'Tax Invoice'}</span>
+                                            <span className="text-[8px] font-bold uppercase">{(kind.isAccountingVoucher || kind.isCreditNote || kind.isDebitNote) ? vchDocTitle : isPurchaseVch ? 'Purchase Voucher' : 'Tax Invoice'}</span>
                                             <span className="text-[7px] font-bold">#{invoice.invoice_number}</span>
                                             <span className="text-[7px]">{formatDate(invoice.invoice_date)}</span>
                                         </div>
@@ -1092,7 +1093,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                                                 {/* Invoice No & Date - always shown */}
                                                 <div className="grid grid-cols-2">
                                                     <div className="p-2 border-r border-black border-b border-black">
-                                                        <p className="font-semibold">Invoice No.</p>
+                                                        <p className="font-semibold">{noteTitle(invoice.voucher_type) || 'Invoice'} No.</p>
                                                         <p className="font-bold text-sm">{invoice.invoice_number}</p>
                                                     </div>
                                                     <div className="p-2 border-b border-black">
@@ -1249,7 +1250,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                                     {/* Table Header */}
                                     <div className="flex text-[7px] md:text-[10px] font-bold border-b border-black text-center bg-gray-50">
                                         <div className="w-5 md:w-10 p-0.5 md:p-1.5 border-r border-black">#</div>
-                                        <div className="flex-1 min-w-[60px] p-0.5 md:p-1.5 border-r border-black text-left">Description</div>
+                                        <div className="flex-1 min-w-[60px] p-0.5 md:p-1.5 border-r border-black text-left">{noteTitle(invoice.voucher_type) ? 'Particulars' : 'Description'}</div>
                                         {columnVisibility.hasHSN && <div className="w-8 md:w-16 p-0.5 md:p-1.5 border-r border-black">HSN</div>}
                                         {columnVisibility.hasGST && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black">GST</div>}
                                         {columnVisibility.hasCess && <div className="w-7 md:w-12 p-0.5 md:p-1.5 border-r border-black">Cess</div>}

@@ -1,3 +1,4 @@
+import {noteTitle} from './noteLines.mjs';
 import {addMark} from './invoiceMarks.mjs';
 import {drawPaymentQr,invoiceUpiUri} from './invoiceUpi.mjs';
 import { autoTable } from 'jspdf-autotable';
@@ -113,7 +114,12 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
 
     const subY1 = y + 10;
     const headerBottom = y + headerH;
-    const hasHeaderRow2 = Boolean(extPdf.order.paymentTerms || extPdf.referenceNumber);
+    const note = noteTitle(invoice.voucher_type);
+    const original = note && extPdf.originalInvoice?.number && show('reference') ? extPdf.originalInvoice : null;
+    const reference = original?.number || extPdf.referenceNumber;
+    const referenceDate = original ? original.date : extPdf.referenceDate;
+    const refLabel = original ? 'Original Invoice No. & Date' : 'Reference No.';
+    const hasHeaderRow2 = Boolean(extPdf.order.paymentTerms || reference);
     const subY2 = y + 20;
 
     doc.line(midX, subY1, pageWidth - margin, subY1);
@@ -126,7 +132,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
     // Row 1: Invoice No | Date
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
-    doc.text("Invoice No.", rightX, subY1 + 3.8);
+    doc.text((note || 'Invoice') + ' No.', rightX, subY1 + 3.8);
     doc.text("Dated", subMidX + 2, subY1 + 3.8);
 
     doc.setFontSize(9);
@@ -138,16 +144,16 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
     if (hasHeaderRow2) {
         doc.setFontSize(7.5);
         doc.setFont('helvetica', 'normal');
-        if (extPdf.order.paymentTerms && extPdf.referenceNumber) {
+        if (extPdf.order.paymentTerms && reference) {
             doc.line(subMidX, subY2, subMidX, headerBottom);
             doc.text("Payment Terms", rightX, subY2 + 3.5);
-            doc.text("Reference No.", subMidX + 2, subY2 + 3.5);
+            doc.text(refLabel, subMidX + 2, subY2 + 3.5);
             doc.setFont('helvetica', 'bold');
             doc.text(String(extPdf.order.paymentTerms).slice(0, 24), rightX, subY2 + 7.5);
-            doc.text(`${extPdf.referenceNumber}${extPdf.referenceDate ? ` (${formatShortDate(extPdf.referenceDate)})` : ''}`.slice(0, 24), subMidX + 2, subY2 + 7.5);
+            doc.text(`${reference}${referenceDate ? ` (${formatShortDate(referenceDate)})` : ''}`.slice(0, 24), subMidX + 2, subY2 + 7.5);
         } else {
-            const lbl = extPdf.order.paymentTerms ? "Mode/Terms of Payment" : "Reference No.";
-            const val = extPdf.order.paymentTerms || `${extPdf.referenceNumber}${extPdf.referenceDate ? ` (${formatShortDate(extPdf.referenceDate)})` : ''}`;
+            const lbl = extPdf.order.paymentTerms ? "Mode/Terms of Payment" : refLabel;
+            const val = extPdf.order.paymentTerms || `${reference}${referenceDate ? ` (${formatShortDate(referenceDate)})` : ''}`;
             doc.text(lbl, rightX, subY2 + 3.5);
             doc.setFont('helvetica', 'bold');
             doc.text(String(val).slice(0, 44), rightX, subY2 + 7.5);
@@ -321,7 +327,7 @@ export async function renderPersonalInvoice(doc, {invoice:source, company, items
 
     const tableColumns = [
         { header: 'SI No.', dataKey: 'sno' },
-        { header: 'Description of Goods', dataKey: 'desc' },
+        { header: note ? 'Particulars' : 'Description of Goods', dataKey: 'desc' },
     ];
 
     if (columnVisibility.hasHSN) tableColumns.push({ header: 'HSN/SAC', dataKey: 'hsn' });

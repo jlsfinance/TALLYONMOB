@@ -2,7 +2,7 @@ import { masterNameKey } from './invoiceMasterFields.mjs';
 import { classifyVoucherDocument } from './invoiceThemes.mjs';
 
 export function invoiceScope(userId, companyId, id) {
-    return ['invoice-preview-v3', userId, companyId, id];
+    return ['invoice-preview-v4', userId, companyId, id];
 }
 
 import {orderedStockLines} from './itemMrp.mjs';
