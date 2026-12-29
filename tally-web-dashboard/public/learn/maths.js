@@ -21,3 +21,17 @@ export function upi(id,name,paise){
     if(!/^[a-z0-9._-]{2,100}@[a-z0-9]{2,50}$/i.test(id)||!name.trim()||!Number.isSafeInteger(paise)||paise<=0)throw Error('Check the UPI ID, payee and amount.')
     return 'upi://pay?pa='+encodeURIComponent(id)+'&pn='+encodeURIComponent(name.trim())+'&am='+(paise/100).toFixed(2)+'&cu=INR'
 }
+
+// Currency inputs are integer paise. Round the discount once for the whole line.
+export function discountedLine(unit, quantity, percent, rate, inclusive) {
+    const gross = unit * quantity
+    if (!Number.isSafeInteger(gross) || gross < 0 || !Number.isInteger(quantity) || quantity < 1 ||
+        ![percent, rate].every(n => Number.isFinite(n) && n >= 0 && n <= 100)) throw Error('Check quantity and percentages.')
+    const discount = Math.round(gross * Math.round(percent * 100) / 10000)
+    return {gross,discount,...tax(gross-discount,rate,inclusive)}
+}
+
+export function reconcileBalance(opening, debit, credit, actual) {
+    const expected = opening + debit - credit
+    return {expected, difference: actual - expected}
+}

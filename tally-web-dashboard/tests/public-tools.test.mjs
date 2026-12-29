@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync,existsSync} from 'node:fs'
-import {tax,words,simpleInterest,upi} from '../public/learn/maths.js'
+import {discountedLine,reconcileBalance,tax,words,simpleInterest,upi} from '../public/learn/maths.js'
 import {publicExtras,guideViews} from '../scripts/public-extras.mjs'
 import {gzipSync} from 'node:zlib'
 
@@ -55,4 +55,16 @@ test('each public tool and guide has a crawlable route and available media',()=>
     const client=home.match(/import\("\/(assets\/landing-client-[^"]+\.js)"\)/)[1]
     assert.ok(gzipSync(readFileSync('dist/'+client)).length<150000)
     assert.ok(!home.includes('/learn/company.json'))
+})
+
+test('line discount precedes GST, and inclusive prices keep their total',()=>{
+    assert.deepEqual(discountedLine(50000,2,10,5,false),{gross:100000,discount:10000,taxable:90000,gst:4500,total:94500})
+    assert.equal(discountedLine(50000,2,10,5,true).total,90000)
+    assert.equal(discountedLine(27557,2,3,0,false).total,53461)
+    assert.equal(discountedLine(100,1,100,18,false).total,0)
+    assert.throws(()=>discountedLine(1234,1,101,5,true))
+})
+test('debit is positive and credit is negative in closing reconciliation',()=>{
+    assert.deepEqual(reconcileBalance(840000,3000000,1200000,2600000),{expected:2640000,difference:-40000})
+    assert.deepEqual(reconcileBalance(-200,100,300,-400),{expected:-400,difference:0})
 })

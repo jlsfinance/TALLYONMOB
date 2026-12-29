@@ -128,7 +128,7 @@ export default function SubscriptionPage() {
                 </header>
 
                 {publicPricing && !user?.id ? <section className="plan-heading">
-                    <h1>Syncora pricing</h1><a href="/login">Start a 90-day free trial →</a></section> :
+                    <h1>Tally mobile app pricing for Syncora</h1><a href="/login">Start a 90-day free trial →</a></section> :
                 <section aria-label="My subscription" className={`subscription-status ${active ? 'has-active-plan' : ''}`}>
                     <div className="subscription-status-icon"><ShieldCheck size={22} /></div>
                     <div className="subscription-status-copy">

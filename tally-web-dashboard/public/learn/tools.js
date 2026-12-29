@@ -1,4 +1,4 @@
-import {tax,words,simpleInterest,upi} from './maths.js'
+import {discountedLine,reconcileBalance,tax,words,simpleInterest,upi} from './maths.js'
 const app=document.querySelector('#workspace')
 const tool=location.pathname.split('/').pop()
 const currency=p=>'₹'+(p/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -15,6 +15,8 @@ const reference=field('ref','Reference','INV-104')
 const entry=select('kind','Voucher type',['Receipt','Payment','Sales','Purchase','Journal','Contra'])
 const note=field('note','Narration','Payment against invoice')
 const presets={
+    'invoice-discount-gst':num('price','Selling rate per unit (₹)',500,999999)+num('qty','Quantity',2,999,1,1)+num('discount','Discount (%)',10,100)+num('rate','GST (%)',5,100)+select('mode','Selling rate',['Excluding GST','Including GST']),
+    'ledger-balance-check':num('opening','Opening balance (₹)',8400)+select('side','Opening side',['Dr','Cr'])+num('debit','Period debits (₹)',30000)+num('credit','Period credits (₹)',12000)+num('closing','Reported closing (₹)',26000)+select('endSide','Closing side',['Dr','Cr']),
     'gst-calculator':amount+num('rate','GST rate (%)',18,100)+select('mode','Amount entered',['Excluding GST','Including GST']),
     'amount-to-words':amount,
     'outstanding-interest-calculator':amount+num('rate','Annual interest (%)',12,1000)+num('days','Days outstanding',30,36500,1),
@@ -109,6 +111,14 @@ if(tool==='tally-shortcut-keys'){
                 img.alt='Payment QR for '+v.id
                 code.append(img)
                 output.textContent=v.payee+' · '+v.id+' · '+currency(p)+'\nVerify the recipient in your UPI app before sharing. This tool cannot validate an account.'
+            }else if(tool==='invoice-discount-gst'){
+                const r=discountedLine(Math.round(+v.price*100),+v.qty,+v.discount,+v.rate,v.mode==='Including GST')
+                output.textContent='Before discount   '+currency(r.gross)+'\nDiscount   '+currency(r.discount)+'\nTaxable value   '+currency(r.taxable)+'\nGST   '+currency(r.gst)+'\nTotal   '+currency(r.total)
+            }else if(tool==='ledger-balance-check'){
+                const signed=(n,side)=>Math.round(+n*100)*(side==='Cr'?-1:1)
+                const balance=n=>currency(Math.abs(n))+(n===0?'':n>0?' Dr':' Cr')
+                const r=reconcileBalance(signed(v.opening,v.side),signed(v.debit),signed(v.credit),signed(v.closing,v.endSide))
+                output.textContent='Expected closing   '+balance(r.expected)+'\n'+(r.difference?'Reported minus expected   '+balance(r.difference):'Balances match')
             }else if(tool==='gst-calculator'){
                 const result=tax(p,+v.rate,v.mode==='Including GST')
                 output.textContent='Taxable amount   '+currency(result.taxable)+'\nGST   '+currency(result.gst)+'\nTotal   '+currency(result.total)

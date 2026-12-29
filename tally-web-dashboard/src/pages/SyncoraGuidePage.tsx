@@ -296,7 +296,9 @@ const guides: Record<string, GuideEntry> = {
     description: "Open the correct company in Tally on Windows, confirm the financial year and check the connector’s last successful sync. If a voucher is missing, match its date and reference in Day Book first. We recommend checking the source before reinstalling anything.",
     sections: [
       { title: '1. Check the open company and financial year', text: 'Compare the company loaded in TallyPrime with the active company in Syncora. Verify the financial year and Day Book date range first, because a date filter often hides valid entries.' },
-      { title: '2. Fix Error Code 6000 & Tally ODBC Port 9000 connection issues', text: 'If Tally shows Error Code 6000 or Syncora Connector cannot reach Tally over localhost:9000, confirm TallyPrime is running on the same Windows PC with the company open. Open F1 Help -> Settings -> Connectivity and enable Tally ODBC Server on Port 9000 (make sure no conflicting process occupies port 9000).' },
+      { title: '2. Where does Error Code 6000 appear?', text: 'Save the exact message and note the action that triggered it. Pause sync and try opening the company in TallyPrime on the same PC. If opening fails, preserve a separate backup and contact Tally support with the release number and the full message. The code alone does not identify a port problem.' },
+      { title: 'If only the connector cannot connect', text: 'Check the TallyPrime connectivity settings and compare the configured server port with the connector. Use 9000 only if that is the port Tally shows. Keep the connection local. Do not expose your accounting port to the internet.' },
+      { title: 'If licence verification pauses sync', text: 'Check connectivity and use Refresh License Status before signing out. If the connector explicitly asks you to sign in again, use the account that owns the company. After verification, check the last completed sync and find the existing invoice before attempting to post it again.' },
       { title: '3. Identify when Memory Access Violation (MAV) appears', text: 'Record the exact action that triggered the error and the TallyPrime release. If the company fails to open without Syncora running, resolve that issue first. Keep a separate backup before repairs and use the TallyHelp instructions for that specific error.' },
       { title: '4. USB pen drive and multi-path company switching', text: 'When accountants open companies from a removable USB pen drive or switched local path, verify you run Syncora Connector+ and keep only the intended company open during sync so vouchers map to the right cloud company ID.' },
       { title: '5. Check the last connector run and compare a voucher', text: 'Check the latest sync status and timestamp in Syncora Connector, then match a single known voucher number, date, and amount between TallyPrime and Syncora to verify incremental sync is current.' },
@@ -407,12 +409,16 @@ const guides: Record<string, GuideEntry> = {
     ]
   },
   '/guides/tally-mobile-hindi': {
-    title: "मोबाइल पर Tally का डेटा कैसे देखें?",
+    title: "मोबाइल पर Tally कैसे चलाएँ?",
     description: "Windows कंप्यूटर पर Tally में अपनी कंपनी खोलें। Syncora Connector में उसी कंपनी को सिंक करें। फोन पर उसी खाते से लॉगिन करके पार्टी का लेजर या स्टॉक देखें। हमारी सलाह है कि ग्राहक को बकाया बताने से पहले आखिरी रसीद और सिंक का समय ज़रूर जाँचें।",
     sections: [
       {
         title: "पहली बार कंपनी कैसे जोड़ें",
         text: "जिस कंप्यूटर पर Tally चलता है, वहाँ अपनी कंपनी खोलें। Syncora का Windows Connector इंस्टॉल करें और साइन इन करें। सही कंपनी चुनकर पहला सिंक पूरा होने दें। फिर उसी खाते से Android ऐप या ब्राउज़र में साइन इन करके कंपनी चुनें।"
+      },
+      {
+        title: "पहला सिंक सही हुआ या नहीं?",
+        text: "कंप्यूटर पर Day Book में आखिरी बिक्री का नंबर, तारीख और रकम लिख लें। मोबाइल पर उसी वित्तीय वर्ष में वही तारीख खोलें। तीनों बातें मिलती हों तो पार्टी के खाते में आखिरी भुगतान भी जाँचें।"
       },
       {
         title: "ग्राहक का बकाया कैसे जाँचें",
@@ -428,8 +434,11 @@ const guides: Record<string, GuideEntry> = {
       }
     ],
     extraLinks: [
-      { to: '/guides/tallyprime-setup', label: "Set up TallyPrime on mobile" },
-      { to: '/guides/tally-ledger-on-mobile', label: "Check the closing party balance" },
+      { to: '/guides/tallyprime-setup', label: "कंप्यूटर पर TallyPrime सेट करें" },
+      { to: '/hindi/sync-kaise-check-kare', label: "नया बिल मोबाइल पर नहीं दिख रहा?" },
+      { to: '/hindi/bill-discount-gst', label: "बिल में छूट और GST मिलाएँ" },
+      { to: '/hindi/pricing', label: "मोबाइल ऐप की कीमत देखें" },
+      { to: '/guides/tally-ledger-on-mobile', label: "पार्टी का अंतिम बैलेंस जाँचें" },
       {
         to: "/#try",
         label: "बिना लॉगिन डेमो देखें"
@@ -471,6 +480,10 @@ const guides: Record<string, GuideEntry> = {
     },
     sections: [
       {
+        title: "Compare report access for the same role",
+        text: "LiveKeeping lists over 35 reports and PDF sharing. In Syncora, try Day Book, a party ledger and Profit & Loss. Use a staff login on each service to check whether the user can share a permitted statement without seeing restricted reports."
+      },
+      {
         title: "Try a collection call",
         text: "Pick a sample account with an opening debit of ₹2,000, a sale of ₹6,000 and a receipt of ₹3,500. With no other entries the closing debit should be ₹4,500. Open the same period on each phone, check the receipt and export the ledger. Can you answer the customer without calling the office?"
       },
@@ -480,6 +493,12 @@ const guides: Record<string, GuideEntry> = {
       }
     ],
     extraLinks: [
+      {
+        to: "https://www.livekeeping.com/features/business-reports", label: "LiveKeeping report catalogue"
+      },
+      {
+        to: "/tools/ledger-balance-check", label: "Check a sample closing balance"
+      },
       {
         to: "https://www.livekeeping.com/",
         label: "LiveKeeping features and plans · checked 15 Dec 2026"
@@ -525,6 +544,10 @@ const guides: Record<string, GuideEntry> = {
     },
     sections: [
       {
+        title: "What to check when reading Biz Analyst reviews",
+        text: "Check whether a review covers the same plan and team size. Biz Analyst documents automatic outstanding reminders. In Syncora, distinguish sharing an invoice on WhatsApp from following up on an unpaid balance. Test a partial payment and check the amount still due before sending a reminder."
+      },
+      {
         title: "Price one real team",
         text: "Suppose two reps each use a phone and the owner uses a phone and a laptop. Ask both providers for a quote covering three people and those four devices. Include taxes, renewal cost and any company limits. Check the permissions available for each rep."
       },
@@ -534,6 +557,12 @@ const guides: Record<string, GuideEntry> = {
       }
     ],
     extraLinks: [
+      {
+        to: "https://help.bizanalyst.in/biz-analyst-manual/features/automatic-payment-reminders", label: "Biz Analyst reminder instructions"
+      },
+      {
+        to: "/pricing", label: "Check Syncora prices with GST"
+      },
       {
         to: "https://bizanalyst.in/",
         label: "Biz Analyst features and plans · checked 15 Dec 2026"

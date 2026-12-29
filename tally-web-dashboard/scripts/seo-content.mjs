@@ -327,12 +327,21 @@ export function renderResourcePages(articles) {
     };
     const pages = articles.map(article => ({
         path: '/resources/' + article.slug,
-        title: article.title,
-        description: article.description,
+        title: article.slug === 'tally-memory-access-violation-fix' ? 'TallyPrime MAV Error (Memory Access Violation) | Safe Checks'
+            : article.slug === 'compare-tally-ledger-opening-closing-balance' ? 'Tally Ledger Opening & Closing Balance | Check Dr and Cr'
+            : article.title,
+        description: article.slug === 'tally-memory-access-violation-fix'
+            ? 'Did TallyPrime crash while opening a company or importing a voucher? Check Day Book for duplicates, protect Edit Log history and decide when to seek support.'
+            : article.slug === 'compare-tally-ledger-opening-closing-balance'
+            ? 'Match opening balances, total debits and credits in Tally. Use a free calculator to find the closing difference before sharing a party statement.'
+            : article.description,
         isArticle: true,
         dateModified: article.dateModified,
         category: article.category || 'TallyPrime Guides',
-        body: '<article>' + comparisonSummary(article.slug) + article.sections.map(section =>
+        body: '<article>' + (article.slug === 'tally-memory-access-violation-fix'
+            ? '<section><h2>Does TallyPrime crash with sync paused?</h2><p>Stop automated imports and note the last successful voucher. If Tally opens, check Day Book for the voucher before retrying. If it already exists, do not submit it again. If only a particular import crashes, preserve the original XML privately and reproduce the issue in a disposable test company. If the company will not open, keep the original files intact and contact Tally support.</p><p><a href="https://help.tallysolutions.com/memory-access-violation-errors/">TallyHelp MAV instructions</a> · <a href="/guides/tally-sync-troubleshooting">Check Error 6000 and sync status</a></p></section>'
+            : article.slug === 'compare-tally-ledger-opening-closing-balance'
+              ? '<p><a href="/tools/ledger-balance-check">Calculate the closing balance and find the debit or credit difference</a></p>' : '') + comparisonSummary(article.slug) + article.sections.map(section =>
             '<section><h2>' + escapeHtml(section.heading) + '</h2><p>' + escapeHtml(section.body) + '</p></section>').join('') +
             (article.slug === 'tally-memory-access-violation-fix'
                 ? '<p><a href="https://help.tallysolutions.com/repair-company-data-tally/">Official TallyPrime repair guide and Edit Log precautions</a></p>'

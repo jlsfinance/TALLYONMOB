@@ -64,7 +64,7 @@ function PricingPreview() {
                 <header className="subscription-nav">
                     <Link to="/">Syncora home</Link> · <Link to="/product-overview">Overview</Link> · <Link to="/vs/livekeeping">Compare vs LiveKeeping</Link> · <Link to="/vs/bizanalyst">Compare vs Biz Analyst</Link>
                 </header>
-                <h1>Syncora Pricing &amp; 90-Day Free Trial</h1>
+                <h1>Tally mobile app pricing for Syncora</h1>
                 <PublicPricingIntro />
                 <p>
                     <Link to="/login">Start 90-day free trial</Link> · <a href={APP_INFO.pcDownloadUrl}>Download Windows Connector</a>

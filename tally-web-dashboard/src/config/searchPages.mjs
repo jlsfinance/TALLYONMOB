@@ -50,24 +50,24 @@ export const searchPages = {
     "Check Tally ledgers, outstanding balances and stock on Android or web. Send invoice PDFs on WhatsApp. Try the Syncora demo without signing in.",
   ],
   '/guides/tally-mobile-hindi': [
-    "फोन में Tally कैसे चलाएँ? | मोबाइल सेटअप हिंदी में | Syncora",
-    "फोन में Tally चलाने के लिए Windows PC पर Syncora Connector सेट करें। TallyPrime या Tally.ERP 9 की कंपनी जोड़ें, बकाया देखें और WhatsApp पर बिल भेजें।",
+    "मोबाइल पर Tally कैसे चलाएँ? सेटअप और पहला सिंक | Syncora",
+    "Windows PC पर TallyPrime की कंपनी को फोन से जोड़ें। हिंदी में सीखें कि पहला सिंक कैसे जाँचें, ग्राहक का बकाया कैसे मिलाएँ और बिल WhatsApp पर कैसे भेजें।",
   ],
   '/product-overview': [
     'Tally Mobile App Features for Android & Web | Syncora',
     'Explore the Syncora Tally mobile app. See how to connect your Windows PC, check vouchers and stock, review ledgers and share invoices from Android or the web.',
   ],
   '/guides/tally-sync-troubleshooting': [
-    'Fix TallyPrime Sync, Error 6000 & MAV | Syncora Guide',
-    'Fix missing TallyPrime companies, Error Code 6000, Memory Access Violation crashes, ODBC port 9000 issues, USB path switches, and stale data.',
+    'TallyPrime Error 6000, MAV & Sync Issues | What to Check',
+    'Find out whether an error starts in TallyPrime or the PC connector. Check Error 6000, MAV crashes, licence verification, ODBC settings and missing vouchers.',
   ],
   '/guides/tally-invoice-pdf-on-mobile': [
     "How to Share a Tally Invoice PDF on WhatsApp | Syncora",
     "Open a sales voucher on mobile, choose invoice fields, add a UPI QR code and download or share the PDF on WhatsApp. Learn how to check the recipient.",
   ],
   '/pricing': [
-    "Tally Mobile App Price | ₹159/month or ₹999/year | Syncora",
-    "Compare Syncora plans for Tally on mobile. Try 90 days free without a card, then pay ₹159/month, ₹599 for 6 months or ₹999/year plus 18% GST per account.",
+    "Tally Mobile App Price | ₹159/month · 90 Days Free | Syncora",
+    "Compare Tally on mobile plans per Syncora account. Pay ₹159/month, ₹599 for 6 months or ₹999/year plus 18% GST. See tax totals and try 90 days free.",
   ],
   '/guides/tally-whatsapp-automation': [
     'Tally to WhatsApp Automation | Invoice PDFs | Syncora',
@@ -82,11 +82,11 @@ export const searchPages = {
     'Review client TallyPrime vouchers, Trial Balance, P&L, Balance Sheet and party balances across companies from any phone or browser.',
   ],
   '/vs/livekeeping': [
-    "Syncora vs LiveKeeping | Tally Mobile App Comparison",
+    "LiveKeeping vs Syncora | Tally Reports, PDFs & Pricing",
     "Compare Syncora and LiveKeeping for Tally on mobile. Check free trials, billing, reports, WhatsApp sharing and what to test with a sample ledger.",
   ],
   '/vs/bizanalyst': [
-    "Syncora vs Biz Analyst | Tally Mobile App Comparison",
+    "Biz Analyst vs Syncora | Pricing, Field Sales & Reminders",
     "Compare Syncora and Biz Analyst for sales teams. Review account and device pricing, field visits, receipts, payment reminders and trial periods.",
   ],
   '/about': [
@@ -227,6 +227,10 @@ export const pageFaqs = {
     },
   ],
   '/pricing': [
+    {
+      question: 'What is the Tally mobile app price with GST?',
+      answer: 'With 18% GST, the ₹159 plan costs ₹187.62 for 30 days. The ₹599 plan comes to ₹706.82 for 180 days, and ₹999 comes to ₹1,178.82 for 365 days. These examples cover one Syncora account before discounts. A Tally licence is separate.',
+    },
     {
       question: 'What is included in Syncora’s 90-day free trial?',
       answer: `Try the Windows connector, Android app and web dashboard with a sample company. Compare ledgers, stock and outstanding amounts with Tally before sharing real invoices. The trial lasts 90 days without a payment card, so you can check a full month-end process.`,
