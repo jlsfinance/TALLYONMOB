@@ -1,3 +1,4 @@
+import fonts from './invoiceFonts/fonts.mjs';
 import {mrpValues} from './pdfMrp.mjs';
 import {addMark} from './invoiceMarks.mjs';
 import {createInvoicePdf} from './invoicePdfDocument.mjs';
@@ -9,37 +10,62 @@ const join = (...values) => values.filter(Boolean).join(', ');
 const date = d => formatShortDate(d).replace(/ (\w+) \d\d(\d\d)$/, '-$1-$2');
 
 export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice",purchase=false}, c, hidden=[]) {
-    const doc = createInvoicePdf();
+    const doc = createInvoicePdf('letter','pt');
+    for(const [style,data] of Object.entries(fonts)) {
+        const file='InvoiceSans-'+style+'.ttf';
+        doc.addFileToVFS(file,data);
+        doc.addFont(file,'InvoiceSans',style==='Regular'?'normal':style.toLowerCase());
+    }
     const show = key => !hidden.includes(key);
     const field = (key,value) => show(key) ? value : '';
-    const line = (y,x=12,end=198) => doc.line(x,y,end,y);
+    const line = (y,x=33,end=494) => doc.line(x,y,end,y);
     const vertical = (x,y,end) => doc.line(x,y,x,end);
-    function cell(x,y,w,value,bold=false,align='left',size=9) {
+    function cell(x,y,w,value,bold=false,align='left',size=9.5,italic=false) {
         const text = String(value ?? '').replace(/\s+/g,' ').trim();
         if (!text) return;
-        doc.setFont('helvetica',bold?'bold':'normal').setFontSize(size);
-        const scale = Math.min(1,(w-2)/doc.getTextWidth(text));
-        const offset = align==='right' ? w-1 : align==='center' ? w/2 : 1;
-        doc.setFontSize(size*scale).text(text,x+offset,y,{align});
+        doc.setFont('InvoiceSans',(bold?'bold':'')+(italic?'italic':'') || 'normal').setFontSize(size);
+        // Tally prints wider glyphs. Fit horizontally without lowering the baseline.
+        const width = doc.getTextWidth(text);
+        const horizontalScale = Math.min(1.1,(w-5)/width);
+        const space = w-width*horizontalScale;
+        const offset = align==='right' ? space-2.5 : align==='center' ? space/2 : 2.5;
+        doc.text(text,x+offset,y,{horizontalScale});
     }
     const label = (key,title,value) => show(key) ? title+' : '+(value||'') : '';
     const state = (key,name,gstin) => label(key,'State Name',name && name+(gstin ? ', Code : '+gstin.slice(0,2) : ''));
     const buyer = v.party_mailing_name || v.party_ledger_name;
     const seller = field('company',c.name);
     const prices = mrpValues(items);
-    const showMrp = prices.length > 0;
-    const columns = showMrp ? [12,19,61,80,92,111,129,147,156,172,198] : [12,19,79,98,110,129,147,156,172,198];
     function discount(item) {
         const percent=Number(item.discount_percent || 0);
         if (item.discount_type!=='AMOUNT' && percent) return percent+'%';
         const amount=Number(item.discount_amount ?? (item.discount_type==='AMOUNT' ? item.discount_value : 0));
-        return amount ? money(amount) : '-';
+        return amount ? money(amount) : '';
     }
-    const rows = items.map((r,i)=>[
-        field('sno',i+1),field('name',r.stock_item_name),field('hsn',r.hsn_code),
-        field('gst',r.gst_rate+' %'),field('qty',r.quantity+' '+field('unit',r.unit||'')),
-        ...(showMrp ? [prices[i] ? money(prices[i]) : ''] : []),field('rate',money(r.rate)),field('unit',r.unit),field('discount',discount(r)),field('amount',money(r.amount))
-    ]);
+    // The description absorbs optional columns. Use the same bounds for all totals.
+    const columns = [
+        ['sno','Sl',14,(_,i)=>i+1],
+        ['name','Description of Goods',0,r=>r.stock_item_name],
+        ['hsn','HSN/SAC',46,r=>r.hsn_code],
+        ['gst','GST',30,r=>(r.gst_rate||0)+' %'],
+        ['qty','Quantity',46,r=>r.quantity+' '+field('unit',r.unit||'')],
+        ...(prices.some(Boolean) ? [['mrp','MRP',44,(_,i)=>prices[i]?money(prices[i]):'']] : []),
+        ['rate','Rate',46,r=>money(r.rate)],
+        ['unit','per',20,r=>r.unit],
+        ...(items.some(discount) ? [['discount','Discount',43,discount]] : []),
+        ['amount','Amount',67,r=>money(r.amount)]
+    ].filter(([key])=>show(key) || ['name','qty','amount'].includes(key));
+    let x=33;
+    const free=461-columns.reduce((sum,col)=>sum+col[2],0);
+    const grid=columns.map(([key,title,width,get])=>{
+        const col={key,title,x,w:width||free,get};
+        x+=col.w;
+        return col;
+    });
+    const column = key=>grid.find(col=>col.key===key);
+    function right({x,w},y,text,bold=false,size=9.5,italic=false) {
+        cell(x,y,w,text,bold,'right',size,italic);
+    }
     const taxes = [['CGST',v.cgst_amount],['SGST',v.sgst_amount],['IGST',v.igst_amount],['Cess',v.cess_amount]]
         .filter(([name,n])=>Number(n) && show(name==='Cess'?'cessTotal':name.toLowerCase()));
     const tax = taxes.reduce((s,[,n])=>s+Number(n),0);
@@ -48,7 +74,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
         ...taxes,['Round Off',field('round',v.round_off)]
     ].filter(([,n])=>Number(n));
     const units = new Set(items.map(i=>i.unit||''));
-    const qty = Number(items.reduce((s,i)=>s+i.quantity,0).toFixed(6));
+    const qty = Number(items.reduce((s,i)=>s+Number(i.quantity||0),0).toFixed(6));
     const totalQty = units.size===1 ? qty+' '+field('unit',items[0].unit||'') : '';
     // Only split posted tax by rate when the line values reconcile to the bill.
     const inter = Number(v.igst_amount)>0;
@@ -67,31 +93,41 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
         matches(groups.reduce((n,r)=>n+r.base,0),v.taxable_amount) &&
         posted.every((n,i)=>matches(n,groups.reduce((sum,r)=>sum+r.amounts[i],0)));
     const summary = exact ? groups : [{base:v.taxable_amount,amounts:posted}];
-    const shift = show('summary') ? 5+4*(summary.length-1) : 0;
-    const end = 218-shift;
-
+    const shift = show('summary') && heads.length ? 9.4*(summary.length-2) : -48;
+    const end = 561-shift;
+    const address = (a,pin)=>join(a,pin && !String(a||'').includes(String(pin)) ? pin : '');
     function header() {
-        doc.setLineWidth(0.16).setDrawColor(65);
-        cell(12,10,186,heading,true,'center',12);
-        doc.rect(12,12,186,end-12);
-        vertical(105,12,112);
+        doc.setLineWidth(0.6).setDrawColor(0);
+        cell(33,26,461,heading,true,'center',11);
+        doc.rect(33,29,461,end-29);
+        vertical(265,29,285);
         function block(y,values,highlight) {
-            values.forEach((value,i)=>cell(12,y+i*4.1,93,value,i===highlight));
+            values.filter(Boolean).forEach(value=>{
+                cell(33,y,232,value,value===highlight);
+                y+=10.3;
+            });
         }
-        block(16,[seller,field('address',c.address),label('gstin','GSTIN/UIN',c.gstin),
+        block(40,[seller,field('address',c.address),label('gstin','GSTIN/UIN',c.gstin),
             state('state',c.state,field('gstin',c.gstin)),label('phone','Contact',c.phone||c.phone_number),
-            label('email','E-Mail',c.email)],0);
-        line(38,12,105);
+            label('email','E-Mail',c.email)],seller);
+        line(95,33,265);
+        const contact=v.party_phone||v.party_mobile;
+        let buyerY=104;
         if (show('ship')) {
-            block(42,['Consignee (Ship to)',v.consignee_name||buyer,
-                field('partyAddress',join(v.consignee_address||(!v.consignee_name?v.party_address:''),v.consignee_pincode||(!v.consignee_name?v.party_pincode:''))),
-                label('partyGstin','GSTIN/UIN',v.consignee_gstin||(!v.consignee_name?v.party_gstin:'')),
-                state('partyState',v.consignee_state||(!v.consignee_name?v.party_state:''),field('partyGstin',v.consignee_gstin||(!v.consignee_name?v.party_gstin:'')))],1);
-            line(60,12,105);
+            const ship=v.consignee_name||buyer;
+            const gst=v.consignee_gstin||(!v.consignee_name?v.party_gstin:'');
+            const phone=v.consignee_phone||(!v.consignee_name?contact:'');
+            block(103,['Consignee (Ship to)',ship,
+                field('partyAddress',address(v.consignee_address||(!v.consignee_name?v.party_address:''),v.consignee_pincode||(!v.consignee_name?v.party_pincode:''))),
+                gst && label('partyGstin','GSTIN/UIN',gst),
+                state('partyState',v.consignee_state||(!v.consignee_name?v.party_state:''),field('partyGstin',gst)),
+                phone && label('partyPhone','Contact',phone)],ship);
+            buyerY=gst && phone ? 166 : 156;
+            line(buyerY-8,33,265);
         }
-        block(show('ship')?64:42,['Buyer (Bill to)',buyer,field('partyAddress',join(v.party_address,v.party_pincode)),
-            label('partyGstin','GSTIN/UIN',v.party_gstin),state('partyState',v.party_state,field('partyGstin',v.party_gstin)),
-            label('place','Place of Supply',v.place_of_supply)],1);
+        block(buyerY,['Buyer (Bill to)',buyer,field('partyAddress',address(v.party_address,v.party_pincode)),
+            v.party_gstin && label('partyGstin','GSTIN/UIN',v.party_gstin),state('partyState',v.party_state,field('partyGstin',v.party_gstin)),
+            label('place','Place of Supply',v.place_of_supply),contact && label('partyPhone','Contact',contact)],buyer);
         const refs = [
             ['Invoice No.',v.invoice_number,'Dated',date(v.invoice_date)],
             ['Delivery Note',field('dispatch',v.delivery_note),'Mode/Terms of Payment',field('terms',v.payment_terms||v.paymentMode)],
@@ -103,137 +139,154 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
             ['City/Port of Loading',v.port_of_loading,'City/Port of Discharge',v.port_of_discharge]
         ];
         refs.forEach(([a,b,d,e],i)=>{
-            const y=12+i*9;
-            cell(105,y+3.5,46,a,false,'left',8);
-            cell(151,y+3.5,47,d,false,'left',8);
+            const y=29+i*23.25;
+            cell(265,y+8,115,a,false,'left',8.5);
+            cell(380,y+8,114,d,false,'left',8.5);
             if(i<4 || show('dispatch')) {
-                cell(105,y+8,46,b,true);
-                cell(151,y+8,47,e,true);
+                cell(265,y+20,115,b,true);
+                cell(380,y+20,114,e,true);
             }
-            line(y+9,105);
+            line(y+23.25,265);
         });
-        vertical(151,12,84);
-        cell(105,88,93,'Terms of Delivery');
-        cell(105,93,93,field('terms',v.terms_of_delivery));
-        line(112);
-        line(120);
-        columns.slice(1,-1).forEach(x=>vertical(x,112,end));
-        ['Sl. No.','Description of Goods','HSN/SAC','GST Rate','Quantity',...(showMrp ? ['MRP'] : []),'Rate','per','Discount','Amount'].forEach((s,i)=>
-            cell(columns[i],117,columns[i+1]-columns[i],s,false,'center',8));
+        vertical(380,29,215);
+        cell(265,223,229,'Terms of Delivery',false,'left',8.5);
+        cell(265,235,229,field('terms',v.terms_of_delivery));
+        line(285);
+        line(306);
+        for(const {x,w,key,title} of grid) {
+            if(x>33) vertical(x,285,end);
+            cell(x,293,w,title,false,'center',8.5);
+            if(key==='sno'||key==='gst') cell(x,303,w,key==='gst'?'Rate':'No.',false,'center',8.5);
+        }
     }
 
-    let y=125;
+    let y=320;
     function nextRow() {
-        if (y>end-8) {
-            cell(12,224,186,'Continued on next page',false,'right');
+        if (y>end-16) {
+            cell(33,end+13,461,'Continued on next page',false,'right');
             doc.addPage();
             header();
-            y=125;
+            y=320;
         }
-        if ((y-125)%10===0 && y<end-8) doc.setFillColor(239).rect(12.2,y-3.6,185.6,4.5,'F');
     }
     header();
-    for(const row of rows) {
+    items.forEach((item,i)=>{
         nextRow();
-        row.forEach((s,i)=>cell(columns[i],y,columns[i+1]-columns[i],s,[1,4,row.length-1].includes(i),i===1?'left':'right'));
-        y+=5;
-    }
+        for(const {key,x,w,get} of grid) {
+            const bold=['name','qty','amount'].includes(key);
+            const align=key==='name'?'left':['unit','gst','hsn'].includes(key)?'center':'right';
+            cell(x,y,w,field(key,get(item,i)),bold,align,bold?9.5:8.5);
+        }
+        y+=11;
+    });
+    const amount=column('amount');
     nextRow();
-    line(y-4,172);
-    cell(172,y,26,field('taxable',money(v.item_subtotal ?? v.taxable_amount)),false,'right');
-    y+=6;
+    line(y-8,amount.x+2,492);
+    right(amount,y,field('taxable',money(v.item_subtotal ?? v.taxable_amount)));
+    y+=16;
     for(const [name,n] of charges) {
         nextRow();
-        cell(19,y,60,name,true,'right');
-        cell(172,y,26,money(n),true,'right');
-        y+=5;
+        right(column('name'),y,name,true,9.5,true);
+        right(amount,y,money(n),true);
+        y+=11;
     }
-    line(end-6);
-    cell(19,end-1.5,60,'Total',true,'right');
-    cell(110,end-1.5,19,field('qty',totalQty),true,'right');
-    cell(172,end-1.5,26,field('total','Rs. '+money(v.net_amount)),true,'right',10);
-    doc.rect(12,end,186,283-end);
+    line(end-13);
+    // Draw totals in the same cells as the items, leaving MRP and discount empty.
+    for(const col of grid) {
+        if(col.key==='name') right(col,end-4,'Total',false,8.5);
+        if(col.key==='qty') right(col,end-4,field('qty',totalQty),true);
+        if(col.key==='amount') right(col,end-3,field('total','₹ '+money(v.net_amount)),true,11);
+    }
+    doc.rect(33,end,461,748-end);
+    const words=n=>'INR '+numberToWords(n).replace(/ Rupees Only$/, ' Only');
     if(show('words') && show('total')) {
-        cell(12,end+3.5,186,'Amount Chargeable (in words)',false,'left',8);
-        cell(12,end+8,186,'INR '+numberToWords(v.net_amount),true);
+        cell(33,end+8,390,'Amount Chargeable (in words)',false,'left',8);
+        cell(33,end+20,461,words(v.net_amount),true);
     }
-    cell(170,end+3.5,28,'E. & O.E.',false,'right',8);
-    const top=end+10;
+    cell(429,end+8,65,'E. & O.E.',false,'right',8.5,true);
+    const top=end+25;
     line(top);
     if(show('summary') && heads.length) {
-        const width=110/heads.length;
-        cell(12,top+5,46,'Taxable Value',true,'center',8);
-        cell(168,top+5,30,'Total Tax Amount',true,'center',8);
-        vertical(168,top,239);
-        line(top+4,58,168);
-        line(top+8);
+        const width=163/heads.length;
+        cell(33,top+7,247,'Taxable',false,'right',8.5);
+        cell(33,top+17,247,'Value',false,'right',8.5);
+        cell(443,top+7,51,'Total',false,'center',8.5);
+        cell(443,top+17,51,'Tax Amount',false,'center',8.5);
+        vertical(443,top,634);
+        line(top+9.4,280,443);
+        line(top+19);
         heads.forEach((key,i)=>{
-            const x=58+i*width;
-            vertical(x,top,239);
-            vertical(x+width*.38,top+4,239);
-            cell(x,top+3,width,key==='SGST'?'SGST/UTGST':key,true,'center',8);
-            cell(x,top+7,width*.38,'Rate',false,'center',8);
-            cell(x+width*.38,top+7,width*.62,'Amount',false,'center',8);
+            const x=280+i*width;
+            vertical(x,top,634);
+            vertical(x+width*.38,top+9.4,634);
+            cell(x,top+7,width,key==='SGST'?'SGST/UTGST':key,false,'center',8.5);
+            cell(x,top+17,width*.38,'Rate',false,'center',8.5);
+            cell(x+width*.38,top+17,width*.62,'Amount',false,'center',8.5);
         });
         const drawTax = ({base,percent,amounts},y,total=false)=>{
-            if(total) cell(12,y,15,'Total',true,'left',8);
-            cell(27,y,31,field('taxable',money(base)),total,'right',8);
+            if(total) cell(33,y,194,'Total:',true,'right',8.5);
+            cell(227,y,53,field('taxable',money(base)),total,'right',8.5);
             amounts.forEach((amount,i)=>{
-                const x=58+i*width;
-                if(percent!=null && show('gst')) cell(x,y,width*.38,percent+'%',false,'right',8);
-                cell(x+width*.38,y,width*.62,money(amount),total,'right',8);
+                const x=280+i*width;
+                if(percent!=null && show('gst')) cell(x,y,width*.38,percent+'%',false,'right',8.5);
+                cell(x+width*.38,y,width*.62,money(amount),total,'right',8.5);
             });
-            cell(168,y,30,money(amounts.reduce((n,a)=>n+a,0)),total,'right',8);
+            cell(443,y,51,money(amounts.reduce((n,a)=>n+a,0)),total,'right',8.5);
         };
-        summary.forEach((row,i)=>drawTax(row,top+11+4*i));
-        line(235);
-        drawTax({base:v.taxable_amount,amounts:posted},238,true);
-        line(239);
-        if(show('words')) cell(12,243,186,'Tax Amount (in words) : INR '+numberToWords(tax),true);
+        summary.forEach((row,i)=>drawTax(row,top+26.5+9.4*i));
+        line(624);
+        drawTax({base:v.taxable_amount,amounts:posted},631.5,true);
+        line(634);
+        if(show('words')) {
+            cell(33,646,84,'Tax Amount (in words) :',false,'left',8);
+            cell(117,646,377,words(tax),true);
+        }
+    }
+    const remarks=v.remarks||v.narration;
+    if(remarks && show('remarks')) {
+        cell(33,657,230,'Remarks:',false,'left',8,true);
+        String(remarks).split(/\r?\n/,2).forEach((s,i)=>cell(33,667+i*9,230,s,false,'left',8.5));
     }
     if(!purchase && show('declaration')) {
-        cell(12,251,92,'Declaration');
-        cell(12,255,92,'We declare that this invoice shows the actual price of',false,'left',8);
-        cell(12,259,92,'the goods described and that all particulars are true and correct.',false,'left',8);
+        cell(33,688,230,'Declaration',false,'left',8);
+        line(689,36,79);
+        cell(33,697,230,'We declare that this invoice shows the actual price of',false,'left',8.5);
+        cell(33,706,230,'the goods described and that all particulars are true and correct.',false,'left',8);
     }
-    const bank = [label('bank','Bank Name',c.bank_name),label('account','A/c No.',c.bank_account_no),
-        label('branch','Branch',c.bank_branch),label('ifsc','IFS Code',c.bank_ifsc)].filter(Boolean);
+    const branch=[field('branch',c.bank_branch),field('ifsc',c.bank_ifsc)].filter(Boolean).join(' & ');
+    const bank=[['Bank Name',field('bank',c.bank_name)],['A/c No.',field('account',c.bank_account_no)],
+        ['Branch & IFS Code',branch]].filter(([,value])=>value);
     if(!purchase && bank.length) {
-        cell(105,246.5,93,"Company's Bank Details",true);
-        bank.forEach((s,i)=>cell(105,250+i*3.2,93,s,false,'left',8));
+        cell(263,677,231,"Company's Bank Details",false,'left',8.5);
+        bank.forEach(([title,value],i)=>{
+            cell(263,687+i*9.5,79,title,false,'left',8.5);
+            cell(342,687+i*9.5,152,': '+value,true,'left',8.5);
+        });
     }
-    line(260);
+    line(710);
     if(show('sign')) {
-        vertical(105,260,283);
-        cell(12,264,93,purchase?"Supplier's Seal and Signature":"Customer's Seal and Signature");
-        const marked=!purchase && show('company') && (c.invoiceMark?.signed || c.invoiceMark?.seal);
-        if(marked){
-            cell(105,264,32,'Pre Authenticated by',true,'left',7);
-            cell(105,273,32,'Authorised Signatory',false,'left',7);
-            cell(105,277,32,'Name :');
-            cell(105,281,32,'Designation :');
-            cell(137,264,61,'for '+seller,true,'right');
-            addMark(doc,c,139,265,56,hidden);
-            cell(137,282,61,'Issuing Signatory',false,'right',8);
+        vertical(265,710,748);
+        cell(33,718,232,purchase?"Supplier's Seal and Signature":"Customer's Seal and Signature",false,'left',8.5);
+        cell(265,718,229,'for '+seller,true,'right',8);
+        if(!purchase && show('company') && (c.invoiceMark?.signed || c.invoiceMark?.seal))
+            addMark(doc,c,270,712,132,hidden);
+        if(statusLabel && !c.invoiceMark?.seal && !c.invoiceMark?.signed) {
+            cell(265,729,100,'Name :',false,'left',8);
+            cell(265,742,100,'Designation :',false,'left',8);
+            cell(365,742,129,'Issuing Signatory',false,'right',8);
         } else {
-            cell(105,264,46,'Pre Authenticated by',true);
-            cell(151,264,47,'for '+(seller),true,'right');
-            ['Authorised Signatory','Issuing Signatory'].forEach((title,i)=>{
-                const x=105+46*i;
-                cell(x,274,46,title);
-                cell(x,278,46,'Name :');
-                cell(x,282,46,'Designation :');
-            });
+            cell(365,745,129,'Authorised Signatory',false,'right',8);
         }
     }
-    for(let i=1;i<=doc.getNumberOfPages();i++) {
+    if(!statusLabel && !purchase) {
+        if(c.jurisdiction && show('jurisdiction')) cell(33,758,461,'SUBJECT TO '+c.jurisdiction.toUpperCase()+' JURISDICTION',false,'center',8);
+        cell(33,772,461,'This is a Computer Generated Invoice',false,'center',8);
+    }
+    const pages=doc.getNumberOfPages();
+    for(let i=1;i<=pages;i++) {
         doc.setPage(i);
-        if (!statusLabel) {
-            if(doc.getNumberOfPages()>1) cell(12,289,186,i+' / '+doc.getNumberOfPages(),false,'center',8);
-            continue;
-        }
-        doc.setTextColor(230,230,230);
-        cell(12,289,186,statusLabel+'    |    '+i+' / '+doc.getNumberOfPages(),false,'center',7);
+        if(statusLabel) doc.setTextColor(230,230,230);
+        if(statusLabel || pages>1) cell(33,784,461,(statusLabel?statusLabel+' | ':'')+i+' / '+pages,false,'center',7);
     }
     return doc;
 }
