@@ -197,7 +197,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
         if(col.key==='qty') right(col,end-4,field('qty',totalQty),true);
         if(col.key==='amount') right(col,end-3,field('total','₹ '+money(v.net_amount)),true,11);
     }
-    doc.rect(33,end,461,748-end);
+
     const words=n=>'INR '+numberToWords(n).replace(/ Rupees Only$/, ' Only');
     if(show('words') && show('total')) {
         cell(33,end+8,390,'Amount Chargeable (in words)',false,'left',8);
@@ -263,30 +263,30 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
             cell(342,687+i*9.5,152,': '+value,true,'left',8.5);
         });
     }
+    const marked=!purchase && show('sign') && show('company') && (c.invoiceMark?.signed || c.invoiceMark?.seal);
+    const bottom=marked ? 770 : 758;
+    doc.rect(33,end,461,bottom-end);
     line(710);
     if(show('sign')) {
-        vertical(265,710,748);
+        vertical(265,710,bottom);
         cell(33,718,232,purchase?"Supplier's Seal and Signature":"Customer's Seal and Signature",false,'left',8.5);
-        cell(265,718,229,'for '+seller,true,'right',8);
-        if(!purchase && show('company') && (c.invoiceMark?.signed || c.invoiceMark?.seal))
-            addMark(doc,c,270,712,132,hidden);
-        if(statusLabel && !c.invoiceMark?.seal && !c.invoiceMark?.signed) {
-            cell(265,729,100,'Name :',false,'left',8);
-            cell(265,742,100,'Designation :',false,'left',8);
-            cell(365,742,129,'Issuing Signatory',false,'right',8);
-        } else {
-            cell(365,745,129,'Authorised Signatory',false,'right',8);
-        }
+        cell(265,720,84,'Pre Authenticated by',true,'left',7);
+        cell(349,720,145,'for '+seller,true,'right',8);
+        cell(265,bottom-22,80,'Authorised Signatory',false,'left',7);
+        cell(265,bottom-13,80,'Name :',false,'left',8);
+        cell(265,bottom-4,80,'Designation :',false,'left',8);
+        if(marked) addMark(doc,c,343,722,148,hidden);
+        cell(363,bottom-4,131,'Issuing Signatory',false,'right',8);
     }
     if(!statusLabel && !purchase) {
-        if(c.jurisdiction && show('jurisdiction')) cell(33,758,461,'SUBJECT TO '+c.jurisdiction.toUpperCase()+' JURISDICTION',false,'center',8);
-        cell(33,772,461,'This is a Computer Generated Invoice',false,'center',8);
+        if(c.jurisdiction && show('jurisdiction')) cell(33,bottom+9,461,'SUBJECT TO '+c.jurisdiction.toUpperCase()+' JURISDICTION',false,'center',8);
+        cell(33,bottom+(marked?17:23),461,'This is a Computer Generated Invoice',false,'center',8);
     }
     const pages=doc.getNumberOfPages();
     for(let i=1;i<=pages;i++) {
         doc.setPage(i);
         if(statusLabel) doc.setTextColor(230,230,230);
-        if(statusLabel || pages>1) cell(33,784,461,(statusLabel?statusLabel+' | ':'')+i+' / '+pages,false,'center',7);
+        if(statusLabel || pages>1) cell(33,784,461,(statusLabel?statusLabel+' | ':'')+i+' / '+pages,false,'right',7);
     }
     return doc;
 }
