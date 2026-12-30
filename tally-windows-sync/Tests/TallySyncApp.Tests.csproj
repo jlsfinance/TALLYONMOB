@@ -44,6 +44,7 @@
     <Compile Include="..\Services\LedgerPhoneEditXml.cs" />
     <Compile Include="..\Services\VoucherReconciliation.cs" />
     <Compile Include="..\Services\LicenseRequestRetry.cs" />
+    <Compile Include="..\Services\StockHsn.cs" />
     <Compile Include="..\Services\EffectiveStockGst.cs" />
     <Compile Include="..\Services\VoucherPdfHtml.cs" />
     <Compile Include="..\Services\VoucherInvoiceXml.cs" />

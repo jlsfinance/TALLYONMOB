@@ -683,7 +683,13 @@ namespace TallySyncApp.Services
             }
 
             // Perform Upsert
-            var result = await UpsertAsync<object>(tableName, itemsWithCompanyId, onConflict);
+            // PostgREST batches need uniform keys. Omit unresolved HSN so a partial
+            // Tally export cannot clear an existing code on conflict.
+            var missingHsn = tableName == "stock_items"
+                ? StockHsn.SplitMissing(itemsWithCompanyId) : null;
+            var result = await UpsertAsync<object>(tableName, itemsWithCompanyId.Count > 0 ? itemsWithCompanyId : missingHsn!, onConflict);
+            if (result.Success && itemsWithCompanyId.Count > 0 && missingHsn?.Count > 0)
+                result = await UpsertAsync<object>(tableName, missingHsn, onConflict);
             if (!result.Success && result.Error != null && result.Error.Contains("42501"))
             {
                 // friendly rewrite: raw PostgREST JSON confuses users

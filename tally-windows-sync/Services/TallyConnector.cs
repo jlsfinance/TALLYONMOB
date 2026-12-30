@@ -1967,7 +1967,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""StockItemCollection"" ISMODIFY=""No"">
             <TYPE>Stock Item</TYPE>
-            <FETCH>NAME, GUID, PARENT, BASEUNITS, ADDITIONALUNITS, CONVERSION, DENOMINATOR, CATEGORY, MAILINGNAME, DESCRIPTION, NARRATION, COSTINGMETHOD, VALUATIONMETHOD, ISBATCHWISEON, HASMFGDATE, ISPERISHABLEON, REORDERBASE, OPENINGBALANCE, CLOSINGBALANCE, OPENINGVALUE, CLOSINGVALUE, OPENINGRATE, CLOSINGRATE, INWARDQUANTITY, INWARDVALUE, OUTWARDQUANTITY, OUTWARDVALUE, LANGUAGENAME.LIST, MODIFYMRPRATE, MRPDETAILS.LIST, GSTDETAILS.LIST, HSNDETAILS.LIST, HSNCODE, GSTAPPLICABLE, GSTCLASSIFICATION, MASTERID, ALTERID</FETCH>
+            <FETCH>NAME, GUID, PARENT, BASEUNITS, ADDITIONALUNITS, CONVERSION, DENOMINATOR, CATEGORY, MAILINGNAME, DESCRIPTION, NARRATION, COSTINGMETHOD, VALUATIONMETHOD, ISBATCHWISEON, HASMFGDATE, ISPERISHABLEON, REORDERBASE, OPENINGBALANCE, CLOSINGBALANCE, OPENINGVALUE, CLOSINGVALUE, OPENINGRATE, CLOSINGRATE, INWARDQUANTITY, INWARDVALUE, OUTWARDQUANTITY, OUTWARDVALUE, LANGUAGENAME.LIST, MODIFYMRPRATE, MRPDETAILS.LIST, GSTDETAILS.LIST, HSNDETAILS.LIST, HSNCODE, HSN, HSNORSACCODE, GSTAPPLICABLE, GSTCLASSIFICATION, MASTERID, ALTERID</FETCH>
           </COLLECTION>
         </TDLMESSAGE>
       </TDL>
@@ -1992,63 +1992,7 @@ namespace TallySyncApp.Services
             {
                 try
                 {
-                    // Try to get HSN from multiple locations (Layered approach)
-                    string? hsnCode = GetElementValue(itemElement, "HSNCODE");
-
-                    // 1. TallyPrime 4.0+: Check HSNDETAILS.LIST (New Structure)
-                    if (string.IsNullOrEmpty(hsnCode))
-                    {
-                        var hsnDetailsList = itemElement.Descendants()
-                            .Where(x => x.Name.LocalName.Equals("HSNDETAILS.LIST", StringComparison.OrdinalIgnoreCase))
-                            .ToList();
-
-                        // Iterate to find the latest valid HSN
-                        foreach (var detail in hsnDetailsList)
-                        {
-                            var hsn = GetElementValue(detail, "HSNCODE");
-                            if (!string.IsNullOrEmpty(hsn)) 
-                            { 
-                                hsnCode = hsn; 
-                                // Don't break immediately, we might want the last one if it's date-ordered? 
-                                // Tally usually exports list in order. Let's assume last or rely on first hit if acceptable.
-                                // Actually, 'HSNCODE' usually appears in the history list.
-                            } 
-                        }
-                    }
-                    
-                    // 2. Tally ERP 9 / Older Prime: Check GSTDETAILS.LIST
-                    if (string.IsNullOrEmpty(hsnCode))
-                    {
-                        var gstDetailsList = itemElement.Descendants()
-                            .Where(x => x.Name.LocalName.Equals("GSTDETAILS.LIST", StringComparison.OrdinalIgnoreCase))
-                            .Reverse() // Start from latest
-                            .ToList();
-
-                        foreach (var gstDetails in gstDetailsList)
-                        {
-                            hsnCode = GetElementValue(gstDetails, "HSNCODE") ?? 
-                                      GetElementValue(gstDetails, "HSN") ?? 
-                                      GetElementValue(gstDetails, "HSNORSACCODE");
-                            
-                            if (!string.IsNullOrEmpty(hsnCode)) break; // Found it
-                        }
-                    }
-                    
-                    // 3. Final Fallback: Root level tags
-                    if (string.IsNullOrEmpty(hsnCode))
-                    {
-                        hsnCode = GetElementValue(itemElement, "HSN") ?? 
-                                  GetElementValue(itemElement, "HSNORSACCODE");
-                    }
-                    
-                    // Filter out invalid HSN codes like "Stock Item", "Stock Group", etc.
-                    if (!string.IsNullOrEmpty(hsnCode) && 
-                        (hsnCode.Contains("Stock", StringComparison.OrdinalIgnoreCase) ||
-                         hsnCode.Contains("Group", StringComparison.OrdinalIgnoreCase) ||
-                         hsnCode.Contains("Primary", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        hsnCode = null;
-                    }
+                    var hsnCode = StockHsn.Read(itemElement, DateTime.Today);
 
                     // GST rate: Tally Prime me GSTDETAILS.LIST > STATEWISEDETAILS.LIST > RATEDETAILS.LIST
                     // me per-head rate hota hai (CGST 9 + SGST 9 = 18%, ya IGST 18). Total nikaalna hai.
@@ -2190,6 +2134,7 @@ namespace TallySyncApp.Services
             if (items.Count > 0)
             {
                 var gstGroups = await GetStockGroupsWithGstAsync(companyName);
+                StockHsn.Inherit(items, gstGroups);
                 foreach (var item in items)
                 {
                     var history = EffectiveStockGst.Resolve(item, gstGroups);
@@ -2217,7 +2162,7 @@ namespace TallySyncApp.Services
     <TDL><TDLMESSAGE>
       <COLLECTION NAME=""StockGroupCollection"" ISMODIFY=""No"">
         <TYPE>Stock Group</TYPE>
-        <FETCH>NAME, PARENT, GSTDETAILS.LIST</FETCH>
+        <FETCH>NAME, PARENT, GSTDETAILS.LIST, HSNDETAILS.LIST, HSNCODE, HSN, HSNORSACCODE</FETCH>
       </COLLECTION>
     </TDLMESSAGE></TDL>
   </DESC></BODY>
@@ -2231,6 +2176,7 @@ namespace TallySyncApp.Services
                 {
                     Name = (GetAttribute(g, "NAME") ?? GetElementValue(g, "NAME") ?? "").Trim(),
                     Parent = GetElementValue(g, "PARENT")?.Trim(),
+                    HsnCode = StockHsn.Read(g, DateTime.Today),
                     GstHistory = ParseGstSlabs(g),
                 })
                 .Where(g => g.Name.Length > 0)

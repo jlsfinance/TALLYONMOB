@@ -1147,7 +1147,9 @@ namespace TallySyncApp.Services
                             // GST and group changes do not change the item count.
                             if (stockItems.Any())
                             {
-                                 await UploadListAsync("stock_items", stockItems, "id");
+                                 if (!await UploadListAsync("stock_items", stockItems, "id"))
+                                     throw new InvalidOperationException("Stock item sync failed. HSN refresh incomplete.");
+                                 AddLog($"HSN refresh: {stockItems.Count(i => !string.IsNullOrEmpty(i.HsnCode))}/{stockItems.Count} available from Tally");
                                  stockSynced = stockItems.Count;
                                  AddLog($"📦 Synced {stockItems.Count} Stock Items");
                             }

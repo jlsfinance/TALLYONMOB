@@ -730,6 +730,7 @@ namespace TallySyncApp.Models
     /// </summary>
     public class StockGroup
     {
+        public string? HsnCode { get; set; }
         public string Name { get; set; } = string.Empty;
         public string? Parent { get; set; }
         public List<GstRateSlab> GstHistory { get; set; } = new();
