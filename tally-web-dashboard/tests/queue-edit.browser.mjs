@@ -118,11 +118,14 @@ try {
     await editor.locator('#line-items').waitFor({timeout:12000});
     for(const label of ['Voucher No.','Voucher Number Series','Account Ledger','Party / Ledger','Reference number',
         'Party GSTIN','Place of Supply','Billing Address','Consignee Name','Dispatch Doc No.',
-        'E-Way Bill Number','EWB Document Type','GST rate for item 1','Freight (₹)']) {
+        'E-Way Bill Number','EWB Document Type','GST rate for item 1']) {
         const input=editor.getByLabel(label,{exact:true});
         assert.ok(await input.isVisible(),family+' missing '+label);
         assert.ok(await input.isEditable(),family+' locked '+label);
     }
+    await editor.getByText('+ Add additional ledger').click();
+    assert.ok(await editor.getByPlaceholder('Search Tally ledgers').isEditable());
+    await editor.getByText('Remove ledger').click();
     assert.ok(await editor.getByLabel('Godown',{exact:true}).isVisible());
     assert.equal(await editor.getByLabel('Voucher No.').inputValue(),'INV/1');
     assert.equal(await editor.getByLabel('Voucher Number Series').inputValue(),'Main');

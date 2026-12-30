@@ -1,6 +1,7 @@
 import {lineMrp} from './itemMrp.mjs';
 import {invoiceItems} from './saleChecks.mjs';
-import { extractVoucherAdjustments } from './invoiceAdjustments.mjs';
+import {postedLedger,savedLedgers} from './additionalLedgers.mjs';
+import { invoiceAdjustments,extractVoucherAdjustments } from './invoiceAdjustments.mjs';
 import { resolveHsn } from './invoiceMasterFields.mjs';
 import { extractEditableExtendedFields } from './voucherExtendedFields.mjs';
 import { computeItemDiscount, roundMoney } from './voucherEditTotals.mjs';
@@ -165,6 +166,8 @@ export function hydratePendingVoucher(pData) {
         cashBankLedger,
         accountingEntries,
         taxMode: vd.tax_mode || (igst > 0 ? 'inter' : 'intra'),
+        additionalLedgers:savedLedgers(vd),
+        billPercent:vd.discount_type==='PERCENTAGE' ? Number(vd.discount_value || 0) : null,
         freight: Number(vd.freight_amount ?? vd.freight ?? 0) || 0,
         packing: Number(vd.packing_amount ?? vd.packing ?? 0) || 0,
         billDiscount: Math.abs(Number(vd.discount_amount ?? vd.discountAmount ?? 0) || 0),
@@ -319,6 +322,7 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
 
     const itemLedgers = Array.isArray(tallyDetails.item_ledgers) ? tallyDetails.item_ledgers : [];
     const fallbackAccountLedger = itemLedgers[0]
+        || normalizedEntries.find(e=> net>0 && Math.abs(e.amount)===net && e.ledger_name?.toLowerCase()!==partyLower && !isTaxLedgerName(e.ledger_name))?.ledger_name
         || normalizedEntries.find(e =>
             e.ledger_name
             && e.ledger_name.toLowerCase() !== partyLower
@@ -334,9 +338,18 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
         ? row.cess_amount : roundMoney(row.amount * Number(row.cess_rate) / 100)), 0);
 
     const extended = extractEditableExtendedFields(vData, tallyDetails);
+    const posted = invoiceAdjustments(normalizedEntries,vData.voucher_family || vData.voucher_type,
+        vData.party_name,net, Number(vData.grand_total ?? vData.total_amount) - net - allTax - recordedCess);
+    const additionalLedgers=posted.rows.filter(r=>!/\b(?:discounts?|disc)\b/i.test(r.label) &&
+        !isTaxLedgerName(r.label) && !itemLedgers.includes(r.label) &&
+        r.label!==tallyDetails.sales_ledger && r.label!==tallyDetails.purchase_ledger &&
+        r.label!==vData.sales_ledger && r.label!==vData.purchase_ledger)
+        .map(r=>postedLedger(r.label,r.amount));
+    if (!additionalLedgers.length) additionalLedgers.push(...savedLedgers(vData));
 
     return {
         taxMode: igst > 0 ? 'inter' : 'intra',
+        additionalLedgers,
         freight,
         packing,
         billDiscount,

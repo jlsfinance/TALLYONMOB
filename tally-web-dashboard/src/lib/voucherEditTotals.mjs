@@ -1,3 +1,4 @@
+import {priceLedgers} from './additionalLedgers.mjs';
 export const roundMoney = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
 // A posted rate already includes the MRP reduction.
@@ -105,7 +106,7 @@ export function invoiceTaxCalculator(interstate) {
   };
 }
 
-export function calculateVoucherEdit(items, { taxMode = 'intra', roundOff = 0, billDiscount = 0, billDiscountPercent = null, freight = 0, packing = 0, unallocatedCess = 0, autoRound = false, roundMode = 'nearest' } = {}) {
+export function calculateVoucherEdit(items, { additionalLedgers = [], taxMode = 'intra', roundOff = 0, billDiscount = 0, billDiscountPercent = null, freight = 0, packing = 0, unallocatedCess = 0, autoRound = false, roundMode = 'nearest' } = {}) {
   const lineTax = invoiceTaxCalculator(taxMode === 'inter');
   const lines = items.map(item => {
     if (item.invalidMrpDiscount) throw new Error('Item discount cannot exceed MRP.');
@@ -126,7 +127,14 @@ export function calculateVoucherEdit(items, { taxMode = 'intra', roundOff = 0, b
     return { ...item, quantity, rate, ...disc, gst_rate: gstRate, cgst_amount: cgst, sgst_amount: sgst, igst_amount: igst, gst_amount: gst, cess_rate: cessRate, cess_amount: roundMoney(cess) };
   });
   const sum = key => roundMoney(lines.reduce((total, line) => total + line[key], 0));
-  const taxable = sum('taxable_amount'), cgst = sum('cgst_amount'), sgst = sum('sgst_amount'), igst = sum('igst_amount');
+  const taxable = sum('taxable_amount');
+  const extra = priceLedgers(additionalLedgers,taxable);
+  const chargeSum = k => roundMoney(extra.reduce((total,row)=>total+row[k],0));
+  const extraAmount = chargeSum('amount');
+  const half = taxMode==='inter' ? 0 : chargeSum('half');
+  const cgst = roundMoney(sum('cgst_amount')+half), sgst = roundMoney(sum('sgst_amount')+half);
+  const igst = roundMoney(sum('igst_amount')+(taxMode==='inter' ? chargeSum('full') : 0));
+  if (Math.min(cgst,sgst,igst)<0) throw new Error('Ledger deductions exceed the GST on this bill.');
   if (!Number.isFinite(Number(unallocatedCess)) || Number(unallocatedCess) < 0) throw new Error('Check the voucher Cess amount.');
   const cess = roundMoney(sum('cess_amount') + Number(unallocatedCess));
   const freightAmt = roundMoney(Number(freight || 0));
@@ -136,12 +144,13 @@ export function calculateVoucherEdit(items, { taxMode = 'intra', roundOff = 0, b
     throw new Error('Enter a bill discount between 0 and 100%.');
   const discountVal = billDiscountPercent == null ? roundMoney(Math.abs(Number(billDiscount || 0)))
     : billDiscountAmount(taxable, cgst + sgst + igst + cess, billDiscountPercent);
-  const maxDiscount = roundMoney(taxable + cgst + sgst + igst + cess + Math.max(0, freightAmt) + Math.max(0, packingAmt));
+  const maxDiscount = roundMoney(taxable + cgst + sgst + igst + cess + Math.max(0, freightAmt) + Math.max(0, packingAmt) + extraAmount);
   if (!Number.isFinite(discountVal) || discountVal > maxDiscount) throw new Error('Bill discount must be between zero and the invoice value.');
-  const beforeRound = roundMoney(taxable + cgst + sgst + igst + cess + freightAmt + packingAmt - discountVal);
+  const beforeRound = roundMoney(taxable + cgst + sgst + igst + cess + freightAmt + packingAmt + extraAmount - discountVal);
   const rounding = autoRound ? roundInvoice(beforeRound, roundMode) : roundMoney(Number(roundOff));
   if (!Number.isFinite(rounding)) throw new Error('Check round off amount.');
   return { lines, taxable_amount: taxable, subtotal: taxable, item_discount_amount: sum('discount_amount'), cgst_amount: cgst, sgst_amount: sgst,
+    ...(extra.length ? {additional_ledgers: extra.map(({half,full,...r})=>r)} : {}),
     igst_amount: igst, gst_amount: roundMoney(cgst + sgst + igst), cess_amount: cess, unallocated_cess: roundMoney(unallocatedCess), freight_amount: freightAmt, packing_amount: packingAmt, discount_amount: roundMoney(discountVal), round_off: rounding,
     total_amount: roundMoney(beforeRound + rounding), grand_total: roundMoney(beforeRound + rounding), tax_mode: taxMode };
 }

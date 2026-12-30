@@ -32,7 +32,7 @@ export function queuedDocument(v, status) {
         party_gstin: v.party_gstin || v.customerGstin, party_state: v.party_state || v.customerState,
         net_amount: v.grand_total, taxable_amount: v.taxable_amount ?? items.reduce((sum,r)=>sum+r.amount,0),
         status: synced ? 'synced' : /failed/i.test(status) ? 'failed' : 'pending',
-        adjustments: v.adjustments || [[v.freight_ledger || 'Freight',v.freight_amount],[v.packing_ledger || 'Packing',v.packing_amount],
+        adjustments: v.adjustments || [...(v.additional_ledgers || []).map(r=>[r.ledger_name,r.amount]),[v.freight_ledger || 'Freight',v.freight_amount],[v.packing_ledger || 'Packing',v.packing_amount],
             [v.discount_ledger || 'Discount',-Math.abs(v.discount_amount || 0)]].filter(([,n])=>Number(n)).map(([label,n])=>({label,amount:Number(n)})),
     };
     invoice.voucher_number = invoice.invoice_number;

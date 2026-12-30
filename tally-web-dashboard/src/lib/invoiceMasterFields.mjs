@@ -2,7 +2,7 @@ export const masterNameKey = value => String(value || '').trim().replace(/\s+/g,
 export function resolveHsn(...values) {
     for (const value of values) {
         const code = String(value ?? '').trim();
-        if (/^\d{2}(?:\d{2}){0,3}$/.test(code)) return code;
+        if (/^\d{1,8}$/.test(code)) return code;
     }
     return '';
 }

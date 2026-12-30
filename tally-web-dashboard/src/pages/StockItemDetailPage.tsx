@@ -293,7 +293,7 @@ export default function StockItemDetailPage() {
                                                     )}
                                                     <div className="flex justify-between p-4">
                                                         <span className="text-xs font-bold text-[var(--text-muted)] uppercase">HSN / SAC</span>
-                                                        <span className="text-xs font-black text-[var(--on-surface)]">{item.hsn_code || '---'}</span>
+                                                        <span className="text-xs font-black text-[var(--on-surface)]">{item.hsn_code || '---'}{item.hsn_code && !/^\d{2}(?:\d{2}){0,3}$/.test(item.hsn_code.trim()) && <small className="block text-amber-600">Check HSN in Tally</small>}</span>
                                                     </div>
                                                     <div className="flex justify-between p-4">
                                                         <span className="text-xs font-bold text-[var(--text-muted)] uppercase">Tax Category</span>

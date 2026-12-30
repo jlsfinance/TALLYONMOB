@@ -25,7 +25,7 @@ export function saleIssue(data) {
     const base=rows.reduce((sum,item)=>sum+Number(item.taxable_amount??item.base_amount??item.quantity*item.rate),0);
     const tax=n('cgst_amount')+n('sgst_amount')+n('igst_amount')+n('cess_amount');
     if (n('discount_amount')<0) return 'Enter a positive bill discount and check the total.';
-    const expected=base+tax+n('freight_amount')+n('packing_amount')-n('discount_amount')+n('round_off');
+    const expected=base+tax+(data.additional_ledgers||[]).reduce((n,r)=>n+Number(r.amount),0)+n('freight_amount')+n('packing_amount')-n('discount_amount')+n('round_off');
     if (!Number.isFinite(expected) || !Number.isFinite(Number(data.grand_total))) return 'Check item amounts and tax values.';
     if (Math.abs(base-n('taxable_amount'))>0.011 || Math.abs(expected-n('grand_total'))>0.011)
         return 'Check quantity, rate and GST. Items ₹'+base.toFixed(2)+' + tax ₹'+tax.toFixed(2)+

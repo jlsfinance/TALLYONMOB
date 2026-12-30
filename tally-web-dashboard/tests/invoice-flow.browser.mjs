@@ -10,6 +10,8 @@ const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
 const pg=new PGlite();
 const sql=readFileSync('../supabase/tests/invoice_series.sql','utf8').replace(/^\\ir (.*)$/gm,(_,path)=>readFileSync('../supabase/tests/'+path,'utf8'));
 await pg.exec(sql);
+const hsn=process.env.TEST_HSN ?? '69072100';
+const route=process.env.COMMON_SALES;
 const fixture=`
 export const useAuth=()=>({user:{id:'mock'},selectedCompany:{id:'A',name:'Demo Seller',state:'Uttar Pradesh'},can:()=>true});
 export const ledgerApi={listGroupHierarchy:async()=>({data:[{name:'Exports',parent_group:'Sales Accounts'}]}),list:async()=>({data:[]})},stockApi=ledgerApi;
@@ -32,8 +34,9 @@ export const supabase={
         {id:'3',name:'Mock Debtor',parent:'Sundry Debtors',address:'Buyer Street',state:'Uttar Pradesh'},
         {id:'6',name:'Delivery Branch',parent:'Sundry Creditors',
          tally_party_details:{gstin:'07ABCDE1234F1Z5',mailing_name:'Warehouse',address:'Depot Street',state:'Delhi',pincode:110001,country:'India'}},
+        {id:'7',name:'Handling A',parent:'Indirect Incomes'},{id:'8',name:'Rebate B',parent:'Indirect Expenses'},{id:'9',name:'Transport C',parent:'Indirect Expenses'},
         {id:'4',name:'Other',parent:'Purchase Accounts'}]:
-    table==='stock_items'?[{id:'5',name:'Test Widget',unit:'PC',gst_rate:18,raw_data:{mrp_rate:389,allow_mrp_modification:true}}]:[]})}},
+    table==='stock_items'?[{id:'5',name:'Test Widget',hsn_code:${JSON.stringify(hsn)},unit:'PC',gst_rate:18,raw_data:{mrp_rate:389,allow_mrp_modification:true}}]:[]})}},
  rpc(name,args){if(name==='invoice_series_options')return {range:async(start,end)=>({data:(await window.options(args.p_party)).slice(start,end+1)})};return window.queueBill(args.p_invoice)}
 };
 export const pendingTransactionApi={
@@ -46,9 +49,9 @@ const bundle=await build({stdin:{contents:`
  import {QueryClientProvider,QueryClient} from '@tanstack/react-query';
  import Invoice from './src/pages/CreateInvoicePage';
  import Voucher from './src/pages/CreateVoucherPage';
- const Page=location.hash==='#voucher'?Voucher:Invoice;
+ const Page=location.hash==='#voucher'||${!!route}?Voucher:Invoice;
  import {Toaster} from 'react-hot-toast';
- createRoot(document.querySelector('main')).render(<MemoryRouter initialEntries={[location.hash==='#voucher'?'/create-voucher?type=Sales':'/create-invoice']}><QueryClientProvider client={new QueryClient()}><Toaster/><Page/></QueryClientProvider></MemoryRouter>);
+ createRoot(document.querySelector('main')).render(<MemoryRouter initialEntries={[${JSON.stringify(route || '')} || (location.hash==='#voucher'?'/create-voucher?type=Sales':'/create-invoice')]}><QueryClientProvider client={new QueryClient()}><Toaster/><Page/></QueryClientProvider></MemoryRouter>);
 `,loader:'tsx',resolveDir:process.cwd()},plugins:[{name:'mock',setup(b){
  b.onResolve({filter:/\/(AuthContext|insforge|supabase)$/},()=>({path:'mock',namespace:'stub'}));
  b.onResolve({filter:/\/QueuedVoucherShare$/},()=>({path:'share',namespace:'stub'}));
@@ -58,7 +61,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'
 // Run again with DESKTOP=1 to reverse the manual and ledger-based delivery cases.
 const desktop=process.env.DESKTOP==='1';
 const page=await browser.newPage({viewport:desktop?{width:1366,height:900}:{width:375,height:812}});
-page.setDefaultTimeout(30000);
+page.setDefaultTimeout(route?5500:30000);
 const errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 page.on('dialog',async d=>{errors.push(d.message());await d.dismiss()});
@@ -106,6 +109,7 @@ try {
  };
  const click=async text=>page.getByText(text,{exact:true}).first().click();
  const ledger=page.getByLabel('Sales Ledger',{exact:true});
+ if(route==='/create-voucher') await click('Sales');
  await ledger.waitFor();
  assert.deepEqual(await ledger.locator('option').allTextContents(),['Select sales ledger','Local Sales','Export Sales']);
  assert.equal(await ledger.inputValue(),'');
@@ -115,6 +119,38 @@ try {
  await page.getByPlaceholder(/Street Address/).fill('Billing Avenue');
  await page.getByPlaceholder('e.g. Rajasthan').fill('Uttar Pradesh');
  await click('Save & use in invoice');
+ if (route) {
+    await click('Add Item');
+    await click('+ Create new item');
+    await page.locator('#item-name').fill('RTA');
+    await page.getByLabel('GST Applicable').check();
+    await page.locator('#item-hsn').fill('11000');
+    await click('Save & use in invoice');
+    assert.equal(await page.getByPlaceholder('HSN',{exact:true}).inputValue(),'11000');
+    await page.getByText('Rate',{exact:true}).locator('..').locator('input').fill('1000');
+    await page.getByLabel('GST percentage for item 1').fill('5');
+    for (const [i,name] of ['Handling A','Rebate B','Transport C'].entries()) {
+        await click('+ Add additional ledger');
+        const row=page.locator('fieldset').filter({hasText:'Remove ledger'}).nth(i);
+        await row.getByPlaceholder('Search Tally ledgers').fill(name);
+        if(i===1) await row.getByLabel('Effect').selectOption('minus');
+        if(i===2) await row.getByLabel('Calculate as').selectOption('percent');
+        await row.locator('input[type=number]').first().fill(['100','20','5'][i]);
+        if(!i) await row.getByLabel('GST %').fill('18');
+    }
+    await page.getByLabel('Sales voucher type',{exact:true}).selectOption('B2B');
+    await click('Save');
+
+    await page.getByText('Invoice saved').waitFor();
+    const v=(await rows('select voucher_data from pending_transactions where id=$1',[id]))[0].voucher_data;
+    assert.equal(v.master_dependencies.length,2);
+    assert.equal(v.grand_total,1198);
+    assert.equal(v.cgst_amount,34);
+    assert.equal(v.sgst_amount,34);
+    const {doc}=await buildQueuedPdf(v,{name:'Demo'},'Pending',{invoice:{style:'classic',hidden:[]}});
+    for(const txt of ['11000','Handling A','Rebate B','Transport C']) assert.ok(doc.internal.pages.flat().join(' ').includes(txt),txt);
+    console.log('PASS',route,v.grand_total);
+ } else {
  const details=page.getByRole('region',{name:'Sales invoice details'});
  const kind=details.getByLabel('Sales voucher type',{exact:true});
  const series=details.getByLabel('Invoice series',{exact:true});
@@ -176,13 +212,19 @@ try {
  await page.locator('.sync-search-options').getByRole('button',{name:/Test Widget/}).click();
  await page.getByText(/Last sale/).waitFor();
  assert.equal(await page.getByLabel('MRP',{exact:true}).inputValue(),'429');
+ assert.equal(await page.getByPlaceholder('HSN',{exact:true}).inputValue(),hsn);
  await page.getByRole('button',{name:'Search stock product...',exact:true}).click();
  await page.getByPlaceholder('Search stock product...').fill('Mock item');
  await click('Add New');
  await page.getByRole('button',{name:/MRP, Opening Stock/}).click();
+ if(hsn) {
+    await page.getByLabel('GST Applicable').check();
+    await page.locator('#item-hsn').fill(hsn);
+ }
  await page.locator('#item-mrp').fill('399');
  await page.getByLabel('Allow MRP modification in voucher').check();
  await click('Save & use in invoice');
+ assert.equal(await page.getByPlaceholder('HSN',{exact:true}).inputValue(),hsn);
  const mrp=page.getByLabel('MRP',{exact:true});
  assert.equal(await mrp.inputValue(),'399');
  await mrp.fill(desktop?'480':'379');
@@ -252,6 +294,9 @@ try {
  const content=doc.internal.pages.flat().join(' ');
 
  for(const s of [desktop?'-16.07':'-7.53',desktop?'322.00':'228.00','Mock Buyer','Billing Avenue','Depot Street','Seller Lane','Mock item','WH/0027/26-27']) assert.ok(content.includes(s),s);
+ assert.equal(bill.items[0].hsn_code || '',hsn);
+ if(hsn) assert.ok(content.includes(hsn),'Quick invoice PDF HSN');
+ console.log('Quick PASS',hsn || 'blank');
  const claim=()=>rows("update pending_transactions set status='processing' where id=$1 and status='pending' returning id",[id]);
  assert.equal((await claim()).length,0);
  await rows("update pending_transactions set status='synced' where id=$1",[bill.master_dependencies[0]]);
@@ -297,6 +342,7 @@ try {
  await page.getByRole('button',{name:'Item 1',exact:true}).click();
  await page.getByRole('button',{name:/Test Widget/}).click();
  await page.getByText(/Last sale/).waitFor();
+ assert.equal(await page.getByPlaceholder('HSN',{exact:true}).inputValue(),hsn);
  assert.equal(await mrp.inputValue(),'429');
  assert.equal(await mrp.isEditable(),true);
  if(desktop) await mrp.fill('480');
@@ -344,6 +390,9 @@ try {
  const pdf=await buildQueuedPdf(voucher,{name:'Test seller',address:'Seller Lane'},'Pending queue',{invoice:{style:'classic',hidden:[]}});
  const text=pdf.doc.internal.pages.flat().join(' ');
  for(const s of [desktop?'-16.07':'-7.53',desktop?'322.00':'228.00','Mock Debtor','Buyer Street','Second depot','Test Widget','WH/0028/26-27']) assert.ok(text.includes(s),s);
+ assert.equal(voucher.stock_entries[0].hsn_code || '',hsn);
+ if(hsn) assert.ok(text.includes(hsn),'Sales voucher PDF HSN');
+ console.log('Sales PASS',hsn || 'blank');
  for (const saved of [bill,voucher]) {
     if(desktop){
         const line=(saved.items || saved.stock_entries)[0];
@@ -359,5 +408,6 @@ try {
  console.log('PASS Create Voucher → Sales, ledger selection, consecutive numbers, addresses, PDF and non-sales controls');
  assert.deepEqual(errors,[]);
  console.log(desktop?'Desktop':'Mobile','PASS Create Invoice, PostgreSQL, queued PDF, blocked sync, retry and single claim');
+ }
 } catch(e){ console.log(errors,(await page.locator('body').innerText({timeout:2000}).catch(()=>'')).slice(-900));throw e; }
 finally {await browser.close();await pg.close()}

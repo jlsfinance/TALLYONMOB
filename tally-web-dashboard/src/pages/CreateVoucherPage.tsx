@@ -1,4 +1,9 @@
-import {ledgerNoteTotals,taxOnCharges} from '../lib/createNote.mjs';
+import {ledgerNoteTotals} from '../lib/createNote.mjs';
+import {AdditionalLedgers,LedgerSummary} from '../components/vouchers/AdditionalLedgers';
+import {ledgerIssue} from '../lib/additionalLedgers.mjs';
+import {pendingMasters,pendingMaster,mergeMasters} from '../lib/invoiceEntry.mjs';
+import CreatePartyPage from './CreatePartyPage';
+import CreateStockItemPage from './CreateStockItemPage';
 import {useSaleMrp} from '@/lib/useSaleMrp';
 import {ItemMrp, type MrpLine} from '@/components/vouchers/ItemMrp';
 import {itemMrp} from '@/lib/itemMrp.mjs';
@@ -34,15 +39,12 @@ import {
     serializeExtendedFieldsForPayload,
 } from '../lib/voucherExtendedFields.mjs';
 import { TallyExtendedSections } from '../components/vouchers/TallyExtendedSections';
-
 import {entryGroups, loadEntryMasters, searchMasters} from '../lib/voucherMasters.mjs';
-
 interface LedgerEntry {
     ledger_name: string;
     amount: number;
     type: 'Dr' | 'Cr';
 }
-
 interface StockEntry extends MrpLine {
     stock_item_name: string;
     item_name: string;
@@ -71,12 +73,10 @@ interface StockEntry extends MrpLine {
     order_number?: string;
     cost_centre?: string;
 }
-
 const INPUT_CLS =
     'w-full rounded-xl border border-[var(--border)] bg-[var(--surface-variant)] px-3 py-2.5 text-sm text-[var(--on-surface)] placeholder:text-[var(--text-muted)] focus:border-[var(--primary)] focus:outline-none';
 const LABEL_CLS =
     'mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]';
-
 function applyStockRowTotals(row: StockEntry): StockEntry {
     const qty = Number(row.quantity) || 0;
     const rate = Number(row.rate) || 0;
@@ -96,7 +96,6 @@ function applyStockRowTotals(row: StockEntry): StockEntry {
         amount: roundMoney(Math.max(0, gross - discountAmount)),
     };
 }
-
 function LedgerField({rows,index,value,onChange,loading,error,retry}:{
     rows:any[];index:number;value:string;onChange:(text:string)=>void;loading:boolean;error:boolean;retry:()=>void;
 }) {
@@ -118,12 +117,10 @@ function LedgerField({rows,index,value,onChange,loading,error,retry}:{
         </SearchPicker>
     </div>;
 }
-
 export default function CreateVoucherPage() {
     const {user, selectedCompany} = useAuth() as any;
     return <EntryForm key={JSON.stringify([user?.id,selectedCompany?.id])} userId={user?.id}/>;
 }
-
 const EMPTY: any[] = [];
 function EntryForm({userId}:{userId?:string}) {
     const { selectedCompany, can } = useAuth() as any;
@@ -132,8 +129,7 @@ function EntryForm({userId}:{userId?:string}) {
     const queryClient = useQueryClient();
     const [searchParams] = useSearchParams();
     const entryParty = useLocation().state?.entryParty;
-    const initialType = searchParams.get('type');
-
+    const initialType = useLocation().pathname === '/create-invoice' ? 'Sales' : searchParams.get('type');
     const [step, setStep] = useState<'type' | 'form'>(
         VOUCHER_TYPES.some(t => t.type === initialType) ? 'form' : 'type'
     );
@@ -150,34 +146,28 @@ function EntryForm({userId}:{userId?:string}) {
     const [cashBankLedger, setCashBankLedger] = useState('');
     const [accountLedger, setAccountLedger] = useState('');
     const [taxMode, setTaxMode] = useState<'intra' | 'inter'>('intra');
-    const [taxCharges,setTaxCharges] = useState(false);
+    const [additional,setAdditional] = useState<any[]>([]);
+    const [creating,setCreating] = useState<{kind:'party'|'item',name:string,index?:number}|null>(null);
     const [ledgerMode,setLedgerMode] = useState(false);
     const [noteAmount,setNoteAmount] = useState(0);
     const [noteRate,setNoteRate] = useState('');
     const [noteAccount,setNoteAccount] = useState('');
-    const [freightLedger,setFreightLedger] = useState('');
-    const [packingLedger,setPackingLedger] = useState('');
-    const [freight, setFreight] = useState(0);
-    const [packing, setPacking] = useState(0);
     const [billPercent, setBillPercent] = useState(0);
     const [billDiscount, setBillDiscount] = useState(0);
     const [roundOff, setRoundOff] = useState(0);
     const [manualAuto, setAutoRound] = useState<boolean>();
     const [extended, setExtended] = useState<Record<string, any>>(emptyExtendedFields);
     const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({});
-
     const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
     const [inputLines, setStockEntries] = useState<StockEntry[]>([]);
     const [saving, setSaving] = useState(false);
     const [queued, setQueued] = useState<QueuedVoucher | null>(null);
     const [showPartyDropdown, setShowPartyDropdown] = useState(false);
     const [showItemDropdown, setShowItemDropdown] = useState<number | null>(null);
-
     const hasStockEntries = ['Sales', 'Purchase', 'Debit Note', 'Credit Note'].includes(voucherType);
     const isPurchaseAccount = ['Purchase', 'Debit Note'].includes(voucherType);
     const isMoneyVoucher = ['Receipt', 'Payment'].includes(voucherType);
     const isLedgerVoucher = ['Contra', 'Journal'].includes(voucherType);
-
     const companyId = selectedCompany?.id;
     const [showAll,setShowAll] = useState(false);
     const [partyLimit,setPartyLimit] = useState(60);
@@ -192,11 +182,13 @@ function EntryForm({userId}:{userId?:string}) {
     },options);
     const stock = useQuery(['entry-stock',userId,companyId],
         () => loadEntryMasters(supabase,companyId,'stock_items'),{...options,enabled:options.enabled && hasStockEntries});
-    const allLedgers:any[] = ledgers.data || EMPTY;
-    const allStockItems:any[] = stock.data || EMPTY;
+    const masterKey=['entry-pending-masters',userId,companyId];
+    const waiting=useQuery(masterKey,()=>pendingMasters(supabase,companyId),{...options,enabled:options.enabled && voucherType==='Sales'});
+    const pending=voucherType==='Sales' ? waiting.data || EMPTY : EMPTY;
+    const allLedgers:any[]=useMemo(()=>mergeMasters(ledgers.data || EMPTY,pending,true),[ledgers.data,pending]);
+    const allStockItems:any[]=useMemo(()=>mergeMasters(stock.data || EMPTY,pending,false),[stock.data,pending]);
     const ledgerError = ledgers.isError ? 'Ledger refresh failed.' : groups.isError ? 'Group details unavailable. Search all ledgers.' : '';
     const masterError = stock.isError ? 'Stock refresh failed.' : '';
-
     useEffect(() => {
         const requestedType = VOUCHER_TYPES.find(t => t.type === initialType)?.type;
         if (requestedType) {
@@ -204,12 +196,9 @@ function EntryForm({userId}:{userId?:string}) {
             setStep('form');
         }
     }, [initialType]);
-
     const {parties:partyLedgers,cash:cashBankLedgers,sales:salesLedgers,purchase:purchaseLedgers} =
         useMemo(()=>entryGroups(allLedgers,groups.data || EMPTY),[allLedgers,groups.data]);
-
     const availableAccountLedgers = isPurchaseAccount ? purchaseLedgers : salesLedgers;
-
     const isNote = voucherType==='Credit Note' || voucherType==='Debit Note';
     const ledgerNote = isNote && ledgerMode;
     const postingAccount = ledgerNote ? noteAccount : accountLedger;
@@ -219,7 +208,6 @@ function EntryForm({userId}:{userId?:string}) {
     const mrpHistory=useSaleMrp(supabase,userId,companyId,voucherDate,isSale ? series.kinds : [],inputLines,
         row=>isSale && row.stock_item_name && allStockItems.some(s=>s.name===row.stock_item_name) ? row.stock_item_name : '');
     const stockEntries = mrpHistory.lines.map(salePrice);
-
     const [same,setSame] = useState(true);
     const fields = useInvoiceFields(userId,selectedCompany?.id,'voucher',isSale,isSale && !same);
     const hide = (key:string) => hasStockEntries && fields.hidden(key);
@@ -249,7 +237,6 @@ function EntryForm({userId}:{userId?:string}) {
         setSame(true);
         setShip(contactFor());
     }
-
     // Auto-select the account ledger if there is a clear default for the current voucher type.
     useEffect(() => {
         if (!hasStockEntries || isSale) return;
@@ -257,20 +244,17 @@ function EntryForm({userId}:{userId?:string}) {
             setAccountLedger(availableAccountLedgers[0].name);
         }
     }, [voucherType, availableAccountLedgers, hasStockEntries]);
-
     const filteredParties = useMemo(()=>showPartyDropdown
         ? searchMasters(showAll ? allLedgers : partyLedgers,partyName) : EMPTY,
         [showPartyDropdown,showAll,allLedgers,partyLedgers,partyName]);
     const itemText = showItemDropdown === null ? '' : stockEntries[showItemDropdown]?.item_name;
     const suggestions = useMemo(()=>showItemDropdown===null ? EMPTY : searchMasters(allStockItems,itemText),
         [showItemDropdown,allStockItems,itemText]);
-
     const clearPartyDetails = () => {
         resetDelivery();
         setExtended(prev=>({...prev,party_mailing_name:'',party_gstin:'',
         gst_registration_type:'',party_state:'',place_of_supply:'',party_pincode:'',party_country:'India',party_address:''}));
     };
-
     const applyPartyDefaults = (match:any) => {
         if (partyName!==match.name) clearPartyDetails();
         setPartyName(match.name);
@@ -291,7 +275,6 @@ function EntryForm({userId}:{userId?:string}) {
             party_address: match.address || details.address || prev.party_address,
         }));
     };
-
     // Apply the originating ledger once, when the user chooses a party-based voucher.
     const applyEntryParty = () => {
         if (!entryParty?.id || !companyId || !userId ||
@@ -303,12 +286,11 @@ function EntryForm({userId}:{userId?:string}) {
                     ?.find(ledger => ledger.id === entryParty.id);
         if (match?.name) applyPartyDefaults(match);
     };
-
     const switchVoucherType = (type: VoucherType, resetAll = false) => {
         const nextIsItem = ['Sales', 'Purchase', 'Debit Note', 'Credit Note'].includes(type);
         const nextIsLedger = ['Contra', 'Journal'].includes(type);
         if (!resetAll && type===voucherType) return;
-        setTaxCharges(false);
+        setAdditional([]);
         setLedgerMode(false);
         setNoteAccount('');
         setNoteRate('');
@@ -327,10 +309,6 @@ function EntryForm({userId}:{userId?:string}) {
             setAmount('');
             setReferenceNumber('');
             setReferenceDate('');
-            setFreightLedger('');
-            setPackingLedger('');
-            setFreight(0);
-            setPacking(0);
             setBillDiscount(0);
             setBillPercent(0);
             setRoundOff(0);
@@ -344,7 +322,6 @@ function EntryForm({userId}:{userId?:string}) {
             if (!nextIsItem) setExpandedItems({});
         }
     };
-
     useEffect(() => {
         setStockEntries(rows => rows.map(row => {
             if (row.gst_manual) return row;
@@ -353,7 +330,6 @@ function EntryForm({userId}:{userId?:string}) {
                 ? { ...row, gst_rate: effectiveGstRate(stock, voucherDate) } : row;
         }));
     }, [voucherDate, allStockItems]);
-
     const addStockEntry = () => {
         setStockEntries([...inputLines, {
             stock_item_name: '',
@@ -381,7 +357,6 @@ function EntryForm({userId}:{userId?:string}) {
             cost_centre: '',
         }]);
     };
-
     const updateStockEntry = (index: number, field: keyof StockEntry, value: any) => {
         const updated = [...inputLines];
         let next: StockEntry = { ...updated[index], [field]: value };
@@ -394,7 +369,6 @@ function EntryForm({userId}:{userId?:string}) {
         updated[index] = next;
         setStockEntries(updated);
     };
-
     const selectStockItem = (index: number, item: any) => {
         const updated = [...inputLines];
         const itemRate = Number(item.last_sale_rate || item.rate || 0);
@@ -412,11 +386,9 @@ function EntryForm({userId}:{userId?:string}) {
         });
         setStockEntries(updated);
     };
-
     const removeStockEntry = (index: number) => {
         setStockEntries(inputLines.filter((_, i) => i !== index));
     };
-
     const rounding = useCompanyRounding(supabase,companyId,
         step==='form' ? (isSale ? series.selected?.kind : voucherType) : '',voucherType);
     const roundMode = rounding.rule?.mode || 'nearest';
@@ -424,26 +396,21 @@ function EntryForm({userId}:{userId?:string}) {
     const calculation = useMemo(() => {
         if (!hasStockEntries || (!ledgerNote && stockEntries.length === 0)) return { totals: null, error: '' };
         try {
-            const options = {taxMode,roundOff,billDiscount,billDiscountPercent:isSale ? billPercent : null,freight,packing,autoRound,roundMode};
+            const options = {taxMode,roundOff,billDiscount,billDiscountPercent:isSale ? billPercent : null,additionalLedgers:ledgerNote ? [] : additional,autoRound,roundMode};
             const totals = ledgerNote ? ledgerNoteTotals(noteAmount,noteRate,options) : calculateVoucherEdit(stockEntries,options);
-            const includeCharges = !ledgerNote && !isSale && taxCharges && (freight || packing);
-            return { totals: includeCharges ? taxOnCharges(totals,options) : totals, error:'' };
+            return {totals,error:''};
         } catch (err: any) {
             return { totals: null, error: err.message };
         }
-    }, [taxCharges, ledgerNote, noteAmount, noteRate, stockEntries, hasStockEntries, taxMode, roundOff, billDiscount, isSale, billPercent, freight, packing, autoRound, roundMode]);
-
+    }, [additional, ledgerNote, noteAmount, noteRate, stockEntries, hasStockEntries, taxMode, roundOff, billDiscount, isSale, billPercent,  autoRound, roundMode]);
     const drTotal = roundMoney(ledgerEntries.reduce((s, e) => s + (e.type === 'Dr' ? Number(e.amount) || 0 : 0), 0));
     const crTotal = roundMoney(ledgerEntries.reduce((s, e) => s + (e.type === 'Cr' ? Number(e.amount) || 0 : 0), 0));
-
     const grandTotal = useMemo(() => {
         if (isMoneyVoucher) return Number(amount) || 0;
         if (isLedgerVoucher) return drTotal;
         return calculation.totals?.grand_total ?? 0;
     }, [isMoneyVoucher, isLedgerVoucher, amount, drTotal, calculation]);
-
     const partyRequired = !isLedgerVoucher;
-
     const handleSave = async () => {
         if (mrpHistory.loading || rounding.loading) return;
         if (saving || queued) return;
@@ -455,11 +422,13 @@ function EntryForm({userId}:{userId?:string}) {
             toast.error('Please enter a party name');
             return;
         }
+        if (hasStockEntries && !ledgerNote) {
+            const issue=ledgerIssue(calculation.totals?.additional_ledgers ?? additional,allLedgers,partyName,isSale ? sales.value : accountLedger);
+            if (issue) { fields.revealAmounts(); return toast.error(issue); }
+        }
         if (hasStockEntries && !isSale) {
             const valid = (name:string) => name !== partyName.trim() && allLedgers.some(l=>!l.is_deleted && l.name===name);
             if (ledgerNote && !valid(noteAccount)) return toast.error('Select a synced particulars ledger.');
-            if ((freight && freightLedger && !valid(freightLedger)) || (packing && packingLedger && !valid(packingLedger)))
-                return toast.error('Select a synced charge ledger.');
         }
         if (hasStockEntries && !ledgerNote && stockEntries.length === 0) {
             toast.error('Please add at least one item');
@@ -499,14 +468,12 @@ function EntryForm({userId}:{userId?:string}) {
                 return;
             }
         }
-
         setSaving(true);
         try {
             const selectedParty = allLedgers.find(l => l.name === partyName);
             const partyState = extended.party_state || resolvePartyStateName(selectedParty);
             const companyState = resolvePartyStateName(selectedCompany)
                 || stateNameFromGstin(selectedCompany?.gstin || selectedCompany?.gst_number);
-
             const normalizedItems = hasStockEntries
                 ? (calculation.totals?.lines || []).map((line: any) => {
                     const out = {
@@ -524,7 +491,6 @@ function EntryForm({userId}:{userId?:string}) {
                     return out;
                 })
                 : [];
-
             const normalizedLedgerEntries = ledgerEntries
                 .filter(e => e.ledger_name)
                 .map(e => ({
@@ -532,13 +498,11 @@ function EntryForm({userId}:{userId?:string}) {
                     amount: roundMoney(e.amount),
                     is_debit: e.type === 'Dr',
                 }));
-
             const extPayload = serializeExtendedFieldsForPayload({
                 ...extended,
                 place_of_supply: extended.place_of_supply || partyState || '',
                 party_state: partyState || '',
             }, null, voucherType);
-
             const totals = calculation.totals;
             const identity = isSale && series.selected ? saleFields({
                 party:partyName, ledger:sales.value, series:series.selected,
@@ -568,10 +532,9 @@ function EntryForm({userId}:{userId?:string}) {
                 sgst_amount: totals?.sgst_amount ?? 0,
                 igst_amount: totals?.igst_amount ?? 0,
                 cess_amount: totals?.cess_amount ?? 0,
-                ...(hasStockEntries && !isSale && freight && freightLedger ? {freight_ledger:freightLedger} : {}),
-                ...(hasStockEntries && !isSale && packing && packingLedger ? {packing_ledger:packingLedger} : {}),
-                freight_amount: totals?.freight_amount ?? 0,
-                packing_amount: totals?.packing_amount ?? 0,
+                ...(totals?.additional_ledgers?.length ? {additional_ledgers:totals.additional_ledgers} : {}),
+                ...(isSale ? {master_dependencies:[...new Set([selectedParty?.dependency,...normalizedItems.map((i:any)=>
+                    allStockItems.find(m=>m.name===i.stock_item_name)?.dependency)].filter(Boolean))]} : {}),
                 discount_amount: totals?.discount_amount ?? 0,
                 ...(isSale ? {discount_type:'PERCENTAGE', discount_value:billPercent,
                     discountType:'PERCENTAGE', discountValue:billPercent, discountAmount:totals?.discount_amount ?? 0} : {}),
@@ -589,7 +552,6 @@ function EntryForm({userId}:{userId?:string}) {
                 ...identity,
                 source: 'mobile',
             };
-
             if (isSale) {
                 const issue = await queueSale(supabase,selectedCompany.id,voucherData,series);
                 if (issue) return toast.error('Invoice not saved. '+issue, {duration: 9000});
@@ -598,7 +560,6 @@ function EntryForm({userId}:{userId?:string}) {
                 const {error} = await pendingTransactionApi.create(selectedCompany.id,voucherType,voucherData);
                 if (error) throw error;
             }
-
             void queryClient.invalidateQueries(['voucher-queue', selectedCompany.id]);
             await queryClient.invalidateQueries(['vouchers-all']);
             setQueued(voucherData);
@@ -608,13 +569,21 @@ function EntryForm({userId}:{userId?:string}) {
             setSaving(false);
         }
     };
-
     const formatCurrency = (val: number) =>
         new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(val) || 0);
-
+    const useNewMaster=(row:any)=>{
+        const master=pendingMaster(row);
+        queryClient.setQueryData(masterKey,(old:any)=>[row,...(old || [])]);
+        if (creating?.kind==='party') {applyPartyDefaults(master);setShowPartyDropdown(false);}
+        else if (creating?.index!=null) {selectStockItem(creating.index,master);setShowItemDropdown(null);}
+        setCreating(null);
+    };
+    if (creating?.kind==='party') return <CreatePartyPage initialName={creating.name} existing={allLedgers.map(l=>l.name)}
+        onBack={()=>setCreating(null)} onQueued={useNewMaster}/>;
+    if (creating?.kind==='item') return <CreateStockItemPage initialName={creating.name} existing={allStockItems.map(s=>s.name)}
+        onBack={()=>setCreating(null)} onQueued={useNewMaster}/>;
     if (queued) return <QueuedVoucherShare voucher={queued} company={selectedCompany?.name || selectedCompany?.company_name}
         onDone={() => navigate('/vouchers', { replace: true })} />;
-
     // Step 1: Voucher Type Selection
     if (step === 'type') {
         return (
@@ -637,7 +606,6 @@ function EntryForm({userId}:{userId?:string}) {
                             <p className="text-xs text-[var(--text-muted)] mt-0.5">Select voucher type to create and sync to Tally</p>
                         </div>
                     </div>
-
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {VOUCHER_TYPES.map(({ type, icon: Icon, color, desc }) => (
                             <button
@@ -656,7 +624,6 @@ function EntryForm({userId}:{userId?:string}) {
             </div>
         );
     }
-
     // Step 2: Voucher Form
     return (
         <div className="mobile-entry-form min-h-screen bg-[var(--background)] pb-32 font-sans" data-voucher-type={voucherType}>
@@ -691,7 +658,6 @@ function EntryForm({userId}:{userId?:string}) {
                     </button>
                 </div>
             </header>
-
             <div className="max-w-4xl mx-auto p-4 md:p-6 space-y-5">
                 {hasStockEntries && fields.controls}
                 {mrpHistory.failed && <p role="status">Last sale unavailable. Check the stock item MRP before saving.</p>}
@@ -717,7 +683,6 @@ function EntryForm({userId}:{userId?:string}) {
                         ))}
                     </div>
                 </div>
-
                 {/* Money Voucher (Receipt / Payment) */}
                 {isMoneyVoucher && (
                     <div className={`entry-money ${voucherType === 'Receipt' ? 'entry-receipt' : 'entry-payment'} bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-3`}>
@@ -759,20 +724,18 @@ function EntryForm({userId}:{userId?:string}) {
                         </div>
                     </div>
                 )}
-
                 {/* Basic Details */}
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
                     <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)]">
                         <FileText size={12} /> Basic Details
                     </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {!isLedgerVoucher && (
                             <div
                                 className="relative sm:col-span-2"
-
                             >
                                 <label className={LABEL_CLS}>Party / Ledger</label>
+                                {isSale && <button type="button" className="text-sm font-bold text-blue-600 py-2" onClick={()=>setCreating({kind:'party',name:partyName})}>+ Create new party</button>}
                                 <SearchPicker open={showPartyDropdown} onOpen={() => {setShowPartyDropdown(true);setPartyLimit(60);}}
                                     onClose={() => setShowPartyDropdown(false)} label="Party Name" placeholder="Select or type party name"
                                     value={partyName} onValue={text => { if (text!==partyName && partyName) clearPartyDetails(); setPartyName(text); setPartyLimit(60); }}>
@@ -811,7 +774,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 </SearchPicker>
                             </div>
                         )}
-
                         <div>
                             <label className={LABEL_CLS}>Date</label>
                             <div className="relative">
@@ -825,7 +787,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 />
                             </div>
                         </div>
-
                         {isSale ? <div className="sm:col-span-2 min-w-0">
                             <SalesInvoiceFields ledger={sales} series={series} disabled={saving}
                                 loadingLedgers={groups.isFetching || ledgers.isFetching}
@@ -841,7 +802,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 className={INPUT_CLS}
                             />
                         </div>}
-
                         <div hidden={hide('reference_number')}>
                             <label className={LABEL_CLS}>Reference No.</label>
                             <input
@@ -853,7 +813,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 className={INPUT_CLS}
                             />
                         </div>
-
                         <div hidden={hide('reference_date')}>
                             <label className={LABEL_CLS}>Reference Date</label>
                             <input
@@ -864,7 +823,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 className={INPUT_CLS}
                             />
                         </div>
-
                         <div hidden={hide('effective_date')}>
                             <label className={LABEL_CLS}>Effective Date</label>
                             <input
@@ -875,7 +833,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 className={INPUT_CLS}
                             />
                         </div>
-
                         {!isSale && <div hidden={hide('voucher_number_series')}>
                             <label className={LABEL_CLS}>Number Series</label>
                             <input
@@ -887,7 +844,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 className={INPUT_CLS}
                             />
                         </div>}
-
                         {isSale ? <div className="sm:col-span-2 space-y-4 min-w-0">
                             <InvoiceAddresses hide={hide} ledgers={partyLedgers} {...{bill,ship,same,place,setBill,setShip,setSame,setPlace}}/>
                         </div> : hasStockEntries && !ledgerNote && (
@@ -907,7 +863,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 {ledgerError && <p className="mt-1 text-xs text-rose-500">{ledgerError}</p>}
                             </div>
                         )}
-
                         <div className="sm:col-span-2 flex flex-wrap gap-5 pt-1">
                             <label hidden={hide('is_optional')} className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input
@@ -926,7 +881,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 Post-Dated Voucher
                             </label>
                         </div>
-
                         <div hidden={hide('narration')} className="sm:col-span-2">
                             <label className={LABEL_CLS}>Narration</label>
                             <textarea
@@ -940,7 +894,6 @@ function EntryForm({userId}:{userId?:string}) {
                         </div>
                     </div>
                 </div>
-
                 {/* Ledger Entries (Contra / Journal) */}
                 {isLedgerVoucher && (
                     <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
@@ -973,7 +926,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 </button>
                             </div>
                         </div>
-
                         {ledgerEntries.map((entry, index) => (
                             <div key={index} className="grid grid-cols-1 sm:grid-cols-[1fr_5.5rem_8rem_auto] gap-2 items-center">
                                 <LedgerField rows={allLedgers} index={index} value={entry.ledger_name}
@@ -1013,7 +965,6 @@ function EntryForm({userId}:{userId?:string}) {
                         </p>
                     </div>
                 )}
-
                 {isNote && <div className="space-y-3">
                     <label className={LABEL_CLS}>Note type
                         <select className={INPUT_CLS} value={ledgerNote?'ledger':'items'} onChange={e=>setLedgerMode(e.target.value==='ledger')}>
@@ -1046,9 +997,7 @@ function EntryForm({userId}:{userId?:string}) {
                                 <Plus size={14} /> Add Item
                             </button>
                         </div>
-
                         {masterError && <p role="alert" className="text-xs text-rose-500">{masterError}</p>}
-
                         <div className="space-y-3">
                             {stockEntries.map((entry, i) => {
                                 const isMoreOpen = Boolean(expandedItems[i]);
@@ -1056,6 +1005,7 @@ function EntryForm({userId}:{userId?:string}) {
                                     <div key={i} className="bg-[var(--surface-variant)]/50 border border-[var(--border)] rounded-2xl p-4 space-y-3">
                                         <div className="flex items-center gap-2">
                                             <div className="relative flex-1 min-w-0">
+                                                 {isSale && <button type="button" className="py-2 text-sm font-bold text-blue-600" onClick={()=>setCreating({kind:'item',name:entry.item_name || '',index:i})}>+ Create new item</button>}
                                                 <SearchPicker open={showItemDropdown === i} onOpen={() => {setShowItemDropdown(i);setItemLimit(60);}}
                                                     onClose={() => setShowItemDropdown(null)} label={`Item ${i + 1}`}
                                                     placeholder="Search stock item..." value={entry.item_name}
@@ -1100,7 +1050,6 @@ function EntryForm({userId}:{userId?:string}) {
                                                 <X size={16} />
                                             </button>
                                         </div>
-
                                         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
                                             {!hide('mrp_rate') && !!entry.stock_item_name && <ItemMrp line={entry} change={rate=>updateStockEntry(i,'mrp_rate',rate)}/>}
                                             <div hidden={hide('hsn_code')}>
@@ -1202,7 +1151,6 @@ function EntryForm({userId}:{userId?:string}) {
                                                 </div>
                                             </div>
                                         </div>
-
                                         <button hidden={extraItemFields.every(hide)}
                                             type="button"
                                             onClick={() => setExpandedItems(prev => ({ ...prev, [i]: !prev[i] }))}
@@ -1211,7 +1159,6 @@ function EntryForm({userId}:{userId?:string}) {
                                             {isMoreOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                                             {isMoreOpen ? 'Hide item details' : 'More item columns'}
                                         </button>
-
                                         {isMoreOpen && !extraItemFields.every(hide) && (
                                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-[var(--border)]/50">
                                                 <label hidden={hide('item_description')} className="text-[10px] font-bold text-[var(--text-muted)] uppercase sm:col-span-2 lg:col-span-3">Item Description
@@ -1250,7 +1197,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 );
                             })}
                         </div>
-
                         <button
                             type="button"
                             onClick={addStockEntry}
@@ -1260,7 +1206,6 @@ function EntryForm({userId}:{userId?:string}) {
                         </button>
                     </div>
                 )}
-
                 {/* Extended Tally Sections */}
                 <TallyExtendedSections hide={hide}
                     separateContacts={isSale}
@@ -1277,7 +1222,6 @@ function EntryForm({userId}:{userId?:string}) {
                     }}
                     ledgerOptions={allLedgers.map(l => l.name)}
                 />
-
                 {/* Tax Treatment, Adjustments & Grand Total */}
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
                     {hasStockEntries && (
@@ -1296,12 +1240,6 @@ function EntryForm({userId}:{userId?:string}) {
                                 </select>
                             </div>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                <label hidden={hide('freight')} className={LABEL_CLS}>Freight (₹)
-                                    <input type="number" step="0.01" aria-label="Freight (₹)" value={freight} onChange={e => setFreight(Number(e.target.value) || 0)} className={INPUT_CLS} />
-                                </label>
-                                <label hidden={hide('packing')} className={LABEL_CLS}>{isSale?'Packing':'Packing / other charge'} (₹)
-                                    <input type="number" step="0.01" aria-label="Packing (₹)" value={packing} onChange={e => setPacking(Number(e.target.value) || 0)} className={INPUT_CLS} />
-                                </label>
                                 {isSale ? <div hidden={hide('bill_discount')}>
                                     <BillDiscount percent={billPercent} amount={calculation.totals?.discount_amount ?? 0} onChange={setBillPercent}/>
                                 </div> : <label hidden={hide('bill_discount')} className={LABEL_CLS}>Bill Discount (₹)
@@ -1311,19 +1249,8 @@ function EntryForm({userId}:{userId?:string}) {
                                     <input type="number" step="0.01" disabled={autoRound} aria-label="Round Off (₹)" value={autoRound ? calculation.totals?.round_off || 0 : roundOff} onChange={e => setRoundOff(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
                             </div>
-                            {!isSale && (!!freight || !!packing) && <div className="space-y-2">
-                                {!ledgerNote && <label className="flex items-center gap-2">
-                                    <input type="checkbox" checked={taxCharges} onChange={e=>setTaxCharges(e.target.checked)}/>
-                                    Apply the item GST rate to both charges
-                                </label>}
-                                <p className="text-xs">{!ledgerNote && taxCharges ? 'Requires a connector that supports GST on charges.' : 'Charges are added after GST.'} Leave the ledger blank for automatic matching in Tally.</p>
-                                {!!freight && <div><span className={LABEL_CLS}>Freight ledger</span>
-                                    <LedgerField rows={allLedgers} index={1} value={freightLedger} onChange={setFreightLedger}
-                                        loading={ledgers.isFetching} error={!!ledgerError} retry={()=>ledgers.refetch()}/></div>}
-                                {!!packing && <div><span className={LABEL_CLS}>Packing or other charge ledger</span>
-                                    <LedgerField rows={allLedgers} index={2} value={packingLedger} onChange={setPackingLedger}
-                                        loading={ledgers.isFetching} error={!!ledgerError} retry={()=>ledgers.refetch()}/></div>}
-                            </div>}
+                            {!ledgerNote && <AdditionalLedgers rows={additional} change={setAdditional} masters={allLedgers} party={partyName}
+                                account={isSale?sales.value:accountLedger} hidden={hide('additional_ledgers')} priced={calculation.totals?.additional_ledgers}/>}
                             <label hidden={hide('auto_round')} className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input type="checkbox" checked={autoRound} onChange={e => setAutoRound(e.target.checked)} />
                                 Auto round ({roundMode} rupee)
@@ -1339,8 +1266,7 @@ function EntryForm({userId}:{userId?:string}) {
                                     ) : (
                                         <><dt className="text-[var(--text-muted)]">IGST</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.igst_amount || 0)}</dd></>
                                     )}
-                                    {freight !== 0 && <><dt className="text-[var(--text-muted)]">{(!isSale && freightLedger) || 'Freight'}</dt><dd className="text-right font-mono">{formatCurrency(freight)}</dd></>}
-                                    {packing !== 0 && <><dt className="text-[var(--text-muted)]">{(!isSale && packingLedger) || 'Packing'}</dt><dd className="text-right font-mono">{formatCurrency(packing)}</dd></>}
+                                    <LedgerSummary rows={calculation.totals.additional_ledgers}/>
                                     {(calculation.totals.cess_amount || 0) > 0 && <><dt className="text-[var(--text-muted)]">Cess</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals.cess_amount || 0)}</dd></>}
                                     {calculation.totals.discount_amount > 0 && <><dt className="text-[var(--text-muted)]">Bill discount</dt><dd className="text-right font-mono">-{formatCurrency(calculation.totals.discount_amount)}</dd></>}
                                     {(calculation.totals.round_off || 0) !== 0 && <><dt className="text-[var(--text-muted)]">Round off</dt><dd className="text-right font-mono">{(calculation.totals.round_off || 0) < 0 ? '-' : '+'}{formatCurrency(Math.abs(calculation.totals.round_off || 0))}</dd></>}
@@ -1348,7 +1274,6 @@ function EntryForm({userId}:{userId?:string}) {
                             )}
                         </div>
                     )}
-
                     <div className="flex items-center justify-between pt-2 border-t border-[var(--border)]/50">
                         <div>
                             <p className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest">Grand Total</p>
@@ -1362,7 +1287,6 @@ function EntryForm({userId}:{userId?:string}) {
                     </div>
                 </div>
             </div>
-
             {/* Sticky Bottom Bar */}
             <div className="entry-save sticky bottom-0 z-40 mt-6 p-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
                 <div className="max-w-4xl mx-auto flex items-center gap-3">

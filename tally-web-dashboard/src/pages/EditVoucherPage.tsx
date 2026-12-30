@@ -1,3 +1,6 @@
+import {BillDiscount} from '@/components/vouchers/BillDiscount';
+import {AdditionalLedgers,LedgerSummary} from '../components/vouchers/AdditionalLedgers';
+import {ledgerIssue} from '../lib/additionalLedgers.mjs';
 import {ItemMrp, type MrpLine} from '@/components/vouchers/ItemMrp';
 import {itemMrp,lineMrp,orderedStockLines} from '@/lib/itemMrp.mjs';
 import {useCompanyRounding} from '@/lib/useCompanyRounding';
@@ -94,8 +97,9 @@ export default function EditVoucherPage() {
     const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({});
 
     const [taxMode, setTaxMode] = useState('intra');
-    const [freight, setFreight] = useState(0);
-    const [packing, setPacking] = useState(0);
+    const [additional,setAdditional]=useState<any[]>([]);
+    const [billPercent,setBillPercent]=useState<number|null>(null);
+
     const [roundOff, setRoundOff] = useState(0);
     const [billDiscount, setBillDiscount] = useState(0);
     const [manualAuto, setAutoRound] = useState<boolean>();
@@ -285,8 +289,9 @@ export default function EditVoucherPage() {
                 setCashBankLedger(hydrated.cashBankLedger);
                 setAccountingEntries(hydrated.accountingEntries);
                 setTaxMode(hydrated.taxMode);
-                setFreight(hydrated.freight);
-                setPacking(hydrated.packing);
+                setAdditional(hydrated.additionalLedgers);
+                setBillPercent(null);
+
                 setRoundOff(hydrated.roundOff);
                 setBillDiscount(hydrated.billDiscount);
                 setAutoRound(hydrated.autoRound || (hydrated.roundOff !== 0 ? false : undefined));
@@ -354,8 +359,9 @@ export default function EditVoucherPage() {
                     setCashBankLedger(hydrated.cashBankLedger);
                     setAccountingEntries(hydrated.accountingEntries);
                     setTaxMode(hydrated.taxMode);
-                    setFreight(hydrated.freight);
-                    setPacking(hydrated.packing);
+                    setAdditional(hydrated.additionalLedgers);
+                    setBillPercent(hydrated.billPercent);
+
                     setRoundOff(hydrated.roundOff);
                     setBillDiscount(hydrated.billDiscount);
                     setAutoRound(pData.voucher_data?.auto_round ?? (hydrated.roundOff !== 0 ? false : undefined));
@@ -467,9 +473,9 @@ export default function EditVoucherPage() {
     const autoRound = manualAuto ?? !!rounding.rule;
     const pricedItems = useMemo(() => items.map(editPrice), [items]);
     const calculation = useMemo(() => {
-        try { return { totals: calculateVoucherEdit(pricedItems, { taxMode, roundOff, billDiscount, freight, packing, unallocatedCess, autoRound, roundMode }), error: '' }; }
+        try { return { totals: calculateVoucherEdit(pricedItems, { taxMode, roundOff, billDiscount, additionalLedgers:additional, billDiscountPercent:family==="Sales"?billPercent:null, unallocatedCess, autoRound, roundMode }), error: '' }; }
         catch (error: any) { return { totals: null, error: error.message }; }
-    }, [pricedItems, taxMode, roundOff, billDiscount, freight, packing, unallocatedCess, autoRound, roundMode]);
+    }, [pricedItems, taxMode, roundOff, billDiscount, additional, billPercent, family, unallocatedCess, autoRound, roundMode]);
     const totalAmount = calculation.totals?.grand_total || 0;
 
     const filteredParties = useMemo(() => {
@@ -522,6 +528,10 @@ export default function EditVoucherPage() {
             toast.error('At least one item is required');
             return;
         }
+        if (isItemVoucher) {
+            const issue=ledgerIssue(calculation.totals?.additional_ledgers ?? additional,allLedgers,partyName,accountLedger);
+            if (issue) {fields.revealAmounts();return toast.error(issue);}
+        }
         if (isItemVoucher && calculation.error) { fields.revealAmounts(); toast.error(calculation.error); return; }
         if (needsLedgerEntries && (accountingEntries.length < 2 || accountingEntries.some(e => !e.ledger_name?.trim() || Number(e.amount) <= 0) || Math.abs(accountingDebit - accountingCredit) > 0.009)) {
             toast.error('Enter balanced debit and credit ledger entries.'); return;
@@ -562,8 +572,11 @@ export default function EditVoucherPage() {
                 auto_round: autoRound,
                 round_mode: autoRound ? roundMode : undefined,
                 company_state: companyState,
-                freight_ledger: preservedLedgers.freightLedger || undefined,
-                packing_ledger: preservedLedgers.packingLedger || undefined,
+                additional_ledgers:calculation.totals?.additional_ledgers || [],
+                freight_ledger:undefined, packing_ledger:undefined, charge_gst_rate:undefined,
+                ...(family==='Sales' && billPercent!==null ? {discount_type:'PERCENTAGE',discountType:'PERCENTAGE',
+                    discount_value:billPercent,discountValue:billPercent} : {}),
+
                 discount_ledger: preservedLedgers.discountLedger || undefined,
                 round_off_ledger: preservedLedgers.roundOffLedger || (autoRound ? rounding.rule?.ledger : undefined),
                 sales_ledger: resolvedSalesLedger,
@@ -771,7 +784,7 @@ export default function EditVoucherPage() {
     </>);
 
     return (
-        <div className="voucher-editor min-h-screen bg-[var(--background)] pb-32">
+        <div className="voucher-editor mobile-entry-form min-h-screen bg-[var(--background)] pb-32">
             {sharing && canShare && <QueuedVoucherShare autoDownload={sharing === 'download'} savedOnly status={shareStatus}
                 company={selectedCompany.name || selectedCompany.company_name}
                 voucher={savedShareData(saved, voucher.transaction_type)}
@@ -1386,19 +1399,20 @@ export default function EditVoucherPage() {
                                 </select>
                             </label>
                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                <label hidden={hide('freight')} className={LABEL_CLS}>Freight (₹)
-                                    <input type="number" step="0.01" aria-label="Freight (₹)" value={freight} onChange={e => setFreight(Number(e.target.value) || 0)} className={INPUT_CLS} />
-                                </label>
-                                <label hidden={hide('packing')} className={LABEL_CLS}>Packing (₹)
-                                    <input type="number" step="0.01" aria-label="Packing (₹)" value={packing} onChange={e => setPacking(Number(e.target.value) || 0)} className={INPUT_CLS} />
-                                </label>
-                                <label hidden={hide('bill_discount')} className={LABEL_CLS}>Bill discount (₹)
+                                {family==='Sales' ? <div hidden={hide('bill_discount')}>
+                                    <BillDiscount percent={billPercent ?? Number(((calculation.totals?.discount_amount || 0)*100 /
+                                        ((calculation.totals?.taxable_amount || 0)+(calculation.totals?.gst_amount || 0)+(calculation.totals?.cess_amount || 0) || 1)).toFixed(6))}
+                                        amount={calculation.totals?.discount_amount ?? 0} onChange={setBillPercent}/>
+                                </div> : <label hidden={hide('bill_discount')} className={LABEL_CLS}>Bill discount (₹)
                                     <input type="number" min="0" step="0.01" value={billDiscount} onChange={e => setBillDiscount(Math.abs(Number(e.target.value) || 0))} className={INPUT_CLS} />
-                                </label>
+                                </label>}
+
                                 <label hidden={hide('round_off')} className={LABEL_CLS}>Round off (₹)
                                     <input type="number" step="0.01" disabled={autoRound} value={autoRound ? calculation.totals?.round_off || 0 : roundOff} onChange={e => setRoundOff(Number(e.target.value) || 0)} className={INPUT_CLS} />
                                 </label>
                             </div>
+                            <AdditionalLedgers rows={additional} change={setAdditional} masters={allLedgers} party={partyName}
+                                account={accountLedger} hidden={hide('additional_ledgers')} priced={calculation.totals?.additional_ledgers}/>
                             <label hidden={hide('auto_round')} className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--on-surface)] cursor-pointer">
                                 <input type="checkbox" checked={autoRound} onChange={e => setAutoRound(e.target.checked)} />
                                 Auto round ({roundMode} rupee)
@@ -1414,10 +1428,10 @@ export default function EditVoucherPage() {
                                     ) : (
                                         <><dt className="text-[var(--text-muted)]">IGST</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals?.igst_amount || 0)}</dd></>
                                     )}
-                                    {freight !== 0 && <><dt className="text-[var(--text-muted)]">Freight</dt><dd className="text-right font-mono">{freight < 0 ? '-' : ''}{formatCurrency(freight)}</dd></>}
-                                    {packing !== 0 && <><dt className="text-[var(--text-muted)]">Packing</dt><dd className="text-right font-mono">{packing < 0 ? '-' : ''}{formatCurrency(packing)}</dd></>}
+                                    <LedgerSummary rows={calculation.totals.additional_ledgers}/>
+
                                     {(calculation.totals?.cess_amount || 0) > 0 && <><dt className="text-[var(--text-muted)]">Cess</dt><dd className="text-right font-mono">{formatCurrency(calculation.totals?.cess_amount || 0)}</dd></>}
-                                    {billDiscount > 0 && <><dt className="text-[var(--text-muted)]">Bill discount</dt><dd className="text-right font-mono">-{formatCurrency(billDiscount)}</dd></>}
+                                    {calculation.totals.discount_amount > 0 && <><dt className="text-[var(--text-muted)]">Bill discount</dt><dd className="text-right font-mono">-{formatCurrency(calculation.totals.discount_amount)}</dd></>}
                                     {(calculation.totals?.round_off || 0) !== 0 && <><dt className="text-[var(--text-muted)]">Round off</dt><dd className="text-right font-mono">{(calculation.totals?.round_off || 0) < 0 ? '-' : '+'}{formatCurrency(Math.abs(calculation.totals?.round_off || 0))}</dd></>}
                                 </dl>
                             )}
@@ -1440,7 +1454,7 @@ export default function EditVoucherPage() {
             </div>
 
             {/* Bottom Save Bar */}
-            <div className="md:sticky bottom-0 z-40 mt-6 px-2 py-4 sm:px-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
+            <div className="entry-save sticky bottom-0 z-40 mt-6 px-2 py-4 sm:px-4 bg-gradient-to-t from-[var(--background)] via-[var(--background)] to-transparent">
                 <div className="max-w-4xl mx-auto flex items-center gap-1.5 sm:gap-3">
                     <button
                         type="button"

@@ -730,6 +730,7 @@ function InvoiceEntry() {
                                         </p>
                                         <div className="flex items-center gap-2 mt-1 flex-wrap">
                                             <span className="text-[11px] font-bold text-slate-400">
+                                                {!hide('hsn_code') && item.hsn && <span className="block">HSN {item.hsn}</span>}
                                                 {!hide('mrp_rate') && !!item.mrp_rate && <span className="block">MRP {formatCurrency(item.mrp_rate)}</span>}
                                                 Qty: {item.quantity} {item.unit || 'PCS'} × ₹{item.rate.toLocaleString('en-IN')}
                                             </span>
@@ -932,6 +933,13 @@ function InvoiceEntry() {
                                 {items[activeItemIndex].fromMrp && <small className="text-slate-400">Rate includes the discount on MRP per unit.</small>}
                                 {!hide('mrp_rate') && <ItemMrp line={items[activeItemIndex]}
                                     change={rate=>handleUpdateItem(activeItemIndex,'mrp_rate',rate)}/>}
+                                <label hidden={hide('hsn_code')} className="text-xs font-bold text-slate-400">
+                                    HSN / SAC
+                                    <input type="text" inputMode="numeric" placeholder="HSN"
+                                        value={items[activeItemIndex].hsn ?? ''}
+                                        onChange={e=>handleUpdateItem(activeItemIndex,'hsn',e.target.value)}
+                                        className="mt-1 w-full rounded-xl border border-slate-700 bg-[#121B24] p-3 text-base text-white"/>
+                                </label>
                                 <div hidden={hide('item_discount')} className="grid grid-cols-2 gap-3">
                                     <div className="bg-[#121B24] border border-[#1E2B38] p-3.5 rounded-2xl">
                                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1 block">

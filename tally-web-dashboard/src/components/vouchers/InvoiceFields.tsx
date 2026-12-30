@@ -14,7 +14,7 @@ const names: Record<string,string> = {
     is_optional:'Optional voucher', is_post_dated:'Post-dated voucher', mrp_rate:'MRP', hsn_code:'HSN', gst_rate:'Item GST %',
     cess_rate:'Cess', item_discount:'Item discount', godown_name:'Godown', batch_name:'Batch / Lot',
     mfg_date:'Manufacturing date', actual_quantity:'Actual qty', billed_quantity:'Billed qty',
-    tax_mode:'GST treatment', round_off:'Round off', auto_round:'Automatic rounding',
+    additional_ledgers:'Additional ledgers', tax_mode:'GST treatment', round_off:'Round off', auto_round:'Automatic rounding',
     same_address:'Ship to same address', party_address:'Billing address', consignee_address:'Shipping address',
     party_mailing_name:'Billing name', party_gstin:'Party GSTIN', gst_registration_type:'GST registration type',
     bill_allocations:'Bill-by-bill references', cost_centre_allocations:'Cost centre allocations',
@@ -34,8 +34,8 @@ function fieldGroups(mode:Mode, series:boolean, separate:boolean, requiredNumber
         ['Basic details',quick ? ['payment_mode','include_previous','narration'] : [
             ...(!series && !requiredNumber ? ['voucher_number'] : []), ...(!series ? ['voucher_number_series'] : []),
             'reference_number','reference_date','effective_date','is_optional','is_post_dated','narration']],
-        ['Items',quick ? ['mrp_rate','item_discount','gst_rate'] : ['mrp_rate','hsn_code','unit','item_discount','gst_rate','cess_rate',...extraItemFields]],
-        ['Totals',quick ? ['bill_discount','auto_round'] : ['tax_mode','freight','packing','bill_discount','round_off','auto_round']],
+        ['Items',quick ? ['mrp_rate','hsn_code','item_discount','gst_rate'] : ['mrp_rate','hsn_code','unit','item_discount','gst_rate','cess_rate',...extraItemFields]],
+        ['Totals',quick ? ['bill_discount','auto_round'] : ['tax_mode','additional_ledgers','bill_discount','round_off','auto_round']],
         ['Billing',sections.party.filter(k=>!quick || k!=='gst_registration_type')],
         ['Delivery', [...(!separate && (quick || (mode==='voucher' && series)) ? ['same_address'] : []),
             ...sections.consignee.filter(k=>!separate || !['consignee_name','consignee_address','consignee_state'].includes(k))]],
@@ -117,7 +117,7 @@ export function useInvoiceFields(user:string,company:string,mode:Mode,series:boo
     </div>;
     return {hidden, controls,
         revealContacts:()=>reveal([...sections.party,...sections.consignee,'same_address']),
-        revealAmounts:()=>reveal(['gst_rate','cess_rate','item_discount','bill_discount','freight','packing','round_off'])
+        revealAmounts:()=>reveal(['gst_rate','cess_rate','item_discount','bill_discount','additional_ledgers','round_off'])
     };
 }
 

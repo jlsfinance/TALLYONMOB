@@ -42,6 +42,9 @@ export function invoiceGstSummary(items, invoice) {
         row.taxable += Math.abs(Number(item.taxable_value ?? item.amount) || 0);
         groups.set(key, row);
     }
+    for (const row of invoice?.additional_ledgers || []) {
+        if (Number(row.gst_rate)>0) groups.set(Symbol(), {hsn:row.ledger_name, gst_rate:Number(row.gst_rate), taxable:Number(row.amount)});
+    }
     if (groups.size === 1 && invoice?.item_subtotal != null) {
         const [group] = groups.values();
         if (money(group.taxable) === money(invoice.item_subtotal)) group.taxable = invoice.taxable_amount;

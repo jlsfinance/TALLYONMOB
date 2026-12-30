@@ -98,7 +98,7 @@ const LedgerStatementPage = lazyPage('LedgerStatementPage', () => import('./page
 const AgingReportPage = lazyPage('AgingReportPage', () => import('./pages/AgingReportPage'));
 const SalesDashboardPage = lazyPage('SalesDashboardPage', () => import('./pages/SalesDashboardPage'));
 const InvoicePDFPage = lazyPage('InvoicePDFPage', () => import('./pages/InvoicePDFPage'));
-const CreateInvoicePage = lazyPage('CreateInvoicePage', () => import('./pages/CreateInvoicePage'));
+
 const Dashboard3DPage = lazyPage('Dashboard3DPage', () => import('./pages/Dashboard3DPage'));
 const SyncoraLandingPage = lazyPage('SyncoraLandingPage', () => import('./pages/SyncoraLandingPage'));
 const SyncoraGuidePage = lazyPage('SyncoraGuidePage', () => import('./pages/SyncoraGuidePage'));
@@ -450,7 +450,7 @@ function AppContent() {
                                     <Route path="/vouchers" element={<VouchersPage />} />
                                     <Route path="/vouchers/:voucherId" element={<VoucherDetailPage />} />
                                     <Route path="/sales" element={<SalesPage />} />
-                                    <Route path="/create-invoice" element={<PermissionRoute permission="Vouchers:Create"><CreateInvoicePage /></PermissionRoute>} />
+                                    <Route path="/create-invoice" element={<PermissionRoute permission="Vouchers:Create"><CreateVoucherPage /></PermissionRoute>} />
                                     <Route path="/edit-invoice/:id" element={<PermissionRoute permission="Vouchers:Edit"><EditVoucherPage /></PermissionRoute>} />
                                     <Route path="/sales/:id" element={<InvoiceDetailPage />} />
                                     <Route path="/purchases" element={<PurchasesPage />} />
