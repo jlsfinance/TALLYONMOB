@@ -150,7 +150,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     }
     line(end-6);
     cell(19,end-1.5,60,'Total',true,'right');
-    cell(110,end-1.5,19,field('qty',totalQty),true,'right');
+    cell(columns[4],end-1.5,columns[5]-columns[4],field('qty',totalQty),true,'right');
     cell(172,end-1.5,26,field('total','Rs. '+money(v.net_amount)),true,'right',10);
     doc.rect(12,end,186,283-end);
     if(show('words') && show('total')) {
