@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
 
-export function createInvoicePdf() {
-    return new jsPDF({ format: 'a4', unit: 'mm', compress: true, putOnlyUsedFonts: true });
+export function createInvoicePdf(format='a4', unit='mm') {
+    return new jsPDF({ format, unit, compress: true, putOnlyUsedFonts: true });
 }
