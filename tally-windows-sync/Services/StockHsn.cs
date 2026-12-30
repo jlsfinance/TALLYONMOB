@@ -9,7 +9,7 @@ internal static class StockHsn
 {
     static string? Value(XElement row) => row.Elements()
         .Where(x => x.Name.LocalName.ToUpperInvariant() is "HSNCODE" or "HSNORSACCODE" or "HSN")
-        .Select(x => x.Value.Trim()).FirstOrDefault(v => Regex.IsMatch(v, @"^(?:[0-9]{2}){1,4}$"));
+        .Select(x => x.Value.Trim()).FirstOrDefault(v => Regex.IsMatch(v, @"^[0-9]{1,8}$"));
 
     public static string? Read(XElement master, DateTime today)
     {

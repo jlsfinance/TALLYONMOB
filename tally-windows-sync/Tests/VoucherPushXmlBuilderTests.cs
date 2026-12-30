@@ -729,6 +729,33 @@ public class VoucherPushXmlBuilderTests
     }
 
     [Fact]
+    public void MultipleCompanyLedgersAreSignedAndValidated()
+    {
+        var ctx = CreateContext();
+        foreach (var name in new[]{"Handling & Labour","Insurance","Rebate"})
+            ctx.Ledgers.Add(new Ledger { Name = name });
+        var payload = JObject.Parse("""
+        {"voucher_number":"L1","total_amount":100,"taxable_amount":100,"igst_amount":19.80,
+         "grand_total":131.80,"additional_ledgers":[{"ledger_name":"Handling & Labour","amount":10,"gst_rate":18},
+         {"ledger_name":"Insurance","amount":5},{"ledger_name":"Rebate","amount":-3}],
+         "inventory_entries":[{"stock_item_name":"Steel Rod","quantity":1,"rate":100,
+         "unit":"pcs","taxable_amount":100,"gst_rate":18}]}
+        """);
+        (string Xml,string? Error) Build() => VoucherPushXmlBuilder.BuildPurchaseVoucherXml("Demo",payload,
+            new DateTime(2026,12,27),"Supplier Co","","Purchase",ctx,"named");
+        var result = Build();
+        Assert.Null(result.Error);
+        var doc = AssertBalancedVoucher(result.Xml,true);
+        decimal Amount(string name) => decimal.Parse(doc.Descendants("LEDGERENTRIES.LIST")
+            .Single(e=>e.Element("LEDGERNAME")?.Value==name).Element("AMOUNT")!.Value,CultureInfo.InvariantCulture);
+        Assert.Equal(-10m,Amount("Handling & Labour"));
+        Assert.Equal(3m,Amount("Rebate"));
+        Assert.Equal(-5m,Amount("Insurance"));
+        ctx.Ledgers.RemoveAll(l=>l.Name=="Rebate");
+        Assert.Contains("Rebate",Build().Error);
+    }
+
+    [Fact]
     public async Task PurchaseWithTaxableNamedChargesBalancesAndRejectsWrongGst()
     {
         var ctx = CreateContext();

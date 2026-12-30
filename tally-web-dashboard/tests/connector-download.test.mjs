@@ -49,9 +49,9 @@ test('Windows download and PC updater agree when GitHub is unavailable', async t
     };
     await handler({method:'GET',query:{format:'json'}},res);
     assert.equal(res.code,200);
-    assert.equal(res.body.version,'3.2.65');
+    assert.equal(res.body.version,'3.2.66');
     await handler({method:'HEAD',query:{}},res);
     assert.equal(res.code,307);
     assert.equal(headers.Location,res.body.downloadUrl);
-    assert.equal(headers.Location,release('3.2.65').assets[0].browser_download_url);
+    assert.equal(headers.Location,release('3.2.66').assets[0].browser_download_url);
 });

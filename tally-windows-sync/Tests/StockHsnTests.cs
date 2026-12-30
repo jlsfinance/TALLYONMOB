@@ -11,7 +11,13 @@ public class StockHsnTests
         Assert.Equal("01234567",Read("<HSNCODE> 01234567 </HSNCODE>"));
         Assert.Equal("6404",Read("<GSTDETAILS.LIST><HSNORSACCODE>6404</HSNORSACCODE></GSTDETAILS.LIST>"));
         Assert.Equal("84818020",Read(string.Concat(new[]{"20200101","20300101","20260201"}.Zip(new[]{"0000","2222","84818020"},(d,h)=>$"<HSNDETAILS.LIST><APPLICABLEFROM>{d}</APPLICABLEFROM><HSNCODE>{h}</HSNCODE></HSNDETAILS.LIST>"))));
-        Assert.Null(Read("<HSNCODE>732</HSNCODE>"));
+        Assert.Equal("732",Read("<HSNCODE>732</HSNCODE>"));
+        Assert.Null(Read("<HSNCODE>Stock Group</HSNCODE>"));
+        var item = new StockItem {Name="RTA",StockGroup="TDHD",
+            HsnCode=Read("<HSNDETAILS.LIST><SRCOFHSNDETAILS>As per Company/Stock Group</SRCOFHSNDETAILS></HSNDETAILS.LIST>")};
+        StockHsn.Inherit(new(){item},new(){new(){Name="TDHD",
+            HsnCode=Read("<HSNDETAILS.LIST><APPLICABLEFROM>20250401</APPLICABLEFROM><HSNCODE>11000</HSNCODE></HSNDETAILS.LIST>")}});
+        Assert.Equal("11000",item.HsnCode);
     }
     [Fact] public void Groups()
     {

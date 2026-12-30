@@ -276,7 +276,28 @@ internal static class VoucherPushXmlBuilder
             partyName = "Cash";
         }
 
-        var (gstError, useExplicitItemRates) = ValidateItemGst(ctx, items, date, cgst, sgst, igst,
+        var additional = new List<(string Name, decimal Amount)>();
+        decimal extraHalf = 0, extraInter = 0;
+        if (data["additional_ledgers"] is JArray rows)
+        {
+            foreach (var row in rows)
+            {
+                var requested = row.Value<string>("ledger_name")?.Trim();
+                var matches = ctx.Ledgers.Where(l => string.Equals(l.Name?.Trim(), requested, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (string.IsNullOrWhiteSpace(requested) || matches.Length != 1 ||
+                    string.Equals(requested, partyName.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return ("", $"Check additional ledger '{requested}' in this company.");
+                var signed = RoundMoney(row.Value<decimal?>("amount") ?? 0m);
+                var rate = row.Value<decimal?>("gst_rate") ?? 0m;
+                if (signed == 0 || rate < 0 || rate > 100)
+                    return ("", $"Check amount and GST for '{requested}'.");
+                additional.Add((matches[0].Name.Trim(), signed));
+                if (data.Value<string>("tax_mode") == "inter" || igst > 0)
+                    extraInter += RoundMoney(signed * rate / 100m);
+                else extraHalf += RoundMoney(signed * rate / 200m);
+            }
+        }
+        var (gstError, useExplicitItemRates) = ValidateItemGst(ctx, items, date, cgst-extraHalf, sgst-extraHalf, igst-extraInter,
             data.Value<decimal?>("charge_gst_rate"), freight + packing);
         if (gstError != null) return ("", gstError);
 
@@ -496,7 +517,7 @@ internal static class VoucherPushXmlBuilder
                 : (data["subtotal"]?.Value<decimal?>() ?? data["taxable_amount"]?.Value<decimal?>() ?? 0m));
         }
 
-        var expectedGrandTotal = RoundMoney(itemsTaxableSum + cgst + sgst + igst + cess + freight + packing - billDiscount + roundOff);
+        var expectedGrandTotal = RoundMoney(itemsTaxableSum + cgst + sgst + igst + cess + freight + packing + additional.Sum(x => x.Amount) - billDiscount + roundOff);
         var rawGrandTotal = data["grand_total"]?.Value<decimal?>();
         if (rawGrandTotal.HasValue && rawGrandTotal.Value != 0m && Math.Abs(rawGrandTotal.Value - expectedGrandTotal) > 0.01m)
         {
@@ -591,6 +612,8 @@ internal static class VoucherPushXmlBuilder
 
         AppendTaxEntries(xml, tax, debit: isPurchaseOrCreditNote, cgst, sgst, igst, cess);
 
+        foreach (var charge in additional)
+            AppendAdjustmentEntry(xml, charge.Name, isPurchaseOrCreditNote ? -charge.Amount : charge.Amount);
         if (freight != 0m && freightLedger != null)
             AppendAdjustmentEntry(xml, freightLedger, isPurchaseOrCreditNote ? -freight : freight);
         if (packing != 0m && packingLedger != null)
