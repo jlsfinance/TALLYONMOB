@@ -400,7 +400,11 @@ export default function EditVoucherPage() {
     const updateItem = (idx: number, field: keyof LineItem, value: any) => {
         const newItems = [...items];
         let next: LineItem = { ...newItems[idx], [field]: value };
-        if (field === 'stock_item_name') Object.assign(next,itemMrp(null));
+        if (field === 'stock_item_name' && value!==items[idx].stock_item_name) {
+            const match=stockSuggestions.find(s=>s.name?.toLowerCase()===String(value).toLowerCase());
+            if (match) return selectStockItem(idx,match);
+            Object.assign(next,itemMrp(null),{hsn_code:'',unit:'',gst_rate:0});
+        }
         if (field === 'mrp_rate') next.mrp_modified=true;
         if (field === 'discount') {
             next.discount_type = 'PERCENTAGE';
@@ -1119,7 +1123,7 @@ export default function EditVoucherPage() {
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
                                                     placeholder="HSN"
                                                     value={item.hsn_code}
-                                                    onChange={e => updateItem(idx, 'hsn_code', e.target.value)}
+                                                    readOnly tabIndex={-1} title="Set by the stock item" style={{backgroundColor:"var(--surface-variant)",cursor:"default"}}
                                                 />
                                             </div>
                                             <div hidden={hide('unit')}>
@@ -1128,7 +1132,7 @@ export default function EditVoucherPage() {
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
                                                     placeholder="pcs"
                                                     value={item.unit}
-                                                    onChange={e => updateItem(idx, 'unit', e.target.value)}
+                                                    readOnly tabIndex={-1} title="Set by the stock item" style={{backgroundColor:"var(--surface-variant)",cursor:"default"}}
                                                 />
                                             </div>
                                             <div>
@@ -1182,7 +1186,7 @@ export default function EditVoucherPage() {
                                                 <label className="text-[9px] font-bold text-[var(--text-muted)] uppercase">GST %</label>
                                                 <input type="number" min="0" max="100" step="0.01" value={item.gst_rate}
                                                     aria-label={`GST rate for item ${idx + 1}`}
-                                                    onChange={e => updateItem(idx, 'gst_rate', e.target.value === '' ? '' : Number(e.target.value))}
+                                                    readOnly tabIndex={-1} title="Set by the stock item" style={{backgroundColor:"var(--surface-variant)",cursor:"default"}}
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]" />
                                             </div>
                                             <div hidden={hide('cess_rate')}>

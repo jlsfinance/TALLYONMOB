@@ -20,7 +20,7 @@ if (window.purchase) {
 const posted=window.family && {id:'1',company_id:'A',voucher_type:'Local GST',voucher_number:'INV/1',
  guid:'original',voucher_date:'2026-12-25',party_name:'Demo',total_amount:100,
  tally_invoice_details:{item_ledgers:['Saved account'],voucher_number_series:'Main'},
- inventory_entries:[{stock_item_name:'Goods',quantity:1,unit:'Nos',rate:100,amount:100,gst_rate:0}]};
+ inventory_entries:[{stock_item_name:'Goods',quantity:1,unit:'Nos',rate:100,amount:100,gst_rate:18,hsn_code:'1234'}]};
 export const supabase={rpc(){return {range:()=>({data:[
  {kind:'RETAIL INVOICE',prefix:'RTL/26-27/',series:'Default',next_number:'RTL/26-27/00045'},
  {kind:'TAX INVOICE',prefix:'TX/',series:'GST',next_number:'TX/0007',numbering:'Automatic'},
@@ -118,7 +118,7 @@ try {
     await editor.locator('#line-items').waitFor({timeout:12000});
     for(const label of ['Voucher No.','Voucher Number Series','Account Ledger','Party / Ledger','Reference number',
         'Party GSTIN','Place of Supply','Billing Address','Consignee Name','Dispatch Doc No.',
-        'E-Way Bill Number','EWB Document Type','GST rate for item 1']) {
+        'E-Way Bill Number','EWB Document Type']) {
         const input=editor.getByLabel(label,{exact:true});
         assert.ok(await input.isVisible(),family+' missing '+label);
         assert.ok(await input.isEditable(),family+' locked '+label);
@@ -169,9 +169,10 @@ try {
     await editor.locator('.invoice-field-bar').getByText('Show all').click();
     assert.ok(await godown.isVisible());
     await editor.getByLabel('Account Ledger').selectOption('Local account');
-    await editor.getByLabel('GST rate for item 1').fill('18');
+    for(const input of [editor.getByLabel('GST rate for item 1'),editor.getByPlaceholder('HSN',{exact:true}),editor.getByPlaceholder('pcs',{exact:true})])
+        assert.equal(await input.isEditable(),false);
     await editor.getByLabel('Cess for item 1').fill('1');
-    await editor.getByPlaceholder('HSN',{exact:true}).fill('1234');
+    assert.equal(await editor.getByPlaceholder('pcs',{exact:true}).inputValue(),'Nos');
     if(family==='Purchase') await editor.getByLabel('GST treatment').selectOption('inter');
     if(process.env.VOUCHER_PREVIEW_DIR && process.env.EDITOR_CSS){
         await editor.addStyleTag({path:process.env.EDITOR_CSS});

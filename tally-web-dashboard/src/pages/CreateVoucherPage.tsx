@@ -63,7 +63,6 @@ interface StockEntry extends MrpLine {
     gst_rate: number;
     cess_rate?: number | null;
     cess_amount?: number;
-    gst_manual?: boolean;
     item_description?: string;
     godown_name?: string;
     batch_name?: string;
@@ -324,7 +323,6 @@ function EntryForm({userId}:{userId?:string}) {
     };
     useEffect(() => {
         setStockEntries(rows => rows.map(row => {
-            if (row.gst_manual) return row;
             const stock = allStockItems.find(s => s.name === row.item_name);
             return stock?.gst_details?.effective_rates?.length
                 ? { ...row, gst_rate: effectiveGstRate(stock, voucherDate) } : row;
@@ -346,7 +344,6 @@ function EntryForm({userId}:{userId?:string}) {
             unit: '',
             gst_rate: 0,
             cess_rate: 0,
-            gst_manual: false,
             item_description: '',
             godown_name: '',
             batch_name: '',
@@ -360,9 +357,10 @@ function EntryForm({userId}:{userId?:string}) {
     const updateStockEntry = (index: number, field: keyof StockEntry, value: any) => {
         const updated = [...inputLines];
         let next: StockEntry = { ...updated[index], [field]: value };
-        if (field === 'item_name') { next.stock_item_name = value; Object.assign(next,itemMrp(null)); }
+        if (field === 'item_name' && value!==updated[index].stock_item_name) {
+            Object.assign(next,itemMrp(null),{stock_item_name:value,hsn_code:'',unit:'',gst_rate:0});
+        }
         if (field === 'mrp_rate') next.mrp_modified=true;
-        if (field === 'gst_rate') next.gst_manual = true;
         if (field === 'quantity' || field === 'rate' || field === 'discount_type' || field === 'discount_value') {
             next = applyStockRowTotals(next);
         }
@@ -382,7 +380,6 @@ function EntryForm({userId}:{userId?:string}) {
             unit: item.base_unit || item.unit || item.uom || 'pcs',
             gst_rate: effectiveGstRate(item, voucherDate),
             cess_rate: Number(item.cess_rate ?? item.raw_data?.cess_rate ?? 0),
-            gst_manual: false,
         });
         setStockEntries(updated);
     };
@@ -1057,7 +1054,7 @@ function EntryForm({userId}:{userId?:string}) {
                                                 <input
                                                     type="text"
                                                     value={entry.hsn_code}
-                                                    onChange={e => updateStockEntry(i, 'hsn_code', e.target.value)}
+                                                    readOnly tabIndex={-1} title="Set by the stock item" style={{backgroundColor:"var(--surface-variant)",cursor:"default"}}
                                                     placeholder="HSN"
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
                                                 />
@@ -1067,7 +1064,7 @@ function EntryForm({userId}:{userId?:string}) {
                                                 <input
                                                     type="text"
                                                     value={entry.unit}
-                                                    onChange={e => updateStockEntry(i, 'unit', e.target.value)}
+                                                    readOnly tabIndex={-1} title="Set by the stock item" style={{backgroundColor:"var(--surface-variant)",cursor:"default"}}
                                                     placeholder="pcs"
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
                                                 />
@@ -1127,7 +1124,7 @@ function EntryForm({userId}:{userId?:string}) {
                                                     max="100"
                                                     step="0.01"
                                                     value={entry.gst_rate}
-                                                    onChange={(e) => updateStockEntry(i, 'gst_rate', Number(e.target.value))}
+                                                    readOnly tabIndex={-1} title="Set by the stock item" style={{backgroundColor:"var(--surface-variant)",cursor:"default"}}
                                                     aria-label={`GST percentage for item ${i + 1}`}
                                                     className="mt-1 w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg py-1.5 px-2 text-xs text-[var(--on-surface)]"
                                                 />

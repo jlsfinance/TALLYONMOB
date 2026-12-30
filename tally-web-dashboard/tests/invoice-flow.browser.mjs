@@ -36,7 +36,7 @@ export const supabase={
          tally_party_details:{gstin:'07ABCDE1234F1Z5',mailing_name:'Warehouse',address:'Depot Street',state:'Delhi',pincode:110001,country:'India'}},
         {id:'7',name:'Handling A',parent:'Indirect Incomes'},{id:'8',name:'Rebate B',parent:'Indirect Expenses'},{id:'9',name:'Transport C',parent:'Indirect Expenses'},
         {id:'4',name:'Other',parent:'Purchase Accounts'}]:
-    table==='stock_items'?[{id:'5',name:'Test Widget',hsn_code:${JSON.stringify(hsn)},unit:'PC',gst_rate:18,raw_data:{mrp_rate:389,allow_mrp_modification:true}}]:[]})}},
+    table==='stock_items'?[{id:'5',name:'Test Widget',hsn_code:${JSON.stringify(hsn)},unit:'PC',gst_rate:${process.env.DESKTOP==='1'?5:18},raw_data:{mrp_rate:389,allow_mrp_modification:true}}]:[]})}},
  rpc(name,args){if(name==='invoice_series_options')return {range:async(start,end)=>({data:(await window.options(args.p_party)).slice(start,end+1)})};return window.queueBill(args.p_invoice)}
 };
 export const pendingTransactionApi={
@@ -125,10 +125,15 @@ try {
     await page.locator('#item-name').fill('RTA');
     await page.getByLabel('GST Applicable').check();
     await page.locator('#item-hsn').fill('11000');
+    await page.locator('#item-unit').fill('pcs');
+    await page.locator('#item-gst-rate').fill('5');
     await click('Save & use in invoice');
     assert.equal(await page.getByPlaceholder('HSN',{exact:true}).inputValue(),'11000');
     await page.getByText('Rate',{exact:true}).locator('..').locator('input').fill('1000');
-    await page.getByLabel('GST percentage for item 1').fill('5');
+    for (const [input,expected] of [[page.getByLabel('GST percentage for item 1'),'5'],[page.getByPlaceholder('HSN',{exact:true}),'11000'],[page.getByPlaceholder('pcs',{exact:true}),'pcs']]) {
+        assert.equal(await input.isEditable(),false);
+        assert.equal(await input.inputValue(),expected);
+    }
     for (const [i,name] of ['Handling A','Rebate B','Transport C'].entries()) {
         await click('+ Add additional ledger');
         const row=page.locator('fieldset').filter({hasText:'Remove ledger'}).nth(i);
@@ -350,7 +355,7 @@ try {
  if(desktop){
     await page.getByLabel('Discount for item 1',{exact:true}).fill('33');
     assert.equal(await page.getByText('Rate',{exact:true}).locator('..').locator('input').inputValue(),'321.60');
-    await page.getByLabel('GST percentage for item 1').fill('5');
+    assert.equal(await page.getByLabel('GST percentage for item 1').isEditable(),false);
  }
  await checkDiscount();
  await click('Save');
