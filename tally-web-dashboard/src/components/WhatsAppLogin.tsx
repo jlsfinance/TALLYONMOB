@@ -25,10 +25,23 @@ async function requestCode(data: { action: 'send' | 'verify'; phone: string; otp
 // over the button again — that overlap is what broke tapping on phones.
 //
 // Each digit draws the sling back. Only the verification response releases it.
+async function timedLogin<T>(step: string, request: Promise<T>): Promise<T> {
+    const start = performance.now();
+    try {
+        return await request;
+    } finally {
+        if (import.meta.env.DEV) performance.measure('login-' + step, { start });
+    }
+}
+
 export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => void }) {
     const [phone, setPhone] = useState('');
     const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
-    const [otpSent, setOtpSent] = useState(false);
+    const [delivery, setDelivery] = useState<'phone' | 'sending' | 'sent' | 'failed'>('phone');
+    const otpSent = delivery !== 'phone';
+    const sending = delivery === 'sending';
+    const inFlight = useRef(false);
+    const autoAttempt = useRef('');
     const [loading, setLoading] = useState(false);
     const [cooldown, setCooldown] = useState(0);
     const [anim, setAnim] = useState<'idle' | 'wrong' | 'success'>('idle');
@@ -38,9 +51,9 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
     const navigate = useNavigate();
 
     useEffect(() => {
-        onBusy?.(loading || anim === 'success');
+        onBusy?.(sending || loading || anim === 'success');
         return () => onBusy?.(false);
-    }, [onBusy, loading, anim]);
+    }, [onBusy, sending, loading, anim]);
 
     const otp = digits.join('');
     const filled = digits.filter(Boolean).length;
@@ -60,57 +73,71 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
     }, [otpSent]);
 
     const sendOtp = async () => {
-        if (loading) return;
+        if (inFlight.current || loading || sending || anim === 'success' || (otpSent && cooldown)) return;
         if (!/^[6-9]\d{9}$/.test(ten)) {
             setError('Enter a valid 10-digit mobile number.');
             phoneRef.current?.focus();
             return;
         }
         setError('');
-        setLoading(true);
+        inFlight.current = true;
+        autoAttempt.current = '';
+        setDigits(Array(6).fill(''));
+        setAnim('idle');
+        setDelivery('sending');
         try {
-            const r = await requestCode({ action: 'send', phone: ten });
+            const r = await timedLogin('send', requestCode({ action: 'send', phone: ten }));
             const j = r.body;
             if (!r.ok || !j.ok) throw new Error(j.error || 'We could not send the code. Please try again.');
-            setDigits(['', '', '', '', '', '']);
-            setAnim('idle');
-            setOtpSent(true);
+            setDelivery('sent');
+            // Warm only static route modules while the user enters the code.
+            void Promise.allSettled([import('../pages/SelectCompanyPage'), import('../pages/LiveKeepingsDashboard')]);
             setCooldown(30);
             toast.success('Verification code sent via WhatsApp.');
         } catch (e: any) {
+            setDelivery('failed');
             setError(e.message || 'We could not send the code. Please try again.');
             toast.error(e.message || 'We could not send the code. Please try again.');
         } finally {
-            setLoading(false);
+            inFlight.current = false;
         }
     };
 
     const verify = async () => {
-        if (loading || anim === 'success') return;
+        if (delivery !== 'sent' || inFlight.current || loading || anim === 'success') return;
         if (otp.length !== 6) {
             setError('Enter the 6-digit verification code.');
             boxRefs.current[filled < 6 ? filled : 5]?.focus();
             return;
         }
         setError('');
+        inFlight.current = true;
+        autoAttempt.current = otp;
         setLoading(true);
         try {
-            const r = await requestCode({ action: 'verify', phone: ten, otp });
+            const r = await timedLogin('verify', requestCode({ action: 'verify', phone: ten, otp }));
             const j = r.body;
             if (!r.ok || !j.ok) throw new Error(j.error || 'Incorrect code. Please try again.');
-            const { error: authError } = await supabase.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' });
+            const { error: authError } = await timedLogin('session', supabase.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' }));
             if (authError) throw authError;
             setAnim('success');
             toast.success(j.is_new ? 'Your account is ready. Your 90-day free trial has started.' : 'Welcome back!');
-            setTimeout(() => navigate('/dashboard'), 750);
+            navigate('/dashboard', { replace: true });
         } catch (e: any) {
             setAnim('wrong');
             setError(e.message || 'We could not sign you in. Please try again.');
             setTimeout(() => setAnim('idle'), 700);
         } finally {
+            inFlight.current = false;
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        if (delivery !== 'sent' || loading || anim === 'success') return;
+        if (otp.length !== 6) { autoAttempt.current = ''; return; }
+        if (autoAttempt.current !== otp) void verify();
+    }, [otp, delivery, loading, anim]);
 
     const setDigit = (i: number, value: string) => {
         const clean = value.replace(/\D/g, '');
@@ -318,7 +345,15 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                                 inputMode="numeric"
                                 autoComplete={i === 0 ? 'one-time-code' : 'off'}
                                 aria-label={`Digit ${i + 1} of 6`}
-                                maxLength={i === 0 ? 6 : 1}
+                                maxLength={6}
+                                readOnly={loading || anim === 'success' || delivery === 'failed'}
+                                onPaste={(e) => {
+                                    const code = e.clipboardData.getData('text').replace(/\D/g, '');
+                                    if (code.length === 6 && !e.currentTarget.readOnly) {
+                                        e.preventDefault();
+                                        setDigit(0, code);
+                                    }
+                                }}
                                 value={d}
                                 onChange={(e) => setDigit(i, e.target.value)}
                                 onKeyDown={(e) => onBoxKey(i, e)}
@@ -327,19 +362,19 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                         ))}
                     </div>
                     {error && <p className="wa-error" role="alert" aria-live="polite">{error}</p>}
-                    <button type="button" className="wa-submit" disabled={loading || anim === 'success'} onClick={verify}>
-                        {anim === 'success' ? 'Verified' : loading ? 'Verifying…' : 'Verify and sign in'}
+                    <button type="button" className="wa-submit" disabled={sending || loading || anim === 'success'} onClick={delivery === 'failed' ? sendOtp : verify}>
+                        {sending ? 'Sending code�' : delivery === 'failed' ? 'Retry sending' : anim === 'success' ? 'Verified' : loading ? 'Verifying…' : 'Verify and sign in'}
                         {!loading && anim !== 'success' && <ArrowRight size={17} aria-hidden />}
                     </button>
                     <div className="wa-options">
-                    <button type="button" className="wa-resend" disabled={loading || cooldown > 0} onClick={sendOtp}>
+                    <button type="button" className="wa-resend" hidden={delivery === 'failed'} disabled={sending || loading || cooldown > 0 || anim === 'success'} onClick={sendOtp}>
                         {cooldown > 0 ? `Resend in 0:${String(cooldown).padStart(2, "0")}` : 'Resend code'}
                     </button>
                     <button
                         type="button"
                         className="wa-change"
-                        disabled={loading}
-                        onClick={() => { setOtpSent(false); setDigits(['', '', '', '', '', '']); setAnim('idle'); setError(''); }}
+                        disabled={sending || loading || anim === 'success'}
+                        onClick={() => { setDelivery('phone'); setCooldown(0); setDigits(['', '', '', '', '', '']); setAnim('idle'); setError(''); }}
                     >
                         Change number
                     </button>

@@ -30,17 +30,17 @@ export default function SelectCompanyPage() {
     const [refreshing, setRefreshing] = useState(true);
     const [loadError, setLoadError] = useState(false);
 
-    const checkCompanies = async () => {
+    const checkCompanies = async (onMount = false) => {
         setRefreshing(true);
         try {
-            const result = await (refreshCompanies as any)();
+            const result = await (refreshCompanies as any)({onMount});
             setLoadError(Boolean(result?.error));
         } catch { setLoadError(true); }
         finally { setRefreshing(false); }
     };
 
     useEffect(() => {
-        void checkCompanies();
+        void checkCompanies(true);
     }, []);
 
     useEffect(() => {

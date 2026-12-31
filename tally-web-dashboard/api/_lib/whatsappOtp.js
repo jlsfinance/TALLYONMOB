@@ -11,6 +11,7 @@
 //   WHATSAPP_OTP_API_URL, WHATSAPP_OTP_API_KEY,
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 import crypto from 'crypto';
+import { sendWithPool } from './whatsappSender.js';
 import nodemailer from 'nodemailer';
 import { createClient } from '@supabase/supabase-js';
 
@@ -70,7 +71,7 @@ export function supabaseAdmin(env = process.env) {
   });
 }
 
-export async function sendOtp(phoneInput, { admin, fetchImpl = fetch, env = process.env, now = Date.now() } = {}) {
+export async function sendOtp(phoneInput, { admin, fetchImpl = sendWithPool, env = process.env, now = Date.now() } = {}) {
   const phone = normalizePhone(phoneInput);
   const { data: row } = await admin.from('whatsapp_login_otps').select('*').eq('phone', phone).maybeSingle();
   if (row) {
@@ -419,8 +420,10 @@ export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null 
       if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
       const account = await resolveAccount(v.phone, { admin, linkUserId: sessionUser?.id || null });
       if (account.linked) return res.json({ ok: true, linked: true });
-      const tokenHash = await sessionTokenFor(admin, account.userId);
-      const trial = account.isNew ? await trialInfo(admin, account.userId) : null;
+      const [tokenHash, trial] = await Promise.all([
+        sessionTokenFor(admin, account.userId),
+        account.isNew ? trialInfo(admin, account.userId) : null,
+      ]);
       return res.json({ ok: true, token_hash: tokenHash, is_new: account.isNew, trial });
     }
     return res.status(400).json({ ok: false, error: 'Unsupported verification request.' });

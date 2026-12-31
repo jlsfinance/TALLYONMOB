@@ -1,5 +1,5 @@
 import { requestRecovery } from '../lib/recovery';
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { auth, companyApi, clearLocalSession, supabase } from '../lib/insforge';
 import { Capacitor } from '@capacitor/core';
 import { hasAdminAccess } from '../lib/adminAccess';
@@ -281,6 +281,7 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
+    const lastCompanyFetch = useRef(null);
     const loadCompanies = async () => {
         let result;
 
@@ -445,12 +446,24 @@ export const AuthProvider = ({ children }) => {
         signInWithGoogle,
         selectCompany,
         deleteCompany,
-        refreshCompanies: loadCompanies,
+        refreshCompanies: (options) => {
+            const last = lastCompanyFetch.current;
+            if (options?.onMount && user?.id && last?.id === user.id &&
+                last.rows === companies && performance.now() - last.time < 3000) {
+                return Promise.resolve({data: companies, error: null});
+            }
+            return loadCompanies();
+        },
         verifiedId,
         completeVerification: async (id) => {
             if (id !== user?.id) return;
+            const start = performance.now();
             await claimPendingInvitations();
-            await loadCompanies();
+            const claimed = performance.now();
+            if (import.meta.env.DEV) performance.measure('login-invites', { start });
+            const result = await loadCompanies();
+            if (import.meta.env.DEV) performance.measure('login-companies', { start: claimed });
+            if (!result.error) lastCompanyFetch.current = {id, rows: result.data, time: performance.now()};
             setVerifiedId(id);
         },
         verify2FALogin: auth.verify2FALogin,

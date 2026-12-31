@@ -20,7 +20,12 @@ export default function AccountVerification({id}:{id:string}) {
         let cancelConfirmation: (() => void) | undefined;
         setState('checking');
         async function check() {
-            const {data:{user},error} = await supabase.auth.getUser();
+            const started = performance.now();
+            const [{data:{user},error}, link] = await Promise.all([
+                supabase.auth.getUser(),
+                supabase.rpc('my_whatsapp_link'),
+            ]);
+            if (import.meta.env.DEV) performance.measure('login-account', {start: started});
             if (!current) return;
             if (error || user?.id !== id) throw new Error();
             const whatsappOnly = whatsappAccount(user);
@@ -31,8 +36,6 @@ export default function AccountVerification({id}:{id:string}) {
             if (!whatsappOnly) setEmail(user.email || '');
             const number = user.user_metadata?.contact_mobile;
             setMobile(typeof number === 'string' ? number : '');
-            const link = await supabase.rpc('my_whatsapp_link');
-            if (!current) return;
             if (link.error) throw link.error;
             if (/^\d{4}$/.test(link.data)) {
                 if (import.meta.env.VITE_INTERACTIVE_LOGIN === 'true' && (fromLogin || linkedNow)) {
