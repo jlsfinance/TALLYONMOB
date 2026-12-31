@@ -16,6 +16,16 @@ public class VoucherEditXmlTests
         "<VOUCHERNUMBER>5</VOUCHERNUMBER>",
         "</VOUCHER></BODY></ENVELOPE>");
 
+    [Fact]
+    public void ReadImportedSaleNumberByRemoteGuidWithoutChangingEditIdentity()
+    {
+        var v = XElement.Parse("<VOUCHER REMOTEID='web'><GUID>local</GUID><REMOTEGUID>web</REMOTEGUID></VOUCHER>");
+        Assert.True(VoucherEditXml.MatchesIdentity(v, "WEB", true));
+        Assert.False(VoucherEditXml.MatchesIdentity(v, "web", false));
+        Assert.True(VoucherEditXml.MatchesIdentity(v, "local", false));
+        Assert.False(VoucherEditXml.MatchesIdentity(v, "other", true));
+    }
+
     [Theory]
     [InlineData("Sales", "Retail GST")]
     [InlineData("Purchase", "Local inward")]
@@ -33,6 +43,18 @@ public class VoucherEditXmlTests
         Assert.Equal("INV/26-27/03", invoice.Element("VOUCHERNUMBER")?.Value);
         data["voucher_type_name"] = "Wrong";
         Assert.Throws<InvalidOperationException>(() => Apply());
+    }
+
+    [Theory]
+    [InlineData("<CREATED>1</CREATED><LASTVCHID>0</LASTVCHID>", false, true)]
+    [InlineData("<ALTERED>1</ALTERED>", false, false)]
+    [InlineData("<CREATED>1</CREATED><EXCEPTIONS>1</EXCEPTIONS>", false, false)]
+    [InlineData("<CREATED>1</CREATED>", true, false)]
+    [InlineData("<DELETED>1</DELETED>", true, true)]
+    [InlineData("<DELETED>1</DELETED>", false, false)]
+    public void RequireRequestedOperation(string body, bool delete, bool expected)
+    {
+        Assert.Equal(expected, VoucherEditXml.IsConfirmedCreateOrDelete(XDocument.Parse($"<RESPONSE>{body}</RESPONSE>"), delete));
     }
 
     [Fact]

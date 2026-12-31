@@ -85,7 +85,7 @@ namespace TallySyncApp.Services
             var baseDir = !string.IsNullOrWhiteSpace(localAppDataOverride)
                 ? localAppDataOverride
                 : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(baseDir, "Syncora", "updates");
+            return Path.Combine(baseDir, "SyncoraOracle", "updates");
         }
 
         public static string GetPendingMarkerPath(string? localAppDataOverride = null) =>
@@ -276,7 +276,7 @@ namespace TallySyncApp.Services
             });
         }
 
-        internal const string SyncoraFeed = "https://tallyonmob.com/api/connector-download?format=json";
+        internal const string SyncoraFeed = "https://test.tallyonmob.com/api/connector-download?format=json";
 
         internal static async Task<GitHubReleaseInfo?> ResolveReleaseAsync(HttpClient client, string current, CancellationToken ct)
         {

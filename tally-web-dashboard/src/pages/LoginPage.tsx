@@ -20,7 +20,8 @@ import SEO from '../components/common/SEO';
 
 import { getPartyMobileNumbersDestination } from '@/lib/partyMobileNumbersNavigation';
 
-const interactive = import.meta.env.VITE_INTERACTIVE_LOGIN === 'true';
+const oracleTest = window.location.hostname === 'test.tallyonmob.com';
+const interactive = !oracleTest && import.meta.env.VITE_INTERACTIVE_LOGIN === 'true';
 
 // Keep only the short-lived reference. The HttpOnly cookie is still required.
 const pendingKey = 'syncora.pendingWhatsApp';
@@ -381,7 +382,7 @@ export default function LoginPage() {
                         <label><input type={visible?'text':'password'} required autoComplete="current-password" placeholder=" " value={password}
                             onChange={e=>{setPassword(e.target.value);report('');}}/><span>Password</span>
                             <button type="button" aria-label={visible?"Hide password":"Show password"} onClick={()=>show(!visible)}>{visible?'Hide':'Show'}</button></label>
-                        <button type="button" data-network onClick={handleResetPassword}>Forgot password?</button>
+                        {!oracleTest && <button type="button" data-network onClick={handleResetPassword}>Forgot password?</button>}
                     </> : <>
                         <p>{twoFactorRequired ? "Enter your two-factor code." : "Check " + email + " for a verification link or code."}</p>
                         <label><input required autoComplete="one-time-code" inputMode="numeric" placeholder=" "
@@ -389,7 +390,7 @@ export default function LoginPage() {
                             onChange={e=>(twoFactorRequired?setTwoFactorCode:setOtpCode)(e.target.value)}/><span>Verification code</span></label>
                     </>}
                     <button className="access-submit" type="submit">{loading?<i className="access-spin" aria-label="Loading"/>:pending?'Verify':'Continue'}</button>
-                    {!pending && <button type="button" data-network className="il-create" onClick={e=>{
+                    {!oracleTest && !pending && <button type="button" data-network className="il-create" onClick={e=>{
                         if (e.currentTarget.form?.reportValidity()) void handleSubmit(e,true);
                     }}>Create account with this email</button>}
                     {otpSent && <button type="button" data-network onClick={handleResendConfirmation}>Resend code</button>}
@@ -421,7 +422,7 @@ export default function LoginPage() {
         <div className="access-wrap">
             <header>
                 <h1>{reset ? 'Reset password' : 'Syncora'}</h1>
-                <p>Your Tally, on your phone.</p>
+                <p>{oracleTest ? 'Oracle test · Sign in with WhatsApp or email.' : 'Your Tally, on your phone.'}</p>
                 <div className="access-art"><img src="/ledger-art.svg" alt="" width="320" height="192" /></div>
             </header>
             <section aria-label="Sign in">
@@ -444,10 +445,10 @@ export default function LoginPage() {
                     </div>}
                     {button('email', expanded ? 'Use WhatsApp instead' : 'Continue with email', expanded ? <MessageCircle/> : <Mail/>,() => {expand(!expanded); report('');})}
                 </>}
-                {expanded && emailForm}
+                {(expanded || pending) && emailForm}
                 {busy !== 'whatsapp' && <div className="access-error" role="alert">{message}</div>}
                 <footer>
-                    {!last && <p>90-day free trial · No card needed</p>}
+                    {!oracleTest && !last && <p>90-day free trial · No card needed</p>}
                     <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a>
                     <br/><a href="mailto:support@tallyonmob.com">Lost your number or need help signing in?</a>
                 </footer>

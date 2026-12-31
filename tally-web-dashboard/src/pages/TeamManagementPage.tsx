@@ -1,3 +1,4 @@
+import {StaffInbox} from '../StaffInbox';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -59,7 +60,7 @@ export default function TeamManagementPage() {
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [showInvite, setShowInvite] = useState(false);
-    const [inviteEmail, setInviteEmail] = useState('');
+    const [invitePhone, setInvitePhone] = useState('');
     const [inviteName, setInviteName] = useState('');
     const [inviteRole, setInviteRole] = useState('viewer');
     const [inviting, setInviting] = useState(false);
@@ -137,31 +138,17 @@ export default function TeamManagementPage() {
 
     const handleInvite = async () => {
         if (!selectedCompany?.id) return;
-        if (!inviteEmail.trim() || !inviteEmail.includes('@')) {
-            toast.error('Enter a valid email');
-            return;
-        }
-
         setInviting(true);
         try {
-            const res = await rbacService.inviteMember({
+            await rbacService.inviteMember({
                 companyIds: [selectedCompany.id],
-                email: inviteEmail.trim(),
+                phone: invitePhone.trim(),
                 role: inviteRole,
                 fullName: inviteName.trim() || undefined,
             });
             await loadMembers();
-            if (res.status === 'added') {
-                toast.success(`${res.email} added to ${selectedCompany.name}`);
-            } else if (res.emailSent) {
-                toast.success(`Invitation email sent to ${res.email}`);
-            } else {
-                toast(
-                    `Pending invitation saved for ${res.email}, but email was not sent (${res.emailError || 'mail delivery unavailable'}). Share the signup link manually.`,
-                    { icon: '⚠️', duration: 6000 }
-                );
-            }
-            setInviteEmail('');
+            toast.success('WhatsApp invitation sent');
+            setInvitePhone('');
             setInviteName('');
             setShowInvite(false);
         } catch (err: any) {
@@ -213,20 +200,6 @@ export default function TeamManagementPage() {
             toast.success(nextStatus === 'suspended' ? 'Member suspended' : 'Member reactivated');
         } catch (err: any) {
             toast.error(err?.message || 'Failed to update member status');
-        } finally {
-            setBusyRow(null);
-        }
-    };
-
-    const resendInvite = async (row: TeamRow) => {
-        if (!row.invitationId) return;
-        setBusyRow(row.rowKey);
-        try {
-            await rbacService.resendInvitation(row.invitationId);
-            await loadMembers();
-            toast.success(`Invitation email resent to ${row.email}`);
-        } catch (err: any) {
-            toast.error(err?.message || 'Failed to resend invitation email');
         } finally {
             setBusyRow(null);
         }
@@ -298,6 +271,7 @@ export default function TeamManagementPage() {
                 })}
             </div>
 
+            {canManageTeam && selectedCompany?.id && <StaffInbox company={selectedCompany.id} />}
             {/* Invite Modal */}
             {showInvite && canManageTeam && (
                 <div className="bg-[var(--surface)] rounded-xl border border-violet-500/30 p-4 mb-4">
@@ -318,12 +292,12 @@ export default function TeamManagementPage() {
                                 />
                             </div>
                             <div>
-                                <label className="text-xs text-[var(--text-muted)] mb-1 block">Email *</label>
+                                <label className="text-xs text-[var(--text-muted)] mb-1 block">WhatsApp number *</label>
                                 <input
-                                    type="email"
-                                    value={inviteEmail}
-                                    onChange={(e) => setInviteEmail(e.target.value)}
-                                    placeholder="team@example.com"
+                                    type="tel"
+                                    value={invitePhone}
+                                    onChange={(e) => setInvitePhone(e.target.value)}
+                                    placeholder="+91 XXXXX XXXXX"
                                     className="w-full px-3 py-2.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-sm text-[var(--on-surface)]"
                                 />
                             </div>
@@ -394,16 +368,7 @@ export default function TeamManagementPage() {
                                     <div className="flex items-center gap-2">
                                         {!member.isOwner && !isCurrentUser && canManageTeam && (
                                             <>
-                                                {member.isInvitation ? (
-                                                    <button
-                                                        disabled={rowBusy}
-                                                        onClick={() => void resendInvite(member)}
-                                                        className="p-1.5 text-cyan-400 hover:bg-cyan-500/10 rounded-lg transition-all disabled:opacity-50"
-                                                        title="Resend Invitation"
-                                                    >
-                                                        <Send className="w-4 h-4" />
-                                                    </button>
-                                                ) : (
+                                                {member.isInvitation ? null : (
                                                     <>
                                                         <select
                                                             disabled={rowBusy}

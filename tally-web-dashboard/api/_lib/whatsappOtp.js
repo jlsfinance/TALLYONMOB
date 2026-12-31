@@ -11,7 +11,6 @@
 //   WHATSAPP_OTP_API_URL, WHATSAPP_OTP_API_KEY,
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 import crypto from 'crypto';
-import { sendWithPool } from './whatsappSender.js';
 import nodemailer from 'nodemailer';
 import { createClient } from '@supabase/supabase-js';
 
@@ -71,32 +70,15 @@ export function supabaseAdmin(env = process.env) {
   });
 }
 
-export async function sendOtp(phoneInput, { admin, fetchImpl = sendWithPool, env = process.env, now = Date.now() } = {}) {
+export async function sendOtp(phoneInput, { admin, fetchImpl = fetch, env = process.env, now = Date.now() } = {}) {
   const phone = normalizePhone(phoneInput);
-  const { data: row } = await admin.from('whatsapp_login_otps').select('*').eq('phone', phone).maybeSingle();
-  if (row) {
-    const last = new Date(row.last_sent_at).getTime();
-    if (now - last < RESEND_COOLDOWN_MS) {
-      const wait = Math.ceil((RESEND_COOLDOWN_MS - (now - last)) / 1000);
-      throw new Error(`Please wait ${wait}s before requesting another code.`);
-    }
-    const windowStart = new Date(row.window_start).getTime();
-    if (now - windowStart < SEND_WINDOW_MS && row.send_count >= MAX_SENDS_PER_WINDOW) {
-      throw new Error('Too many requests. Please try again in 10 minutes.');
-    }
-  }
   const otp = String(crypto.randomInt(100000, 1000000));
-  const inWindow = row && now - new Date(row.window_start).getTime() < SEND_WINDOW_MS;
-  const { error: saveErr } = await admin.from('whatsapp_login_otps').upsert({
-    phone,
-    otp_hash: hashOtp(phone, otp, env),
-    expires_at: new Date(now + OTP_TTL_MS).toISOString(),
-    attempts: 0,
-    last_sent_at: new Date(now).toISOString(),
-    window_start: inWindow ? row.window_start : new Date(now).toISOString(),
-    send_count: inWindow ? row.send_count + 1 : 1,
+  const { data: wait, error } = await admin.rpc('wa_reserve_v1', {
+    p_phone: phone, p_hash: hashOtp(phone, otp, env),
   });
-  if (saveErr) throw new Error('We could not generate a code. Please try again.');
+  if (error || !Number.isInteger(wait)) throw new Error('We could not generate a code. Please try again.');
+  if (wait < 0) throw new Error('Too many requests. Please try again in 10 minutes.');
+  if (wait > 0) throw new Error(`Please wait ${wait}s before requesting another code.`);
 
   const res = await fetchImpl(env.WHATSAPP_OTP_API_URL, {
     method: 'POST',
@@ -114,27 +96,18 @@ export async function verifyOtp(phoneInput, otpInput, { admin, env = process.env
   const phone = normalizePhone(phoneInput);
   const otp = String(otpInput || '').replace(/\D/g, '');
   if (!/^\d{6}$/.test(otp)) return { ok: false, error: 'Enter the 6-digit verification code.' };
-  const { data: row } = await admin.from('whatsapp_login_otps').select('*').eq('phone', phone).maybeSingle();
-  if (!row) return { ok: false, error: 'Request a verification code first.' };
-  if (now > new Date(row.expires_at).getTime()) {
-    await admin.from('whatsapp_login_otps').delete().eq('phone', phone);
-    return { ok: false, error: 'This code has expired. Request a new code.' };
-  }
-  const attempts = (row.attempts || 0) + 1;
-  const match = crypto.timingSafeEqual(
-    Buffer.from(row.otp_hash),
-    Buffer.from(hashOtp(phone, otp, env)),
-  );
-  if (!match) {
-    if (attempts >= MAX_ATTEMPTS) {
-      await admin.from('whatsapp_login_otps').delete().eq('phone', phone);
-      return { ok: false, error: 'Too many incorrect attempts. Request a new code.' };
-    }
-    await admin.from('whatsapp_login_otps').update({ attempts }).eq('phone', phone);
-    return { ok: false, error: 'Incorrect code. Check the digits and try again.' };
-  }
-  await admin.from('whatsapp_login_otps').delete().eq('phone', phone);
-  return { ok: true, phone };
+  const { data: row, error } = await admin.from('whatsapp_login_otps')
+    .select('otp_hash,last_sent_at').eq('phone', phone).maybeSingle();
+  if (error || !row?.otp_hash) return {ok:false,error:'Request a verification code first.'};
+  const expected = Buffer.from(hashOtp(phone, otp, env));
+  const stored = Buffer.from(row.otp_hash);
+  const match = stored.length === expected.length && crypto.timingSafeEqual(stored, expected);
+  const result = await admin.rpc('wa_finish_v1', {
+    p_phone: phone, p_hash: row.otp_hash, p_sent: row.last_sent_at, p_match: match,
+  });
+  if (result.error || !match || result.data?.ok !== true)
+    return {ok:false,error:result.data?.error || 'Please request a new code.'};
+  return {ok:true,phone,owner:result.data.owner};
 }
 
 // The older PC-connector WhatsApp link lives in syncora_private (service
@@ -369,7 +342,7 @@ export async function verifyEmailLink(user, emailInput, otpInput, password, { ad
 
 // Shared handler so /api/whatsapp-otp can ride on an existing Vercel
 // function (production already uses all 12 Hobby functions).
-export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null } = {}) {
+export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null, fetchImpl = fetch } = {}) {
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST only' });
   if (!injectedAdmin && missingEnv().length) return res.status(503).json({ ok: false, error: 'WhatsApp sign-in is temporarily unavailable. Sign in with email.' });
   try {
@@ -412,13 +385,13 @@ export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null 
         if (owner === sessionUser.id) throw new Error('This number is already linked to your account.');
         if (owner) throw new Error('This number is linked to another account. Sign in to that account to continue.');
       }
-      const r = await sendOtp(req.body?.phone, { admin });
+      const r = await sendOtp(req.body?.phone, { admin, fetchImpl });
       return res.json({ ok: true, sent: true, phone: r.phone });
     }
     if (action === 'verify') {
       const v = await verifyOtp(req.body?.phone, req.body?.otp, { admin });
       if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
-      const account = await resolveAccount(v.phone, { admin, linkUserId: sessionUser?.id || null });
+      const account = v.owner && !sessionUser ? {userId:v.owner, isNew:false} : await resolveAccount(v.phone, { admin, linkUserId: sessionUser?.id || null });
       if (account.linked) return res.json({ ok: true, linked: true });
       const [tokenHash, trial] = await Promise.all([
         sessionTokenFor(admin, account.userId),

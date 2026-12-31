@@ -47,7 +47,7 @@ namespace TallySyncApp.Services
         {
             // Stable location: AppContext.BaseDirectory is %TEMP%\.net\... for the single-file bundle
             LogDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TallySync", "Logs");
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TallySyncOracle", "Logs");
             EnsureLogDirectory();
             Configure();
         }

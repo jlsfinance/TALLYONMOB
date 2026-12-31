@@ -5,7 +5,7 @@ import { waitUntil } from '@vercel/functions';
 import { getClientIp, enforceRateLimit } from './auth.js';
 import { verifiedEmail } from './accountIdentity.js';
 
-const site = 'https://tallyonmob.com';
+const site = process.env.ORACLE_RECOVERY === '1' ? 'https://test.tallyonmob.com' : 'https://tallyonmob.com';
 const callback = site + '/auth/reset-password';
 
 // Only Supabase generates and verifies recovery codes. Never return admin

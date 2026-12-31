@@ -50,8 +50,10 @@ namespace TallySyncApp.Services
         
         private void Log(string message)
         {
-            Console.WriteLine(message);
-            LogReceived?.Invoke(this, message);
+            // The dashboard also captures stdout. Use one route per message.
+            var listener = LogReceived;
+            if (listener != null) listener(this, message);
+            else Console.WriteLine(message);
         }
 
         /// <summary>
@@ -162,40 +164,29 @@ namespace TallySyncApp.Services
         {
             var request = @"
 <ENVELOPE>
-    <HEADER>
-        <TALLYREQUEST>Export Data</TALLYREQUEST>
-    </HEADER>
-    <BODY>
-        <EXPORTDATA>
-            <REQUESTDESC>
-                <REPORTNAME>SerialReport</REPORTNAME>
-                <STATICVARIABLES>
-                    <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
-                </STATICVARIABLES>
-                <TDL>
-                    <TDLMESSAGE>
-                        <REPORT NAME=""SerialReport"">
-                            <FORMS>SerialForm</FORMS>
-                        </REPORT>
-                        <FORM NAME=""SerialForm"">
-                            <PARTS>SerialPart</PARTS>
-                        </FORM>
-                        <PART NAME=""SerialPart"">
-                            <LINES>SerialLine</LINES>
-                        </PART>
-                        <LINE NAME=""SerialLine"">
-                            <FIELDS>SerialField</FIELDS>
-                        </LINE>
-                        <FIELD NAME=""SerialField"">
-                            <SET>$$LicenseInfo:SerialNumber</SET>
-                        </FIELD>
-                    </TDLMESSAGE>
-                </TDL>
-            </REQUESTDESC>
-        </EXPORTDATA>
-    </BODY>
-</ENVELOPE>";
-
+<HEADER>
+<VERSION>1</VERSION>
+<TALLYREQUEST>Export</TALLYREQUEST>
+<TYPE>Collection</TYPE>
+<ID>SyncoraSerial</ID>
+</HEADER>
+<BODY>
+<DESC>
+<STATICVARIABLES>
+<SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+</STATICVARIABLES>
+<TDL>
+<TDLMESSAGE>
+<COLLECTION NAME=""SyncoraSerial"">
+<TYPE>Company</TYPE>
+<COMPUTE>SerialField : $$LicenseInfo:SerialNumber</COMPUTE>
+</COLLECTION>
+</TDLMESSAGE>
+</TDL>
+</DESC>
+</BODY>
+</ENVELOPE>
+";
             try 
             {
                 var doc = await SendRequestAsync(request, null, 10);
@@ -322,10 +313,13 @@ namespace TallySyncApp.Services
                         // Extract GSTIN (khali string ko bhi skip karo; Tally na-milne par tag hi nahi bhejta)
                         var compGstin = new[] { "GSTREGISTRATIONNUMBER", "GSTIN", "CMPGSTIN", "PARTYGSTIN" }
                             .Select(t => GetElementValue(comp, t))
-                            .FirstOrDefault(v => ExtractGstin(v) != null);
+                            .Select(ExtractGstin).FirstOrDefault(v => v != null);
                         // Tally company collection me GSTIN tag nahi deta; TaxUnit collection se
                         // (TAXTYPE=GST) real GSTIN milta hai — verified: 28AAUPM7741E1Z9
-                        compGstin ??= await FetchTaxUnitGstinAsync(name);
+                        if (compGstin == null && !string.Equals(GetElementValue(comp, "ISGSTON")?.Trim(), "No", StringComparison.OrdinalIgnoreCase))
+                            compGstin = await FetchTaxUnitGstinAsync(name);
+                        else
+                            ReportRegistration(name, null);
 
                         // Extract phone
                         var compPhone = new[] { "PHONENUMBER", "MOBILENO", "MOBILENUMBER", "LEDGERPHONE", "LEDGERMOBILE" }
@@ -465,7 +459,6 @@ namespace TallySyncApp.Services
         }
 
         // GSTIN = 2 digit state code + PAN (5 letters, 4 digits, 1 letter) + entity + 'Z' + checksum
-        private static readonly Regex GstinPattern = new(@"[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]", RegexOptions.Compiled);
 
         // Tally company master me sirf STATENAME aata hai, isliye naam se state code nikalna padta hai
         private static readonly Dictionary<string, string> GstStateCodes = new(StringComparer.OrdinalIgnoreCase)
@@ -489,7 +482,7 @@ namespace TallySyncApp.Services
         /// <summary>Kisi bhi value/XML me GSTIN format ka number dhundho (tag ka naam build ke hisaab se badalta hai).</summary>
         internal static string? ExtractGstin(string? value)
         {
-            var match = GstinPattern.Match(value ?? string.Empty);
+            var match = CompanyGstRegistration.GstinPattern.Match(value ?? string.Empty);
             return match.Success ? match.Value : null;
         }
 
@@ -552,10 +545,19 @@ namespace TallySyncApp.Services
             return null;
         }
 
-        /// <summary>
-        /// TaxUnit collection se company ka asli GSTIN nikalo (verified working path).
-        /// TallyHTD schema: TaxUnit -> GSTRegNumber / TAXREGISTRATION (for TAXTYPE=GST).
-        /// </summary>
+        private readonly Dictionary<string, string> _registrationIssues = new(StringComparer.OrdinalIgnoreCase);
+
+        private void ReportRegistration(string company, string? issue)
+        {
+            lock (_registrationIssues)
+            {
+                if (issue == null) { _registrationIssues.Remove(company); return; }
+                if (_registrationIssues.TryGetValue(company, out var previous) && previous == issue) return;
+                _registrationIssues[company] = issue;
+            }
+            Log($"⚠️ {company}: {issue}");
+        }
+
         public async Task<string?> FetchTaxUnitGstinAsync(string companyName)
         {
             var request = @"<ENVELOPE>
@@ -565,7 +567,7 @@ namespace TallySyncApp.Services
     <TDL><TDLMESSAGE>
       <COLLECTION NAME=""TaxUnitCollection"">
         <TYPE>TaxUnit</TYPE>
-        <FETCH>NAME, TAXTYPE, USEDFOR, TAXREGISTRATION, GSTREGNUMBER, STATENAME</FETCH>
+        <FETCH>NAME, TAXTYPE, USEDFOR, TAXREGISTRATION, GSTREGNUMBER, GSTIN, GSTREGISTRATIONNUMBER, GSTREGISTRATIONTYPE, ISINACTIVE, GSTREGISTRATIONDETAILS.*, STATENAME</FETCH>
       </COLLECTION>
     </TDLMESSAGE></TDL>
   </DESC></BODY>
@@ -573,28 +575,18 @@ namespace TallySyncApp.Services
             try
             {
                 var doc = await SendRequestAsync(request, companyName);
-                if (doc == null) return null;
-                // TaxUnit jisme USEDFOR=GST aur TAXTYPE=GST ho, uska TAXREGISTRATION / GSTREGNUMBER le
-                foreach (var tu in doc.Descendants("TAXUNIT"))
+                if (doc == null || doc.Descendants("LINEERROR").Any())
                 {
-                    var useFor = tu.Element("USEDFOR")?.Value ?? "";
-                    var taxType = (tu.Attribute("TAXTYPE")?.Value ?? tu.Element("TAXTYPE")?.Value ?? "").Trim();
-                    if ((useFor.Contains("GST", StringComparison.OrdinalIgnoreCase) || taxType.Contains("GST", StringComparison.OrdinalIgnoreCase))
-                        && (taxType.Contains("GST", StringComparison.OrdinalIgnoreCase) || useFor.Contains("GST", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        var gstin = (tu.Attribute("TAXREGISTRATION")?.Value ?? tu.Element("GSTREGNUMBER")?.Value ?? tu.Element("TAXREGISTRATION")?.Value ?? "").Trim();
-                        if (!string.IsNullOrWhiteSpace(gstin) && Regex.IsMatch(gstin, @"\b[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b"))
-                        {
-                            Log($"✅ TaxUnit GSTIN mila ({companyName}): {gstin}");
-                            return gstin;
-                        }
-                    }
+                    ReportRegistration(companyName, "GST registration lookup failed. Check Tally connectivity.");
+                    return null;
                 }
-                Log($"⚠️ TaxUnit collection me GST TaxUnit nahi mila ({companyName})");
+                var result = CompanyGstRegistration.ResolveRegistration(doc);
+                ReportRegistration(companyName, result.Issue);
+                return result.Gstin;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log($"⚠️ TaxUnit fetch fail ({companyName}): {ex.Message}");
+                ReportRegistration(companyName, $"GST registration lookup failed ({ex.GetType().Name}).");
             }
             return null;
         }
@@ -1675,7 +1667,7 @@ namespace TallySyncApp.Services
 
 
                     // --- Robust Party and Amount Extraction ---
-                    string partyName = GetElementValue(vNode, "PARTYLEDGERNAME") ?? GetElementValue(vNode, "PARTYNAME") ?? GetElementValue(vNode, "DSPVCHPARTY") ?? "";
+                    string partyName = VoucherInvoiceXml.ReadPartyName(vNode);
                     if (string.IsNullOrEmpty(partyName) && ledgerEntries.Count > 0)
                     {
                         var partyEntry = ledgerEntries.OrderByDescending(l => l.Amount).FirstOrDefault();
@@ -2052,7 +2044,7 @@ namespace TallySyncApp.Services
                         .Where(x => x.Name.LocalName.Equals("MRPDETAILS.LIST", StringComparison.OrdinalIgnoreCase))
                         .Reverse())
                     {
-                        var r = ParseDecimal(GetElementValue(mrpNode, "MRPRATE") ?? GetElementValue(mrpNode, "STATEWISEDETAILS.LIST/MRPRATE"));
+                        var r = ParseDecimal(GetElementValue(mrpNode, "MRPRATE"));
                         if (r > 0) { mrpRate = r; break; }
                     }
                     var alias = itemElement.Descendants()

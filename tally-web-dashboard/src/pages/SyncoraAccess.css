@@ -85,3 +85,8 @@
 .access .access-method.email {min-height:44px; padding:8px 14px; font-size:.9rem; border-radius:12px}
 .access .access-method.email svg {width:18px; height:18px}
 .access section > [hidden] {display:none}
+
+@media (max-width:899px) {
+    .access-wrap:has(.wa-login[data-code=true]:not([hidden] *)) > header {display:none}
+    .access-wrap .wa-login[data-code=true] .wa-sling {height:clamp(88px,22dvh,168px)}
+}

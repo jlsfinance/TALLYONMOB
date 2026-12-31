@@ -511,7 +511,7 @@ namespace TallySyncApp.Services
                     }
 
                     // Party details
-                    v.PartyName = vNode.Element("PARTYLEDGERNAME")?.Value?.Trim() ?? string.Empty;
+                    v.PartyName = VoucherInvoiceXml.ReadPartyName(vNode);
                     v.Narration = vNode.Element("NARRATION")?.Value?.Trim();
                     VoucherInvoiceXml.ReadParty(vNode, v.InvoiceDetails);
                     VoucherInvoiceXml.ApplyTopLevelVoucherFields(v);

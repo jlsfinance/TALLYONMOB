@@ -23,7 +23,7 @@ namespace TallySyncApp.Services
     public sealed class StartupService : IDisposable
     {
         /// <summary>Registry value name used for the autostart entry.</summary>
-        public const string ValueName = "SyncoraConnector";
+        public const string ValueName = "SyncoraOracleConnector";
 
         /// <summary>Legacy registry value name migrated automatically to <see cref="ValueName"/>.</summary>
         public const string LegacyValueName = "TallyLink";

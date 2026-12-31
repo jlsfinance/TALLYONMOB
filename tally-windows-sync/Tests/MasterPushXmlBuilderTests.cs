@@ -97,7 +97,7 @@ public class MasterPushXmlBuilderTests
 
         var item = doc.Descendants("STOCKITEM").Single();
         Assert.Equal("Yes", item.Element("MODIFYMRPRATE")?.Value);
-        Assert.Equal("500/BOX", item.Descendants("MRPRATE").Single().Value);
+        Assert.Equal("500/BOX", item.Element("MRPDETAILS.LIST")?.Element("MRPRATEDETAILS.LIST")?.Element("MRPRATE")?.Value);
         Assert.Equal("BOX", item.Element("BASEUNITS")?.Value);
         Assert.Equal("pcs", item.Element("ADDITIONALUNITS")?.Value);
         Assert.Equal("5 BOX", item.Element("OPENINGBALANCE")?.Value);

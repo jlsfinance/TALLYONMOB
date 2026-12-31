@@ -20,14 +20,12 @@ internal static class ConnectorSettings
             return null;
         }
         var local = Read("appsettings.json");
-        var shipped = Read("connector.defaults.json");
-        var settings = local ?? shipped ?? new AppSettings();
-        if (shipped?.AuthSettings?.SupabaseUrl?.TrimEnd('/') == "https://pfqmqpboomwtxgyfqnsn.supabase.co" &&
-            !string.IsNullOrWhiteSpace(shipped.AuthSettings.SupabaseAnonKey))
-            settings.AuthSettings = shipped.AuthSettings;
-        settings.AuthSettings ??= new();
+        var settings = local ?? new AppSettings();
+        settings.AuthSettings = new() { SupabaseUrl = OracleAccess.Origin, SupabaseAnonKey = OracleAccess.ClientKey };
         settings.SyncSettings ??= new();
         settings.TallySettings ??= new();
+        settings.SyncSettings.AutoSendPartyWhatsApp = false;
+        settings.SyncSettings.StartWithWindows = false;
         return settings;
     }
 }

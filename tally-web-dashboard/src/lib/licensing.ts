@@ -3,7 +3,7 @@
  * Handles trial validation, license management, coupons, subscriptions
  */
 import { supabase } from './insforge';
-import { hasAdminAccess } from './adminAccess';
+
 import { evaluatePermission, normalizeRoleKey } from './rbacPermissions.mjs';
 
 // ============================================================
@@ -808,8 +808,9 @@ export const roleService = {
             const { data: authData } = await supabase.auth.getUser();
             const currentUser = authData?.user;
 
-            if (currentUser?.id === userId && hasAdminAccess(currentUser)) {
-                return true;
+            if (currentUser?.id === userId) {
+                const result = await supabase.rpc('current_platform_admin');
+                if (!result.error && result.data === true) return true;
             }
 
             if (!targetCompanyId) {

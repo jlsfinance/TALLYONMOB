@@ -1,4 +1,4 @@
-import { siteOrigin } from '../config/searchPages.mjs';
+
 import { supabase } from '@/lib/insforge';
 
 export interface RbacMembership {
@@ -98,74 +98,16 @@ export const rbacService = {
         };
     },
 
-    async inviteMember(params: {
-        companyIds: string[];
-        email: string;
-        role: string;
-        fullName?: string;
-    }): Promise<{
-        status: 'added' | 'invited';
-        added_count: number;
-        invited_count: number;
-        invitation_id?: string | null;
-        email: string;
-        emailSent: boolean;
-        emailError?: string;
-    }> {
-        const { data, error } = await supabase.rpc('rbac_invite_member', {
-            p_company_ids: params.companyIds,
-            p_email: params.email.trim(),
-            p_role: params.role,
-            p_full_name: params.fullName?.trim() || null,
-        });
-        if (error) throwIfError(error, 'Failed to invite team member');
-
-        if (data?.status === 'invited' && data?.invitation_id) {
-            const redirectTo = typeof window !== 'undefined'
-                ? `${window.location.origin}/login`
-                : siteOrigin + '/login';
-            const { data: fnData, error: fnError } = await supabase.functions.invoke('rbac-send-invite', {
-                body: {
-                    invitationId: data.invitation_id,
-                    redirectTo,
-                    mode: 'invite',
-                },
-            });
-            const emailSent = Boolean(fnData?.emailSent) && !fnError;
-            const emailError = fnError?.message || (!emailSent ? (fnData?.error || 'Email delivery unavailable') : undefined);
-            return {
-                ...data,
-                emailSent,
-                emailError,
-            };
-        }
-
-        return {
-            ...data,
-            emailSent: false,
-        };
-    },
-
-    async resendInvitation(invitationId: string): Promise<{ success: boolean; email: string; emailSent: boolean }> {
-        const redirectTo = typeof window !== 'undefined'
-            ? `${window.location.origin}/login`
-            : siteOrigin + '/login';
-        const { data: fnData, error: fnError } = await supabase.functions.invoke('rbac-send-invite', {
-            body: {
-                invitationId,
-                redirectTo,
-                mode: 'resend',
-            },
-        });
-        if (fnError) throwIfError(fnError, 'Invitation email could not be sent');
-        if (!fnData?.emailSent) {
-            throw new Error(fnData?.error || 'Invitation email could not be sent');
-        }
-        return {
-            success: true,
-            email: fnData.email || '',
-            emailSent: true,
-        };
+    async inviteMember(params: {companyIds:string[];phone:string;role:string;fullName?:string}) {
+        const phone=params.phone.replace(/[ +()-]/g,'').replace(/^(?:91)?([6-9]\d{9})$/, '91$1');
+        if(!/^91[6-9]\d{9}$/.test(phone)) throw Error('Enter an Indian WhatsApp number');
+        if(params.companyIds.length!==1) throw Error('Select one company per invitation');
+        const {data:{session}}=await supabase.auth.getSession();
+        if(!session) throw Error('Sign in again');
+        const r=await fetch('/api/staff-whatsapp',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},body:JSON.stringify({phone,company:params.companyIds[0],role:params.role,name:params.fullName})});
+        const result=await r.json();
+        if(!r.ok) throw Error(result.message||'Could not send invitation');
+        window.dispatchEvent(new Event('staff-invited'));
     },
 
     async updateMemberRole(companyId: string, userId: string, role: string): Promise<void> {

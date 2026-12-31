@@ -452,10 +452,12 @@ internal static class VoucherPushXmlBuilder
             }
             itemsXml.AppendLine($"              <ISDEEMEDPOSITIVE>{itemDeemedPositive}</ISDEEMEDPOSITIVE>");
             itemsXml.AppendLine($"              <RATE>{Rate(rate, unit)}</RATE>");
-            // The stock master supplies the default. Only push an explicit line override.
-            if (item["mrp_modified"]?.Value<bool?>() == true)
+            // Snapshot a supplied MRP on editable lines even when it came from the item picker.
+            var mrpEdited = item["mrp_modified"]?.Value<bool?>() == true;
+            var canSetMrp = ctx.EditableMrpItems.Contains(itemName.Trim());
+            if (mrpEdited || (canSetMrp && item["mrp_rate"]?.Value<decimal?>() > 0m))
             {
-                if (!ctx.EditableMrpItems.Contains(itemName.Trim()))
+                if (!canSetMrp)
                     return ("", $"MRP modification is not enabled in Tally for {itemName}.");
                 var mrp = item["mrp_rate"]?.Value<decimal?>() ?? 0m;
                 if (mrp <= 0m) return ("", $"Check MRP for {itemName}.");
@@ -1554,6 +1556,10 @@ internal static class VoucherPushXmlBuilder
         xml.AppendLine($"            <VCHSTATUSDATE>{date:yyyyMMdd}</VCHSTATUSDATE>");
         xml.AppendLine("            <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME>");
         AppendIdentity(xml, guid, "Journal", data["voucher_number"]?.ToString());
+        AppendTagIfPresent(xml, "PARTYGSTIN", data.Value<string>("party_gstin"));
+        AppendTagIfPresent(xml, "STATENAME", data.Value<string>("party_state"));
+        AppendTagIfPresent(xml, "PLACEOFSUPPLY", data.Value<string>("place_of_supply"));
+        AppendAddressLists(xml, data.Value<string>("party_address"), null);
         AppendExtendedVoucherFields(xml, data, includeInvoiceFields: false);
         xml.AppendLine("            <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>");
         xml.AppendLine($"            <EFFECTIVEDATE>{effectiveDate}</EFFECTIVEDATE>");

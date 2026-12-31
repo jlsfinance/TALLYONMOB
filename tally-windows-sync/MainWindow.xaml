@@ -6,7 +6,7 @@
         xmlns:vm="clr-namespace:TallySyncApp.ViewModels"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         mc:Ignorable="d"
-        Title="SYNCORA Connector" Height="780" Width="1160"
+        Title="SYNCORA Oracle Test" Height="780" Width="1160"
         MinHeight="640" MinWidth="960"
         Icon="pack://application:,,,/app_icon.ico"
         FontFamily="Segoe UI"
@@ -943,8 +943,18 @@
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Text="Party sending on: receive one itemized summary and copies of unsent vouchers only."
-                                               Foreground="#64748B" FontSize="12.5" Margin="0,4,0,8" TextWrapping="Wrap"/>
+                                    <TextBlock Foreground="#64748B" FontSize="12.5" Margin="0,4,0,8" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="Auto-send off. Voucher PDFs will not be sent to parties automatically."/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Settings.SyncSettings.AutoSendPartyWhatsApp}" Value="True">
+                                                        <Setter Property="Text" Value="Auto-send on. Selected voucher PDFs go to parties with a saved mobile number."/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <CheckBox Content="Auto-send new voucher PDF to Party WhatsApp (when mobile is saved in Tally)"
                                               IsChecked="{Binding Settings.SyncSettings.AutoSendPartyWhatsApp, Mode=TwoWay}"
                                               Command="{Binding SaveSettingsCommand}"
@@ -1286,7 +1296,7 @@
                                        FontWeight="SemiBold"
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,8"/>
-                            <TextBlock Text="Link WhatsApp via QR. With party sending on, you receive a summary and only unsent copies for the selected voucher types. Commands supported in WhatsApp chat: /status, /link email license-key, /help."
+                            <TextBlock Text="Link WhatsApp using a QR code or phone number. Choose whether to send voucher PDFs automatically below. Commands supported in WhatsApp chat: /status, /link email license-key, /help."
                                        Foreground="#6B7280"
                                        FontSize="12"
                                        TextWrapping="Wrap"

@@ -34,7 +34,7 @@ async function timedLogin<T>(step: string, request: Promise<T>): Promise<T> {
     }
 }
 
-export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => void }) {
+export default function WhatsAppLogin({ onBusy, onVerified }: { onVerified?: () => Promise<void>; onBusy?: (busy: boolean) => void }) {
     const [phone, setPhone] = useState('');
     const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
     const [delivery, setDelivery] = useState<'phone' | 'sending' | 'sent' | 'failed'>('phone');
@@ -122,7 +122,8 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
             if (authError) throw authError;
             setAnim('success');
             toast.success(j.is_new ? 'Your account is ready. Your 90-day free trial has started.' : 'Welcome back!');
-            navigate('/dashboard', { replace: true });
+            if (onVerified) await onVerified();
+            else navigate('/dashboard', { replace: true });
         } catch (e: any) {
             setAnim('wrong');
             setError(e.message || 'We could not sign you in. Please try again.');

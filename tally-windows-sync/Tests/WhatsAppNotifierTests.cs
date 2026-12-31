@@ -138,7 +138,7 @@ namespace TallySyncApp.Tests
             var helperDir = Path.Combine(tempRoot, "whatsapp-notifier");
             var pkgDir = Path.Combine(helperDir, "node_modules", "@whiskeysockets", "baileys");
             var authBase = Path.Combine(tempRoot, "localappdata");
-            var authDir = Path.Combine(authBase, "Syncora", "whatsapp-baileys-auth");
+            var authDir = Path.Combine(authBase, "SyncoraOracle", "whatsapp-baileys-auth");
 
             try
             {

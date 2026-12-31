@@ -30,7 +30,7 @@ import {
 import { useLanguage } from '../../contexts/LanguageContext';
 import SafeLink from '../common/SafeLink';
 import SyncoraBrand from '../common/SyncoraBrand';
-import { hasAdminAccess, isAdminConsoleEnabled } from '@/lib/adminAccess';
+import { isAdminConsoleEnabled } from '@/lib/adminAccess';
 import { getPendingCount } from '@/lib/offlineQueue';
 import { APP_INFO } from '@/config/appInfo';
 
@@ -227,7 +227,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }, []);
 
     // Strictly Super Admin only — Company Admins use /team-management inside Settings
-    const isAdmin = isAdminConsoleEnabled() && (hasAdminAccess(user) || Boolean(isSuperAdmin));
+    const isAdmin = isAdminConsoleEnabled() && Boolean(isSuperAdmin);
 
     const { t } = useLanguage();
     const homePath = appMode === 'billing' ? '/billing' : '/dashboard';

@@ -46,14 +46,21 @@ export default function LicenseBadge({ compact = false }: { compact?: boolean })
             : license.status === 'trial' ? `Trial · ${license.daysLeft}d`
             : `${license.daysLeft}d left`;
         return (
-            <Link
-                to="/subscription"
-                title={`${title} · View plans`}
-                className={`license-badge-compact license-badge-compact--${statusKey}`}
-            >
-                <span className="license-badge-compact__dot" aria-hidden="true" />
-                <span>{short}</span>
-            </Link>
+            <>
+                <Link
+                    to="/subscription"
+                    title={`${title} · View plans`}
+                    className={`license-badge-compact license-badge-compact--${statusKey}`}
+                >
+                    <span className="license-badge-compact__dot" aria-hidden="true" />
+                    <span>{short}</span>
+                </Link>
+                {license.linkedSerials && (
+                    <span style={{display:'block',marginTop:4,fontSize:10,lineHeight:'14px',color:'var(--text-muted)',overflowWrap:'anywhere',fontVariantNumeric:'tabular-nums'}}>
+                        Tally Serial · {license.linkedSerials}
+                    </span>
+                )}
+            </>
         );
     }
 

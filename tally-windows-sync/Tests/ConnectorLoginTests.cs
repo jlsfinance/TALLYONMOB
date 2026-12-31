@@ -52,7 +52,7 @@ namespace TallySyncApp.Tests
             }));
             var auth = new AuthService("https://test.invalid","test",client,url=>opened=url,() => new HttpClient(new Mock(r => {
                 Assert.False(r.Headers.Contains("apikey"));
-                Assert.Equal("https://tallyonmob.com", r.Headers.GetValues("Origin").Single());
+                Assert.Equal("https://test.tallyonmob.com", r.Headers.GetValues("Origin").Single());
                 var payload = JsonSerializer.Deserialize<JsonElement>(r.Content!.ReadAsStringAsync().Result);
                 if (payload.GetProperty("action").GetString()=="start")
                     return """{"url":"https://wa.me/123?text=demo","handle":"test-handle"}""";
@@ -118,7 +118,7 @@ namespace TallySyncApp.Tests
                 File.WriteAllText(Path.Combine(dir.FullName,"connector.defaults.json"),"""{"AuthSettings":{"SupabaseUrl":"https://pfqmqpboomwtxgyfqnsn.supabase.co","SupabaseAnonKey":"new"}}""");
                 var result = ConnectorSettings.Load(dir.FullName);
                 Assert.Equal(9789,result.TallySettings.Port);
-                Assert.Equal("new",result.AuthSettings.SupabaseAnonKey);
+                Assert.Equal("oracle-private-client",result.AuthSettings.SupabaseAnonKey); Assert.Equal("https://test.tallyonmob.com",result.AuthSettings.SupabaseUrl);
             }
             finally { dir.Delete(true); }
         }

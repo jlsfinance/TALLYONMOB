@@ -25,10 +25,10 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/insforge';
 import toast from 'react-hot-toast';
-import { getAdminAccessMessage, hasAdminAccess, isAdminConsoleEnabled } from '@/lib/adminAccess';
+import { getAdminAccessMessage, isAdminConsoleEnabled } from '@/lib/adminAccess';
 
 const AdminDashboardPage = () => {
-    const { user, signOut, selectCompany, setAppMode, deleteCompany: removeCompany } = useAuth();
+    const { user, isSuperAdmin, signOut, selectCompany, setAppMode, deleteCompany: removeCompany } = useAuth();
     const { navigate } = useSafeNavigate();
     const [activeTab, setActiveTab] = useState('dashboard');
     const [isAdmin, setIsAdmin] = useState(false);
@@ -65,7 +65,7 @@ const AdminDashboardPage = () => {
             return;
         }
 
-        const allowed = isAdminConsoleEnabled() && hasAdminAccess(user);
+        const allowed = isAdminConsoleEnabled() && isSuperAdmin === true;
         setIsAdmin(allowed);
 
         if (!allowed) {
@@ -75,7 +75,7 @@ const AdminDashboardPage = () => {
         }
 
         loadData();
-    }, [navigate, user]);
+    }, [navigate, user, isSuperAdmin]);
 
     const loadData = async () => {
         setLoading(true);

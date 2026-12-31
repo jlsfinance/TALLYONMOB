@@ -20,7 +20,7 @@ namespace TallySyncApp.Models
         public bool IsServerConnected { get; set; }
         public string? CompanyName { get; set; }
 
-        public int ProgressPercentage => TotalRecords > 0
+        public int ProgressPercentage => State == SyncState.Completed ? 100 : TotalRecords > 0
             ? Math.Min(100, (int)((double)ProcessedRecords / TotalRecords * 100))
             : 0;
 
@@ -172,7 +172,7 @@ namespace TallySyncApp.Models
         public DateTime? CompletedAt { get; init; }
     }
 
-    public class SyncSettings
+    public class SyncSettings : System.ComponentModel.INotifyPropertyChanged
     {
         public string ApiBaseUrl { get; set; } = string.Empty;
         public string ApiKey { get; set; } = string.Empty;
@@ -192,9 +192,20 @@ namespace TallySyncApp.Models
         /// WhatsApp Cloud API phone-number ID (the numeric ID shown in Meta dashboard, not the phone number itself).
         /// </summary>
         public string WhatsAppPhoneNumberId { get; set; } = string.Empty;
-        public bool AutoSendPartyWhatsApp { get; set; } = true;
+        private bool _autoSendPartyWhatsApp = true;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public bool AutoSendPartyWhatsApp
+        {
+            get => _autoSendPartyWhatsApp;
+            set
+            {
+                if (_autoSendPartyWhatsApp == value) return;
+                _autoSendPartyWhatsApp = value;
+                PropertyChanged?.Invoke(this, new(nameof(AutoSendPartyWhatsApp)));
+            }
+        }
         public string PartyWhatsAppVoucherTypes { get; set; } = "Sales, Receipt, Credit Note, Payment";
-        public string LicencePurchaseUrl { get; set; } = "https://tallyonmob.com/subscription";
+        public string LicencePurchaseUrl { get; set; } = "https://test.tallyonmob.com/subscription";
         public bool StartWithWindows { get; set; } = true;
     }
 

@@ -2,7 +2,7 @@ import { requestRecovery } from '../lib/recovery';
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { auth, companyApi, clearLocalSession, supabase } from '../lib/insforge';
 import { Capacitor } from '@capacitor/core';
-import { hasAdminAccess } from '../lib/adminAccess';
+
 import { evaluatePermission, normalizeRoleKey } from '../lib/rbacPermissions.mjs';
 
 // Lazy routes and an already mounted provider must share context across Vite updates.
@@ -50,7 +50,9 @@ export const AuthProvider = ({ children }) => {
     const [userRole, setUserRole] = useState('viewer');
     const [membershipStatus, setMembershipStatus] = useState('none');
     const [permissions, setPermissions] = useState({});
-    const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+    const [platformAccess, setPlatformAccess] = useState(null);
+    const currentAccess = user?.id && platformAccess?.id === user.id ? platformAccess : null;
+    const isPlatformAdmin = currentAccess?.allowed === true;
     const [permissionsLoading, setPermissionsLoading] = useState(false);
     const [verifiedId, setVerifiedId] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -68,30 +70,28 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
     useEffect(() => {
+        const id = user?.id;
+        if (!id) return;
         let active = true;
-        const resolvePlatformAdmin = async () => {
-            if (!user?.id) {
-                if (active) setIsPlatformAdmin(false);
-                return;
-            }
-            if (hasAdminAccess(user)) {
-                if (active) setIsPlatformAdmin(true);
-                return;
-            }
+        let request = 0;
+        const check = async () => {
+            const version = ++request;
+            let allowed = false;
             try {
-                const { data } = await supabase
-                    .from('user_profiles')
-                    .select('is_admin')
-                    .eq('id', user.id)
-                    .maybeSingle();
-                if (active) setIsPlatformAdmin(data?.is_admin === true);
-            } catch {
-                if (active) setIsPlatformAdmin(false);
-            }
+                const {data,error} = await supabase.rpc('current_platform_admin');
+                allowed = !error && data === true;
+            } catch { /* leave admin access disabled */ }
+            if (active && version === request) setPlatformAccess({id,allowed});
         };
-        void resolvePlatformAdmin();
-        return () => { active = false; };
-    }, [user]);
+        void check();
+        const timer = window.setInterval(check,60000);
+        window.addEventListener('focus',check);
+        return () => {
+            active = false;
+            window.clearInterval(timer);
+            window.removeEventListener('focus',check);
+        };
+    }, [user?.id]);
 
     const loadPermissions = useCallback(async () => {
         if (!user?.id || !selectedCompany?.id) {
@@ -109,10 +109,6 @@ export const AuthProvider = ({ children }) => {
             });
 
             if (!rpcError && rpcData) {
-                const adminFlag = Boolean(rpcData.is_super_admin || rpcData.is_admin);
-                if (adminFlag) {
-                    setIsPlatformAdmin(true);
-                }
                 setUserRole(rpcData.role || (selectedCompany.owner_id === user.id ? 'owner' : 'viewer'));
                 setMembershipStatus(rpcData.status || (selectedCompany.owner_id === user.id ? 'active' : 'none'));
                 setPermissions(rpcData.permissions || {});
@@ -197,7 +193,7 @@ export const AuthProvider = ({ children }) => {
         setUserRole('viewer');
         setMembershipStatus('none');
         setPermissions({});
-        setIsPlatformAdmin(false);
+        setPlatformAccess(null);
         localStorage.removeItem('selectedCompanyId');
         localStorage.removeItem('currentUserId');
     };
@@ -430,6 +426,7 @@ export const AuthProvider = ({ children }) => {
         membershipStatus,
         permissions,
         isPlatformAdmin,
+        adminLoading: !!user?.id && !currentAccess,
         isSuperAdmin: isPlatformAdmin,
         permissionsLoading,
         can,

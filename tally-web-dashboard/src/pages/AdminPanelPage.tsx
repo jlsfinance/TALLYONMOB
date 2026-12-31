@@ -1,3 +1,4 @@
+import PlatformAdmins from './PlatformAdmins';
 import { PageSearch } from '@/components/shared/PageSearch';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -17,11 +18,12 @@ import {
     Edit, Trash2, AlertTriangle, Mail, Phone, Key, Shield, UserPlus
 } from 'lucide-react';
 
-type Tab = 'dashboard' | 'users' | 'companies' | 'plans' | 'coupons' | 'payments' | 'activity' | 'leads' | 'user-detail' | 'company-detail' | 'reports' | 'license-management';
+type Tab = 'dashboard' | 'users' | 'companies' | 'plans' | 'coupons' | 'payments' | 'activity' | 'leads' | 'user-detail' | 'company-detail' | 'reports' | 'license-management' | 'admins';
 
 const TABS: { key: Tab; label: string; icon: any }[] = [
     { key: 'dashboard', label: 'Dashboard', icon: BarChart3 },
     { key: 'users', label: 'Users', icon: Users },
+    { key: 'admins', label: 'Admin Management', icon: UserPlus },
     { key: 'license-management', label: 'License Management', icon: Shield },
     { key: 'companies', label: 'Companies', icon: Building2 },
     { key: 'plans', label: 'Plans', icon: CreditCard },
@@ -356,6 +358,7 @@ export default function AdminPanelPage() {
                 <div role="alert" className="rounded-lg border border-amber-400/40 bg-amber-500/10 p-3 text-sm">This section could not be loaded. Check your connection and administrator permissions. <button className="font-bold underline" onClick={() => { void queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith('admin-') }); }}>Retry</button></div>}
 
             {/* ═══ DASHBOARD TAB ═══ */}
+            {activeTab === 'admins' && <PlatformAdmins />}
             {activeTab === 'license-management' && <TemporaryLicenseAdmin />}
             {activeTab === 'dashboard' && (
                 <div className="space-y-3 px-[2px]">
@@ -579,7 +582,7 @@ export default function AdminPanelPage() {
             {/* ═══ USER DETAIL TAB ═══ */}
             {activeTab === 'user-detail' && selectedUserId && (
                 <UserDetailPanel
-                    userId={selectedUserId}
+                    key={selectedUserId} userId={selectedUserId}
                     onBack={() => { setActiveTab('users'); setSelectedUserId(null); }}
                 />
             )}
@@ -625,7 +628,7 @@ function AssignLicenseForm({ plans, onSubmit, loading }: { plans: any[]; onSubmi
     return (
         <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 space-y-2">
             <p className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Assign License to User</p>
-            <p className="text-[8px] text-emerald-400/60">One license = One Email + One Tally Serial + Unlimited Companies</p>
+            <p className="text-[8px] text-emerald-400/60">Standard account · 1 Tally serial · Up to 3 companies</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input value={email} onChange={e => setEmail(e.target.value)} placeholder="user@email.com"
                     type="email"
@@ -678,6 +681,38 @@ function UserDetailPanel({ userId, onBack }: { userId: string; onBack: () => voi
     const [transferSerial, setTransferSerial] = useState('');
     const [transferring, setTransferring] = useState(false);
 
+    const [serialInfo, setSerialInfo] = useState<{primary:string|null;extra:string|null;unlimited:boolean}|null>(null);
+    const [extra, setExtra] = useState('');
+    const [adding, setAdding] = useState(false);
+    const [serialError, setSerialError] = useState('');
+    const refreshSerials = async () => {
+        setSerialError('');
+        try {
+            const {data,error} = await supabase.rpc('admin_tally_serials',{p_user_id:userId});
+            if (error) throw error;
+            setSerialInfo(data);
+        } catch {
+            setSerialInfo(null);
+            setSerialError('Could not load linked serials.');
+        }
+    };
+    useEffect(()=>{void refreshSerials();},[userId]);
+
+    const addSecond = async () => {
+        if (adding || transferring || !serialInfo?.primary || serialInfo.extra || !/^[1-9][0-9]{0,19}$/.test(extra)) return;
+        setAdding(true);
+        try {
+            const {data,error}=await supabase.rpc('admin_tally_serials',{p_user_id:userId,p_extra:extra});
+            if(error) throw error;
+            setSerialInfo(data);
+            setExtra('');
+            toast.success('Second serial assigned. Both serials can sync.');
+        } catch (err:any) {
+            toast.error(err.message || 'Could not assign serial');
+            await refreshSerials();
+        } finally { setAdding(false); }
+    };
+
     const handleTransferSerial = async () => {
         if (!transferSerial || !license) return;
         setTransferring(true);
@@ -692,6 +727,7 @@ function UserDetailPanel({ userId, onBack }: { userId: string; onBack: () => voi
             if (data && !data.success) throw new Error(data.message);
             toast.success(data?.message || 'Serial transferred');
             setTransferSerial('');
+            await refreshSerials();
             // Refresh
             const { data: lic } = await supabase.from('user_licenses').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle();
             setLicense(lic);
@@ -773,6 +809,29 @@ function UserDetailPanel({ userId, onBack }: { userId: string; onBack: () => voi
                 </div>
             </div>
 
+            <section className="p-3 rounded-lg border border-[var(--border)] space-y-2 text-xs">
+                <h3 className="font-bold">Tally serials</h3>
+                {serialError ? <button onClick={refreshSerials}>{serialError} Retry</button>
+                    : !serialInfo ? 'Loading…' : serialInfo.unlimited ? 'Unlimited serials'
+                    : !serialInfo.primary ? 'Sync the first serial before adding another.'
+                    : <>
+                        <p>Primary · {serialInfo.primary}</p>
+                        {serialInfo.extra ? <p>Second · {serialInfo.extra}</p> : <>
+                            <p>Keep the primary serial active and allow one more.</p>
+                            <div className="flex gap-2 flex-wrap">
+                                <input aria-label="Second Tally serial" inputMode="numeric" maxLength={20}
+                                    className="min-w-0 flex-1 rounded border px-2 py-2 bg-transparent"
+                                    placeholder="Second Tally serial" value={extra} disabled={adding}
+                                    onChange={e=>setExtra(e.target.value.trim())}/>
+                                <button type="button" onClick={addSecond}
+                                    disabled={adding || transferring || extra===serialInfo.primary || !/^[1-9][0-9]{0,19}$/.test(extra)}
+                                    className="rounded bg-blue-600 text-white px-3 py-2 font-bold disabled:opacity-50">
+                                    {adding ? 'Adding…' : 'Add second serial'}
+                                </button>
+                            </div>
+                        </>}
+                    </>}
+            </section>
             {/* Transfer Tally Serial */}
             <div className="p-3 rounded-lg border border-amber-500/20 bg-amber-500/5">
                 <span className="text-[11px] font-black text-amber-500">Transfer Tally Serial</span>
@@ -781,7 +840,7 @@ function UserDetailPanel({ userId, onBack }: { userId: string; onBack: () => voi
                     <input value={transferSerial} onChange={e => setTransferSerial(e.target.value)}
                         placeholder="New Tally Serial Number"
                         className="flex-1 px-2 py-1.5 text-[11px] bg-[var(--bg)] border border-[var(--border)] rounded font-mono" />
-                    <button disabled={transferring || !transferSerial}
+                    <button disabled={adding || transferring || !transferSerial}
                         onClick={handleTransferSerial}
                         className="text-[10px] font-bold px-3 py-1.5 rounded bg-amber-500 text-white disabled:opacity-50 flex items-center gap-1">
                         {transferring ? <RefreshCw size={10} className="animate-spin" /> : null}

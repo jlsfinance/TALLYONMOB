@@ -179,7 +179,7 @@ namespace TallySyncApp.Services
             var resolved = LicencePurchaseLink.Resolve(licencePurchaseUrl, isDebug);
             var origin = Uri.TryCreate(resolved, UriKind.Absolute, out var uri)
                 ? uri.GetLeftPart(UriPartial.Authority)
-                : (isDebug ? "http://127.0.0.1:3011" : "https://tallyonmob.com");
+                : (isDebug ? "http://127.0.0.1:3011" : "https://test.tallyonmob.com");
 
             if (string.IsNullOrWhiteSpace(companyId))
                 return origin + "/";

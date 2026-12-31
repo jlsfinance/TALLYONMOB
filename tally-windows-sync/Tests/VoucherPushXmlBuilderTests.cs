@@ -12,17 +12,17 @@ public class VoucherPushXmlBuilderTests
     [InlineData("items")]
     [InlineData("inventory_entries")]
     [InlineData("stock_entries")]
-    public void RecheckLiveMrpForWebOverrideOnly(string field)
+    public void RecheckLiveMrpForDefaultsAndOverrides(string field)
     {
         var item = new JObject { ["stock_item_name"] = "New GST item", ["mrp_rate"] = 1040 };
         var data = new JObject { ["inventory_entries"] = new JArray(), [field] = new JArray(item) };
-        Assert.False(VoucherInventoryPayload.RequiresFreshMrp(data));
+        Assert.True(VoucherInventoryPayload.RequiresFreshMrp(data));
         item["mrp_modified"] = true;
         Assert.True(VoucherInventoryPayload.RequiresFreshMrp(data));
         Assert.True(VoucherInventoryPayload.RequiresFreshMrp(data.ToString()));
         Assert.Single(VoucherInventoryPayload.Read(data));
         item["mrp_modified"] = false;
-        Assert.False(VoucherInventoryPayload.RequiresFreshMrp(data));
+        Assert.True(VoucherInventoryPayload.RequiresFreshMrp(data));
     }
 
     private static VoucherPushContext CreateContext()
@@ -228,6 +228,14 @@ public class VoucherPushXmlBuilderTests
         mrpCtx.EditableMrpItems.Add("Shoe A");
         var (mrpXml, mrpError) = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", mrpSale, d, "Jaipur Customer", "", "Sales", mrpCtx, "mrp-2");
         Assert.Null(mrpError);
+        first["mrp_modified"] = false;
+        var snapshot = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", mrpSale, d, "Jaipur Customer", "", "Sales", mrpCtx, "mrp-3");
+        Assert.Contains("<MRPRATE>389/", snapshot.Item1);
+        var locked = VoucherPushXmlBuilder.BuildSalesVoucherXml("Demo Co", mrpSale, d, "Jaipur Customer", "", "Sales", CreateContext(), "mrp-4");
+        Assert.Null(locked.Item2);
+        Assert.DoesNotContain("<MRPRATE>", locked.Item1);
+        first.Remove("mrp_rate");
+        Assert.False(VoucherInventoryPayload.RequiresFreshMrp(mrpSale));
         var mrpDoc = AssertBalancedVoucher(mrpXml, isInvoiceView: true);
         Assert.StartsWith("389", mrpDoc.Descendants("MRPRATE").Single().Value);
 
@@ -419,6 +427,18 @@ public class VoucherPushXmlBuilderTests
         var (xml10, err10) = VoucherPushXmlBuilder.BuildJournalVoucherXml("Demo Co", journal10, d, "Edited journal", ctx, "g-10");
         Assert.Null(err10);
         AssertBalancedVoucher(xml10, isInvoiceView: false);
+        Assert.DoesNotContain("<PARTYGSTIN>", xml10);
+        journal10["party_gstin"] = "08ABCDE1234F1Z5";
+        journal10["party_state"] = "Rajasthan";
+        journal10["place_of_supply"] = "Gujarat";
+        journal10["party_address"] = "A & B\nSecond line";
+        var (withParty, partyError) = VoucherPushXmlBuilder.BuildJournalVoucherXml("Demo Co", journal10, d, "Edited journal", ctx, "g-10");
+        Assert.Null(partyError);
+        var partyDoc = AssertBalancedVoucher(withParty, isInvoiceView: false);
+        Assert.Equal("08ABCDE1234F1Z5", partyDoc.Descendants("PARTYGSTIN").Single().Value);
+        Assert.Equal("Rajasthan", partyDoc.Descendants("STATENAME").Single().Value);
+        Assert.Equal("Gujarat", partyDoc.Descendants("PLACEOFSUPPLY").Single().Value);
+        Assert.Equal(new[] {"A & B", "Second line"}, partyDoc.Descendants("ADDRESS").Select(e => e.Value));
     }
 
     [Fact]

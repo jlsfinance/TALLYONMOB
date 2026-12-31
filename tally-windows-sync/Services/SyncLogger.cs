@@ -14,7 +14,7 @@ namespace TallySyncApp.Services
         // Not BaseDirectory: the shipped exe is a single-file bundle, so BaseDirectory is a
         // random %TEMP%\.net\... folder that gets wiped on update/cleanup.
         private static readonly string LogDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TallySync", "Logs");
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TallySyncOracle", "Logs");
 
         static SyncLogger()
         {

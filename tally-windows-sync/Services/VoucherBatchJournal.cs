@@ -23,7 +23,7 @@ public sealed class VoucherBatchJournal : IDisposable
 
     public VoucherBatchJournal(string? path = null)
     {
-        path ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Syncora", "voucher-sync.db");
+        path ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SyncoraOracle", "voucher-sync.db");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         _connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         _connection.Open();

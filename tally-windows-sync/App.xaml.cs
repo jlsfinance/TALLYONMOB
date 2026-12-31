@@ -80,7 +80,7 @@ namespace TallySyncApp
                     catch { }
                 }
             };
-            GitHubAutoUpdater.StartBackgroundUpdater();
+            // Portable Oracle build has no production updater.
 
             // 3. Parse command line: /auto (login autostart) and /installation@1 (post-install)
             var cmd = CommandLineOptions.ParseFromEnvironment();
@@ -167,7 +167,7 @@ namespace TallySyncApp
 #if DEBUG
                     Tooltip = $"SYNCORA Debug{verSuffix}",
 #else
-                    Tooltip = $"SYNCORA{verSuffix}",
+                    Tooltip = $"SYNCORA Oracle Test{verSuffix}",
 #endif
                     StartHidden = false
                 });
@@ -213,7 +213,7 @@ namespace TallySyncApp
             // 11. Auto-update check (non-blocking; safe offline)
             try
             {
-                var updater = UpdateService.CreateFromConfig();
+                UpdateService? updater = null;
                 if (updater != null)
                 {
                     updater.Diagnostics += (s, msg) => _logger?.LogInformation("[update] {0}", msg);
@@ -483,7 +483,7 @@ private async Task CheckForUpdates()
         {
             _isExiting = true;
             _logger?.LogInformation($"Windows session ending ({e.ReasonSessionEnding}) — shutting down WhatsApp helper cleanly...");
-            try { WhatsAppHelperManager.StopOwnedHelper(shutdownUnowned: true); } catch { }
+            try { WhatsAppHelperManager.StopOwnedHelper(shutdownUnowned: false); } catch { }
             try { _syncManager?.StopSync(); } catch { }
             try { _tray?.Dispose(); _tray = null; } catch { }
         }
@@ -549,7 +549,7 @@ private async Task CheckForUpdates()
             try { _startupService?.Dispose(); } catch { }
             try
             {
-                if (GitHubAutoUpdater.TryGetReadyPendingUpdate(out var nextVer, out _))
+                if (false && GitHubAutoUpdater.TryGetReadyPendingUpdate(out var nextVer, out _))
                 {
                     _logger?.LogInformation($"Applying downloaded update v{nextVer} on exit...");
                     GitHubAutoUpdater.LaunchPendingUpdate(relaunchAfterInstall: false);

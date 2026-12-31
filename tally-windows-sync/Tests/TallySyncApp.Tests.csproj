@@ -24,6 +24,7 @@
   <ItemGroup>
     <Compile Include="..\Models\CompanyIdentityMap.cs" />
     <Compile Include="..\Services\PilotMasterCollection.cs" />
+    <Compile Include="..\Services\CompanyGstRegistration.cs" />
     <Compile Include="..\Services\CompanyDataPathPolicy.cs" />
     <Compile Include="..\Services\TallyProcessHandleResolver.cs" />
     <Compile Include="..\Services\CompanyMappingStore.cs" />
@@ -43,7 +44,7 @@
     <Compile Include="..\Services\PostgrestBatchSerializer.cs" />
     <Compile Include="..\Services\LedgerPhoneEditXml.cs" />
     <Compile Include="..\Services\VoucherReconciliation.cs" />
-    <Compile Include="..\Services\LicenseRequestRetry.cs" />
+    <Compile Include="..\Services\LicenseRequestRetry.cs" /><Compile Include="..\Services\SerialDecision.cs" />
     <Compile Include="..\Services\StockHsn.cs" />
     <Compile Include="..\Services\EffectiveStockGst.cs" />
     <Compile Include="..\Services\VoucherPdfHtml.cs" />
@@ -54,7 +55,7 @@
     <Compile Include="..\Services\InvoiceMasters.cs" />
     <Compile Include="..\Services\MasterPushXmlBuilder.cs" />
     <Compile Include="..\Models\SyncModels.cs" />
-    <Compile Include="..\Services\AuthService.cs" />
+    <Compile Include="..\Services\AuthService.cs" /><Compile Include="..\Services\OracleAccess.cs" />
     <Compile Include="..\Services\ConnectorSettings.cs" />
     <Compile Include="..\Models\CompanyCardItem.cs" />
     <Compile Include="..\Services\OfflineQueueService.cs" />

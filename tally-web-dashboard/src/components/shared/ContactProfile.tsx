@@ -16,7 +16,7 @@ export default function ContactProfile({compact = false}: {compact?: boolean}) {
             <h3 className="font-semibold">Sign in on your PC</h3>
             {verifiedEmail(user) ? <>
                 <p className="my-2 text-sm">Use your Syncora password with <strong>{user.email}</strong>. Linking WhatsApp does not set or change that password.</p>
-                <a className="text-sm underline" href="https://tallyonmob.com/auth/reset-password">Set or reset your Syncora password</a>
+                <a className="text-sm underline" href="/auth/reset-password">Set or reset your Syncora password</a>
             </> : <p className="my-2 text-sm">Choose Continue with WhatsApp in Syncora Connector 3.2.52 or later. Use this same verified number to keep your company and subscription.</p>}
         </section>
     </>;

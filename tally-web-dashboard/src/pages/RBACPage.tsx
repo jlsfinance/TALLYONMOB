@@ -383,7 +383,7 @@ function UsersManagement({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [newUser, setNewUser] = useState({
     name: "",
-    email: "",
+    phone: "",
     role: "viewer",
     companyIds: selectedCompanyFilter !== "all" ? [selectedCompanyFilter] : ([] as string[]),
   });
@@ -419,40 +419,27 @@ function UsersManagement({
   };
 
   const handleAddUser = async () => {
-    if (!newUser.email.trim() || !newUser.email.includes("@")) {
-      toast.error("Please enter a valid email address");
-      return;
-    }
     if (newUser.companyIds.length === 0) {
       toast.error("Select at least one company");
       return;
     }
     setBusyKey("invite");
     try {
-      const result = await rbacService.inviteMember({
+      await rbacService.inviteMember({
         companyIds: newUser.companyIds,
-        email: newUser.email,
+        phone: newUser.phone,
         role: newUser.role,
         fullName: newUser.name,
       });
       await onReload();
       setNewUser({
         name: "",
-        email: "",
+        phone: "",
         role: "viewer",
         companyIds: selectedCompanyFilter !== "all" ? [selectedCompanyFilter] : [],
       });
       setShowAddUser(false);
-      if (result.status === "added") {
-        toast.success(`${result.email} added to selected company`);
-      } else if (result.emailSent) {
-        toast.success(`Invitation email sent to ${result.email}`);
-      } else {
-        toast(
-          `Pending invitation saved for ${result.email}, but email was not sent (${result.emailError || "mail delivery unavailable"}). Share the signup link manually.`,
-          { icon: "⚠️", duration: 6000 }
-        );
-      }
+      toast.success("WhatsApp invitation sent");
     } catch (err: any) {
       toast.error(err?.message || "Failed to send invitation");
     } finally {
@@ -515,20 +502,6 @@ function UsersManagement({
       toast.success(user.isInvitation ? "Invitation revoked" : "User removed from company");
     } catch (err: any) {
       toast.error(err?.message || "Failed to remove user");
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleResendInvite = async (user: UIUserRow) => {
-    if (!user.invitationId) return;
-    setBusyKey(`resend-${user.rowKey}`);
-    try {
-      await rbacService.resendInvitation(user.invitationId);
-      await onReload();
-      toast.success(`Invitation email resent to ${user.email}`);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to resend invitation email");
     } finally {
       setBusyKey(null);
     }
@@ -755,16 +728,7 @@ function UsersManagement({
                           {user.status === "suspended" ? <Unlock size={16} /> : <Lock size={16} />}
                         </button>
                       )}
-                      {user.isInvitation && (
-                        <button
-                          disabled={busyKey === `resend-${user.rowKey}`}
-                          onClick={() => void handleResendInvite(user)}
-                          className="p-1.5 text-zinc-400 hover:text-cyan-400 hover:bg-zinc-800 rounded-lg transition-colors"
-                          title="Resend Invite"
-                        >
-                          <Send size={16} />
-                        </button>
-                      )}
+
                       <button
                         disabled={isCompanyOwner || busyKey === `remove-${user.rowKey}`}
                         onClick={() => void handleRemoveUser(user)}
@@ -802,13 +766,13 @@ function UsersManagement({
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-zinc-300 mb-1.5">Email Address *</label>
+            <label className="block text-sm font-medium text-zinc-300 mb-1.5">WhatsApp number *</label>
             <input
-              type="email"
-              value={newUser.email}
-              onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+              type="tel"
+              value={newUser.phone}
+              onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
               className="w-full px-4 py-2.5 bg-zinc-800/50 border border-zinc-700 rounded-lg text-white placeholder-zinc-400 focus:outline-none focus:border-cyan-500 transition-colors"
-              placeholder="user@company.in"
+              placeholder="+91 XXXXX XXXXX"
             />
           </div>
           <div>

@@ -36,13 +36,13 @@ namespace TallySyncApp.Services
     public sealed class SingleInstanceGuard : IDisposable
     {
         /// <summary>Mutex name; shared with the Inno Setup <c>AppMutex</c> entry.</summary>
-        public const string MutexName = @"Local\TallyLink";
+        public const string MutexName = @"Local\SyncoraOracle";
 
         /// <summary>
         /// Name of the named event the primary instance exposes so a second launch can ask it
         /// to come to the foreground.
         /// </summary>
-        public const string ActivationEventName = @"Local\TallyLink.Activate";
+        public const string ActivationEventName = @"Local\SyncoraOracle.Activate";
 
         private Mutex? _mutex;
         private EventWaitHandle? _activationEvent;

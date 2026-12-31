@@ -27,7 +27,7 @@ export async function requestRecovery(email: string): Promise<
 > {
     const endpoint = location.hostname === 'localhost' ? 'https://tallyonmob.com/api/recovery' : '/api/recovery';
     const response = await fetch(endpoint, {
-        method: 'POST', cache: 'no-store', credentials: 'omit',
+        method: 'POST', cache: 'no-store', credentials: 'same-origin',
         headers: {'Content-Type':'application/json'}, body: JSON.stringify({email: email.trim()}),
         signal: AbortSignal.timeout(25000)
     });

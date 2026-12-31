@@ -538,10 +538,10 @@ internal static class MasterPushXmlBuilder
             xml.AppendLine($"            <MODIFYMRPRATE>{modifyMrp}</MODIFYMRPRATE>");
             xml.AppendLine("            <MRPDETAILS.LIST>");
             xml.AppendLine($"              <FROMDATE>{applicableFrom}</FROMDATE>");
-            xml.AppendLine("              <STATEWISEDETAILS.LIST>");
+            xml.AppendLine("              <MRPRATEDETAILS.LIST>");
             xml.AppendLine("                <STATENAME>&#4; Any</STATENAME>");
             xml.AppendLine($"                <MRPRATE>{VoucherPushXmlBuilder.Fmt(mrpRate.Value)}/{Esc(baseUnit)}</MRPRATE>");
-            xml.AppendLine("              </STATEWISEDETAILS.LIST>");
+            xml.AppendLine("              </MRPRATEDETAILS.LIST>");
             xml.AppendLine("            </MRPDETAILS.LIST>");
         }
 

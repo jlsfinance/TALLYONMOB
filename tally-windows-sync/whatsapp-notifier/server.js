@@ -1,4 +1,5 @@
 import makeWASocket, {
+    Browsers,
     areJidsSameUser,
     BufferJSON,
     DEFAULT_CONNECTION_CONFIG,
@@ -237,7 +238,10 @@ async function createAtomicMultiFileAuthState(folder) {
         }
     }
 
+    // Baileys sets me before the user confirms phone pairing.
+    if (pendingPhonePair(creds)) creds = initAuthCreds();
     const saveCreds = async () => {
+        if (pendingPhonePair(creds)) return;
         await writeData(creds, 'creds.json');
         if (creds?.me?.id) {
             await writeData(creds, 'creds.json.bak');
@@ -284,8 +288,12 @@ async function createAtomicMultiFileAuthState(folder) {
         },
         saveCreds,
         flushPendingWrites,
-        hasLinkedCreds: () => Boolean(creds?.me?.id),
+        hasLinkedCreds: () => Boolean(creds?.me?.id && !pendingPhonePair(creds)),
     };
+}
+
+function pendingPhonePair(creds) {
+    return Boolean(creds?.pairingCode && !creds.registered && !creds.account);
 }
 
 function hasLinkedCredsOnDisk(folder) {
@@ -296,7 +304,7 @@ function hasLinkedCredsOnDisk(folder) {
             const raw = fs.readFileSync(p, 'utf8');
             if (!raw || !raw.trim()) continue;
             const parsed = JSON.parse(raw);
-            if (parsed?.me?.id) return true;
+            if (parsed?.me?.id && !pendingPhonePair(parsed)) return true;
         } catch {
             // Try backup
         }
@@ -656,6 +664,7 @@ async function connectWhatsApp(forceImmediate = false) {
         disposeSocket(previousSock);
 
         try {
+            if (pendingPhonePair(authStore?.state.creds)) authStore = null;
             if (!authStore) {
                 authStore = await createAtomicMultiFileAuthState(authDataPath);
             }
@@ -671,7 +680,7 @@ async function connectWhatsApp(forceImmediate = false) {
                     keys: makeCacheableSignalKeyStore(authStore.state.keys, silentLogger),
                 },
                 logger: silentLogger,
-                browser: ['Syncora PC', 'Chrome', '138.0.0'],
+                browser: Browsers.windows('Chrome'),
                 syncFullHistory: false,
                 markOnlineOnConnect: false,
                 connectTimeoutMs: 60_000,
@@ -967,6 +976,31 @@ app.get('/status', (_req, res) => {
     });
 });
 
+let nextPairAttempt = 0;
+app.post('/pair-device', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const host = req.get('host');
+    if (!['127.0.0.1', 'localhost'].some(h => host === h + ':' + PORT)
+        || req.get('origin') !== 'http://' + host || !req.is('application/json'))
+        return res.sendStatus(403);
+    const input = String(req.body?.phone ?? '').trim().replace(/[ ()-]/g, '');
+    const number = /^[6-9][0-9]{9}$/.test(input) ? '91' + input : input.replace(/^[+]/, '');
+    if (!/^[1-9][0-9]{7,14}$/.test(number)) return res.sendStatus(400);
+    const socket = sock;
+    if (!socket || isReady || !lastQr || isResetting || isShuttingDown || socket.authState?.creds?.registered)
+        return res.sendStatus(409);
+    if (Date.now() < nextPairAttempt) return res.sendStatus(429);
+    nextPairAttempt = Date.now() + 60000;
+    lastQrViewAt = Date.now();
+    try {
+        writeLog('INFO', 'Phone linking requested');
+        const code = await socket.requestPairingCode(number);
+        if (sock !== socket || !/^[A-Z0-9]{8}$/i.test(code)) return res.sendStatus(503);
+        writeLog('INFO', 'Phone linking code generated');
+        res.json({code});
+    } catch { res.sendStatus(503); }
+});
+
 app.get('/qr', async (_req, res) => {
     try {
         lastQrViewAt = Date.now();
@@ -987,7 +1021,17 @@ app.get('/qr', async (_req, res) => {
             const dataUrl = await QRCode.toDataURL(lastQr, { width: 300, margin: 2 });
             bodyHtml = `
                 <div class="badge wait">Scan QR Code</div>
-                <h1>Syncora WhatsApp QR Login</h1>
+                <h1>Link WhatsApp</h1>
+                <details id="pair">
+                  <summary style="cursor:pointer;color:#5eead4;font-weight:bold">Link with phone number</summary>
+                  <p>Enter 10 digits for India or include your country code.</p>
+                  <form id="pairForm">
+                    <input aria-label="WhatsApp number" type="tel" placeholder="+91XXXXXXXXXX" required maxlength="22" style="padding:10px;border-radius:8px">
+                    <button class="btn">Get 8-character code</button>
+                  </form>
+                  <p id="pairResult" role="status"></p>
+                  <p>On your phone open Linked devices → Link a device → Link with phone number instead. Enter the code there. Do not share it.</p>
+                </details>
                 <p>Apne phone me <strong>WhatsApp &rarr; Linked Devices &rarr; Link a Device</strong> khol kar ye QR scan karo:</p>
                 <img src="${dataUrl}" alt="WhatsApp QR Code" class="qr" />
                 <p class="muted">Agar phone me <strong>"Can't link new devices"</strong> aaye: Linked Devices me purane unused devices (max 4 limit) log out karo, phir <strong>Reset Session / Fresh QR</strong> dabao.</p>
@@ -1014,7 +1058,7 @@ app.get('/qr', async (_req, res) => {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <meta http-equiv="refresh" content="${refreshSeconds}" />
+
   <title>Syncora WhatsApp QR</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #e2e8f0; margin: 0; display: grid; place-items: center; min-height: 100vh; }
@@ -1034,6 +1078,37 @@ app.get('/qr', async (_req, res) => {
 <body>
   <div class="card">${bodyHtml}</div>
   <script>
+    const pair = document.getElementById('pair');
+    setInterval(async () => {
+      if (!pair?.open) return location.reload();
+      try {
+        const status = await (await fetch('/status', {cache:'no-store'})).json();
+        if (status.ready || status.isReady || !status.hasQr) location.reload();
+      } catch {}
+    }, ${refreshSeconds} * 1000);
+    const form = document.getElementById('pairForm');
+    let expiry;
+    form?.addEventListener('submit', async event => {
+      event.preventDefault();
+      clearTimeout(expiry);
+      const result = document.getElementById('pairResult');
+      const button = form.querySelector('button');
+      button.disabled = true;
+      result.textContent = 'Requesting code…';
+      try {
+        const response = await fetch('/pair-device', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({phone:form.querySelector('input').value})});
+        if (!response.ok) {
+          result.textContent = response.status === 400 ? 'Include the country code and digits only.' :
+            response.status === 429 ? 'Wait one minute before requesting another code.' : 'Reload QR and try again.';
+          return;
+        }
+        const {code} = await response.json();
+        result.textContent = code.slice(0,4) + ' – ' + code.slice(4);
+        expiry = setTimeout(() => {result.textContent = 'Request a new code if needed.'}, 60000);
+      } catch { result.textContent = 'Connection failed. Try again.'; }
+      finally { button.disabled = false; }
+    });
     async function resetSession() {
       const btns = document.querySelectorAll('.btn');
       btns.forEach(b => { b.disabled = true; });

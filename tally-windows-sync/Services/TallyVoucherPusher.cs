@@ -284,7 +284,7 @@ namespace TallySyncApp.Services
                             voucherNumber = null;
                             try
                             {
-                                var saved = await LookupVoucherIdentityAsync(companyName, DateTime.Today, transaction.Id);
+                                var saved = await LookupVoucherIdentityAsync(companyName, DateTime.Today, transaction.Id, importedSale: true);
                                 voucherNumber = saved.Voucher?.Element("VOUCHERNUMBER")?.Value.Trim();
                             }
                             catch (Exception)
@@ -544,20 +544,15 @@ namespace TallySyncApp.Services
                     return (false, null, $"Tally master create not confirmed (created={created}, altered={altered}, exceptions={masterExceptions})");
                 }
 
-                // Delete import answers DELETED=1 only.
-                if (deleted == "1")
-                {
-                    return (true, "DELETED", null);
-                }
-
-                if (created == "1" || altered == "1")
-                {
-                    var voucherNumber = doc.Descendants("LASTVCHID").FirstOrDefault()?.Value;
-                    return (true, string.IsNullOrWhiteSpace(voucherNumber) || voucherNumber == "0" ? "OK" : voucherNumber, null);
-                }
-
-                var exceptions = doc.Descendants("EXCEPTIONS").FirstOrDefault()?.Value ?? "0";
-                return (false, null, $"Tally import rejected the voucher (exceptions={exceptions})");
+                var deleteRequest = XDocument.Parse(TallyFastExtractor.SanitizeXml(xmlRequest))
+                    .Descendants("VOUCHER").Attributes().Any(a =>
+                        a.Name.LocalName.Equals("Action", StringComparison.OrdinalIgnoreCase)
+                        && a.Value.Equals("Delete", StringComparison.OrdinalIgnoreCase));
+                if (!VoucherEditXml.IsConfirmedCreateOrDelete(doc, deleteRequest))
+                    return (false, null, $"Tally did not confirm the requested operation (created={created}, altered={altered}, deleted={deleted}). Check Tally before retrying.");
+                if (deleteRequest) return (true, "DELETED", null);
+                var voucherNumber = doc.Descendants("LASTVCHID").FirstOrDefault()?.Value;
+                return (true, string.IsNullOrWhiteSpace(voucherNumber) || voucherNumber == "0" ? "OK" : voucherNumber, null);
             }
             catch (Exception ex)
             {
@@ -857,9 +852,10 @@ namespace TallySyncApp.Services
         /// none of which the cloud stores — so they are read live from Tally for the voucher's date.
         /// </summary>
         private async Task<(string? VchKey, string? MasterId, string? AlterId, string? Date, XElement? Voucher)> LookupVoucherIdentityAsync(
-            string companyName, DateTime date, string guid, bool includeEditFields = false)
+            string companyName, DateTime date, string guid, bool includeEditFields = false, bool importedSale = false)
         {
             if (!System.Text.RegularExpressions.Regex.IsMatch(guid, @"\A[0-9a-fA-F-]+\z")) return default;
+            var remoteFilter = importedSale ? $" OR $RemoteGUID = \"{EscapeXml(guid)}\"" : "";
             var editFields = includeEditFields ? ", " + VoucherEditXml.EditFetch + ", " + VoucherInvoiceXml.PartyFetch : "";
             var request = $@"<ENVELOPE>
   <HEADER>
@@ -880,10 +876,10 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""SyncoraVoucherIdentity"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>GUID, VCHKEY, MASTERID, ALTERID, DATE, VOUCHERNUMBER{editFields}</FETCH>
+            <FETCH>GUID, REMOTEGUID, VCHKEY, MASTERID, ALTERID, DATE, VOUCHERNUMBER{editFields}</FETCH>
             <FILTER>SyncoraIdentityGuid</FILTER>
           </COLLECTION>
-          <SYSTEM TYPE=""Formulae"" NAME=""SyncoraIdentityGuid"">$GUID = ""{EscapeXml(guid)}""</SYSTEM>
+          <SYSTEM TYPE=""Formulae"" NAME=""SyncoraIdentityGuid"">$GUID = ""{EscapeXml(guid)}""{remoteFilter}</SYSTEM>
         </TDLMESSAGE>
       </TDL>
     </DESC>
@@ -893,8 +889,8 @@ namespace TallySyncApp.Services
             var (doc, _, _) = await PostXmlToTallyAsync(request);
             if (doc == null) return default;
 
-            var matches = doc.Descendants("VOUCHER").Where(v => string.Equals(
-                v.Element("GUID")?.Value?.Trim() ?? v.Attribute("REMOTEID")?.Value?.Trim(), guid, StringComparison.OrdinalIgnoreCase)).ToList();
+            var matches = doc.Descendants("VOUCHER")
+                .Where(v => VoucherEditXml.MatchesIdentity(v, guid, importedSale)).ToList();
             if (matches.Count != 1) return default;
             var voucher = matches[0];
             return (

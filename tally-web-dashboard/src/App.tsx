@@ -1,3 +1,4 @@
+import StaffInvitation from './StaffInvitation';
 import AccountVerification from './components/shared/AccountVerification';
 import VoucherFab from './components/VoucherFab';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -15,7 +16,7 @@ import { initActivityTracker, destroyActivityTracker } from './lib/activityTrack
 import { ThemeProvider } from './contexts/ThemeContext';
 import { SearchMetadata } from './components/common/SEO';
 import AppLayout from './components/layout/AppLayout';
-import { hasAdminAccess, isAdminConsoleEnabled } from './lib/adminAccess';
+import { isAdminConsoleEnabled } from './lib/adminAccess';
 import './App.css';
 import './native-skeleton.css';
 import { LanguageProvider } from './contexts/LanguageContext';
@@ -234,12 +235,13 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
-    const { user, loading, isSuperAdmin, verifiedId } = useAuth() as any;
+    const { user, loading, adminLoading, isSuperAdmin, verifiedId } = useAuth() as any;
 
     if (loading) return <RouteLoader />;
     if (!user) return <Navigate to="/login" replace />;
     if (verifiedId !== user.id) return <AccountVerification key={user.id} id={user.id} />;
-    if (!isAdminConsoleEnabled() || (!hasAdminAccess(user) && !isSuperAdmin)) {
+    if (adminLoading) return <RouteLoader />;
+    if (!isAdminConsoleEnabled() || !isSuperAdmin) {
         return <Navigate to="/" replace />;
     }
 
@@ -375,6 +377,7 @@ function AppContent() {
         <Suspense fallback={<RouteLoader />}>
             <SplashReadySignal ready={!authLoading} />
             <Routes>
+                <Route path="/staff-invite" element={<StaffInvitation />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/auth/login" element={<LoginPage />} />
                 <Route path="/auth/callback" element={<AuthCallback />} />
@@ -536,6 +539,7 @@ function App() {
                     <Router future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
                         <SearchMetadata />
                         <AuthProvider>
+
                         <FYProvider>
                             <LicenseGateProvider>
                             <Toaster

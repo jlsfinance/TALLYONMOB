@@ -17,7 +17,7 @@ public class CompanyDataPathPolicyTests : IDisposable
     {
         string trustedBase = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Syncora");
+            "SyncoraOracle");
         Directory.CreateDirectory(trustedBase);
         _mappingDbPath = Path.Combine(trustedBase, $"test_path_policy_{Guid.NewGuid():N}.db");
         _journalDbPath = Path.Combine(trustedBase, $"test_journal_reset_{Guid.NewGuid():N}.db");

@@ -14,10 +14,10 @@ public class CompanyMappingStoreTests : IDisposable
 
     public CompanyMappingStoreTests()
     {
-        // Use a path under LocalAppData\Syncora\ to satisfy path validation
+        // Use a path under LocalAppData\SyncoraOracle\ to satisfy path validation
         string trustedBase = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Syncora");
+            "SyncoraOracle");
         Directory.CreateDirectory(trustedBase);
         _tempDbPath = Path.Combine(trustedBase, $"test_mapping_{Guid.NewGuid():N}.db");
         _store = new CompanyMappingStore(_tempDbPath);
@@ -407,7 +407,7 @@ public class CompanyMappingStoreTests : IDisposable
         // Arrange - create a corrupted SQLite file under the trusted directory
         string trustedBase = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Syncora");
+            "SyncoraOracle");
         Directory.CreateDirectory(trustedBase);
         string corruptedPath = Path.Combine(trustedBase, $"test_corrupt_{Guid.NewGuid():N}.db");
         File.WriteAllBytes(corruptedPath, new byte[] { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 });
@@ -463,10 +463,10 @@ public class CompanyMappingStoreTests : IDisposable
     [Fact]
     public void Path_Within_Trusted_Directory_Is_Accepted()
     {
-        // Arrange - use a path under LocalAppData\Syncora\
+        // Arrange - use a path under LocalAppData\SyncoraOracle\
         string trustedPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Syncora",
+            "SyncoraOracle",
             "test_safe.db");
 
         // Act & Assert - should not throw
@@ -477,7 +477,7 @@ public class CompanyMappingStoreTests : IDisposable
     [Fact]
     public void Safe_Default_AppData_Path_Works()
     {
-        // Act - no path argument, should use LocalAppData\Syncora\company_mapping.db
+        // Act - no path argument, should use LocalAppData\SyncoraOracle\company_mapping.db
         using var store = new CompanyMappingStore();
 
         // Assert - should not throw

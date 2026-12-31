@@ -26,7 +26,7 @@ namespace TallySyncApp.Services
         private readonly Func<HttpClient> _brokerFactory;
 
         public AuthService(string supabaseUrl, string supabaseAnonKey)
-            : this(supabaseUrl, supabaseAnonKey, new HttpClient(), OpenBrowser,
+            : this(supabaseUrl, supabaseAnonKey, new HttpClient(new OracleAccess()), OpenBrowser,
                 () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })) { }
 
         internal AuthService(string supabaseUrl, string supabaseAnonKey, HttpClient client,
@@ -38,7 +38,7 @@ namespace TallySyncApp.Services
             _supabaseAnonKey = supabaseAnonKey;
             _sessionFilePath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "TallySync",
+                "TallySyncOracle",
                 "session.json"
             );
             _sessionStore = sessionStore ?? new SessionStore(_sessionFilePath);
@@ -178,7 +178,7 @@ namespace TallySyncApp.Services
                 string challenge = Base64Url(System.Security.Cryptography.SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
                 listener.Prefixes.Add("http://localhost:54321/auth/");
                 listener.Start();
-                _openBrowser("https://tallyonmob.com/auth/callback#connector=" + challenge);
+                _openBrowser("https://test.tallyonmob.com/auth/callback#connector=" + challenge);
                 while (true)
                 {
                     var context = await listener.GetContextAsync().WaitAsync(timer.Token);
@@ -225,11 +225,11 @@ namespace TallySyncApp.Services
             {
                 // Keep the broker cookie private to this one login attempt.
                 using var broker = _brokerFactory();
-                broker.DefaultRequestHeaders.Add("Origin", "https://tallyonmob.com");
+                broker.DefaultRequestHeaders.Add("Origin", "https://test.tallyonmob.com");
                 async Task<JsonElement> Request(string action, string? handle)
                 {
                     using var body = new StringContent(JsonSerializer.Serialize(new { action, handle }), Encoding.UTF8, "application/json");
-                    using var response = await broker.PostAsync("https://tallyonmob.com/api/whatsapp", body, timer.Token);
+                    using var response = await broker.PostAsync("https://test.tallyonmob.com/api/whatsapp", body, timer.Token);
                     response.EnsureSuccessStatusCode();
                     return JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(timer.Token));
                 }
@@ -319,6 +319,7 @@ namespace TallySyncApp.Services
                     if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(2 * attempt));
                     if (!ReferenceEquals(session, CurrentSession)) return null;
                     if (await TryRefreshAsync(session)) return ReferenceEquals(session, CurrentSession) ? session.AccessToken : null;
+                    if (OracleAccess.NeedsApproval) return null;
                     if (!ReferenceEquals(session, CurrentSession)) return null;
                 }
                 return null;
@@ -383,9 +384,15 @@ namespace TallySyncApp.Services
                 }
                 return false;
             }
+            catch (OracleAccess.ApprovalRequiredException)
+            {
+                SyncLogger.Log("Cloudflare Access required. Choose Sync Now to reconnect.");
+                return false;
+            }
             catch (Exception rex)
             {
-                SyncLogger.Log($"⚠️ Token refresh error: {rex.GetType().Name}");
+                var reason = rex is HttpRequestException http ? http.HttpRequestError.ToString() : rex.GetType().Name;
+                SyncLogger.Log($"⚠️ Token refresh error: {reason}");
                 return false;
             }
         }

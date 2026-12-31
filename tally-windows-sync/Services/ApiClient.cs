@@ -27,7 +27,7 @@ namespace TallySyncApp.Services
         private readonly string _whatsappToken;
         private readonly string _whatsappPhoneNumberId;
         private readonly string _whatsappHelperUrl;
-        public ApiClient(string supabaseUrl, string apiKey, int timeoutSeconds = 60, string telegramBotToken = "", string whatsappToken = "", string whatsappPhoneNumberId = "", string whatsappHelperUrl = "http://127.0.0.1:3001")
+        public ApiClient(string supabaseUrl, string apiKey, int timeoutSeconds = 60, string telegramBotToken = "", string whatsappToken = "", string whatsappPhoneNumberId = "", string whatsappHelperUrl = "http://127.0.0.1:43001")
         {
             _supabaseUrl = supabaseUrl.TrimEnd('/');
             _apiKey = apiKey;
@@ -35,17 +35,11 @@ namespace TallySyncApp.Services
             _whatsappToken = whatsappToken ?? string.Empty;
             _whatsappPhoneNumberId = whatsappPhoneNumberId ?? string.Empty;
             _whatsappHelperUrl = string.IsNullOrWhiteSpace(whatsappHelperUrl)
-                ? "http://127.0.0.1:3001"
+                ? "http://127.0.0.1:43001"
                 : whatsappHelperUrl.TrimEnd('/');
 
             // FIX: Disable proxy to avoid intermittent DNS/connection issues (WSANO_DATA)
-            var handler = new HttpClientHandler
-            {
-                UseProxy = false,
-                AllowAutoRedirect = true
-            };
-
-            _httpClient = new HttpClient(handler)
+            _httpClient = new HttpClient(new OracleAccess())
             {
                 Timeout = TimeSpan.FromSeconds(timeoutSeconds)
             };
@@ -1852,13 +1846,7 @@ namespace TallySyncApp.Services
                     return ("error", null);
                 }
 
-                var obj = JsonConvert.DeserializeObject<Dictionary<string, object>>(body);
-                if (obj != null && obj.TryGetValue("claim_result", out var r))
-                {
-                    obj.TryGetValue("bound_user", out var u);
-                    return (r?.ToString() ?? "error", u?.ToString());
-                }
-                return ("error", null);
+                return SerialDecision.Read(body, _ownerId);
             }
             catch (Exception ex)
             {
@@ -2670,7 +2658,7 @@ namespace TallySyncApp.Services
             return await SendWhatsAppDirectAsync(phone, formatted);
         }
 
-        // Free WhatsApp Web notifier: posts directly to local Node/whatsapp-web.js QR helper (127.0.0.1:3001).
+        // Free WhatsApp Web notifier: posts directly to local Node/whatsapp-web.js QR helper (127.0.0.1:43001).
         private async Task<bool> SendWhatsAppDirectAsync(string phone, string message)
         {
             var digits = WhatsAppMessageFormatter.NormalizePhone(phone);

@@ -271,7 +271,9 @@ namespace TallySyncApp.Services
             (bool Success, bool AuthFailed, string? Message) serverResult = await PrepareCloudSessionAsync()
                 ? await _apiClient!.CheckCloudAsync()
                 : (false, true, App.AuthService?.IsLoggedIn == true
-                    ? "Session refresh unavailable. Will retry on the next sync."
+                    ? (OracleAccess.NeedsApproval
+                        ? "Cloudflare Access required. Choose Sync Now to reconnect."
+                        : "Session refresh unavailable. Will retry on the next sync.")
                     : "Session expired. Please sign in again.");
             Status.IsServerConnected = serverResult.Success;
             if (!serverResult.Success)
@@ -583,6 +585,30 @@ namespace TallySyncApp.Services
                     return;
                 }
 
+                (string Decision, string Suffix) verification = ("error", "");
+                try
+                {
+                    verification = await SerialDecision.VerifyRunAsync(
+                        () => App.AuthService?.CurrentSession?.UserId,
+                        () => _tallyConnector!.GetTallySerialNumberAsync(),
+                        serial => _apiClient!.TryClaimTallySerialAsync(serial,
+                            DeviceIdentityService.Current.MachineId, DeviceIdentityService.Current.MachineName));
+                }
+                catch (Exception ex) { SyncLogger.Log("Serial verification failed: " + ex.GetType().Name); }
+                if (verification.Decision != "owned")
+                {
+                    var reason = verification.Decision switch
+                    {
+                        "in_use" => "Tally serial is linked to a different account or licence. Ask the admin for a transfer.",
+                        "no_serial" => "Tally serial unavailable. Open the licensed Tally company and retry.",
+                        "no_session" => "Account changed or signed out. Sign in again before syncing.",
+                        _ => "Could not verify the Tally serial and subscription. Check the connection and retry."
+                    };
+                    AddLog("Sync blocked: " + reason);
+                    UpdateStatus(SyncState.Error, "Sync blocked", reason);
+                    return;
+                }
+                AddLog($"Tally serial ****{verification.Suffix} verified for this sync");
                 if (masterPilotOnly)
                 {
                     try
@@ -618,31 +644,6 @@ namespace TallySyncApp.Services
                 if (App.AuthService?.IsLoggedIn == true && !string.IsNullOrEmpty(App.AuthService.CurrentSession?.UserId))
                 {
                     await SyncPendingMappingsAsync(App.AuthService.CurrentSession.UserId);
-                }
-
-                // P2: license guard - this Tally serial must belong to the logged-in account.
-                // Another account already bound to it = shared license => block syncing.
-                try
-                {
-                    var tallySerial = await _tallyConnector!.GetTallySerialNumberAsync();
-                    if (!string.IsNullOrEmpty(tallySerial) && App.AuthService?.IsLoggedIn == true)
-                    {
-                        var (claim, boundUser) = await _apiClient!.TryClaimTallySerialAsync(
-                            tallySerial, DeviceIdentityService.Current.MachineId, DeviceIdentityService.Current.MachineName);
-                        if (claim == "in_use")
-                        {
-                            AddLog($"⛔ Tally license blocked (P2): serial {tallySerial} is already bound to another user. Sync stopped.");
-                            UpdateStatus(SyncState.Error, "Tally license in use",
-                                "This Tally serial is bound to a different account. Contact support to transfer it.");
-                            return;
-                        }
-                        SyncLogger.Log($"[P2] serial claim: {claim}");
-                    }
-                }
-                catch (Exception licEx)
-                {
-                    AddLog($"⚠️ License check skipped: {licEx.Message}");
-                    SyncLogger.Log($"⚠️ License check error: {licEx.Message}");
                 }
 
                 // 1. Get ALL Open Companies from Tally
@@ -2189,7 +2190,7 @@ namespace TallySyncApp.Services
             Status.Error = state == SyncState.Error ? entityName : null;
 
             StatusChanged?.Invoke(this, Status);
-            if (_isSyncing && CurrentCompany != null && state != SyncState.Error)
+            if (_isSyncing && CurrentCompany != null && state is not (SyncState.Error or SyncState.Completed or SyncState.Idle))
             {
                 var pct = Status.TotalRecords > 0 ? Math.Max(5, Status.ProgressPercentage) : 15;
                 NotifyCompanyProgress(CurrentCompany, true, pct, message);
@@ -2797,7 +2798,7 @@ namespace TallySyncApp.Services
 
         private static readonly string PartySentLogPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Syncora",
+            "SyncoraOracle",
             "party_wa_sent.txt");
 
         private static HashSet<string> LoadSentPartyVouchers()

@@ -10,15 +10,15 @@ using System.Threading.Tasks;
 namespace TallySyncApp.Services
 {
     /// <summary>
-    /// Manages the bundled local WhatsApp Web QR helper (Baileys Node server.js) on 127.0.0.1:3001
+    /// Manages the bundled local WhatsApp Web QR helper (Baileys Node server.js) on 127.0.0.1:43001
     /// without external browsers, terminal windows, or runtime npm installs.
     /// </summary>
     public static class WhatsAppHelperManager
     {
-        public const string StatusUrl = "http://127.0.0.1:3001/status";
-        public const string QrUrl = "http://127.0.0.1:3001/qr";
-        public const string ShutdownUrl = "http://127.0.0.1:3001/shutdown";
-        public const string ReconnectUrl = "http://127.0.0.1:3001/reconnect";
+        public const string StatusUrl = "http://127.0.0.1:43001/status";
+        public const string QrUrl = "http://127.0.0.1:43001/qr";
+        public const string ShutdownUrl = "http://127.0.0.1:43001/shutdown";
+        public const string ReconnectUrl = "http://127.0.0.1:43001/reconnect";
 
         private static readonly SemaphoreSlim _startLock = new(1, 1);
         private static readonly object _logLock = new();
@@ -29,7 +29,7 @@ namespace TallySyncApp.Services
             var baseDir = !string.IsNullOrWhiteSpace(localAppDataOverride)
                 ? localAppDataOverride
                 : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(baseDir, "Syncora");
+            return Path.Combine(baseDir, "SyncoraOracle");
         }
 
         public static string GetAuthDirectory(string? localAppDataOverride = null) =>
@@ -44,6 +44,12 @@ namespace TallySyncApp.Services
         public static string? FindHelperDirectory(string? baseDir = null)
         {
             var root = string.IsNullOrWhiteSpace(baseDir) ? AppContext.BaseDirectory : baseDir;
+            if (string.IsNullOrWhiteSpace(baseDir) && Environment.ProcessPath is string exe)
+            {
+                var adjacent = Path.Combine(Path.GetDirectoryName(exe)!, "whatsapp-notifier");
+                if (File.Exists(Path.Combine(adjacent, "server.js")) && HasBundledDependencies(adjacent))
+                    return adjacent;
+            }
             if (string.IsNullOrWhiteSpace(root)) return null;
 
             var candidates = new[]
@@ -221,7 +227,7 @@ namespace TallySyncApp.Services
                 psi.Environment["WHATSAPP_TMP_DIR"] = tmpDir;
                 psi.Environment["WHATSAPP_AUTH_DIR"] = authDir;
                 psi.Environment["WHATSAPP_LOG_FILE"] = logPath;
-                psi.Environment["WHATSAPP_NOTIFIER_PORT"] = "3001";
+                psi.Environment["WHATSAPP_NOTIFIER_PORT"] = "43001";
 
                 var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
 

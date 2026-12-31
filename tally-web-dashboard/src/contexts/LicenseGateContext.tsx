@@ -14,6 +14,7 @@ interface LicenseInfo {
     daysLeft: number;
     licenseKey: string;
     features: string[];
+    linkedSerials?: string;
     companyLimit: number;
     isAdmin: boolean;
     isSuperAdmin: boolean;
@@ -119,6 +120,7 @@ export function LicenseGateProvider({ children }: { children: ReactNode }) {
             const status: LicenseStatus = r.valid!==true && ['active','trial'].includes(r.status) ? 'unknown' : r.status==='no_license' ? 'none' : ['active','trial','expired','suspended','blocked','revoked'].includes(r.status) ? r.status : 'unknown';
             setLicense({ status, planName:r.plan_name || 'None', planSlug:r.plan_slug || '', expiryDate:r.expiry_date || '',
                 daysLeft:r.days_left || 0, licenseKey:r.license_key || '', features:PLAN_FEATURES[r.plan_slug] || [],
+                linkedSerials:Array.isArray(r.linked_serials) ? r.linked_serials.join(", ") : "",
                 companyLimit:r.company_limit ?? 0, isAdmin:r.is_admin===true, isSuperAdmin:r.is_admin===true });
             setLicenseError(null);
         } catch (err) {

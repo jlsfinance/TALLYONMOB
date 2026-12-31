@@ -326,8 +326,27 @@ namespace TallySyncApp.ViewModels
             Log("Background sync stopped.");
         }
 
+        private bool _renewingAccess;
         private async Task ManualSync()
         {
+            if (_renewingAccess) return;
+            if (OracleAccess.NeedsApproval)
+            {
+                if (MessageBox.Show("Renew Cloudflare Access in your browser before syncing?", "Oracle Test",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                _renewingAccess = true;
+                try
+                {
+                    using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(2));
+                    await OracleAccess.EnsureLoginAsync(timeout.Token);
+                }
+                catch (Exception)
+                {
+                    Log("Access renewal incomplete. Retry Sync Now. Your saved session was retained.");
+                    return;
+                }
+                finally { _renewingAccess = false; }
+            }
             if (_syncManager.IsSyncRunning) { Log("⚠️ Sync already in progress."); return; }
             if (!await CheckSerialAndConfirmAsync()) return;
             if (!await EnsureLicenseForSyncAsync()) return;

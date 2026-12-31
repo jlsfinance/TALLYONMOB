@@ -31,7 +31,7 @@ namespace TallySyncApp.Services
         private static readonly string TrustedBaseDirectory =
             Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Syncora");
+                "SyncoraOracle");
 
         public CompanyMappingStore(string? databasePath = null)
         {

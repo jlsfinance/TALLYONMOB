@@ -483,7 +483,7 @@ namespace TallySyncApp
         {
             _dismissedDownloadingVersion = null;
             _dismissedReadyVersion = null;
-            await GitHubAutoUpdater.CheckAndDownloadAsync(isManual: true);
+            MessageBox.Show("Oracle test builds are updated separately.");
         }
 
         private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -498,7 +498,7 @@ namespace TallySyncApp
         private void RestartUpdateButton_Click(object sender, RoutedEventArgs e)
         {
             WhatsAppHelperManager.StopOwnedHelper(shutdownUnowned: true);
-            if (GitHubAutoUpdater.LaunchPendingUpdate(relaunchAfterInstall: true))
+            if (false && GitHubAutoUpdater.LaunchPendingUpdate(relaunchAfterInstall: true))
             {
                 AllowRealClose = true;
                 if (Application.Current is App app)

@@ -7,7 +7,7 @@ declare
   s text := repeat('a',43);
   k text := repeat('0',64);
 begin
-  insert into auth.users(id) values(a),(b);
+  insert into auth.users(id,email) values(a,a::text||'@example.invalid'),(b,b::text||'@example.invalid');
   if has_function_privilege('authenticated','public.syncora_whatsapp_identity(text,text,uuid)','execute')
      or has_function_privilege('anon','public.my_whatsapp_link()','execute')
      or has_function_privilege('authenticated','public.syncora_wa_budget(text,text)','execute')

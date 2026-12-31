@@ -7,7 +7,7 @@ BEGIN
  SELECT id INTO admin_id FROM auth.users WHERE email='lovneetrathi@gmail.com';
  IF admin_id IS NULL THEN RAISE EXCEPTION 'Test admin missing'; END IF;
  SELECT id,expiry_date INTO lid,e FROM public.user_licenses WHERE user_id=u ORDER BY created_at DESC,id DESC LIMIT 1;
- IF lid IS NULL OR abs(extract(epoch FROM(e-now()))-30*86400)>5 THEN RAISE EXCEPTION 'Signup trial is not 30 days'; END IF;
+ IF lid IS NULL OR abs(extract(epoch FROM(e-now()))-90*86400)>5 THEN RAISE EXCEPTION 'Signup trial is not 90 days'; END IF;
  UPDATE public.user_licenses SET expiry_date=now()-interval '60 days',expires_at=now()-interval '60 days' WHERE id=lid;
  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'email','lic-test-'||u||'@example.invalid','role','authenticated')::text,true);
  x:=public.get_subscription_access();
@@ -59,4 +59,4 @@ BEGIN
 
 END $test$;
 ROLLBACK;
-SELECT 'PASS: 30-day signup, expiry, PC validation, admin extend/retry/revoke/restore, wrong amount rejection, payment idempotency and trial carry-forward; all fixtures rolled back' AS result;
+SELECT 'PASS: 90-day signup, expiry, PC validation, admin extend/retry/revoke/restore, wrong amount rejection, payment idempotency and trial carry-forward; all fixtures rolled back' AS result;
