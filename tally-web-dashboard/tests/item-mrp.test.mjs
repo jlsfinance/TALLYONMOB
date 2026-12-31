@@ -84,3 +84,15 @@ test('edited MRP price survives save and reopen without a second deduction',()=>
     assert.equal(save({...input,mrp_rate:undefined}).taxable_amount,402);
     assert.equal(save({...input,priceEdited:false}).taxable_amount,402);
 });
+
+test('edited Qty flows to matching Tally quantities while independent overrides survive', () => {
+  const original = {quantity:1, actual_quantity:'1.00', billed_quantity:1};
+  const row = editPriceInput(original);
+  row.quantity = 2;
+  assert.equal(row.actual_quantity ?? row.quantity, 2);
+  assert.equal(row.billed_quantity ?? row.quantity, 2);
+  assert.equal(original.billed_quantity, 1);
+  const split = editPriceInput({quantity:2, actual_quantity:3, billed_quantity:0});
+  assert.equal(split.actual_quantity, 3);
+  assert.equal(split.billed_quantity, 0);
+});

@@ -19,6 +19,10 @@ export function salePrice(row) {
 // does not tell us whether the customer received a discount.
 export function editPriceInput(line) {
   const {mrp_discount_value, mrp_discount_type, ...row} = line;
+  // Equal Tally quantities follow the main Qty via the form's placeholder and save fallback.
+  for (const key of ['actual_quantity', 'billed_quantity']) {
+    if (row[key] != null && Number(row[key]) === Number(row.quantity)) row[key] = null;
+  }
   if (!(row.mrp_rate > 0 && mrp_discount_value > 0)) return row;
   return {...row, rate:Number(row.mrp_rate), priceEdited:true, discount_value:Number(mrp_discount_value),
     discount_type:mrp_discount_type || 'PERCENTAGE'};

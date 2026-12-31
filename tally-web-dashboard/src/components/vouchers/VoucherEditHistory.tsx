@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react';
 import { History, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
-export function VoucherEditHistory({ companyId, voucherId, voucherGuid, compact = false }: { companyId?: string; voucherId?: string; voucherGuid?: string; compact?: boolean }) {
+import { syncedEditChanged } from "@/lib/syncedEditChanged.mjs";
+
+export function VoucherEditHistory({ onSynced, companyId, voucherId, voucherGuid, compact = false }: { onSynced?: () => void; companyId?: string; voucherId?: string; voucherGuid?: string; compact?: boolean }) {
   const [rows, setRows] = useState<any[]>([]);
   const [error, setError] = useState(false);
   const [open, setOpen] = useState(false);
   useEffect(() => {
     let alive = true;
     let loading = false;
+    let previous: any[] | undefined;
+    let refreshTimer: number | undefined;
     const load = async () => {
       if (loading || !companyId || !voucherId || document.hidden) return;
       const identities = [
@@ -22,7 +26,17 @@ export function VoucherEditHistory({ companyId, voucherId, voucherGuid, compact 
           .select('id,status,created_at,updated_at,synced_at,error_message,voucher_data')
           .eq('company_id', companyId).eq('transaction_type', 'VOUCHER_EDIT')
           .or(identities).order('created_at', { ascending: false }).limit(20);
-        if (alive) { setError(Boolean(queryError)); if (!queryError) setRows(data || []); }
+        if (!alive) return;
+        setError(Boolean(queryError));
+        if (queryError) return;
+        const next = data || [];
+        if (onSynced && syncedEditChanged(previous, next)) {
+          // Allow the connector to finish writing the invoice lines after the queue update.
+          window.clearTimeout(refreshTimer);
+          refreshTimer = window.setTimeout(onSynced, 2000);
+        }
+        previous = next;
+        setRows(next);
       } catch { if (alive) setError(true); }
       finally { loading = false; }
     };
@@ -30,8 +44,8 @@ export function VoucherEditHistory({ companyId, voucherId, voucherGuid, compact 
     void load();
     const timer = window.setInterval(load, 10000);
     window.addEventListener('focus', load);
-    return () => { alive = false; clearInterval(timer); window.removeEventListener('focus', load); };
-  }, [companyId, voucherId, voucherGuid]);
+    return () => { alive = false; window.clearTimeout(refreshTimer); clearInterval(timer); window.removeEventListener('focus', load); };
+  }, [companyId, voucherId, voucherGuid, onSynced]);
 
   if (!rows.length && !error) return null;
 

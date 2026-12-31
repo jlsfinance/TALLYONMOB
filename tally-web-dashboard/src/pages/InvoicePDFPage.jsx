@@ -11,12 +11,13 @@ import {canCollect,invoiceUpiUri} from '../lib/invoiceUpi.mjs';
 import {PdfSettings, PdfPages} from './PdfSettings';
 import {preferenceKey,readPreferences,fetchPdfDefaults,savePdfDefaults} from '../lib/invoicePreferences.mjs';
 import { InvoicePartyPhone } from '@/components/ledger/InvoicePartyPhone';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { VoucherEditHistory } from '@/components/vouchers/VoucherEditHistory';
 import { TallyPushBadge } from '@/components/vouchers/TallyPushBadge';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { queryClient } from '../lib/queryClient';
+import { invoiceRead, transientInvoiceError, recentPreview, verifyPreview } from "../lib/invoiceReliability.mjs";
 import { invoiceScope, readInvoiceLines, invoiceStockLookup, invoiceItemName } from '../lib/invoiceLoading.mjs';
 import { supabase } from '../lib/insforge';
 import { documentStock, noteLines, noteTitle } from '../lib/noteLines.mjs';
@@ -166,7 +167,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     // A repeat visit may paint the last complete preview, but exports wait for fresh rows.
     const [cached] = useState(() => {
         const state = userId && queryClient.getQueryState(scope);
-        return state && !state.isInvalidated && Date.now() - state.dataUpdatedAt < 30000 ? state.data : null;
+        return recentPreview(state);
     });
     const backTarget = location.state?.from || (isSalesVoucherType(navigationVoucher?.voucher_type || navigationVoucher?.transaction_type) ? '/sales' : '/vouchers');
 
@@ -179,7 +180,10 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     const [ledgerLineEntries, setLedgerLineEntries] = useState(cached?.ledgerEntries || []);
     const [loading, setLoading] = useState(true);
     const [loadFailed, setLoadFailed] = useState(false);
+    const [previewWarning, setPreviewWarning] = useState('');
+    const [incomplete, setIncomplete] = useState(false);
     const [attempt, setAttempt] = useState(0);
+    const refreshSyncedInvoice = useCallback(() => setAttempt(n => n + 1), []);
     const accounting = classifyVoucherDocument(invoice || {},items).isAccountingVoucher;
     const pdfKind = accounting ? 'voucher' : 'invoice';
     const companyId = selectedCompany?.id;
@@ -189,14 +193,14 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
         queryKey: defaultsKey,
         queryFn: () => fetchPdfDefaults(supabase,companyId),
         enabled: !!settingsKey,
-        retry: 1,
+        retry: (count,error) => count < 3 && transientInvoiceError(error),
         refetchOnMount: 'always',
         staleTime: 0,
     });
     const preferences = useMemo(() => defaults.data?.[pdfKind] ??
         readPreferences(localStorage,settingsKey,localStorage.getItem('syncora_invoice_style_'+companyId)),
         [defaults.data,pdfKind,settingsKey,companyId]);
-    const settingsBusy = mark.loading || mark.error || !settingsKey || defaults.isFetching || defaults.isError;
+    const settingsBusy = !!previewWarning || mark.loading || mark.error || !settingsKey || defaults.isFetching || defaults.isError;
     const {style:template, hidden} = preferences;
     const [templateSettingsOpen, setTemplateSettingsOpen] = useState(false);
     const [actionsOpen, setActionsOpen] = useState(false);
@@ -243,24 +247,35 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     const loadInvoice = async (isActive) => {
         setLoading(true);
         setLoadFailed(false);
+        setIncomplete(false);
+        setPreviewWarning('');
+        let partial = false;
+        const read = (stage, fn) => invoiceRead(stage, fn, isActive);
+        const optional = async (stage, fn) => {
+            try { return await read(stage, fn); }
+            catch (error) {
+                if (!isActive()) throw error;
+                if (error?.code === 'PGRST116') return {data:null};
+                if (!transientInvoiceError(error)) throw error;
+                partial = true;
+                return {data:null};
+            }
+        };
         try {
             const decodedId = decodeURIComponent(id || '');
             const fetchVoucher = async () => {
                 const by = column => supabase.from('vouchers').select('*')
                     .eq('company_id', selectedCompany.id).eq(column, decodedId).maybeSingle();
                 const primary = await by('id');
-                if (primary.error && primary.error.code !== '22P02') throw primary.error;
+                if (primary.error && primary.error.code !== '22P02') throw Object.assign(primary.error,{status:primary.status});
                 if (primary.data) return primary.data;
                 const alternate = await by('voucher_id');
-                if (alternate.error) throw alternate.error;
+                if (alternate.error) throw Object.assign(alternate.error,{status:alternate.status});
                 return alternate.data;
             };
-            const fetchOnce = (name, queryFn) => queryClient.fetchQuery({
-                queryKey: [...scope, name], queryFn, staleTime: 0, retry: false
-            });
-            const voucherData = await fetchOnce('voucher', fetchVoucher);
+            const voucherData = await read('voucher', fetchVoucher);
             if (!isActive()) return;
-            if (!voucherData) {
+            if (!voucherData || voucherData.is_deleted) {
                 setInvoice(null);
                 queryClient.removeQueries({queryKey: scope, exact: true});
                 return;
@@ -270,7 +285,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             const metadata = async () => {
                 const baseCompanyInfo = { ...(selectedCompany || {}) };
                 const companyName = baseCompanyInfo?.name || voucherData.company_name || '';
-                const partyQuery = voucherData.party_ledger_id
+                const partyQuery = () => voucherData.party_ledger_id
                     ? withOptionalLedgerState(
                         (fields) => supabase
                             .from('ledgers')
@@ -295,42 +310,26 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                         : Promise.resolve({ data: null });
 
                 const companyQuery = async () => {
-                    const results = await Promise.all([
-                        supabase
-                            .from('companies')
-                            .select('*')
-                            .eq('id', voucherData.company_id)
-                            .maybeSingle(),
-                        withOptionalLedgerState(
-                            (fields) => supabase
-                                .from('ledgers')
-                                .select(fields)
-                                .eq('company_id', voucherData.company_id)
-                                .ilike('name', companyName)
-                                .maybeSingle(),
-                            'gstin, address, email, phone, state',
-                            'gstin, address, email, phone'
-                        )
-                    ]);
-                    if (results[0].error) throw results[0].error;
-                    return results;
+                    const result = await supabase.from('companies').select('*').eq('id', voucherData.company_id).maybeSingle();
+                    if (!result.error && !result.data) throw Object.assign(new Error('Missing company'),{code:'INCOMPLETE_INVOICE'});
+                    return result;
                 };
-                const [partyResult, [companyResult, companyLedgerResult]] = await Promise.all([
-                    partyQuery,
-                    userId ? queryClient.fetchQuery({
-                        queryKey: ['invoice-company', userId, voucherData.company_id, companyName],
-                        queryFn: companyQuery, staleTime: 30000, retry: false
-                    }) : companyQuery()
+                const [partyResult, companyResult, companyLedgerResult] = await Promise.all([
+                    optional('party', partyQuery),
+                    read('company', companyQuery),
+                    optional('company-ledger', () => withOptionalLedgerState(
+                        fields => supabase.from('ledgers').select(fields).eq('company_id',voucherData.company_id)
+                            .ilike('name',companyName).maybeSingle(),
+                        'gstin, address, email, phone, state','gstin, address, email, phone'))
                 ]);
 
                 const companyData = companyResult.data;
                 let partyDetails = partyResult.data || {};
                 let ambiguousParty = false;
                 if (!partyDetails.gstin && partyName) {
-                    const { data: candidates, error } = await supabase.from('ledgers').select('*')
+                    const { data: candidates } = await optional('party-details', () => supabase.from('ledgers').select('*')
                         .eq('company_id', voucherData.company_id).eq('is_deleted', false)
-                        .ilike('name', partyName.trim().replace(/[\\%_]/g, '\\$&')).limit(20);
-                    if (error) throw error;
+                        .ilike('name', partyName.trim().replace(/[\\%_]/g, '\\$&')).limit(20));
                     const exact = (candidates || []).filter(l => masterNameKey(l.name) === masterNameKey(partyName));
                     ambiguousParty = !voucherData.party_ledger_id && exact.length > 1;
                     const matched = voucherData.party_ledger_id
@@ -369,7 +368,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
 
             const lines = async () => {
                 const {ledgerEntries, stockEntries, settlement, ids: voucherLookupIds} =
-                    await fetchOnce('lines', () => readInvoiceLines(supabase, voucherData, decodedId));
+                    await read('lines', () => readInvoiceLines(supabase, voucherData, decodedId));
                 if (isActive() && !cached) setLedgerLineEntries(ledgerEntries);
                 // Detect if this voucher has CGST/SGST (intra-state) or IGST (inter-state)
                 // This is critical: Tally's RATEOFTAXCALCULATION stores the per-component rate
@@ -413,19 +412,16 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                         const childFK = isSales ? 'sale_id' : 'purchase_id';
 
                         // Try lookup by voucher lookup IDs in parent table first
-                        const { data: parents, error: parentError } = await supabase
+                        const { data: parents } = await read('related-vouchers', () => supabase
                             .from(parentTable)
                             .select('id').eq('company_id', voucherData.company_id)
-                            .in('voucher_id', voucherLookupIds);
-
-                        if (parentError) throw parentError;
+                            .in('voucher_id', voucherLookupIds));
                         const parentIdList = (parents || []).map(p => p.id);
                         if (parentIdList.length > 0) {
-                            const { data: relatedItems, error: itemError } = await supabase
+                            const { data: relatedItems } = await read('related-items', () => supabase
                                 .from(childTable)
                                 .select('*')
-                                .in(childFK, parentIdList);
-                            if (itemError) throw itemError;
+                                .in(childFK, parentIdList));
                             if (relatedItems?.length > 0) inventoryItems = relatedItems;
                         }
                     }
@@ -441,11 +437,11 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     .reduce((sum, field) => sum + Math.abs(Number(voucherData[field]) || 0), 0);
                 inventoryItems = removeMirroredStockEntries(
                     inventoryItems,
-                    Math.abs(Number(voucherData.grand_total) || Number(voucherData.total_amount) || 0),
+                    Math.abs(Number(voucherData.grand_total ?? voucherData.total_amount ?? voucherData.net_amount)),
                     ledgerGstForDedup || voucherGstForDedup
                 );
 
-                const stockLookup = await invoiceStockLookup(supabase, voucherData.company_id, inventoryItems);
+                const stockLookup = await read('stock', () => invoiceStockLookup(supabase, voucherData.company_id, inventoryItems));
                 const taxOff = gstDisabled(voucherData) || gstDisabled(parsedRawData);
                 const enrichedItems = inventoryItems.map((item) => {
                     const itemName = invoiceItemName(item) || 'Item';
@@ -458,6 +454,9 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     const quantity = Number((isNote ? item.billed_quantity : null) ?? item.quantity ?? item.billed_qty ?? item.Quantity ?? 0);
                     const rate = Number(item.rate ?? item.unit_price ?? item.Rate ?? 0);
                     const lineAmount = Number(item.amount ?? item.Amount ?? (quantity * rate));
+                    if ((item.amount ?? item.Amount) == null && ((item.rate ?? item.unit_price ?? item.Rate) == null ||
+                        (item.billed_quantity ?? item.quantity ?? item.billed_qty ?? item.Quantity) == null))
+                        throw Object.assign(new Error('Missing line amount'),{code:'INCOMPLETE_INVOICE'});
                     const amount = isNote ? Math.abs(lineAmount) : lineAmount;
 
                     // --- DISCOUNT DETECTION ---
@@ -516,7 +515,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             const [{ledgerEntries, enrichedItems: stockItems, hasIntraStateLedgers, hasInterStateLedgers}, {resolvedCompanyInfo, partyDetails, ambiguousParty}] =
                 await Promise.all([lines(), metadata()]);
             if (!isActive()) return;
-            setCompanyInfo(resolvedCompanyInfo);
+
             let enrichedItems = stockItems;
             const voucherTax = {
                 cgst: absNumber(voucherData.cgst_amount),
@@ -610,7 +609,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
             const itemCessAmount = enrichedItems.reduce((sum, it) => sum + absNumber(it.cess_amount), 0);
             const cessAmount = round2(ledgerCessAmount > 0 ? ledgerCessAmount : (Number(voucherData.cess_amount) || itemCessAmount));
             const totalGSTAmount = cgstAmount + sgstAmount + igstAmount + cessAmount;
-            const netAmount = Math.abs(Number(voucherData.grand_total) || Number(voucherData.total_amount) || 0);
+            const netAmount = Math.abs(Number(voucherData.grand_total ?? voucherData.total_amount ?? voucherData.net_amount));
             const {items: displayItems, adj: adjustments} = noteLines(stockItems, ledgerEntries,
                 voucherData.voucher_type, partyName, netAmount, totalGSTAmount, voucherData.round_off, gstDisabled(voucherData));
             enrichedItems = displayItems;
@@ -656,17 +655,32 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 round_off: roundOff,
                 voucher_type: voucherData.voucher_type || 'Sales'
             };
+            verifyPreview(voucherData, resolvedCompanyInfo, enrichedItems, ledgerEntries,
+                classifyVoucherDocument(sale,enrichedItems).isAccountingVoucher);
+            setCompanyInfo(resolvedCompanyInfo);
+            if (partial) setPreviewWarning('Some contact details are unavailable. Refresh before sharing or downloading.');
             setLedgerLineEntries(ledgerEntries);
             setItems(enrichedItems);
             setInvoice(sale);
-            if (userId) queryClient.setQueryData(scope, {
+            if (userId && !partial) queryClient.setQueryData(scope, {
                 invoice: sale, companyInfo: resolvedCompanyInfo, items: enrichedItems, ledgerEntries
             });
         } catch (error) {
             if (isActive()) {
-                console.error('Error loading invoice:', error);
-                queryClient.removeQueries({queryKey: scope, exact: true});
-                setLoadFailed(true);
+                const temporary = transientInvoiceError(error);
+                const last = temporary && userId && recentPreview(queryClient.getQueryState(scope));
+                if (last) {
+                    setInvoice(last.invoice);
+                    setItems(last.items);
+                    setLedgerLineEntries(last.ledgerEntries);
+                    setCompanyInfo(last.companyInfo);
+                    setPreviewWarning('Saved preview • Could not refresh. Check your connection and retry before exporting.');
+                } else {
+                    if (!temporary) queryClient.removeQueries({queryKey: scope, exact: true});
+                    setIncomplete(error?.code === 'INCOMPLETE_INVOICE');
+                    setLoadFailed(true);
+                }
+                console.error('Invoice load stopped', {temporary, incomplete:error?.code === 'INCOMPLETE_INVOICE'});
             }
         } finally {
             if (isActive()) setLoading(false);
@@ -787,6 +801,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     };
 
     const handleWhatsAppShare = () => {
+        if (settingsBusy || loading || loadFailed) return;
         if (!invoice) return;
         if (Capacitor.getPlatform() === 'android') { handleSharePDF(); return; }
         const voucherData = {
@@ -838,13 +853,13 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
 
     if (loadFailed) {
         return <div className="page-m3 flex justify-center items-center gap-3" role="alert">
-            Could not load invoice details.
+            {incomplete ? 'Invoice data is incomplete. Sync the voucher and retry.' : 'Could not load invoice details.'}
             <button onClick={() => setAttempt(n => n + 1)}>Retry</button>
             <button onClick={() => navigate(backTarget)}>Back</button>
         </div>;
     }
 
-    if (loading && !invoice) {
+    if (loading && (!cached || !invoice)) {
         return (
             <div className="page-m3">
                 <PageSkeleton />
@@ -868,7 +883,7 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
     const rcpCrTotal = rcpLedgers.filter(l => !isDrRow(l)).reduce((s, l) => s + Math.abs(Number(l.amount) || 0), 0);
     const voucherInfo = voucherSummary(invoice, kind, rcpDrTotal, rcpCrTotal);
     const partyPhone = <InvoicePartyPhone invoice={invoice} companyId={selectedCompany.id}
-        desktop={!isMobile} loading={loading} canEdit={canEditPhone}
+        desktop={!isMobile} loading={loading} canEdit={canEditPhone && !previewWarning}
         onSaved={phone => setInvoice(current => ({...current, party_phone: phone,
             party_ledger: {...current.party_ledger, phone}}))} />;
     return (
@@ -878,19 +893,16 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                 <div className="invoice-header-title flex items-center gap-1.5 min-w-0">
                     <button type="button" className="invoice-preview-back" aria-label="Back" onClick={() => navigate(backTarget)}><ArrowLeft size={18} /></button>
                     <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-nowrap">
+                    <div className="flex items-center gap-2 flex-wrap">
                         <h1 className="text-sm md:text-xl font-black text-[var(--on-surface)] tracking-tighter uppercase leading-none whitespace-nowrap">{(kind.isAccountingVoucher || kind.isCreditNote || kind.isDebitNote) ? vchDocTitle : 'Invoice'} #{invoice?.invoice_number}</h1>
-                        <div className="hidden md:flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                             <TallyPushBadge narration={invoice?.narration} />
-                            <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
+                            <VoucherEditHistory onSynced={refreshSyncedInvoice} compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
                         </div>
                     </div>
                     <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                         <p className="hidden md:block text-[9px] font-bold text-[var(--text-muted)] uppercase tracking-widest">{invoice?.voucher_type} - {formatDate(invoice?.invoice_date)}</p>
-                        <div className="flex md:hidden items-center gap-1.5">
-                            <TallyPushBadge narration={invoice?.narration} />
-                            <VoucherEditHistory compact companyId={selectedCompany?.id} voucherId={invoice?.id || id} voucherGuid={invoice?.guid} />
-                        </div>
+
                     </div>
                     </div>
                 </div>
@@ -981,11 +993,16 @@ function InvoicePreview({ id, selectedCompany, userId, canEditPhone }) {
                     <span>{invoice.voucher_type || 'Invoice'} · {formatDate(invoice.invoice_date)}</span>
                 </div>
             </header>
+            {defaults.isError && defaults.data && transientInvoiceError(defaults.error) && <button type="button" onClick={()=>defaults.refetch()}>Saved PDF settings • Retry refresh</button>}
+            {loading && cached && <div role="status">Saved preview • Refreshing invoice…</div>}
+            {previewWarning && <div role="status" className="mx-auto max-w-4xl rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
+                {previewWarning} <button className="font-bold underline" onClick={()=>setAttempt(n=>n+1)}>Retry</button>
+            </div>}
             {/* Universal Document Preview (Scales for Mobile) */}
             <div className="invoice-preview-document w-full flex justify-center items-start overflow-x-auto pt-2">
                 <div className="relative w-full">
-                    {defaults.isError ? <button className="p-4" onClick={() => defaults.refetch()}>Could not load company PDF settings. Retry</button>
-                    : defaults.isLoading ? <PageSkeleton /> : (mark.active || hidden.length || hasMrpColumn(items) || template === 'prism-grid') ? (loading ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
+                    {defaults.isError && (!defaults.data || !transientInvoiceError(defaults.error)) ? <button className="p-4" onClick={() => defaults.refetch()}>Could not load company PDF settings. Retry</button>
+                    : defaults.isLoading ? <PageSkeleton /> : (mark.active || hidden.length || hasMrpColumn(items) || template === 'prism-grid') ? (loading && !cached ? <PageSkeleton /> : <PdfPages create={buildDocument} version={preferences} company={companyInfo} upiId={upiId} invoice={invoice} />) : template !== 'classic' ? <InvoiceStyledDocument invoice={invoice} company={companyInfo} items={items} ledgerEntries={rcpLedgers} visibility={columnVisibility} theme={activeTemplate} formatDate={formatDate} numberToWords={numberToWords} hsnSummary={hsnSummary} upiId={loading ? '' : upiId} upiQrUrl={upiQrUrl} /> : <div
                         className={`invoice-document-style invoice-style-${activeTemplate.id} shadow-[0_20px_60px_-15px_rgba(0,0,0,0.15)] bg-white border border-gray-300 printable-content text-slate-900 mx-auto`}
                         style={{
                             width: isMobile ? '100%' : `${210 * scale}mm`,

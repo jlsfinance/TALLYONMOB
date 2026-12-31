@@ -1,3 +1,4 @@
+import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { extractVoucherAdjustments, invoiceAdjustments } from '../src/lib/invoiceAdjustments.mjs';
@@ -76,7 +77,9 @@ test('2926442311 preserves purchase ledgers, GST base and supplier signature', a
         invoice_date:'2026-12-27',item_subtotal:193685.76,taxable_amount:base,adjustments:rows,
         igst_amount:38733.28,round_off:roundOff,net_amount:253918};
     const doc = await buildVoucherPdf({invoice,items,companyInfo:{name:'AMAN TRADERS'},template:'prism-grid'});
-    const content = doc.internal.pages[1].join(' ');
+    const pdf = await getDocument({data:new Uint8Array(doc.output('arraybuffer')),disableFontFace:true}).promise;
+        const content = (await (await pdf.getPage(1)).getTextContent()).items.map(item=>item.str).join(' ');
+        await pdf.destroy();
     for (const value of ['for '+supplier,'Freight Insurance','Additional Fuel & Input Cost','1,93,685.76','2,15,184.88','2,53,918.00'])
         assert.ok(content.includes(value),value);
     assert.ok(!content.includes('for AMAN TRADERS'));

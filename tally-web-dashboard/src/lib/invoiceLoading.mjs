@@ -12,9 +12,9 @@ export async function readInvoiceLines(db, voucher, decodedId) {
     const kind = classifyVoucherDocument(voucher);
     const settlement = kind.isReceipt || kind.isPayment;
     async function entries(table) {
-        const {data, error} = await db.from(table).select('*').eq('company_id', voucher.company_id)
+        const {data, error, status} = await db.from(table).select('*').eq('company_id', voucher.company_id)
             .eq('is_deleted', false).in('voucher_id', ids);
-        if (error) throw error;
+        if (error) throw Object.assign(error,{status:status ?? error.status});
         return data || [];
     }
     const [ledgerEntries, stockEntries] = await Promise.all([
@@ -58,8 +58,8 @@ export async function invoiceStockLookup(db, companyId, items) {
         size += length;
     }
     const rows = async request => {
-        const {data, error} = await request;
-        if (error) throw error;
+        const {data, error, status} = await request;
+        if (error) throw Object.assign(error,{status:status ?? error.status});
         return data || [];
     };
     const exact = await batches(groups, group => rows(group.length === 1
