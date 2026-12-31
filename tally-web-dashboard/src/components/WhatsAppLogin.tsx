@@ -170,7 +170,7 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                 .wa-login .wa-resend { justify-self: center; background: none; border: 0; min-height: 40px; padding: 4px 10px; font-size: 13px; font-weight: 700; cursor: pointer; color: inherit; opacity: .85; }
                 .wa-login .wa-resend:disabled { opacity: .45; cursor: default; }
                 .wa-sling { width:100%; height:clamp(158px,28svh,224px); pointer-events:none; }
-                .wa-stage { display:block; width:100%; height:100%; overflow:visible; }
+                .wa-otp-stage { display:block; width:100%; height:100%; overflow:visible; }
                 .wa-sling { --spring:cubic-bezier(.25,1.32,.38,1); }
                 .wa-arm,.wa-elastic,.wa-target {transition:transform .36s var(--spring)}
                 .wa-elastic {transform-origin:150px 102px}
@@ -275,7 +275,7 @@ export default function WhatsAppLogin({ onBusy }: { onBusy?: (busy: boolean) => 
                         <p>WhatsApp · <strong>{masked}</strong> · Valid for 5 min</p>
                     </div>
                     <div className="wa-sling" aria-hidden="true">
-                        <svg className="wa-stage" viewBox="16 -13 268 260" fill="none">
+                        <svg className="wa-otp-stage" viewBox="16 -13 268 260" fill="none">
                             <defs>
                                 <radialGradient id="wa-well" cx=".5" cy=".8" r=".85">
                                     <stop stopColor="#8576ef"/><stop offset="1" stopColor="#211958"/>
