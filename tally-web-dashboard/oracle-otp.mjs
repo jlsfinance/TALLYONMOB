@@ -1,3 +1,5 @@
+import {oracleSite} from './api/_lib/oracleSite.js';
+const origin=oracleSite();
 import {sendWithPool} from './api/_lib/oracleSender.js';
 import {roleAction} from './api/_lib/roleAction.js';
 import {createServer} from 'node:http';
@@ -20,7 +22,7 @@ export function otpServer(handle = handleWhatsAppOtp) {
     const fail = code => res.status(code).json({ok:false,error:'WhatsApp OTP unavailable. Use email.'});
     if (req.url !== '/api/whatsapp-otp') return fail(404);
     if (req.method !== 'POST') return fail(405);
-    if (req.headers.origin && req.headers.origin !== 'https://test.tallyonmob.com') return fail(403);
+    if (req.headers.origin && req.headers.origin !== origin) return fail(403);
     if (req.headers['content-type']?.split(';')[0] !== 'application/json') return fail(415);
     try {
       const chunks = [];
