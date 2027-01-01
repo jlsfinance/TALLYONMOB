@@ -1071,6 +1071,10 @@ namespace TallySyncApp.Services
                         // company.Id ko deterministic UUID me convert karta hai. Pehle karne se query
                         // purane (Tally wale) id pe chalti thi, 0 rows aati thi aur har sync
                         // "first sync" banke poora history dobara uthata tha.
+                        var createdAt = await _apiClient!.ReadCompanyCreatedAtAsync(company.Id);
+                        using var historyWindow = new TallyHistoryPeriod.CompanyWindow(createdAt, DateTime.Today);
+                        if (TallyHistoryPeriod.Minimum is DateTime floor)
+                            AddLog($"Voucher sync from {floor:dd-MMM-yyyy} (current FY + previous 2 FY).");
                         await _apiClient!.FailRunningSyncsAsync(company.Id);
 
                         long lastVoucherAlterId = _voucherJournal!.GetCheckpoint(VoucherOwnerId, company.Id)
@@ -2381,12 +2385,13 @@ namespace TallySyncApp.Services
             var dated = index.Where(e => e.Date.HasValue).ToList();
             string minDate = dated.Count > 0 ? dated.Min(e => e.Date)!.Value.ToString("yyyy-MM-dd") : "unknown";
             string maxDate = dated.Count > 0 ? dated.Max(e => e.Date)!.Value.ToString("yyyy-MM-dd") : "unknown";
-            bool ok = index.Count > 0
+            bool ok = (TallyHistoryPeriod.Minimum.HasValue && index.Count == 0 && cloudCount == 0)
+                || index.Count > 0
                 && (dated.Count == 0 || dated.Count >= index.Count * 9 / 10)
                 // Cloud rows include soft-deleted ones, and Tally deletions are legitimate;
                 // only a material shortfall (missing years) means coverage is unproven.
                 && (cloudCount < 0 || index.Count >= cloudCount - Math.Max(5, cloudCount / 10));
-            string line = $"[Completeness] {company.Name} ({company.Id}) requested=company-books-start..including-future " +
+            string line = $"[Completeness] {company.Name} ({company.Id}) requested={TallyHistoryPeriod.Minimum?.ToString("yyyy-MM-dd") ?? "company-books-start"}..including-future " +
                           $"index={index.Count} dates={minDate}..{maxDate} cloud={cloudCount} verified={ok}";
             SyncLogger.Log(line);
             AddLog(line);
@@ -2545,10 +2550,12 @@ namespace TallySyncApp.Services
             await _voucherJournal!.ReplayAsync(VoucherOwnerId, company.Id, async (json, token) =>
             {
                 var vouchers = VoucherBatchPayloadCodec.Deserialize(json);
+                if (vouchers.Count == 0) throw new InvalidDataException("Empty voucher journal payload.");
+                vouchers.RemoveAll(v => !TallyHistoryPeriod.Includes(v.VoucherDate));
                 batchVoucherCount = vouchers.Count;
                 batchSalesCount = 0;
                 batchPurchaseCount = 0;
-                if (vouchers.Count == 0) throw new InvalidDataException("Saved voucher batch is empty.");
+                if (vouchers.Count == 0) return; // Retry batch aged out at FY rollover.
                 token.ThrowIfCancellationRequested();
                 await UploadRequiredVoucherDataAsync("vouchers", vouchers);
                 await _apiClient!.SyncVoucherEntriesAsync(company.Id, vouchers, requireComplete: true,
@@ -2649,7 +2656,7 @@ namespace TallySyncApp.Services
             Company company, List<Voucher> vouchers, List<string> highValueAlerts, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            var ordered = vouchers.Select(v => new { Voucher = v, Alter = long.TryParse(v.AlterId, out var id) ? id : 0 })
+            var ordered = vouchers.Where(v => TallyHistoryPeriod.Includes(v.VoucherDate)).Select(v => new { Voucher = v, Alter = long.TryParse(v.AlterId, out var id) ? id : 0 })
                 .OrderBy(v => v.Alter).ToList();
             if (ordered.Any(v => v.Alter <= 0)) throw new InvalidDataException("Cannot checkpoint vouchers without a valid ALTERID.");
             var batches = ordered.Chunk(TALLY_BATCH_SIZE).Select(batch => new VoucherBatchPayload(
@@ -2742,7 +2749,7 @@ namespace TallySyncApp.Services
                     if (pdfForEachVoucher)
                     {
                         var existingIds = await _apiClient!.GetExistingVoucherIdsAsync(company.Id, vouchers);
-                        newVouchers = vouchers.Where(v => !existingIds.Contains(v.Id)).ToList();
+                        newVouchers = vouchers.Where(v => TallyHistoryPeriod.Includes(v.VoucherDate) && !existingIds.Contains(v.Id)).ToList();
                     }
 
                     var saved = await PersistVoucherBatchesAsync(company, vouchers, highValueAlerts, ct);

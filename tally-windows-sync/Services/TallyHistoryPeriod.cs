@@ -19,6 +19,25 @@ namespace TallySyncApp.Services
     /// </summary>
     public sealed class TallyHistoryPeriod
     {
+        // Server registration time survives reinstall, folder changes and full resync.
+        private static readonly DateTimeOffset Rollout = new(2027, 1, 1, 12, 55, 0, TimeSpan.Zero);
+        private static readonly AsyncLocal<DateTime?> Floor = new();
+        internal static DateTime? Minimum => Floor.Value;
+        internal static string CloudFilter => Minimum is DateTime d
+            ? "&voucher_date=gte." + d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
+        internal static bool Includes(DateTime date) => Minimum is not DateTime d || date.Date >= d;
+
+        internal sealed class CompanyWindow : IDisposable
+        {
+            private readonly DateTime? previous = Minimum;
+            public CompanyWindow(DateTimeOffset createdAt, DateTime today)
+            {
+                int fy = today.Year - (today.Month < 4 ? 1 : 0);
+                Floor.Value = createdAt >= Rollout ? new DateTime(fy - 2, 4, 1) : null;
+            }
+            public void Dispose() => Floor.Value = previous;
+        }
+
         private readonly SemaphoreSlim _gate = new(1, 1);
         private readonly Dictionary<string, (DateTime Start, DateTime Expires)> _starts = new(StringComparer.OrdinalIgnoreCase);
 
@@ -81,6 +100,14 @@ namespace TallySyncApp.Services
             }
             finally { _gate.Release(); }
 
+            if (Minimum is DateTime floor && start < floor) start = floor;
+            if (Minimum.HasValue)
+            {
+                foreach (var formula in request.Descendants("SYSTEM"))
+                    if (formula.Value.Contains("$$Date:\"19000101\""))
+                        formula.Value = formula.Value.Replace("$$Date:\"19000101\"", "$$Date:\"" +
+                            start.ToString("yyyyMMdd", CultureInfo.InvariantCulture) + "\"");
+            }
             from!.Value = start.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
             from.SetAttributeValue("TYPE", "Date");
             // Future-dated vouchers are genuine records too; retain them in the

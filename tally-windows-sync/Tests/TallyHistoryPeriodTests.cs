@@ -148,4 +148,55 @@ public class TallyHistoryPeriodTests
         Assert.DoesNotContain("Tally did not answer", error.Message);
         Assert.Equal(error.Message, extractor.LastTransportError);
     }
+
+    [Theory]
+    [InlineData(2027, 1, 1, 2024)]
+    [InlineData(2027, 3, 31, 2024)]
+    [InlineData(2027, 4, 1, 2025)]
+    [InlineData(2028, 2, 29, 2025)]
+    public void NewCompanyIncludesPreviousTwoCompleteIndianFinancialYears(int year,int month,int day,int first)
+    {
+        using var window = new TallyHistoryPeriod.CompanyWindow(DateTimeOffset.Parse("2027-01-01T12:55:00Z"), new DateTime(year,month,day));
+        var floor = new DateTime(first,4,1);
+        Assert.Equal(floor,TallyHistoryPeriod.Minimum);
+        Assert.True(TallyHistoryPeriod.Includes(floor));
+        Assert.False(TallyHistoryPeriod.Includes(floor.AddDays(-1)));
+        Assert.Equal($"&voucher_date=gte.{first}-04-01",TallyHistoryPeriod.CloudFilter);
+    }
+
+    [Fact]
+    public async Task FullResyncUsesSameCompanyPolicyWithoutLeakingCachedDatesAcrossCompanies()
+    {
+        var handler = new MetadataHandler();
+        using var client = new HttpClient(handler);
+        var period = new TallyHistoryPeriod();
+        var xml = XDocument.Parse(Request());
+        xml.Descendants("TDLMESSAGE").Single().Add(new XElement("SYSTEM","$DATE >= $$Date:\"19000101\""));
+        async Task<string> Export(string registered, int todayYear)
+        {
+            using var scope = new TallyHistoryPeriod.CompanyWindow(DateTimeOffset.Parse(registered), new DateTime(todayYear,4,1));
+            await Task.Yield();
+            var response = XDocument.Parse(await period.PrepareAsync(xml.ToString(),client,"http://tally",default));
+            string start = response.Descendants("SVFROMDATE").Single().Value;
+            if (TallyHistoryPeriod.Minimum.HasValue)
+                Assert.Contains(start,response.Descendants("SYSTEM").Single().Value);
+            else
+                Assert.Empty(TallyHistoryPeriod.CloudFilter);
+            return start;
+        }
+        var dates = await Task.WhenAll(Export("2027-01-01T12:55:01Z",2028),
+            Export("2027-01-01T12:54:59Z",2028),Export("2027-01-01T12:55:01Z",2025));
+        Assert.Equal(new[]{"20260401","20240401","20240401"},dates);
+        Assert.Null(TallyHistoryPeriod.Minimum);
+    }
+
+    [Fact]
+    public async Task IncrementalIndexUsesFinancialYearEvenForOldBooks()
+    {
+        using var scope = new TallyHistoryPeriod.CompanyWindow(DateTimeOffset.Parse("2027-01-02T00:00:00Z"), new DateTime(2027,4,1));
+        var handler = new PeriodSensitiveHandler();
+        using var extractor = new TallyFastExtractor("http://tally", handler:handler);
+        Assert.Empty(await extractor.GetModifiedVoucherAlterIdsAsync("History Co",1000));
+        Assert.Equal("20250401",handler.ExportFrom);
+    }
 }

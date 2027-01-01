@@ -247,7 +247,7 @@ namespace TallySyncApp.Services
             <FETCH>ALTERID</FETCH>
             <FILTER>LK_AlterGt</FILTER>
           </COLLECTION>
-          <SYSTEM TYPE=""Formulae"" NAME=""LK_AlterGt"">$$NumValue:$ALTERID &gt; {afterAlterId}</SYSTEM>
+          <SYSTEM TYPE=""Formulae"" NAME=""LK_AlterGt"">$$NumValue:$ALTERID &gt; {afterAlterId}{(TallyHistoryPeriod.Minimum.HasValue ? " AND " + FullHistoryDateFilter() : "")}</SYSTEM>
         </TDLMESSAGE>
       </TDL>
     </DESC>
@@ -525,8 +525,11 @@ namespace TallySyncApp.Services
                     }
                     else
                     {
+                        if (TallyHistoryPeriod.Minimum.HasValue) throw new System.IO.InvalidDataException("Missing voucher date in FY-limited export.");
                         v.VoucherDate = DateTime.Today;
                     }
+
+                    if (!TallyHistoryPeriod.Includes(v.VoucherDate)) continue;
 
                     // Party details
                     v.PartyName = VoucherInvoiceXml.ReadPartyName(vNode);

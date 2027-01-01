@@ -962,6 +962,7 @@ namespace TallySyncApp.Services
   <BODY>
     <DESC>
       <STATICVARIABLES>
+        {(TallyHistoryPeriod.Minimum.HasValue ? "<SVFROMDATE>19000101</SVFROMDATE>" : "")}
         <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
         <SVCURRENTCOMPANY>{EscapeXml(companyName)}</SVCURRENTCOMPANY>
         <SVEXPLODEALL>Yes</SVEXPLODEALL>
@@ -1239,9 +1240,11 @@ namespace TallySyncApp.Services
   </BODY>
 </ENVELOPE>";
 
-            SyncLogger.Log($"Fetching full voucher index for {companyName} (company books start, including future-dated vouchers)");
+            SyncLogger.Log($"Fetching voucher index for {companyName} (from {TallyHistoryPeriod.Minimum?.ToString("yyyy-MM-dd") ?? "books start"}, including future-dated vouchers)");
 
             var doc = await SendRequestAsync(request, companyName, 90);
+            if (TallyHistoryPeriod.Minimum.HasValue && (doc?.Descendants("COLLECTION").Any() != true || doc.Descendants("LINEERROR").Any() || doc.Descendants("STATUS").FirstOrDefault()?.Value.Trim() == "0"))
+                throw new System.IO.IOException("Invalid FY voucher index; checkpoint retained.");
             var result = new List<VoucherIndexEntry>();
             if (doc == null) return result;
 
@@ -1256,6 +1259,9 @@ namespace TallySyncApp.Services
                 var rawDate = (GetElementValue(v, "DATE") ?? string.Empty).Trim();
                 DateTime? date = DateTime.TryParseExact(rawDate, "yyyyMMdd", null,
                     System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+                if (TallyHistoryPeriod.Minimum.HasValue && !date.HasValue)
+                    throw new System.IO.InvalidDataException("Voucher date unavailable in FY index.");
+                if (date.HasValue && !TallyHistoryPeriod.Includes(date.Value)) continue;
                 result.Add(new VoucherIndexEntry
                 {
                     Guid = guid,
@@ -1360,6 +1366,7 @@ namespace TallySyncApp.Services
   <BODY>
     <DESC>
       <STATICVARIABLES>
+        {(TallyHistoryPeriod.Minimum.HasValue ? "<SVFROMDATE>19000101</SVFROMDATE>" : "")}
         <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
         <SVCURRENTCOMPANY>{EscapeXml(companyName)}</SVCURRENTCOMPANY>
       </STATICVARIABLES>
@@ -1418,6 +1425,7 @@ namespace TallySyncApp.Services
                         continue;
                     }
                     DateTime vDate = parsedVDate.Value;
+                    if (!TallyHistoryPeriod.Includes(vDate)) continue;
 
                     // Parse Ledger Entries (Face of Voucher only, exclude Item Allocations)
                     var ledgerEntries = new List<VoucherLedgerEntry>();
