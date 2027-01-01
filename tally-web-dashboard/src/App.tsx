@@ -411,6 +411,7 @@ function AppContent() {
                 <Route path="/guides/tally-reports-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-erp-9-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/ca-partners" element={<SyncoraGuidePage />} />
+                <Route path="/for-salesmen" element={<SyncoraGuidePage />} />
                 <Route path="/for-accountants" element={<SyncoraGuidePage />} />
                 <Route path="/vs/livekeeping" element={<SyncoraGuidePage />} />
                 <Route path="/vs/bizanalyst" element={<SyncoraGuidePage />} />

@@ -81,6 +81,10 @@ export const searchPages = {
     'CA Partnership Enquiries | Syncora Tech Solutions',
     'Explore Syncora for your accounting practice. Test a sample company, review client permissions and ask our team about referral terms.',
   ],
+  '/for-salesmen': [
+    'Tally on Mobile for Sales Teams | Syncora Field Visits',
+    'Check Tally balances and stock from your phone. See how Syncora handles optional GPS check-ins, draft orders and CSV visit reports.',
+  ],
   '/for-accountants': [
     'Syncora for CAs & Accountants | Tally on Mobile',
     'Review client TallyPrime vouchers, Trial Balance, P&L, Balance Sheet and party balances across companies from any phone or browser.',

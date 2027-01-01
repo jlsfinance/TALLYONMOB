@@ -37,7 +37,7 @@
     ],
     "redirects": [
         {
-            "source": "/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|ca-partners|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)/",
+            "source": "/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|ca-partners|for-salesmen|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)/",
             "destination": "/:page",
             "permanent": true
         },
@@ -52,7 +52,7 @@
             "permanent": true
         },
         {
-            "source": "/search-pages/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|ca-partners|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion).html",
+            "source": "/search-pages/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|ca-partners|for-salesmen|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion).html",
             "destination": "/:page",
             "permanent": true
         },
@@ -73,7 +73,7 @@
             "permanent": true
         },
         {
-            "source": "/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|ca-partners|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)",
+            "source": "/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|resources|syncora|product-overview|pricing|ca-partners|for-salesmen|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)",
             "has": [
                 {
                     "type": "host",
@@ -191,7 +191,7 @@
             "destination": "/index.html"
         },
         {
-            "source": "/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|syncora|product-overview|pricing|ca-partners|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)",
+            "source": "/:page(guides|tools|solutions|features|hindi|download|reviews|live-demo|syncora|product-overview|pricing|ca-partners|for-salesmen|for-accountants|about|support|contact|privacy|terms|refund|security|trust-center|account-deletion)",
             "destination": "/search-pages/:page.html"
         },
         {

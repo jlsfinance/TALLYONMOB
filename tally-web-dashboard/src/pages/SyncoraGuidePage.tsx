@@ -1,3 +1,4 @@
+import CustomerReviews from '../components/common/CustomerReviews';
 import { ArrowRight, BookOpen, Download } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import PublicPageLayout from '../components/common/PublicPageLayout';
@@ -367,6 +368,16 @@ const guides: Record<string, GuideEntry> = {
       {to:'/for-accountants',label:'Review the accountant workflow'},
     ],
   },
+  '/for-salesmen': {
+    title: 'Syncora for field sales teams',
+    description: 'Check outstanding balances before a visit, take a draft order and export a visit report from your phone.',
+    sections: [
+      {title:'Before a collection',text:'Check the company and last sync time. Compare the latest receipt against the outstanding amount before asking a customer to pay.'},
+      {title:'At the shop',text:'With voucher creation access, open Field visits. Enter the shop name and check in. You can include your location once at arrival and again at departure. Add quantities and rates, then check out.'},
+      {title:'Before closing the tab',text:'Visit drafts stay in the browser tab. They do not sync to Tally or a manager automatically. With report export access, save a CSV before closing the tab. Any coordinates you recorded are included.'},
+    ],
+    extraLinks:[{to:'/guides/tally-outstanding-on-mobile',label:'Check a party balance'},{to:'/guides/tally-stock-on-mobile',label:'Check stock before taking an order'}],
+  },
   '/for-accountants': {
     title: 'Syncora for Chartered Accountants and Accounting Teams',
     description: 'Review client TallyPrime vouchers, Trial Balance, P&L, Balance Sheet, party balances, and multi-company exports on mobile and web.',
@@ -646,6 +657,7 @@ export default function SyncoraGuidePage() {
           </section>
         ))}
 
+        <CustomerReviews page={path}/>
         {guide.recommendation && (
           <section className="border-l-2 border-[var(--primary)] pl-5">
             <h2 className="font-semibold">Syncora’s recommendation</h2>

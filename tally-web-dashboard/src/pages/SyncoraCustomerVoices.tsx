@@ -1,8 +1,9 @@
+import CustomerReviews from '../components/common/CustomerReviews';
 import reviews from '../config/reviews.json';
 import { useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, BookOpen, MessageCircle, X } from 'lucide-react';
 import { APP_INFO } from '../config/appInfo';
-import { publishedReviews, publishedStories } from '../config/customerVoices';
+import { publishedStories } from '../config/customerVoices';
 
 type Kind = 'review' | 'story';
 
@@ -51,16 +52,10 @@ export default function SyncoraCustomerVoices() {
     }
     return <section className="sc-voices landing-container sc-section" id="reviews" aria-labelledby="reviews-title">
         <div className="sc-intro">
-            <div><small>Customer feedback</small><h2 id="reviews-title">How do you use Syncora?</h2></div>
+            <div><small>Customer feedback</small><h2 id="reviews-title">What customers say about Syncora</h2></div>
             <button className="sc-feedback-btn" type="button" onClick={() => open('review')}><MessageCircle size={17}/> Write a review</button>
         </div>
-        {!publishedReviews.length && <p>We have no customer reviews approved for publication yet. We check submissions against a Syncora account and ask permission before publishing. Please leave customer and financial details out of your review.</p>}
-        {publishedReviews.length > 0 && <div className="sc-voice-grid">{publishedReviews.map(review =>
-            <figure key={review.id}>
-                <small>{review.rating} / 5</small>
-                <blockquote>“{review.quote}”</blockquote>
-                <figcaption>{review.byline || 'Anonymous'}</figcaption>
-            </figure>)}</div>}
+        <CustomerReviews page="home"/>
         <div className="sc-voice-grid">
             {publishedStories.map(entry =>
                 <article key={entry.id}><small>Customer story · {entry.byline || 'Anonymous'}</small><h3>{entry.title}</h3>
@@ -76,7 +71,7 @@ export default function SyncoraCustomerVoices() {
                     <a href={entry.link}>{entry.link.startsWith('/tools/') ? 'Try the tool' : 'Explore this feature'} <ArrowRight size={16}/></a>
                 </article>)}
         </div>
-        <a className="sc-all-reviews" href="/reviews">Read all editorial reviews <ArrowRight size={17}/></a></details>
+        <a className="sc-all-reviews" href="/reviews#find-review">Read all editorial reviews <ArrowRight size={17}/></a></details>
         <div className="sc-story-invite">
             <div><h3>Share your business story</h3><p>What did you do before Syncora? Tell us what changed and what could work better.</p></div>
             <button type="button" className="sc-feedback-btn" onClick={() => open('story')}><BookOpen size={17}/> Share your story</button>
