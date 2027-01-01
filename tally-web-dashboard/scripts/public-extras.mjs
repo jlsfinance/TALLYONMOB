@@ -87,7 +87,7 @@ export function publicExtras(){
         page('/solutions','Tally on Mobile for Trade, Retail & Accounting Teams','Choose a workflow for a wholesale, distribution, retail or manufacturing business. See how accountants review multiple Tally companies from a phone.',cards([...list('solutions',solutions),existing('/for-accountants')])),
         page('/features','Tally Mobile App Features | Syncora Workflow Guides','Learn how to check stock, prepare invoices, send payment reminders and review reports from TallyPrime. Explore each task with a read-only demo.',
             cards([...list('features',features),...Object.keys(guideViews).filter(k=>k!=='/guides/tally-mobile-hindi').map(existing)])),
-        page('/hindi','मोबाइल पर टैली सीखें | Syncora हिंदी गाइड','अपने फोन से टैली की रिपोर्ट देखें, पार्टी का हिसाब मिलाएँ और WhatsApp पर बिल भेजें। यहाँ हर काम को उदाहरण और बिना लॉगिन डेमो के साथ सीखें।',
+        page('/hindi','Tally हिंदी गाइड | मोबाइल पर लेजर, बिल और बकाया देखें','मोबाइल पर Tally का डेटा देखने के लिए हिंदी गाइड चुनें। उदाहरण से सीखें कि नया बिल सिंक हुआ या नहीं, पार्टी का बकाया कैसे मिलाएँ और बिल पर GST कैसे जाँचें।',
             cards([existing('/guides/tally-mobile-hindi'),...list('hindi',hindi)]))
     ]
     for(const [index,[slug,title,desc,example,next]] of tools.entries()){

@@ -280,3 +280,15 @@ test('trust section and CA enquiry use real pages with disclosed pricing units',
     assert.ok(page('/vs/bizanalyst').includes('₹3,300/year per device'));
     assert.ok(page('/vs/livekeeping').includes('₹5,250'));
 });
+
+test('Hindi setup and pricing links resolve in prerendered HTML', () => {
+    for (const [from, to] of [
+        ['/pricing', '/hindi/pricing'],
+        ['/guides/tally-mobile-hindi', '/hindi'],
+        ['/hindi', '/guides/tally-mobile-hindi'],
+    ]) {
+        const html = readFileSync(htmlPathFor(siteOrigin + from), 'utf8');
+        assert.ok(html.includes('href="' + to + '"'), from + ' should link to ' + to);
+        assert.ok(existsSync(htmlPathFor(siteOrigin + to)), 'Missing page ' + to);
+    }
+});
