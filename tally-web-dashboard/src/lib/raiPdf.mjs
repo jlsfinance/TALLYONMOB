@@ -36,7 +36,7 @@ export function parseRai(text) {
 
 export function raiPdf(rows){
     const doc=new jsPDF({unit:'pt',format:'a4'});
-    const xs=[22,81,124,212,262,316,374,425,490,573];
+    const xs=[22,74,113,245,295,345,395,434,485,573];
     doc.setLineWidth(.45);
     function cell(l,r,y,t,bold=false,align='center',font=9){
         doc.setFont('helvetica',bold?'bold':'normal').setFontSize(font);
@@ -52,57 +52,63 @@ export function raiPdf(rows){
     for(const row of rows){
         total+=row.amount;qty+=row.qty;
         const key=row.hsn+' / '+row.gst/100+'%';
-        groups.set(key,(groups.get(key)||0)+row.amount);
-    }
-    for(const [key,value] of groups){
-        const rate=rows.find(r=>r.hsn+' / '+r.gst/100+'%'===key).gst;
-        check(Number.isSafeInteger(value*rate));
-        const part=Math.round(value*rate/10000);
+        const [base,subtotal]=groups.get(key) || [0,0];
+        const part=Math.round(row.amount*row.gst/10000);
         tax+=part;
-        groups.set(key,[value,part]);
+        groups.set(key,[base+row.amount,subtotal+part]);
     }
     const lines=[...groups];
-    const pages=Math.max(Math.ceil(rows.length/29),Math.ceil(lines.length/6));
+    const pages=Math.max(Math.ceil(rows.length/26),Math.ceil(lines.length/6));
     for(let page=0;page<pages;page++){
         if(page)doc.addPage();
         doc.rect(22,25,551,780);
-        cell(22,573,44,'SYNCORA   /   RAI XML     -     PREVIEW ONLY',true);
+        cell(22,573,38,'Tax Invoice    /    PREVIEW ONLY',true);
+        doc.line(22,44,573,44);
         cell(22,573,72,'GARMENT SALES',true,'center',20);
-        doc.line(22,83,573,83).line(310,83,310,165).line(22,124,310,124);
-        cell(22,105,107,'Billed To',true);
-        cell(22,105,148,'Ship To',true);
-        cell(105,310,107,'-');cell(105,310,148,'-');
-        doc.line(105,83,105,165);
-        ['Invoice No.','Date','Transport','No. of bales','E-way bill','IRN / ACK'].forEach((key,j)=>{
-            const y=83+13.65*j;
-            if(j)doc.line(310,y,573,y);
+        cell(22,573,94,'RAI XML   /   Seller details unavailable');
+        doc.rect(512,51,54,54);
+        cell(512,566,80,'QR unavailable',false,'center',7);
+        doc.line(22,115,573,115).line(313,115,313,254).line(22,190,313,190);
+        for(const [label,y] of [['Billed To',129],['Address',145],['GST No.',161],['State Code',177],['Ship To',204],['Address',220],['GST No.',237]]){
+            cell(22,83,y,label,true);cell(83,313,y,'-');
+        }
+        doc.line(83,115,83,254);
+        ['Invoice No.','Date','Transport','Through','No. of bales','E-way bill','IRN','ACK No.','ACK Date'].forEach((key,j)=>{
+            const y=115+15.45*j;
+            if(j)doc.line(313,y,573,y);
             doc.setFont('helvetica','bold').setFontSize(8).text(key,318,y+10);
             doc.text('-',428,y+10);
         });
-        doc.setFillColor(237,239,241).rect(22,165,551,22,'F');
-        [165,187,570,592,658,679,768].forEach(y=>doc.line(22,y,573,y));
-        xs.slice(1,-1).forEach(x=>doc.line(x,165,x,592));
-        line(179,['HSN Code','GST Rate','Design No','Size in cm','Qty in pcs','Rate','Discount','Net Rate','Taxable Value'],true);
-        rows.slice(page*29,page*29+29).forEach((row,i)=>line(200+i*12.8,row.cells));
+        doc.setFillColor(237,239,241).rect(22,254,551,18,'F');
+        [254,272,587,604,663,682,764].forEach(y=>doc.line(22,y,573,y));
+        xs.slice(1,-1).forEach(x=>doc.line(x,254,x,604));
+        line(266,['HSN Code','GST Rate','Design No','Size in cm','Qty In Pcs','Rate','Discount','Net Rate','Taxable Value'],true);
+        rows.slice(page*26,page*26+26).forEach((row,i)=>line(284+i*11.8,row.cells));
         if(page===pages-1){
-            line(585,['Total','','','',money(qty),'','','',money(total)],true);
-            doc.line(314,592,314,658);
-            cell(22,314,619,'Amounts in INR   /   GST split unverified');
-            cell(22,314,636,'Not valid for invoicing or payment.',true);
-            ['Taxable value','Calculated GST','Before round-off'].forEach((t,i)=>{
-                cell(314,455,609+19*i,t,true);
-                cell(455,573,609+19*i,money([total,tax,total+tax][i]),true,'right');
+            line(599,['Total','','','',money(qty),'','','',money(total)],true);
+            doc.line(335,604,335,663);
+            cell(22,335,616,'Payment terms   /   -',true);
+            cell(22,335,631,'Bank   /   -                    IFSC   /   -');
+            cell(22,335,653,'GSTIN   /   -',true);
+            doc.line(22,620,335,620).line(22,641,573,641);
+            ['Taxable value','GST (line estimate)','Before round-off'].forEach((t,i)=>{
+                const y=[616,631,654][i];
+                cell(335,455,y,t,true);
+                cell(455,573,y,money([total,tax,total+tax][i]),true,'right');
             });
-        }else cell(22,573,618,'Continued on next page');
-        [315,455].forEach(x=>doc.line(x,658,x,768));
-        cell(22,315,672,'HSN / GST rate',true);
-        cell(315,455,672,'Taxable value',true);
-        cell(455,573,672,'GST',true);
+        }else cell(22,573,630,'Continued on next page');
+        [315,455].forEach(x=>doc.line(x,663,x,764));
+        cell(22,315,676,'HSN / GST rate',true);
+        cell(315,455,676,'Taxable value',true);
+        cell(455,573,676,'GST',true);
         lines.slice(page*6,page*6+6).forEach(([k,[v,t]],i)=>{
-            const y=693+13*i;
+            const y=694+12*i;
             cell(22,315,y,k);cell(315,455,y,money(v),false,'right');cell(455,573,y,money(t),false,'right');
         });
-        cell(22,573,790,'RAI XML PDF    /    '+(page+1)+' of '+pages);
+        doc.line(358,764,358,805);
+        cell(22,358,780,'RAI XML PDF    /    '+(page+1)+' of '+pages+'    /    Not valid for payment',true);
+        cell(22,358,794,'Dashes indicate fields not supplied in the XML report.');
+        cell(358,573,798,'Authorised Signatory',true);
     }
     return doc;
 }
