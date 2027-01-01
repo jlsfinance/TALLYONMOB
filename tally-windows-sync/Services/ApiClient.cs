@@ -849,6 +849,9 @@ namespace TallySyncApp.Services
                             if (!string.IsNullOrWhiteSpace(entry.TrackingNumber)) rawStockMeta["tracking_number"] = entry.TrackingNumber;
                             if (!string.IsNullOrWhiteSpace(entry.OrderNumber)) rawStockMeta["order_number"] = entry.OrderNumber;
                             if (!string.IsNullOrWhiteSpace(entry.CostCentre)) rawStockMeta["cost_centre"] = entry.CostCentre;
+                            if (entry.PrintFields != null)
+                                foreach (var pair in entry.PrintFields)
+                                    rawStockMeta["print_" + pair.Key] = pair.Value;
                             stockRow["raw_data"] = rawStockMeta;
                             AddOwnerId(stockRow);
                             allStockEntries.Add(stockRow);

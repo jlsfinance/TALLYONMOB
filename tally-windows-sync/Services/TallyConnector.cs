@@ -1013,7 +1013,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""ModifiedVouchers"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}{VoucherInvoiceXml.PrintFetch(companyName)}</FETCH>
             <FILTER>ModifiedAfter</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""ModifiedAfter"">$$NumValue:$ALTERID > {afterAlterId}</SYSTEM>
@@ -1318,7 +1318,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""VoucherCollection"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}{VoucherInvoiceXml.PrintFetch(companyName)}</FETCH>
             <FILTER>AlterRange</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""AlterRange"">$$NumValue:$ALTERID &gt;= {fromAlterId} AND $$NumValue:$ALTERID &lt;= {toAlterId} AND {FullHistoryDateFilter()}</SYSTEM>
@@ -1500,7 +1500,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""VoucherRepair"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, PLACEOFSUPPLY, PARTYGSTIN, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, PLACEOFSUPPLY, PARTYGSTIN, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}{VoucherInvoiceXml.PrintFetch(companyName)}</FETCH>
             <FILTER>VtVnFilter</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""VtVnFilter"">$VoucherTypeName = ""{EscapeXml(vtSafe)}"" AND ({vnFilter}) AND {FullHistoryDateFilter()}</SYSTEM>
@@ -1705,10 +1705,7 @@ namespace TallySyncApp.Services
                             totalAmount = Math.Abs(ParseDecimal(GetElementValue(vNode, "AMOUNT") ?? GetElementValue(vNode, "DSPVCHAMOUNT")));
                     }
 
-                    // Report tags alone cannot identify a stock master. Never upload a partial replacement.
-                    var designs = vNode.Descendants().Count(e => e.Name.LocalName.Equals("RAI_DESIGNCODE", StringComparison.OrdinalIgnoreCase));
-                    if (designs > inventoryEntries.Count)
-                        throw new InvalidDataException($"Unmapped RAI lines: {designs} designs, {inventoryEntries.Count} stock entries. Check inventory export.");
+                    VoucherInvoiceXml.CheckPrintCoverage(vNode, inventoryEntries);
                     if (totalAmount == 0 && inventoryEntries.Count > 0)
                     {
                         totalAmount = inventoryEntries.Sum(i => i.Amount);

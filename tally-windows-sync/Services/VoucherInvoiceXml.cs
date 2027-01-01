@@ -520,12 +520,33 @@ internal static class VoucherInvoiceXml
     }
 
     // Only bind extensions within the same real stock row, never by report position.
+    internal static void CheckPrintCoverage(XElement voucher, IEnumerable<VoucherInventoryEntry> items)
+    {
+        var designs = voucher.Descendants().Count(x => x.Name.LocalName == "RAI_DESIGNCODE" && !string.IsNullOrWhiteSpace(x.Value));
+        if (designs > 0 && designs != items.Count(x => x.PrintFields != null))
+            throw new System.IO.InvalidDataException("Unmatched RAI stock lines. Check inventory export.");
+    }
+
+    internal static string PrintFetch(string? companyName)
+    {
+        // Never send unknown methods to ordinary companies. Only trusted literals enter TDL.
+        var selected = Environment.GetEnvironmentVariable("SYNCORA_RAI_COMPANY");
+        if (string.IsNullOrWhiteSpace(selected) ||
+            !string.Equals(companyName?.Trim(),selected.Trim(),StringComparison.OrdinalIgnoreCase))
+            return "";
+        return ", ALLINVENTORYENTRIES.RAI_HSNACS, ALLINVENTORYENTRIES.RAI_GSTRATE, " +
+            "ALLINVENTORYENTRIES.RAI_DESIGNCODE, ALLINVENTORYENTRIES.RAI_SIZEINCM, " +
+            "ALLINVENTORYENTRIES.RAI_QTYINPIECES, ALLINVENTORYENTRIES.RAI_RATE, " +
+            "ALLINVENTORYENTRIES.RAI_DISCOUNT, ALLINVENTORYENTRIES.RAI_NETRATE, ALLINVENTORYENTRIES.RAI_TAXABLEVALUE";
+    }
+
     internal static void ReadRaiDetails(XElement node, VoucherInventoryEntry item)
     {
-        if (node.Element("RAI_DESIGNCODE") == null) return;
+        var designs = node.Elements().Where(x => x.Name.LocalName == "RAI_DESIGNCODE").ToList();
+        if (designs.Count == 0 || designs.All(x => string.IsNullOrWhiteSpace(x.Value))) return;
         string Field(string name)
         {
-            var values = node.Elements("RAI_" + name).ToList();
+            var values = node.Elements().Where(x => x.Name.LocalName == "RAI_" + name).ToList();
             if (values.Count != 1 || string.IsNullOrWhiteSpace(values[0].Value))
                 throw new System.IO.InvalidDataException("Incomplete or ambiguous RAI " + name);
             return values[0].Value.Trim();
@@ -548,6 +569,10 @@ internal static class VoucherInvoiceXml
             throw new System.IO.InvalidDataException("RAI report and Tally stock line do not match.");
         var text = $"Design: {Field("DESIGNCODE")} | Size (cm): {Field("SIZEINCM")} | Net rate: {net.ToString("0.00",CultureInfo.InvariantCulture)}";
         item.ItemDescription = string.IsNullOrWhiteSpace(item.ItemDescription) ? text : item.ItemDescription + "\n" + text;
+        item.PrintFields = new Dictionary<string,string> {
+            ["format"]="rai-v1", ["design"]=Field("DESIGNCODE"), ["size_cm"]=Field("SIZEINCM"),
+            ["net_rate"]=net.ToString("0.00",CultureInfo.InvariantCulture)
+        };
         item.HsnCode=hsn;
         item.InvoiceTaxRate=gst;
         item.DiscountPercent=discount;

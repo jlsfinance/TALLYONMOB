@@ -43,7 +43,22 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
         return amount ? money(amount) : '';
     }
     // The description absorbs optional columns. Use the same bounds for all totals.
-    const columns = [
+    // Use only stock-row metadata validated against the Tally quantities and amounts.
+    const garment = items.length > 0 && items.every(({raw_data:m,quantity,amount})=>
+        m?.print_format==='rai-v1' && m.print_design && m.print_size_cm &&
+        /^\d+\.\d{2}$/.test(m.print_net_rate) && Number(quantity)>0 &&
+        Math.abs(Number(m.print_net_rate)*Number(quantity)-Number(amount))<0.0051);
+    const columns = (garment ? [
+        ['hsn','HSN Code',49,r=>r.hsn_code],
+        ['gst','GST',36,r=>(r.gst_rate||0)+' %'],
+        ['name','Design No',0,r=>r.raw_data.print_design],
+        ['size','Size in cm',48,r=>r.raw_data.print_size_cm],
+        ['qty','Qty',44,r=>r.quantity+' '+field('unit',r.unit||'')],
+        ['rate','Rate',46,r=>money(r.rate)],
+        ['discount','Discount',45,discount],
+        ...(show('rate') && show('discount') ? [['net','Net Rate',51,r=>money(r.raw_data.print_net_rate)]] : []),
+        ['amount','Taxable Value',68,r=>money(r.amount)]
+    ] : [
         ['sno','Sl',14,(_,i)=>i+1],
         ['name','Description of Goods',0,r=>r.stock_item_name],
         ['hsn','HSN/SAC',46,r=>r.hsn_code],
@@ -54,7 +69,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
         ['unit','per',20,r=>r.unit],
         ...(items.some(discount) ? [['discount','Discount',43,discount]] : []),
         ['amount','Amount',67,r=>money(r.amount)]
-    ].filter(([key])=>show(key) || ['name','qty','amount'].includes(key));
+    ]).filter(([key])=>show(key) || ['name','qty','amount'].includes(key));
     let x=33;
     const free=461-columns.reduce((sum,col)=>sum+col[2],0);
     const grid=columns.map(([key,title,width,get])=>{

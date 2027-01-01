@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildVoucherPdf} from '../src/lib/buildVoucherPdf.mjs';
+import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
+
+const sale={voucher_type:'Sales',voucher_number:'T-1',voucher_date:'2027-01-01',party_ledger_name:'Test Buyer',total_amount:182.70,igst_amount:8.70};
+const row={stock_item_name:'Test Shirt',unit:'pcs',quantity:2,rate:100,amount:174,discount_percent:13,hsn_code:'620444',gst_rate:5};
+const fields={print_format:'rai-v1',print_design:'ABC123',print_size_cm:'16-22',print_net_rate:'87.00'};
+async function text(raw_data){
+    const doc=await buildVoucherPdf({invoice:sale,companyInfo:{name:'Test Seller'},items:[{...row,raw_data}],hidden:[],template:'prism-grid'});
+    const pdf=await getDocument({data:new Uint8Array(doc.output('arraybuffer')),disableFontFace:true}).promise;
+    try {return (await (await pdf.getPage(1)).getTextContent()).items.map(i=>i.str).join(' ');}
+    finally {await pdf.destroy();}
+}
+test('Tally print fields on a matching synced line',async()=>{
+    const t=await text(fields);
+    for(const key of ['ABC123','16-22','87.00','174.00','182.70','Test Buyer','T-1']) assert.ok(t.includes(key),key+' missing '+t);
+});
+test('Normal and mismatched lines retain ordinary grid',async()=>{
+    for(const raw of [{},{...fields,print_net_rate:'99.00'}]){
+        const t=await text(raw);
+        assert.match(t,/Test Shirt/);assert.doesNotMatch(t,/ABC123/);
+    }
+});

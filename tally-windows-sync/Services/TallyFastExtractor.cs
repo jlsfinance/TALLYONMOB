@@ -406,7 +406,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""LK_AlterBatch"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}{VoucherInvoiceXml.PrintFetch(companyName)}</FETCH>
             <FILTER>LK_SpecificAlterRange</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""LK_SpecificAlterRange"">{filterCondition}</SYSTEM>
@@ -592,6 +592,7 @@ namespace TallySyncApp.Services
                         v.InventoryEntries.Add(item);
                     }
 
+                    VoucherInvoiceXml.CheckPrintCoverage(vNode, v.InventoryEntries);
                     list.Add(v);
                 }
             }
