@@ -1,4 +1,4 @@
-import {arInvoice} from './arInvoice.mjs';
+import {arInvoice,usesArLayout} from './arInvoice.mjs';
 import {pendingInvoice,isRaiGrid} from './pendingInvoice.mjs';
 import {createInvoicePdf} from './invoicePdfDocument.mjs';
 import {renderPersonalInvoice} from './personalInvoice.mjs';
@@ -56,7 +56,7 @@ function prismGrid(invoice,company,items,hidden,kind,statusLabel,useAr) {
         visibility=hidden.filter(key=>key!=='company').map(key=>keys[key]||key);
         if(hidden.includes('company')) v.party_mailing_name=v.party_ledger_name='';
     }
-    if(useAr && isRaiGrid(rows) && rows.every(r=>/^pcs?$/i.test(r.unit||''))){
+    if(useAr){
         const ar=arInvoice(v,seller,rows,visibility,statusLabel,purchase);
         if(ar)return ar;
     }
@@ -67,7 +67,7 @@ function prismGrid(invoice,company,items,hidden,kind,statusLabel,useAr) {
 export async function buildVoucherPdf({invoice, companyInfo, items, ledgerLineEntries, columnVisibility, hsnSummary, hidden,
     generateQrDataUrl, upiId, formatDate, activeTemplate, template, renderStyledInvoicePDF, statusLabel}) {
     const kind=classifyVoucherDocument(invoice,items);
-    if ((template==='ar' || template==='prism-grid' || (template==='classic' && isRaiGrid(items) && (kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))) && !kind.isAccountingVoucher && !kind.isCreditNote && !kind.isDebitNote && !kind.isJournal && (items.length || kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))
+    if ((template==='ar' || template==='prism-grid' || (template==='classic' && (isRaiGrid(items) || usesArLayout(items)) && (kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))) && !kind.isAccountingVoucher && !kind.isCreditNote && !kind.isDebitNote && !kind.isJournal && (items.length || kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))
         return prismGrid(invoice,companyInfo,items,hidden || [],kind,statusLabel,template!=='prism-grid');
     const doc = createInvoicePdf();
     const options = {invoice,company:companyInfo,items,visibility:columnVisibility,hsnSummary,hidden,

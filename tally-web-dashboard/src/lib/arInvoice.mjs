@@ -4,6 +4,18 @@ import {addMark} from './invoiceMarks.mjs';
 import {formatShortDate} from './tallyDetails.mjs';
 import QRCode from 'qrcode';
 
+const piece = r => /^(?:pcs?|pieces?)$/i.test(String(r.unit || "").trim());
+const nameOf = r => String(r.stock_item_name || r.item_name || r.description || "").trim();
+const designOf = r => nameOf(r).match(/\bdesign\s+(?:no\.?\s*)?([a-z]*\s*-?\s*\d[\w/-]*)$/i)?.[1]?.trim();
+// Legacy garment bills can have only a design number in the item name.
+// Keep ordinary Classic bills on their existing layout.
+export function usesArLayout(items) {
+    return items.length > 0 && items.every(r => piece(r) && (
+        (r.raw_data?.print_format === "rai-v1" && r.raw_data.print_design) ||
+        (/\b(?:frock|dress|shirt|kurti|garment|apparel|trouser|jeans|saree|kidswear)\b/i.test(nameOf(r)) && designOf(r))
+    ));
+}
+
 const money = n=>Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const join=(...parts)=>parts.filter(Boolean).join('   ');
 const date=d=>d ? formatShortDate(d).replace(/ (\w+) \d\d(\d\d)$/, '-$1-$2') : '';
@@ -12,6 +24,7 @@ const cents=n=>Math.round(Number(n)*100);
 
 // Only use a grouped tax breakdown when it reconciles with the posted tax.
 export function arInvoice(v,c,rows,hidden,status,purchase){
+    if (!rows.length || !rows.every(r => piece(r) && r.quantity > 0 && Number.isFinite(r.amount))) return null;
     const doc=createInvoicePdf('a4','pt');
     for(const style of ['Regular','Bold']){
         const fn=style+'.ttf';
@@ -34,6 +47,15 @@ export function arInvoice(v,c,rows,hidden,status,purchase){
     const total=Number(v.net_amount), round=Number(v.round_off||0);
     const posted=tax.reduce((n,k)=>n+Number(v[k+'_amount']),0);
     if(tax.length>2 || !Number.isFinite(total)||cents(base+posted+round)!==cents(total)||v.adjustments?.length||Number(v.cess_amount))return null;
+    // A posted invoice tax is not evidence of any individual missing rate.
+    const rateLabel = rate => rate > 0 || (!posted && rate === 0) ? rate+" %" : "";
+    rows=rows.map(r=>{
+        const data=r.raw_data?.print_format==="rai-v1" ? r.raw_data : {};
+        const net=Number(data.print_net_rate);
+        const matches=Number.isFinite(net) && Math.abs(net*r.quantity-r.amount)<0.0051;
+        return {...r,design:data.print_design || designOf(r) || nameOf(r),size:data.print_size_cm || "",
+            netRate:matches ? net : r.amount/r.quantity};
+    });
     const groups=new Map();
     for(const row of rows){
         const key=[row.hsn_code,row.gst_rate].join('|');
@@ -93,9 +115,9 @@ export function arInvoice(v,c,rows,hidden,status,purchase){
         cols.slice(1,-1).forEach(x=>vert(x,275,628));
         line(287,['HSN Code','GST Rate','Design No','Size in cm','Qty In Pcs','Rate','Discount','Net Rate','Taxable Value'],true);
         rows.slice(p*26,p*26+26).forEach((r,i)=>line(303+i*12,[
-            field('hsn',r.hsn_code),field('gst',r.gst_rate+' %'),field('name',r.raw_data.print_design),
-            field('description',r.raw_data.print_size_cm),field('qty',money(r.quantity)),field('rate',money(r.rate)),
-            field('discount',money(r.discount_percent||0)+' %'),show('rate')&&show('discount')?money(r.raw_data.print_net_rate):'',field('amount',money(r.amount))]));
+            field('hsn',r.hsn_code),field('gst',rateLabel(r.gst_rate)),field('name',r.design),
+            field('description',r.size),field('qty',money(r.quantity)),field('rate',r.rate!=null ? money(r.rate) : ''),
+            field('discount',Number(r.discount_percent)>0 ? money(r.discount_percent)+' %' : ''),show('rate')&&show('discount')?money(r.netRate):'',field('amount',money(r.amount))]));
         if(p+1<pages){cell(26,567,625,'Continued on next page',true,'right');continue;}
         line(625,['TOTAL','','','',field('qty',money(rows.reduce((n,r)=>n+r.quantity,0))),'','','',field('taxable',money(base))],true);
         vert(359,628,690);h(644,26,359);h(674);
@@ -111,7 +133,7 @@ export function arInvoice(v,c,rows,hidden,status,purchase){
             [390,439,472,519].forEach(x=>vert(x,690,740));h(704);h(730);
             const detail=(y,values,bold)=>values.forEach((val,i)=>cell([26,390,439,472,519][i],[390,439,472,519,567][i],y,val,bold,i?'right':'left',7.7));
             detail(700,['HSN/SAC','Taxable','Rate',tax.join('+').toUpperCase(),'Total Tax'],true);
-            if(split)summary.forEach((g,i)=>detail(712+i*8,[field('hsn',g.hsn),field('taxable',money(g.amount)),field('gst',g.rate+'%'),money(summary.length===1?posted:g.amount*g.rate/100),money(summary.length===1?posted:g.amount*g.rate/100)]));
+            if(split)summary.forEach((g,i)=>detail(712+i*8,[field('hsn',g.hsn),field('taxable',money(g.amount)),field('gst',rateLabel(g.rate)),money(summary.length===1?posted:g.amount*g.rate/100),money(summary.length===1?posted:g.amount*g.rate/100)]));
             detail(738,['Total',field('taxable',money(base)),'','',tax.every(k=>show(k))?money(posted):''],true);
         }
         vert(409,740,826);

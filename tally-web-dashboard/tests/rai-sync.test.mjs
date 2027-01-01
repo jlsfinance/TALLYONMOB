@@ -51,3 +51,23 @@ test('AR keeps the posted tax and prints repeated product designs on separate pa
         }
     } finally {await pdf.destroy();}
 });
+
+test('Classic recognises apparel design numbers without requiring size on every row',async()=>{
+    for(const template of ['classic','ar']){
+        const items=[{...row,stock_item_name:'Girls Frock Design AC - 60',raw_data:null,hsn_code:'',gst_rate:0},
+            {...row,raw_data:{...fields,print_net_rate:'99.00'}}];
+        const doc=await buildVoucherPdf({invoice:{...sale,total_amount:365.4,igst_amount:17.4},items,template,companyInfo:{name:'Test'}});
+        const pdf=await getDocument({data:new Uint8Array(doc.output('arraybuffer')),disableFontFace:true}).promise;
+        try{
+            const strings=(await (await pdf.getPage(1)).getTextContent()).items.map(i=>i.str.trim());
+            for(const value of ['Design No','Size in cm','AC - 60','ABC123','16-22','87.00','365.40'])assert.ok(strings.includes(value),value);
+            assert.ok(!strings.includes('0 %')&&!strings.includes('99.00'));
+        }finally{await pdf.destroy();}
+    }
+});
+test('Ordinary Classic invoices stay on their original template',async()=>{
+    const {usesArLayout}=await import('../src/lib/arInvoice.mjs');
+    assert.equal(usesArLayout([row]),false);
+    assert.equal(usesArLayout([{...row,stock_item_name:'Graphic Design 123'}]),false);
+    assert.equal(usesArLayout([{...row,stock_item_name:'Girls Frock Design 925',unit:'kg'}]),false);
+});
