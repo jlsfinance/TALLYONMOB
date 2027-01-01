@@ -46,7 +46,7 @@ export const searchPages = {
     "Connect Tally.ERP 9 on Windows to your phone. Install Syncora Connector, sync your company and confirm your first ledger balance on mobile.",
   ],
   '/': [
-    "Tally on Mobile & Web | TallyPrime and Tally ERP 9 | Syncora",
+    "Tally on Mobile & Web | TallyPrime, Tally.ERP 9 | Syncora",
     "Check Tally ledgers, outstanding balances and stock on Android or web. Send invoice PDFs on WhatsApp. Try the Syncora demo without signing in.",
   ],
   '/guides/tally-mobile-hindi': [
@@ -77,6 +77,14 @@ export const searchPages = {
     'Tally P&L, Balance Sheet & Trial Balance on Mobile',
     'Check period-accurate Profit & Loss, Balance Sheet, Trial Balance, full-range Day Book, party aging & GST summaries from TallyPrime on phone or web.',
   ],
+  '/ca-partners': [
+    'CA Partnership Enquiries | Syncora Tech Solutions',
+    'Explore Syncora for your accounting practice. Test a sample company, review client permissions and ask our team about referral terms.',
+  ],
+  '/for-salesmen': [
+    'Tally on Mobile for Sales Teams | Syncora Field Visits',
+    'Check Tally balances and stock from your phone. See how Syncora handles optional GPS check-ins, draft orders and CSV visit reports.',
+  ],
   '/for-accountants': [
     'Syncora for CAs & Accountants | Tally on Mobile',
     'Review client TallyPrime vouchers, Trial Balance, P&L, Balance Sheet and party balances across companies from any phone or browser.',
@@ -90,8 +98,8 @@ export const searchPages = {
     "Compare Syncora and Biz Analyst for sales teams. Review account and device pricing, field visits, receipts, payment reminders and trial periods.",
   ],
   '/about': [
-    'About Syncora | Tally on Mobile & Web',
-    'Learn how the Syncora Windows connector makes selected Tally company data available to your team on mobile and web.',
+    'About Syncora Tech Solutions | Founder and Team',
+    'Meet Syncora Tech Solutions, based in Bhinmal, Rajasthan and founded by Lavneet Rathi. Learn why we built Syncora and how we handle access to your books.',
   ],
   '/support': [
     'Syncora Support | Tally Connector & Account Help',
@@ -99,7 +107,7 @@ export const searchPages = {
   ],
   '/contact': [
     'Contact Syncora | Product Demo & Support',
-    'Contact Syncora for a demo, help with the Windows connector, or questions about your account.',
+    'Contact Syncora Tech Solutions in Bhinmal, Rajasthan. Call or message our support team for demos, billing and help with the Tally connector.',
   ],
   '/privacy': [
     'Syncora Privacy Policy',
@@ -122,8 +130,8 @@ export const searchPages = {
     'Find Syncora policies for privacy, security, billing, support and account deletion.',
   ],
   '/account-deletion': [
-    'Delete Your Syncora Account',
-    'Learn how to request deletion of your Syncora account and associated data.',
+    'Delete Your Syncora Account | TallyOnMob',
+    'Request deletion of your Syncora account and associated data on tallyonmob.com by email. Learn how verification and data retention work.',
   ],
 };
 
@@ -247,7 +255,7 @@ export const pageFaqs = {
   '/vs/livekeeping': [
     {
       question: "How long can I try each app?",
-      answer: `Syncora offers 90 days to test the connector and mobile dashboard without a payment card. Check the current LiveKeeping trial terms directly before comparing. Use the same accounting period, a familiar party ledger and a recent receipt to evaluate each product.`,
+      answer: `Syncora offers 90 days to test the connector and mobile dashboard without a payment card. LiveKeeping advertises a 7-day trial. Confirm the included features before comparing. Use the same accounting period, a familiar party ledger and a recent receipt to evaluate each product.`,
     },
     {
       question: "How can I compare outstanding balances?",
@@ -310,14 +318,31 @@ export const pageFaqs = {
   ],
 };
 
+export const business = {
+  name: 'Syncora Tech Solutions',
+  founder: 'Lavneet Rathi',
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: 'Holi Chawk',
+    addressLocality: 'Bhinmal',
+    addressRegion: 'Rajasthan',
+    postalCode: '343029',
+    addressCountry: 'IN',
+  },
+};
+
 export const organizationNode = {
   email: supportEmail,
   '@type': 'Organization',
   '@id': siteOrigin + '/#organization',
-  name: 'Syncora',
+  name: business.name,
+  brand: { '@type': 'Brand', name: 'Syncora' },
+  founder: { '@type': 'Person', name: business.founder },
+  address: business.address,
+  telephone: '+919413821007',
   url: siteOrigin + '/',
   logo: siteOrigin + '/syncora-mark.svg',
-  contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', email: supportEmail, url: siteOrigin + '/support' },
+  contactPoint: { '@type': 'ContactPoint', contactType: 'customer support', hoursAvailable: { '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'], opens: '10:00', closes: '19:00' }, email: supportEmail, url: siteOrigin + '/support' },
 };
 
 const websiteNode = {

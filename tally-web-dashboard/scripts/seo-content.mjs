@@ -280,7 +280,7 @@ function comparisonSummary(slug) {
         '<ul><li><b>Collections and office review.</b> Try the <a href="/#try">Syncora sample ledger</a> in your browser. Check the effect of a receipt before starting the 90-day trial.</li>' +
         '<li><b>Reports and invoicing.</b> <a href="https://www.livekeeping.com/">LiveKeeping</a> lists over 35 reports. During its 7-day trial, compare the ledger export and documents available with your plan. <a href="/vs/livekeeping">Review the differences</a>.</li>' +
         '<li><b>Field visits.</b> <a href="https://bizanalyst.in/">Biz Analyst</a> offers location check-ins and mobile order entry. Test a complete visit during the 7-day trial and <a href="/vs/bizanalyst">compare account and device costs</a>.</li></ul>' +
-        '<p>Published by Syncora. Trial terms checked on 15 December 2026. Verify current terms with each provider. Review access before testing voucher entry, which can change your books.</p></section>';
+        '<p>Annual prices before tax on 1 January 2027: Syncora ₹999 per account, LiveKeeping ₹2,400 / ₹3,750 / ₹5,250 by plan, Biz Analyst ₹3,300 per device and ₹3,000 per additional device. Published by Syncora. Verify current terms with each provider. Review access before testing voucher entry, which can change your books.</p></section>';
 }
 
 export function renderResourcePages(articles) {

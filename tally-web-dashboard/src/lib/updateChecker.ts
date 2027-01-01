@@ -37,6 +37,8 @@ export function isOlderVersion(version: string, than: string): boolean {
  */
 export async function checkForUpdate(companies: SyncedCompany[], signal?: AbortSignal): Promise<UpdateInfo | null> {
     const synced = (companies || []).filter(c => c.last_sync_at);
+    // Pilot updates use a signed manifest checked by the enrolled Windows client.
+    if (APP_INFO.oraclePilot) return null;
     if (synced.length === 0) return null;
 
     const unknown = '0.0.0';

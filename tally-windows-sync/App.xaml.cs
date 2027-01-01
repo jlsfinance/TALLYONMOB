@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
@@ -58,6 +58,13 @@ namespace TallySyncApp
 
                     base.OnStartup(e);
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
+#if ORACLE_DEVICE_PILOT
+            if (e.Args.Contains("--pilot-apply-only"))
+            {
+                Environment.Exit(PilotRelease.ApplyPending()?0:2);
+                return;
+            }
+#endif
 
             // 1. Settings first (needed by several services below)
             LoadSettings();
@@ -544,6 +551,9 @@ private async Task CheckForUpdates()
             try { _syncManager?.Dispose(); } catch { }
             try { System.Threading.Tasks.Task.Run(() => _realtime?.Stop()).Wait(500); } catch { }
             try { _tray?.Dispose(); _tray = null; } catch { }
+#if ORACLE_DEVICE_PILOT
+            var applyPilotUpdate = _singleInstance?.IsPrimary == true && _isExiting;
+#endif
             try { _singleInstance?.Release(); } catch { }
             try { _singleInstance?.Dispose(); } catch { }
             try { _startupService?.Dispose(); } catch { }
@@ -556,6 +566,9 @@ private async Task CheckForUpdates()
                 }
             }
             catch { }
+#if ORACLE_DEVICE_PILOT
+            if (applyPilotUpdate) PilotRelease.ApplyPending();
+#endif
             try { _loggerFactory?.Dispose(); } catch { }
             try { LoggingService.Shutdown(); } catch { }
             base.OnExit(e);

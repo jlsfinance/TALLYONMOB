@@ -37,7 +37,7 @@ internal static class VoucherInvoiceXml
         "ORIGINALVCHNUMBER, ORIGINALVCHDATE, GSTNATUREOFRETURN, ISREVERSECHARGEAPPLICABLE, ISECOMMERCESUPPLY, ECOMMERCEGSTIN, GSTSUPPLYTYPE, " +
         "SHIPPINGBILLNO, SHIPPINGBILLDATE, PORTCODE, LUTNUMBER, LUTDATEOFISSUE, LUTEXPIRYDATE, BONDNUMBER, BILLOFENTRYNO, BILLOFENTRYDATE, " +
         "DISPATCHFROMNAME, DISPATCHFROMPLACE, DISPATCHFROMSTATENAME, DISPATCHFROMPINCODE, BILLTOPLACE, SHIPTOPLACE, " +
-        "ALLINVENTORYENTRIES.MRPRATE, ALLINVENTORYENTRIES.GSTHSNNAME, ALLINVENTORYENTRIES.BASICUSERDESCRIPTION, " +
+        "ALLLEDGERENTRIES.INVENTORYALLOCATIONS.*, ALLINVENTORYENTRIES.*, ALLINVENTORYENTRIES.MRPRATE, ALLINVENTORYENTRIES.GSTHSNNAME, ALLINVENTORYENTRIES.BASICUSERDESCRIPTION, " +
         "ALLINVENTORYENTRIES.RATEDETAILS.GSTRATEDUTYHEAD, ALLINVENTORYENTRIES.RATEDETAILS.GSTRATE, " +
         "ALLINVENTORYENTRIES.BATCHALLOCATIONS.GODOWNNAME, ALLINVENTORYENTRIES.BATCHALLOCATIONS.BATCHNAME, " +
         "ALLINVENTORYENTRIES.BATCHALLOCATIONS.MFDON, ALLINVENTORYENTRIES.BATCHALLOCATIONS.EXPIRYPERIOD, " +
@@ -527,6 +527,227 @@ internal static class VoucherInvoiceXml
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (ccNames.Count > 0) item.CostCentre = string.Join(", ", ccNames);
+        ReadRaiDetails(node,item);
+        if (item.PrintFields == null && !node.Ancestors("VOUCHER").Any(v => v.Elements("RAI_DESIGNCODE").Any(d => !string.IsNullOrWhiteSpace(d.Value))))
+            ReadGarmentUdf(node,item);
+    }
+
+    // Tally exports the print report's design and size as two indexed UDF lists.
+    // Match both IDs on the same stock row. Never join repeated stock names.
+    private static void ReadGarmentUdf(XElement node, VoucherInventoryEntry item)
+    {
+        string? Field(string name, string index)
+        {
+            bool Matches(XElement e, string key) => e.Name.LocalName == "UDF_" + key ||
+                (e.Name.NamespaceName == "TallyUDF" && e.Name.LocalName == key);
+            var lists = node.Elements().Where(e => Matches(e,name+".LIST")).ToArray();
+            if (lists.Length != 1 || (string?)lists[0].Attribute("INDEX") != index) return null;
+            var fields = lists[0].Elements().Where(e => Matches(e,name)).ToArray();
+            return fields.Length == 1 ? CleanOptional(fields[0].Value) : null;
+        }
+        var design = Field("UDERPRODUCT","6050");
+        if (string.IsNullOrWhiteSpace(design)) return;
+        var size = Field("UDERNAME","7050");
+        if (string.IsNullOrWhiteSpace(size) || item.DiscountPercent is < 0 or > 100) return;
+        var qty = Math.Abs(item.BilledQuantity ?? item.Quantity);
+        var rate = Math.Abs(item.Rate);
+        var net = Math.Round(rate * (100 - item.DiscountPercent) / 100, 2, MidpointRounding.AwayFromZero);
+        if (qty <= 0 || rate <= 0 || Math.Round(net * qty, 2, MidpointRounding.AwayFromZero) != Math.Abs(item.Amount)) return;
+        SetGarmentFields(item,design,size,net);
+    }
+
+    private static void SetGarmentFields(VoucherInventoryEntry item,string design,string size,decimal net)
+    {
+        var formatted = net.ToString("0.00",CultureInfo.InvariantCulture);
+        var text = $"Design: {design} | Size (cm): {size} | Net rate: {formatted}";
+        item.ItemDescription = string.IsNullOrWhiteSpace(item.ItemDescription) ? text : item.ItemDescription + "\n" + text;
+        item.PrintFields = new Dictionary<string,string> {
+            ["format"]="rai-v1", ["design"]=design, ["size_cm"]=size, ["net_rate"]=formatted
+        };
+    }
+
+    // Only bind extensions within the same real stock row, never by report position.
+    // Accounting vouchers can keep stock inside ledger allocations. Prefer the
+    // native inventory list when both views of the same postings are exported.
+    internal static IEnumerable<XElement> StockNodes(XElement voucher, IEnumerable<XElement> native)
+    {
+        var rows = native.ToList();
+        if (rows.Any(r => !string.IsNullOrWhiteSpace(r.Element("STOCKITEMNAME")?.Value)
+            || !string.IsNullOrWhiteSpace(r.Element("DSPVCHITEMNAME")?.Value)
+            || !string.IsNullOrWhiteSpace(r.Element("ITEMNAME")?.Value))) return rows;
+        var allocations = voucher.Elements().Where(l => l.Name.LocalName is "ALLLEDGERENTRIES.LIST" or "LEDGERENTRIES.LIST")
+            .SelectMany(l => l.Elements("INVENTORYALLOCATIONS.LIST"))
+            .Where(r => !string.IsNullOrWhiteSpace(r.Element("STOCKITEMNAME")?.Value)).ToList();
+        return allocations.Count > 0 ? allocations : rows;
+    }
+
+    private static readonly string[] RaiNames = "HSNACS GSTRATE DESIGNCODE SIZEINCM QTYINPIECES RATE DISCOUNT NETRATE TAXABLEVALUE".Split(' ');
+
+    internal static List<VoucherInventoryEntry> ReadFlatRows(XElement report)
+    {
+        var fields = report.Elements().Where(e => e.Name.LocalName.StartsWith("RAI_", StringComparison.Ordinal)).ToArray();
+        var result = new List<VoucherInventoryEntry>();
+        if (fields.Length == 0 || fields.Length % RaiNames.Length != 0)
+            throw new System.IO.InvalidDataException("Incomplete RAI report.");
+        foreach (var group in fields.Chunk(RaiNames.Length))
+        {
+            if (!group.Select(f => f.Name.LocalName).SequenceEqual(RaiNames.Select(n => "RAI_" + n)) || group.Any(f => f.HasElements))
+                throw new System.IO.InvalidDataException("Ambiguous RAI row order.");
+            decimal Read(int i) => decimal.TryParse(group[i].Value.Trim(), NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var n) ? n : throw new System.IO.InvalidDataException("Invalid RAI number.");
+            var item = new VoucherInventoryEntry {
+                StockItemName = group[2].Value.Trim(), Quantity = Read(4), BilledQuantity = Read(4),
+                Rate = Read(5), Amount = Read(8), Unit = "Pcs", BilledUnit = "Pcs"
+            };
+            ReadRaiDetails(new XElement("ROW",group), item);
+            item.TaxRate = item.InvoiceTaxRate;
+            result.Add(item);
+        }
+        return result;
+    }
+
+    internal static void CompleteStock(XElement voucher, List<VoucherInventoryEntry> items)
+    {
+        // Never associate a standalone report by filename, voucher number or batch position.
+        if (voucher.Elements("RAI_DESIGNCODE").Any(x => !string.IsNullOrWhiteSpace(x.Value)))
+        {
+            if (voucher.Name != "VOUCHER" ||
+                !new[] { "GUID", "MASTERID", "ALTERID" }.Any(k => !string.IsNullOrWhiteSpace(voucher.Element(k)?.Value))
+                || voucher.Descendants("RAI_DESIGNCODE").Any(d => d.Parent != voucher))
+                throw new System.IO.InvalidDataException("Missing or ambiguous RAI voucher identity.");
+            var rows = ReadFlatRows(voucher);
+            if (items.Count == 0)
+            {
+                var taxable = rows.Sum(r => r.Amount);
+                var party = voucher.Element("PARTYLEDGERNAME")?.Value.Trim();
+                if (taxable <= 0 || !voucher.Elements().Any(l => (l.Name.LocalName is "ALLLEDGERENTRIES.LIST" or "LEDGERENTRIES.LIST")
+                    && !string.IsNullOrWhiteSpace(l.Element("LEDGERNAME")?.Value)
+                    && !string.Equals(l.Element("LEDGERNAME")?.Value.Trim(),party,StringComparison.OrdinalIgnoreCase)
+                    && decimal.TryParse(l.Element("AMOUNT")?.Value, NumberStyles.Number, CultureInfo.InvariantCulture,out var amt)
+                    && Math.Abs(amt) == taxable))
+                    throw new System.IO.InvalidDataException("RAI taxable total does not match a voucher ledger.");
+                items.AddRange(rows);
+            }
+            else
+            {
+                if (items.Count != rows.Count) throw new System.IO.InvalidDataException("RAI row count mismatch.");
+                var groups = voucher.Elements().Where(e => e.Name.LocalName.StartsWith("RAI_", StringComparison.Ordinal)).Chunk(RaiNames.Length);
+                int index = 0;
+                foreach (var group in groups) ReadRaiDetails(new XElement("ROW",group),items[index++]);
+            }
+        }
+        CheckPrintCoverage(voucher, items);
+    }
+
+    internal static void CheckPrintCoverage(XElement voucher, IEnumerable<VoucherInventoryEntry> items)
+    {
+        var designs = voucher.Descendants().Count(x => x.Name.LocalName == "RAI_DESIGNCODE" && !string.IsNullOrWhiteSpace(x.Value));
+        if (designs > 0 && designs != items.Count(x => x.PrintFields != null))
+            throw new System.IO.InvalidDataException("Unmatched RAI stock lines. Check inventory export.");
+    }
+
+    internal static string PrintFetch(string? companyName)
+    {
+        if (string.IsNullOrWhiteSpace(companyName)) return "";
+        return ", ALLINVENTORYENTRIES.RAI_HSNACS, ALLINVENTORYENTRIES.RAI_GSTRATE, " +
+            "ALLINVENTORYENTRIES.RAI_DESIGNCODE, ALLINVENTORYENTRIES.RAI_SIZEINCM, " +
+            "ALLINVENTORYENTRIES.RAI_QTYINPIECES, ALLINVENTORYENTRIES.RAI_RATE, " +
+            "ALLINVENTORYENTRIES.RAI_DISCOUNT, ALLINVENTORYENTRIES.RAI_NETRATE, ALLINVENTORYENTRIES.RAI_TAXABLEVALUE, " +
+            string.Join(", ", RaiNames.Select(n => "RAI_" + n));
+    }
+
+    // Shared by the short-lived fast extractors and the regular connector, for this process only.
+    private sealed class PrintSupport
+    {
+        internal readonly System.Threading.SemaphoreSlim Probe = new(1, 1);
+        internal volatile int Mode; // 0 unknown, 1 standard, 2 RAI
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string), PrintSupport>
+        PrintModes = new();
+
+    internal static async Task<XDocument?> ReadCollectionAsync(string request, string? companyName,
+        Func<string, Task<XDocument?>> send, string endpoint, System.Threading.CancellationToken ct = default)
+    {
+        var extra = PrintFetch(companyName);
+        if (extra.Length == 0 || !request.Contains(extra + "</FETCH>")) return await send(request);
+        var key = (endpoint.TrimEnd('/').ToUpperInvariant().Replace("LOCALHOST", "127.0.0.1"),
+                   companyName!.Trim().ToUpperInvariant());
+        var support = PrintModes.GetOrAdd(key, _ => new PrintSupport());
+        var ordinary = request.Replace(extra + "</FETCH>", "</FETCH>");
+        bool probing = support.Mode == 0;
+        if (probing) await support.Probe.WaitAsync(ct);
+        try
+        {
+            int mode = support.Mode;
+            var doc = await send(mode == 1 ? ordinary : request);
+            static bool Error(XDocument d) => d.Descendants().Any(e =>
+                (e.Name.LocalName is "LINEERROR" or "ERRORMSG") && !string.IsNullOrWhiteSpace(e.Value))
+                || d.Descendants("STATUS").Any(e => e.Parent?.Name.LocalName == "HEADER" && e.Value.Trim() == "0");
+            static bool HasStock(XDocument d) => d.Descendants().Any(e =>
+                e.Name.LocalName == "STOCKITEMNAME" && !string.IsNullOrWhiteSpace(e.Value)
+                && e.Ancestors().Any(a => a.Name.LocalName is "VOUCHER" or "DSPVCH"));
+            bool design = doc?.Descendants().Any(e => e.Name.LocalName == "RAI_DESIGNCODE"
+                && !string.IsNullOrWhiteSpace(e.Value)) == true;
+            if (doc != null && !Error(doc) && doc.Descendants().Any(e => e.Name.LocalName is "VOUCHER" or "DSPVCH"))
+            {
+                if (design) support.Mode = 2;
+                else if (mode == 0 && HasStock(doc)) support.Mode = 1;
+                return doc;
+            }
+            if (design || mode == 2)
+            {
+                if (doc != null && !Error(doc) && !design && doc.Descendants("COLLECTION").Any()) return doc;
+                throw new System.IO.InvalidDataException("RAI response lacks a usable voucher collection.");
+            }
+            if (mode == 1)
+            {
+                if (doc == null || Error(doc)) throw new System.IO.InvalidDataException("Tally collection unavailable.");
+                return doc;
+            }
+            // An unsupported FETCH may return an empty/error envelope. Retry the identical range.
+            var standard = await send(ordinary);
+            if (standard == null || Error(standard))
+                throw new System.IO.InvalidDataException("Tally voucher collection unavailable after standard retry.");
+            if (doc != null && HasStock(standard)) support.Mode = 1;
+            return standard;
+        }
+        finally { if (probing) support.Probe.Release(); }
+    }
+
+    internal static void ReadRaiDetails(XElement node, VoucherInventoryEntry item)
+    {
+        var designs = node.Elements().Where(x => x.Name.LocalName == "RAI_DESIGNCODE").ToList();
+        if (designs.Count == 0 || designs.All(x => string.IsNullOrWhiteSpace(x.Value))) return;
+        string Field(string name)
+        {
+            var values = node.Elements().Where(x => x.Name.LocalName == "RAI_" + name).ToList();
+            if (values.Count != 1 || string.IsNullOrWhiteSpace(values[0].Value))
+                throw new System.IO.InvalidDataException("Incomplete or ambiguous RAI " + name);
+            return values[0].Value.Trim();
+        }
+        decimal Number(string name) => decimal.TryParse(Field(name).TrimEnd('%').Trim(),
+            NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+            ? value : throw new System.IO.InvalidDataException("Invalid RAI " + name);
+        var q=Number("QTYINPIECES");
+        var rate=Number("RATE");
+        var discount=Number("DISCOUNT");
+        var net=Number("NETRATE");
+        var taxable=Number("TAXABLEVALUE");
+        var gst=Number("GSTRATE");
+        var hsn=Field("HSNACS");
+        if (string.IsNullOrWhiteSpace(item.StockItemName) || q<=0 || discount>100 || gst>100 ||
+            Math.Round(rate*(100-discount)/100,2,MidpointRounding.AwayFromZero)!=net ||
+            Math.Round(net*q,2,MidpointRounding.AwayFromZero)!=taxable ||
+            Math.Abs(item.BilledQuantity ?? item.Quantity)!=q || Math.Abs(item.Rate)!=rate ||
+            Math.Abs(item.Amount)!=taxable || (item.DiscountPercent!=0 && item.DiscountPercent!=discount) ||
+            (item.InvoiceTaxRate ?? item.TaxRate ?? gst)!=gst ||
+            (!string.IsNullOrWhiteSpace(item.HsnCode) && item.HsnCode!=hsn))
+            throw new System.IO.InvalidDataException("RAI report and Tally stock line do not match.");
+        SetGarmentFields(item, Field("DESIGNCODE"), Field("SIZEINCM"), net);
+        item.HsnCode=hsn;
+        item.InvoiceTaxRate=gst;
+        item.DiscountPercent=discount;
     }
 
     internal static void ReadItemLedgers(XElement item, VoucherInvoiceDetails details)

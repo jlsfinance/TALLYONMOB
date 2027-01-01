@@ -1,0 +1,17 @@
+.customer-quotes{margin:24px 0;min-width:0;max-width:100%;text-align:left}
+.cq-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cq-top a{font-size:16px;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+.cq-top button{width:44px;height:44px;font-size:20px;border:1px solid #91a8ab;border-radius:50%;margin-left:6px;cursor:pointer}
+.cq-top button:hover{background:#145749;color:white}
+.customer-quotes .cq-note{font-size:14px;line-height:1.5;margin:10px 0 16px;max-width:80ch}
+.cq-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px}
+.cq-scroll{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:14px;scrollbar-width:thin;scrollbar-color:#569c8a #edf4f1}
+.cq-cards figure{display:flex;flex-direction:column;box-sizing:border-box;min-width:0;margin:0;padding:20px;background:white;color:#193548;border:1px solid #d9e5e4;border-radius:16px;overflow-wrap:anywhere}
+.cq-scroll figure{flex:0 0 calc((100% - 48px)/4);scroll-snap-align:start}
+.cq-cards figcaption strong,.cq-cards figcaption span{display:block;font-size:17px;line-height:1.5}
+.cq-cards figcaption span{color:#496575;font-size:14px}
+.cq-stars{color:#a55e00;letter-spacing:2px;margin:12px 0}
+.cq-cards blockquote{margin:0 0 18px;font-size:15px;line-height:1.6;font-weight:400}
+.cq-badge{margin-top:auto;align-self:flex-start;font-size:12px;line-height:1.5;color:#075745;background:#e0f6ed;padding:5px 10px;border-radius:12px;font-weight:600}
+@media(max-width:1100px){.cq-scroll figure{flex-basis:calc(50% - 8px)}}
+@media(max-width:620px){.cq-scroll figure{flex-basis:100%}}

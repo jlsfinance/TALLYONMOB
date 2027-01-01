@@ -44,6 +44,8 @@ const pages = {
     '/guides/tally-whatsapp-automation': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-reports-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/guides/tally-erp-9-on-mobile': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/ca-partners': [SyncoraGuidePage, 'SyncoraGuidePage'],
+    '/for-salesmen': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/for-accountants': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/vs/livekeeping': [SyncoraGuidePage, 'SyncoraGuidePage'],
     '/vs/bizanalyst': [SyncoraGuidePage, 'SyncoraGuidePage'],

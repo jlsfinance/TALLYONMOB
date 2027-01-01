@@ -32,3 +32,25 @@ test('review directory is public, crawlable and separate from customer ratings',
     assert.match(html,/rel="canonical" href="https:\/\/tallyonmob.com\/reviews"/)
     assert.doesNotMatch(html,/aggregateRating|reviewRating/)
 })
+
+test('each published quote has a scoped receipt badge and the correct page placement',async()=>{
+    const {reviews:customers, badge, disclosure} = await import('../src/config/customerReviews.mjs');
+    assert.equal(new Set(customers.map(r=>r.id)).size,20);
+    assert.equal(customers.filter(r=>r.rating===4).length,4);
+    const home=[1,2,3,5,7,10,11,13,16,17,19,20];
+    for (const [path,ids] of Object.entries({
+        index:home, syncora:home, reviews:customers.map(r=>r.id), pricing:[13,17,18],
+        'guides/tally-whatsapp-automation':[3,9], 'guides/tally-invoice-pdf-on-mobile':[3,7],
+        'for-accountants':[11,20], 'for-salesmen':[16],
+    })) {
+        const html=readFileSync(path==='index'?'dist/index.html':'dist/search-pages/'+path+'.html','utf8');
+        assert.deepEqual([...html.matchAll(/data-customer="(\d+)"/g)].map(m=>Number(m[1])),ids,path);
+        assert.equal(html.split(badge).length-1,ids.length,path);
+        assert.ok(html.includes(disclosure),path);
+        assert.doesNotMatch(html,/aggregateRating|reviewRating|no customer reviews approved/i);
+        for(const id of ids) {
+            const customer=customers.find(c=>c.id===id);
+            assert.ok(html.includes(customer.name) && html.includes(customer.city),path);
+        }
+    }
+});

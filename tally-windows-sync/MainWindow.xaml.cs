@@ -75,6 +75,9 @@ namespace TallySyncApp
                 PageTitle.Text = "Dashboard";
                 ApplyUpdateStatusToUi(GitHubAutoUpdater.CurrentStatus);
                 _ = InitializeWhatsAppOnStartupAsync();
+#if ORACLE_DEVICE_PILOT
+                _ = CheckPilotFeedAsync();
+#endif
             };
         }
 
@@ -479,11 +482,21 @@ namespace TallySyncApp
             }
         }
 
+#if ORACLE_DEVICE_PILOT
+        private async Task CheckPilotFeedAsync()
+        {
+            CheckForUpdatesButton.ToolTip = await PilotRelease.CheckAsync();
+        }
+#endif
         private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
         {
             _dismissedDownloadingVersion = null;
             _dismissedReadyVersion = null;
+            #if ORACLE_DEVICE_PILOT
+            MessageBox.Show(await PilotRelease.CheckAsync());
+#else
             MessageBox.Show("Oracle test builds are updated separately.");
+#endif
         }
 
         private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)

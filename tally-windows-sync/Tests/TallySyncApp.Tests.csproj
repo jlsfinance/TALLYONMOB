@@ -36,6 +36,8 @@
     <Compile Include="..\Models\CloudSyncOverview.cs" />
     <Compile Include="..\Services\CloudSyncReader.cs" />
     <Compile Include="..\Services\LicencePurchaseLink.cs" />
+    <Compile Include="..\Services\VoucherAlterIndex.cs" />
+    <Compile Include="..\Services\TallyProbe.cs" />
     <Compile Include="..\Services\TallyFastExtractor.cs" />
     <Compile Include="..\Services\TallyDateParser.cs" />
     <Compile Include="..\Services\TallyHistoryPeriod.cs" />
@@ -69,4 +71,5 @@
     <Compile Include="..\Services\WhatsAppOtpLogin.cs" />
   </ItemGroup>
 
+  <ItemGroup><Compile Include="..\Services\PilotRelease.cs" /></ItemGroup>
 </Project>

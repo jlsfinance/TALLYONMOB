@@ -406,7 +406,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""LK_AlterBatch"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}{VoucherInvoiceXml.PrintFetch(companyName)}</FETCH>
             <FILTER>LK_SpecificAlterRange</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""LK_SpecificAlterRange"">{filterCondition}</SYSTEM>
@@ -416,10 +416,15 @@ namespace TallySyncApp.Services
   </BODY>
 </ENVELOPE>";
 
-            var xml = await SendTallyRequestAsync(request, ct);
-            if (string.IsNullOrWhiteSpace(xml)) return new List<Voucher>();
-
-            var vouchers = ParseVouchersFromXml(xml, companyName, hsnCache);
+            var doc = await VoucherInvoiceXml.ReadCollectionAsync(request, companyName, async query =>
+            {
+                var xml = await SendTallyRequestAsync(query, ct);
+                if (string.IsNullOrWhiteSpace(xml)) return null;
+                try { return SafeParseXml(xml); }
+                catch (XmlException) { return null; }
+            }, _tallyUrl, ct);
+            if (doc == null) return new List<Voucher>();
+            var vouchers = ParseVoucherDocument(doc, companyName, hsnCache);
             return vouchers.Where(v => long.TryParse(v.AlterId, out var id) && targetAlterIds.Contains(id)).ToList();
         }
 
@@ -474,7 +479,20 @@ namespace TallySyncApp.Services
             var list = new List<Voucher>();
             try
             {
-                var doc = SafeParseXml(xml);
+                return ParseVoucherDocument(SafeParseXml(xml), companyName, hsnCache);
+            }
+            catch (XmlException ex)
+            {
+                SyncLogger.Log($"[FastExtractor] XML error: {ex.Message}");
+                return list;
+            }
+        }
+
+        private List<Voucher> ParseVoucherDocument(XDocument doc, string companyName, Dictionary<string, string>? hsnCache)
+        {
+            var list = new List<Voucher>();
+            try
+            {
                 var voucherNodes = doc.Descendants().Where(e => 
                     e.Name.LocalName.Equals("VOUCHER", StringComparison.OrdinalIgnoreCase) ||
                     e.Name.LocalName.Equals("DSPVCH", StringComparison.OrdinalIgnoreCase));
@@ -567,7 +585,7 @@ namespace TallySyncApp.Services
                         e.Name.LocalName.Equals("INVENTORYENTRIESIN.LIST", StringComparison.OrdinalIgnoreCase) ||
                         e.Name.LocalName.Equals("INVENTORYENTRIESOUT.LIST", StringComparison.OrdinalIgnoreCase));
 
-                    foreach (var iNode in invNodes)
+                    foreach (var iNode in VoucherInvoiceXml.StockNodes(vNode, invNodes))
                     {
                         var itemName = iNode.Element("STOCKITEMNAME")?.Value?.Trim() ?? string.Empty;
                         if (string.IsNullOrEmpty(itemName)) continue;
@@ -592,9 +610,11 @@ namespace TallySyncApp.Services
                         v.InventoryEntries.Add(item);
                     }
 
+                    VoucherInvoiceXml.CompleteStock(vNode, v.InventoryEntries);
                     list.Add(v);
                 }
             }
+            catch (System.IO.InvalidDataException) { throw; }
             catch (Exception ex)
             {
                 SyncLogger.Log($"[FastExtractor] Parse error: {ex.Message}");

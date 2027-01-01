@@ -67,7 +67,7 @@ export default async function handler(req, res) {
             from: mailbox,
             to: mailbox,
             replyTo: { address: email },
-            subject: 'TallyLink Contact: ' + (subject || 'New Message') + ' from ' + name,
+            subject: 'Syncora Contact: ' + (subject || 'New Message') + ' from ' + name,
             text: ['Name: ' + name, 'Email: ' + email, 'Subject: ' + subject, '', message].join('\n'),
         });
         return res.status(200).json({ message: 'Email sent successfully' });

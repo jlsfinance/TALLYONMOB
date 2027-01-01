@@ -57,58 +57,22 @@ namespace TallySyncApp.Services
         }
 
         /// <summary>
-        /// Test connection to Tally using multiple common ports
+        /// Check the same endpoint used for voucher reads.
         /// </summary>
-        public async Task<(bool Success, string? Message)> TestConnectionAsync()
-        {
-            int[] commonPorts = { 9000, 9001 };
-            string lastError = "";
-
-            foreach (var port in commonPorts)
-            {
-                try
-                {
-                    string url = $"http://127.0.0.1:{port}";
-                    var pingRequest = "<ENVELOPE><HEADER><TALLYREQUEST>Export Data</TALLYREQUEST></HEADER><BODY><EXPORTDATA><REQUESTDESC><REPORTNAME>Summary</REPORTNAME></REQUESTDESC></EXPORTDATA></BODY></ENVELOPE>";
-                    var content = new StringContent(pingRequest, Encoding.UTF8, "text/xml");
-                    
-                    // Use a short timeout for the connection test (e.g., 2 seconds)
-                    // We don't want to wait 30s just to see if it's there.
-                    using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
-                    {
-                        var response = await _httpClient.PostAsync(url, content, cts.Token);
-                        if (response.IsSuccessStatusCode)
-                        {
-                            return (true, $"Connected on port {port}");
-                        }
-                    }
-                }
-                catch (TaskCanceledException)
-                {
-                    // Timeout occurred, move to next port
-                }
-                catch (Exception ex)
-                {
-                    lastError = ex.Message;
-                }
-            }
-
-            return (false, "Tally not responding. Please check:\n" +
-                           "1. Tally is OPEN.\n" +
-                           "2. F1 -> Settings -> Connectivity -> Client/Server Configuration.\n" +
-                           "3. Enable ODBC = Yes, Port = 9000.\n" +
-                           "4. Restart Tally after changes.");
-        }
+        public Task<(bool Success, string? Message)> TestConnectionAsync() =>
+            TallyProbe.CheckAsync(_httpClient, _tallyUrl);
 
         /// <summary>
         /// Send XML request to Tally and get response
         /// </summary>
-        private async Task<XDocument?> SendRequestAsync(string xmlRequest, string? companyName = null, int? customTimeout = null)
+        private async Task<XDocument?> SendRequestAsync(string xmlRequest, string? companyName = null, int? customTimeout = null, CancellationToken cancellation = default)
         {
             try
             {
-                using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(customTimeout ?? _timeout)))
+                using (var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
                 {
+                    cts.CancelAfter(TimeSpan.FromSeconds(customTimeout ?? _timeout));
+                    cancellation.ThrowIfCancellationRequested();
                     xmlRequest = await _historyPeriod.PrepareAsync(xmlRequest, _httpClient, _tallyUrl, cts.Token);
                     SyncLogger.Log($">>> Tally Request [{companyName ?? "Global"}]: XML Length {xmlRequest.Length}");
                     SyncLogger.SaveFile("last_tally_request.xml", xmlRequest);
@@ -139,6 +103,7 @@ namespace TallySyncApp.Services
             }
             catch (Exception ex)
             {
+                cancellation.ThrowIfCancellationRequested();
                 // Tally hung or timed out. Callers must be able to see this instead of an empty result.
                 ConsecutiveFailures++;
                 SyncLogger.Log($"❌ Tally request failed ({companyName ?? "Global"}, timeout {customTimeout ?? _timeout}s): {ex.Message}");
@@ -1005,7 +970,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""ModifiedVouchers"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}{VoucherInvoiceXml.PrintFetch(companyName)}</FETCH>
             <FILTER>ModifiedAfter</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""ModifiedAfter"">$$NumValue:$ALTERID > {afterAlterId}</SYSTEM>
@@ -1015,7 +980,8 @@ namespace TallySyncApp.Services
   </BODY>
 </ENVELOPE>";
 
-            var doc = await SendRequestAsync(request, companyName, 300); // 5 min timeout for large data
+            var doc = await VoucherInvoiceXml.ReadCollectionAsync(request, companyName,
+                xml => SendRequestAsync(xml, companyName, 300), _tallyUrl); // 5 min timeout for large data
             
             if (doc == null)
             {
@@ -1153,7 +1119,7 @@ namespace TallySyncApp.Services
         /// Light index request: ALTERIDs of all vouchers (a few bytes each).
         /// Used to cut the company into 100-voucher windows so no Tally request is heavy.
         /// </summary>
-        public async Task<List<long>> GetVoucherAlterIdsAsync(string companyName)
+        public async Task<List<long>> GetVoucherAlterIdsAsync(string companyName, CancellationToken cancellation = default)
         {
             var request = $@"
 <ENVELOPE>
@@ -1187,102 +1153,10 @@ namespace TallySyncApp.Services
 
             SyncLogger.Log($"Fetching voucher ALTERID index for {companyName}");
 
-            var doc = await SendRequestAsync(request, companyName, 90);
-            if (doc == null) return new List<long>();
-
-            var ids = doc.Descendants()
-                .Where(e => e.Name.LocalName == "VOUCHER")
-                .Select(v => v.Elements().FirstOrDefault(c => c.Name.LocalName == "ALTERID")?.Value)
-                .Where(v => !string.IsNullOrWhiteSpace(v))
-                .Select(v => long.TryParse(v!.Trim(), out var n) ? n : 0)
-                .Where(n => n > 0)
-                .Distinct()
-                .OrderBy(n => n)
-                .ToList();
-
+            var doc = await SendRequestAsync(request, companyName, 90, cancellation);
+            var ids = VoucherAlterIndex.Read(doc, cancellation);
             SyncLogger.Log($"Voucher index: {ids.Count} vouchers");
             return ids;
-        }
-
-        /// <summary>
-        /// Fetches voucher ALTERIDs in bounded windows so no single Tally request is heavy.
-        /// Dynamic traversal: continues until an empty window is returned AFTER data has been found,
-        /// which indicates ALTERID space is exhausted. Skips empty windows at the start
-        /// (ALTERIDs can start at a high number like 79412).
-        /// </summary>
-        public async Task<(List<long> AlterIds, IndexCompleteness Completeness)> GetVoucherAlterIdsWindowedAsync(
-            string companyName, int windowSize = 1000, int maxWindows = 2000)
-        {
-            var allIds = new List<long>();
-            long from = 1;
-            int emptyRuns = 0;
-            bool foundData = false;
-
-            for (int w = 0; w < maxWindows; w++)
-            {
-                long to = from + windowSize - 1;
-
-                var request = $@"
-<ENVELOPE>
-  <HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>AlterIdWindow</ID></HEADER>
-  <BODY><DESC>
-      <STATICVARIABLES>
-        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
-        <SVFROMDATE>19000101</SVFROMDATE>
-        <SVTODATE>{DateTime.Today:yyyyMMdd}</SVTODATE>
-        <SVCURRENTCOMPANY>{EscapeXml(companyName)}</SVCURRENTCOMPANY>
-      </STATICVARIABLES>
-      <TDL><TDLMESSAGE>
-        <COLLECTION NAME=""AlterIdWindow"" ISMODIFY=""No"">
-          <TYPE>Voucher</TYPE>
-          <FETCH>ALTERID</FETCH>
-          <FILTER>AlterWindow</FILTER>
-        </COLLECTION>
-        <SYSTEM TYPE=""Formulae"" NAME=""AlterWindow"">$$NumValue:$ALTERID &gt;= {from} AND $$NumValue:$ALTERID &lt;= {to} AND $DATE &gt;= $$Date:""19000101""</SYSTEM>
-      </TDLMESSAGE></TDL>
-  </DESC></BODY>
-</ENVELOPE>";
-
-                var doc = await SendRequestAsync(request, companyName, 60);
-                if (doc == null)
-                {
-                    emptyRuns++;
-                    from = to + 1;
-                    continue;
-                }
-
-                var ids = doc.Descendants()
-                    .Where(e => e.Name.LocalName == "VOUCHER")
-                    .Select(v => v.Elements().FirstOrDefault(c => c.Name.LocalName == "ALTERID")?.Value)
-                    .Where(v => !string.IsNullOrWhiteSpace(v))
-                    .Select(v => long.TryParse(v!.Trim(), out var n) ? n : 0)
-                    .Where(n => n > 0)
-                    .Distinct()
-                    .ToList();
-
-                if (ids.Count == 0)
-                {
-                    if (foundData)
-                    {
-                        // Tally returned empty window after we found data - we've reached the end
-                        break;
-                    }
-                    emptyRuns++;
-                    from = to + 1;
-                    continue;
-                }
-
-                emptyRuns = 0;
-                foundData = true;
-                allIds.AddRange(ids);
-
-                from = to + 1;
-            }
-
-            var completeness = foundData ? IndexCompleteness.Complete : IndexCompleteness.Incomplete;
-            SyncLogger.Log($"Windowed ALTERID index: {allIds.Count} vouchers across {(from - 1) / windowSize} window(s) (empty windows: {emptyRuns}, completeness: {completeness})");
-
-            return (allIds.Distinct().OrderBy(n => n).ToList(), completeness);
         }
 
         /// <summary>
@@ -1310,7 +1184,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""VoucherCollection"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}{VoucherInvoiceXml.PrintFetch(companyName)}</FETCH>
             <FILTER>AlterRange</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""AlterRange"">$$NumValue:$ALTERID &gt;= {fromAlterId} AND $$NumValue:$ALTERID &lt;= {toAlterId} AND {FullHistoryDateFilter()}</SYSTEM>
@@ -1322,7 +1196,8 @@ namespace TallySyncApp.Services
 
             SyncLogger.Log($"Voucher batch ALTERID {fromAlterId}-{toAlterId}");
 
-            var doc = await SendRequestAsync(request, companyName, 120);
+            var doc = await VoucherInvoiceXml.ReadCollectionAsync(request, companyName,
+                xml => SendRequestAsync(xml, companyName, 120), _tallyUrl);
             if (doc == null) return new List<Voucher>();
 
             return ParseVouchersFromXml(doc, companyName, DateTime.Today, stockItemHsnCache);
@@ -1492,7 +1367,7 @@ namespace TallySyncApp.Services
         <TDLMESSAGE>
           <COLLECTION NAME=""VoucherRepair"" ISMODIFY=""No"">
             <TYPE>Voucher</TYPE>
-            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, PLACEOFSUPPLY, PARTYGSTIN, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}</FETCH>
+            <FETCH>MASTERID, ALTERID, GUID, VOUCHERTYPENAME, VOUCHERNUMBER, DATE, PARTYLEDGERNAME, PLACEOFSUPPLY, PARTYGSTIN, AMOUNT, NARRATION, ALLLEDGERENTRIES.LIST, ALLINVENTORYENTRIES.LIST, INVENTORYENTRIESIN.LIST, INVENTORYENTRIESOUT.LIST, {VoucherInvoiceXml.PartyFetch}{VoucherInvoiceXml.PrintFetch(companyName)}</FETCH>
             <FILTER>VtVnFilter</FILTER>
           </COLLECTION>
           <SYSTEM TYPE=""Formulae"" NAME=""VtVnFilter"">$VoucherTypeName = ""{EscapeXml(vtSafe)}"" AND ({vnFilter}) AND {FullHistoryDateFilter()}</SYSTEM>
@@ -1504,7 +1379,8 @@ namespace TallySyncApp.Services
 
             SyncLogger.Log($"Repair fetch [{vtSafe}]: {vns.Count} voucher numbers");
 
-            var doc = await SendRequestAsync(request, companyName, 60);
+            var doc = await VoucherInvoiceXml.ReadCollectionAsync(request, companyName,
+                xml => SendRequestAsync(xml, companyName, 60), _tallyUrl);
             if (doc == null) return new List<Voucher>();
 
             var vouchers = ParseVouchersFromXml(doc, companyName, DateTime.Today, stockItemHsnCache);
@@ -1593,7 +1469,7 @@ namespace TallySyncApp.Services
                                 c.Name.LocalName.Equals("DSPVCHITEMNAME", StringComparison.OrdinalIgnoreCase)))
                         ).ToList();
 
-                    foreach (var iNode in invNodes)
+                    foreach (var iNode in VoucherInvoiceXml.StockNodes(vNode, invNodes))
                     {
                         // Optimization: Cache descendants once for this inventory node
                         var iDescendants = iNode.Descendants().ToList();
@@ -1697,6 +1573,7 @@ namespace TallySyncApp.Services
                             totalAmount = Math.Abs(ParseDecimal(GetElementValue(vNode, "AMOUNT") ?? GetElementValue(vNode, "DSPVCHAMOUNT")));
                     }
 
+                    VoucherInvoiceXml.CompleteStock(vNode, inventoryEntries);
                     if (totalAmount == 0 && inventoryEntries.Count > 0)
                     {
                         totalAmount = inventoryEntries.Sum(i => i.Amount);
@@ -1724,6 +1601,7 @@ namespace TallySyncApp.Services
                     voucher.GenerateDeterministicId(companyId);
                     vouchers.Add(voucher);
                 }
+                catch (System.IO.InvalidDataException) { throw; }
                 catch (Exception ex)
                 {
                     SyncLogger.Log($"Error parsing voucher {vNum}: {ex.Message}");

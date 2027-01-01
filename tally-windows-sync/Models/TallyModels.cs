@@ -323,6 +323,9 @@ namespace TallySyncApp.Models
         public string? ItemDescription { get; set; }
 
         [JsonIgnore]
+        public Dictionary<string,string>? PrintFields { get; set; }
+
+        [JsonIgnore]
         public string? GodownName { get; set; }
 
         [JsonIgnore]

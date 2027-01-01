@@ -41,8 +41,8 @@ export default function SecurityPage() {
     return (
         <PublicPageLayout
             badge="Security Center"
-            title="How SYNCORA TallyOnMobile reduces crash risk and raises the bar against abuse"
-            description="This page describes the practical protections built into the app, what users should still do on their side, and how to report a security concern responsibly."
+            title="Security at Syncora"
+            description="Syncora Tech Solutions operates the Syncora app and its website, tallyonmob.com. Learn how we protect your account and how to report a security concern."
             canonicalPath={APP_INFO.securityPath}
             icon={Lock}
             actions={

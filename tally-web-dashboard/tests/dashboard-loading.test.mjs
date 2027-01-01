@@ -74,5 +74,6 @@ test('the sidebar offers the Windows connector from the app download endpoint',(
     const config=readFileSync('src/config/appInfo.ts','utf8');
     assert.match(layout,/<a href=\{APP_INFO.pcDownloadUrl\}[^>]*aria-label="Download PC App"/);
     assert.match(layout,/<SidebarAccountActions[\s/>]/);
-    assert.ok(config.includes("pcDownloadUrl: siteUrl + '/api/connector-download'"));
+    assert.ok(config.includes('https://pilot-connector.tallyonmob.com/updates/oracle-test/setup.exe'));
+    assert.ok(config.includes(": siteUrl + '/api/connector-download'"));
 });

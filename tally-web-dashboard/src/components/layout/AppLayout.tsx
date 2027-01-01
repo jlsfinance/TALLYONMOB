@@ -132,6 +132,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const whatsappOnly = whatsappAccount(user);
     const accountLabel = whatsappOnly ? 'WhatsApp' : user?.email;
     const canViewPartyNumbers = can('Ledgers:View');
+    const canVisit = can('Vouchers:Create');
     useDueReminders(user?.id, selectedCompany?.id);
     const { selectedFY, setSelectedFY, stepFY } = useFY();
     const { isDark, toggleTheme } = useTheme();
@@ -264,6 +265,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 items: [
                     { to: '/stock', icon: <Box size={18} />, label: t('nav.stock') },
                     { to: '/eway-bill', icon: <Truck size={18} />, label: 'E-Way Bill' },
+                    ...(canVisit ? [{to: '/field-visits',icon: <Users size={18} />,label: 'Field visits'}] : []),
                 ]
             },
             {
@@ -315,7 +317,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }
 
         return groups;
-    }, [homePath, isAdmin, isSuperAdmin, t, selectedCompany?.id, canViewPartyNumbers]);
+    }, [homePath, isAdmin, isSuperAdmin, t, selectedCompany?.id, canViewPartyNumbers, canVisit]);
 
     const navGroups = tallyNavGroups;
 

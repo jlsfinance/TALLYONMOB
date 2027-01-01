@@ -843,6 +843,9 @@ namespace TallySyncApp.Services
                             if (!string.IsNullOrWhiteSpace(entry.TrackingNumber)) rawStockMeta["tracking_number"] = entry.TrackingNumber;
                             if (!string.IsNullOrWhiteSpace(entry.OrderNumber)) rawStockMeta["order_number"] = entry.OrderNumber;
                             if (!string.IsNullOrWhiteSpace(entry.CostCentre)) rawStockMeta["cost_centre"] = entry.CostCentre;
+                            if (entry.PrintFields != null)
+                                foreach (var pair in entry.PrintFields)
+                                    rawStockMeta["print_" + pair.Key] = pair.Value;
                             stockRow["raw_data"] = rawStockMeta;
                             AddOwnerId(stockRow);
                             allStockEntries.Add(stockRow);
@@ -1593,7 +1596,7 @@ namespace TallySyncApp.Services
                 const int pageSize = 1000;
                 var rows = new List<CloudVoucherIdentity>();
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                for (int offset = 0; ; offset += pageSize)
+                for (int offset = 0; ; offset = rows.Count)
                 {
                     AddAuthHeader();
                     var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{Uri.EscapeDataString(companyId)}&select=id,guid,alter_id,is_deleted,party_name,voucher_number,voucher_type&order=id.asc&limit={pageSize}&offset={offset}";
@@ -1607,7 +1610,7 @@ namespace TallySyncApp.Services
                         if (string.IsNullOrWhiteSpace(id) || !seen.Add(id)) return null;
                         rows.Add(new CloudVoucherIdentity { Id = id, Guid = item["guid"]?.ToString(), AlterId = item["alter_id"]?.ToString(), IsDeleted = item["is_deleted"]?.Type == Newtonsoft.Json.Linq.JTokenType.Boolean ? item["is_deleted"]!.ToObject<bool>() : null, PartyName = item["party_name"]?.ToString(), VoucherNumber = item["voucher_number"]?.ToString(), VoucherType = item["voucher_type"]?.ToString() });
                     }
-                    if (page.Count < pageSize) break;
+                    if (page.Count == 0 || rows.Count >= before) break;
                     if (rows.Count > 1000000) return null;
                 }
                 var after = await GetVoucherCountAsync(companyId);

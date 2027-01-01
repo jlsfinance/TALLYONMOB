@@ -116,7 +116,11 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Save settings to appsettings.json
         /// </summary>
-        public void SaveSettings(AppSettings settings)
+        public void SaveSettings(AppSettings settings) => PersistSettings(settings, true);
+
+        // Discovery can run alongside license and history requests. Persisting the
+        // executable path or serial must not dispose their active HTTP client.
+        private void PersistSettings(AppSettings settings, bool rebuildClients)
         {
             try
             {
@@ -124,8 +128,7 @@ namespace TallySyncApp.Services
                 var json = JsonConvert.SerializeObject(settings, Formatting.Indented);
                 File.WriteAllText(path, json);
                 
-                // Reinitialize services with new settings
-                InitializeServices();
+                if (rebuildClients) InitializeServices();
             }
             catch (Exception ex)
             {
@@ -260,7 +263,7 @@ namespace TallySyncApp.Services
                         if (!string.IsNullOrWhiteSpace(detectedExe))
                         {
                             _settings.TallySettings.ExecutablePath = detectedExe;
-                            SaveSettings(_settings);
+                            PersistSettings(_settings, false);
                         }
                     }
                 }
@@ -349,7 +352,7 @@ namespace TallySyncApp.Services
         public void UpdateTallySerial(string newSerial)
         {
             _settings.TallySettings.SerialNumber = newSerial;
-            SaveSettings(_settings);
+            PersistSettings(_settings, false);
             SyncLogRequested?.Invoke(this, $"🔐 Tally License Serial updated to: {newSerial}");
         }
 
@@ -1364,8 +1367,10 @@ namespace TallySyncApp.Services
                             int totalVouchersFound = 0;
 
                             UpdateStatus(SyncState.Syncing, "First Sync: reading voucher index...");
-                            // Windowed ALTERID index (bounded windows - no single heavy Tally request).
-                            var (alterIds, completeness) = await _tallyConnector!.GetVoucherAlterIdsWindowedAsync(company.Name);
+                            AddLog("Reading voucher IDs from Tally in one request (90s timeout)...");
+                            var alterIds = await _tallyConnector!.GetVoucherAlterIdsAsync(company.Name, runToken);
+                            AddLog($"Tally returned {alterIds.Count} voucher IDs.");
+                            UpdateStatus(SyncState.Syncing, "First Sync: checking company identity...");
 
                             if (!string.IsNullOrWhiteSpace(company.TallyGuid) && !string.IsNullOrWhiteSpace(company.DataPath))
                             {
@@ -1405,12 +1410,18 @@ namespace TallySyncApp.Services
 
                             for (int batchNo = 0; batchNo < totalBatches; batchNo++)
                             {
-                                var ids = alterIds.OrderBy(id => id).Skip(batchNo * TALLY_BATCH_SIZE).Take(TALLY_BATCH_SIZE).ToList();
+                                var ids = alterIds.Skip(batchNo * TALLY_BATCH_SIZE).Take(TALLY_BATCH_SIZE).ToList();
                                 string rangeDisplay = $"batch {batchNo + 1}/{totalBatches}";
 
                                 try 
                                 {
                                     var allVouchers = await _tallyConnector!.GetVouchersByAlterRangeAsync(company.Name, ids.First(), ids.Last(), hsnCache);
+                                    if (ids.Except(allVouchers.Select(v => long.TryParse(v.AlterId, out var key) ? key : 0)).Any())
+                                    {
+                                        AddLog($"Incomplete Tally {rangeDisplay}: expected {ids.Count}, received {allVouchers.Count}. Retrying read once before upload.");
+                                        await Task.Delay(1500, runToken);
+                                        allVouchers = await _tallyConnector.GetVouchersByAlterRangeAsync(company.Name, ids.First(), ids.Last(), hsnCache);
+                                    }
                                     if (allVouchers.Count == 0) throw new IOException("Tally did not return the requested batch; checkpoint retained.");
 
                                         if (ids.Except(allVouchers.Select(v => long.TryParse(v.AlterId, out var n) ? n : 0)).Any())
@@ -2710,6 +2721,14 @@ namespace TallySyncApp.Services
                         : await _tallyConnector!.GetVouchersByAlterRangeAsync(company.Name, batch.First(), batch.Last(), hsnCache);
                     ct.ThrowIfCancellationRequested();
                     var missing = batch.Except(vouchers.Select(v => long.TryParse(v.AlterId, out var id) ? id : 0)).ToArray();
+                    if (missing.Length > 0)
+                    {
+                        AddLog($"Retrying {rangeDisplay}: {missing.Length} missing ALTERIDs. Reading again before saving.");
+                        await Task.Delay(1500, ct);
+                        vouchers = await _tallyConnector!.GetVouchersByAlterRangeAsync(company.Name, batch.First(), batch.Last(), hsnCache);
+                        ct.ThrowIfCancellationRequested();
+                        missing = batch.Except(vouchers.Select(v => long.TryParse(v.AlterId, out var key) ? key : 0)).ToArray();
+                    }
                     if (missing.Length > 0)
                     {
                         var transportDetail = _settings.SyncSettings.UseFastExtractor && !string.IsNullOrWhiteSpace(extractor.LastTransportError)

@@ -8,7 +8,7 @@ const termsCards = [
         title: 'Service scope',
         icon: FileText,
         points: [
-            'SYNCORA TallyOnMobile provides billing, GST invoicing, ledgers, stock workflows, and related support features delivered through our app and connected services.',
+            'Syncora provides billing, GST invoicing, ledgers, stock workflows, and related support features delivered through our app and connected services.',
             'Use of the app requires truthful account details and lawful business activity. You remain responsible for the content and correctness of entries you create.',
         ],
     },
@@ -42,8 +42,8 @@ export default function TermsPage() {
     return (
         <PublicPageLayout
             badge="Terms and Conditions"
-            title="Rules for using SYNCORA TallyOnMobile responsibly"
-            description="These terms define how SYNCORA TallyOnMobile can be used, what behavior is prohibited, how we handle availability, and how support or disputes are managed."
+            title="Syncora terms of use"
+            description="Syncora Tech Solutions operates the Syncora app and its website, tallyonmob.com. These terms cover account use, service availability, support and disputes."
             canonicalPath={APP_INFO.termsPath}
             icon={FileText}
             actions={

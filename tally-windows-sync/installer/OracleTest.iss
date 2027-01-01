@@ -3,7 +3,7 @@
 ; Needs:  dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o publish\installer-input
 
 #define AppName "SYNCORA Oracle Test"
-#define AppVersion "3.2.64"
+#define AppVersion "3.2.69"
 #ifndef PublishDir
   #define PublishDir "..\publish\oracle31"
 #endif

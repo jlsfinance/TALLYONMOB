@@ -119,7 +119,7 @@ namespace TallySyncApp
                 using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(5));
                 EventHandler cancel = (_, _) => timeout.Cancel();
                 Closed += cancel;
-                SendOtpButtonText.Text = "Approve Cloudflare Access in your browser…";
+                SendOtpButtonText.Text = "Checking connection…";
                 try { await OracleAccess.EnsureLoginAsync(timeout.Token); }
                 catch (OperationCanceledException)
                 {

@@ -4,10 +4,41 @@ namespace TallySyncApp.Services;
 
 internal sealed class OracleAccess : DelegatingHandler
 {
+#if ORACLE_DEVICE_PILOT
+    internal const string Origin = "https://pilot-connector.tallyonmob.com";
+#else
     internal const string Origin = "https://test.tallyonmob.com";
+#endif
     internal const string ClientKey = "oracle-private-client";
 
-    internal OracleAccess() : base(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { }
+    internal OracleAccess() : this(Environment.GetEnvironmentVariable("SYNCORA_PILOT_CERT_SHA256")) { }
+    internal OracleAccess(string? fingerprint) : base(CreateHandler(fingerprint)) { }
+    private static HttpClientHandler CreateHandler(string? fingerprint)
+    {
+        var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
+#if ORACLE_DEVICE_PILOT
+        // The fingerprint selects one enrolled device. No private key is exported.
+        using var store = new System.Security.Cryptography.X509Certificates.X509Store(
+            System.Security.Cryptography.X509Certificates.StoreName.My,
+            System.Security.Cryptography.X509Certificates.StoreLocation.CurrentUser);
+        store.Open(System.Security.Cryptography.X509Certificates.OpenFlags.ReadOnly);
+        using var embedded = typeof(OracleAccess).Assembly.GetManifestResourceStream("OraclePilotDevice");
+        if (embedded != null)
+        {
+            using var bytes = new System.IO.MemoryStream();
+            embedded.CopyTo(bytes);
+            using var leaf = new System.Security.Cryptography.X509Certificates.X509Certificate2(bytes.ToArray());
+            fingerprint = leaf.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        }
+        foreach (var cert in store.Certificates)
+            if (cert.HasPrivateKey && string.Equals(fingerprint,
+                cert.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256),
+                StringComparison.OrdinalIgnoreCase))
+                handler.ClientCertificates.Add(cert);
+        if (handler.ClientCertificates.Count != 1) handler.ClientCertificates.Clear();
+#endif
+        return handler;
+    }
 
     private static volatile string? cachedToken;
     internal static volatile bool NeedsApproval;
@@ -29,11 +60,16 @@ internal sealed class OracleAccess : DelegatingHandler
     }
     internal static async Task EnsureLoginAsync(CancellationToken ct)
     {
+#if ORACLE_DEVICE_PILOT
+        await Task.CompletedTask;
+        ct.ThrowIfCancellationRequested();
+#else
         cachedToken = null;
         if (!string.IsNullOrEmpty(await ReadAccessToken(ct))) return;
         await RunHelper("access login --quiet " + Origin, ct);
         if (string.IsNullOrEmpty(await ReadAccessToken(ct)))
             throw new HttpRequestException("Browser approval did not finish. Select Send code to try again.");
+#endif
     }
 
     private static async Task<string?> ReadAccessToken(CancellationToken ct)
@@ -79,6 +115,17 @@ internal sealed class OracleAccess : DelegatingHandler
         var uri = request.RequestUri;
         if (uri is null || uri.GetLeftPart(UriPartial.Authority) != Origin || uri.UserInfo.Length != 0)
             throw new HttpRequestException("Only the Oracle test gateway is allowed.");
+#if ORACLE_DEVICE_PILOT
+        if (InnerHandler is not HttpClientHandler device || device.ClientCertificates.Count != 1)
+            throw new HttpRequestException("Oracle pilot device certificate unavailable.");
+        var pilot = await base.SendAsync(request, ct).ConfigureAwait(false);
+        if (IsAccessChallenge(pilot))
+        {
+            pilot.Dispose();
+            throw new HttpRequestException("Oracle pilot device approval unavailable.");
+        }
+        return pilot;
+#else
         var token = await ReadAccessToken(ct);
         if (string.IsNullOrWhiteSpace(token) || !System.Text.RegularExpressions.Regex.IsMatch(token, @"\A[-\w]+\.[-\w]+\.[-\w]+\z"))
             throw RequireApproval();
@@ -91,5 +138,6 @@ internal sealed class OracleAccess : DelegatingHandler
         }
         if (response.IsSuccessStatusCode) NeedsApproval = false;
         return response;
+#endif
     }
 }

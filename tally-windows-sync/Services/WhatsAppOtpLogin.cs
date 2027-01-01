@@ -15,7 +15,7 @@ namespace TallySyncApp.Services
     /// </summary>
     public class WhatsAppOtpLogin
     {
-        public const string DefaultApiBaseUrl = "https://test.tallyonmob.com";
+        public const string DefaultApiBaseUrl = OracleAccess.Origin;
 
         private readonly HttpClient _httpClient;
         private readonly string _apiBaseUrl;

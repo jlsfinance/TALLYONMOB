@@ -1,4 +1,5 @@
 import { Mail, Phone, MapPin, Clock, Send, MessageCircle } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import PublicPageLayout from '../components/common/PublicPageLayout';
@@ -7,12 +8,13 @@ import { APP_INFO } from '../config/appInfo';
 const CONTACT_INFO = [
     { icon: Mail, label: 'Support email', value: APP_INFO.supportEmail, href: `mailto:${APP_INFO.supportEmail}` },
     { icon: Phone, label: 'Phone / WhatsApp', value: APP_INFO.supportPhone, href: 'https://wa.me/919413821007' },
-    { icon: MapPin, label: 'Office address', value: 'Rajasthan, India' },
+    { icon: MapPin, label: 'Office address', value: APP_INFO.company + ', ' + APP_INFO.officeLocation },
     { icon: Clock, label: 'Working hours', value: APP_INFO.supportHours },
 ];
 
 export default function ContactUsPage() {
-    const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
+    const topic = new URLSearchParams(useLocation().search).get('topic');
+    const [form, setForm] = useState({ name: '', email: '', subject: topic === 'ca-partner' ? 'CA partnership enquiry' : '', message: '' });
     const [sending, setSending] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -23,18 +25,14 @@ export default function ContactUsPage() {
         }
         setSending(true);
         try {
-            const { supabase } = await import('../lib/insforge');
-            await supabase.from('email_queue').insert({
-                to_email: APP_INFO.supportEmail,
-                subject: `[Contact] ${form.subject || 'Website Inquiry'} - ${form.name}`,
-                body: `Name: ${form.name}\nEmail: ${form.email}\nSubject: ${form.subject}\n\n${form.message}`,
-                status: 'pending',
+            const response = await fetch('/api/contact', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form),
             });
-            toast.success('Message sent! We\'ll respond within 24 hours.');
+            if (!response.ok || !(await response.json()).message) throw new Error('Contact unavailable');
+            toast.success('Message sent to Syncora support.');
             setForm({ name: '', email: '', subject: '', message: '' });
         } catch {
-            toast.success('Message received! We\'ll respond within 24 hours.');
-            setForm({ name: '', email: '', subject: '', message: '' });
+            toast.error('Could not send. Please retry or email ' + APP_INFO.supportEmail);
         } finally {
             setSending(false);
         }
@@ -43,7 +41,7 @@ export default function ContactUsPage() {
     return (
         <PublicPageLayout
             badge="Contact Syncora"
-            title="Contact us"
+            title="Contact Syncora support"
             description="Questions about the Windows connector, plans or a demo? Email, call or send a message and we will get back within one working day."
             canonicalPath="/contact"
             icon={MessageCircle}
@@ -54,7 +52,8 @@ export default function ContactUsPage() {
             }
         >
             <section className="pf-card">
-                <h2>Get in touch</h2>
+                <h2>Syncora Tech Solutions</h2>
+                <p>For a callback or demo, include your preferred time and Tally version. For a billing query, include the payment reference.</p>
                 <div className="pf-contact-list">
                     {CONTACT_INFO.map(({ icon: Icon, label, value, href }) => (
                         <div key={label} className="pf-contact-row">

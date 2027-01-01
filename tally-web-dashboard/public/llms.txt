@@ -2,6 +2,10 @@
 
 > Syncora is an independent mobile and web dashboard for viewing synced TallyPrime and Tally.ERP 9 company data. Install Syncora Connector on the Windows PC running Tally, then review vouchers, party ledgers, Trial Balance, Profit & Loss, Balance Sheet, stock summaries and automated WhatsApp PDFs from Android or any browser.
 
+## Business
+- [Syncora Tech Solutions](https://tallyonmob.com/about) operates the Syncora app and tallyonmob.com. Founder: Lavneet Rathi.
+- [Office and support](https://tallyonmob.com/contact): Holi Chawk, Bhinmal, Rajasthan 343029, India. Email support@tallyonmob.com or call +91 9413821007.
+
 ## Common tasks
 - [Compare opening and closing balances with a worked example](https://tallyonmob.com/resources/compare-tally-ledger-opening-closing-balance)
 - [Check a Tally crash before attempting data repair](https://tallyonmob.com/resources/tally-memory-access-violation-fix)
