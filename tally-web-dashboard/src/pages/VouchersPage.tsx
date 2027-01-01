@@ -437,6 +437,28 @@ export default function VouchersPage() {
                         </button>
                     )}
                     {canExportReport && (
+                        <label className="relative cursor-pointer whitespace-nowrap text-[10px] font-bold text-[var(--primary)] focus-within:underline" title="Preview a garment XML report locally. No upload.">
+                            RAI XML PDF
+                            <input type="file" accept=".xml" aria-label="Choose RAI XML for local PDF" className="absolute inset-0 w-full opacity-0 cursor-pointer"
+                                onChange={async e => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (!file) return;
+                                    try {
+                                        if (file.size > 2000000) throw Error();
+                                        const { parseRai, raiPdf } = await import('../lib/raiPdf.mjs');
+                                        const bytes = await file.arrayBuffer();
+                                        const bom = new Uint8Array(bytes, 0, 2);
+                                        const encoding = bom[0] === 255 ? 'utf-16le' : bom[0] === 254 ? 'utf-16be' : 'utf-8';
+                                        const rows = parseRai(new TextDecoder(encoding, { fatal: true }).decode(bytes));
+                                        raiPdf(rows).save('RAI-preview.pdf');
+                                    } catch {
+                                        toast.error('Cannot preview this XML. Check RAI fields, totals and file size (2 MB max).');
+                                    }
+                                }} />
+                        </label>
+                    )}
+                    {canExportReport && (
                         <button onClick={handleExportPDF}
                             className="px-2 py-1 bg-[var(--surface-variant)] text-[var(--text-muted)] border border-[var(--border)] rounded-lg text-[9px] font-bold uppercase tracking-wider hover:bg-[var(--surface-active)]">
                             PDF

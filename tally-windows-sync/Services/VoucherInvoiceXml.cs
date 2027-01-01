@@ -516,6 +516,41 @@ internal static class VoucherInvoiceXml
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (ccNames.Count > 0) item.CostCentre = string.Join(", ", ccNames);
+        ReadRaiDetails(node,item);
+    }
+
+    // Only bind extensions within the same real stock row, never by report position.
+    internal static void ReadRaiDetails(XElement node, VoucherInventoryEntry item)
+    {
+        if (node.Element("RAI_DESIGNCODE") == null) return;
+        string Field(string name)
+        {
+            var values = node.Elements("RAI_" + name).ToList();
+            if (values.Count != 1 || string.IsNullOrWhiteSpace(values[0].Value))
+                throw new System.IO.InvalidDataException("Incomplete or ambiguous RAI " + name);
+            return values[0].Value.Trim();
+        }
+        decimal Number(string name) => decimal.Parse(Field(name).TrimEnd('%').Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        var q=Number("QTYINPIECES");
+        var rate=Number("RATE");
+        var discount=Number("DISCOUNT");
+        var net=Number("NETRATE");
+        var taxable=Number("TAXABLEVALUE");
+        var gst=Number("GSTRATE");
+        var hsn=Field("HSNACS");
+        if (string.IsNullOrWhiteSpace(item.StockItemName) || q<=0 || discount>100 || gst>100 ||
+            Math.Round(rate*(100-discount)/100,2,MidpointRounding.AwayFromZero)!=net ||
+            Math.Round(net*q,2,MidpointRounding.AwayFromZero)!=taxable ||
+            Math.Abs(item.BilledQuantity ?? item.Quantity)!=q || Math.Abs(item.Rate)!=rate ||
+            Math.Abs(item.Amount)!=taxable || (item.DiscountPercent!=0 && item.DiscountPercent!=discount) ||
+            (item.InvoiceTaxRate ?? item.TaxRate ?? gst)!=gst ||
+            (!string.IsNullOrWhiteSpace(item.HsnCode) && item.HsnCode!=hsn))
+            throw new System.IO.InvalidDataException("RAI report and Tally stock line do not match.");
+        var text = $"Design: {Field("DESIGNCODE")} | Size (cm): {Field("SIZEINCM")} | Net rate: {net.ToString("0.00",CultureInfo.InvariantCulture)}";
+        item.ItemDescription = string.IsNullOrWhiteSpace(item.ItemDescription) ? text : item.ItemDescription + "\n" + text;
+        item.HsnCode=hsn;
+        item.InvoiceTaxRate=gst;
+        item.DiscountPercent=discount;
     }
 
     internal static void ReadItemLedgers(XElement item, VoucherInvoiceDetails details)

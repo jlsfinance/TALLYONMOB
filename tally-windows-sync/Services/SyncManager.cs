@@ -1410,6 +1410,12 @@ namespace TallySyncApp.Services
                                 try 
                                 {
                                     var allVouchers = await _tallyConnector!.GetVouchersByAlterRangeAsync(company.Name, ids.First(), ids.Last(), hsnCache);
+                                    if (ids.Except(allVouchers.Select(v => long.TryParse(v.AlterId, out var key) ? key : 0)).Any())
+                                    {
+                                        AddLog($"Incomplete Tally {rangeDisplay}: expected {ids.Count}, received {allVouchers.Count}. Retrying read once before upload.");
+                                        await Task.Delay(1500, runToken);
+                                        allVouchers = await _tallyConnector.GetVouchersByAlterRangeAsync(company.Name, ids.First(), ids.Last(), hsnCache);
+                                    }
                                     if (allVouchers.Count == 0) throw new IOException("Tally did not return the requested batch; checkpoint retained.");
 
                                         if (ids.Except(allVouchers.Select(v => long.TryParse(v.AlterId, out var n) ? n : 0)).Any())
@@ -2709,6 +2715,14 @@ namespace TallySyncApp.Services
                         : await _tallyConnector!.GetVouchersByAlterRangeAsync(company.Name, batch.First(), batch.Last(), hsnCache);
                     ct.ThrowIfCancellationRequested();
                     var missing = batch.Except(vouchers.Select(v => long.TryParse(v.AlterId, out var id) ? id : 0)).ToArray();
+                    if (missing.Length > 0)
+                    {
+                        AddLog($"Retrying {rangeDisplay}: {missing.Length} missing ALTERIDs. Reading again before saving.");
+                        await Task.Delay(1500, ct);
+                        vouchers = await _tallyConnector!.GetVouchersByAlterRangeAsync(company.Name, batch.First(), batch.Last(), hsnCache);
+                        ct.ThrowIfCancellationRequested();
+                        missing = batch.Except(vouchers.Select(v => long.TryParse(v.AlterId, out var key) ? key : 0)).ToArray();
+                    }
                     if (missing.Length > 0)
                     {
                         var transportDetail = _settings.SyncSettings.UseFastExtractor && !string.IsNullOrWhiteSpace(extractor.LastTransportError)

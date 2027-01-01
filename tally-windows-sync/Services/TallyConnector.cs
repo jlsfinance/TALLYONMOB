@@ -1705,6 +1705,10 @@ namespace TallySyncApp.Services
                             totalAmount = Math.Abs(ParseDecimal(GetElementValue(vNode, "AMOUNT") ?? GetElementValue(vNode, "DSPVCHAMOUNT")));
                     }
 
+                    // Report tags alone cannot identify a stock master. Never upload a partial replacement.
+                    var designs = vNode.Descendants().Count(e => e.Name.LocalName.Equals("RAI_DESIGNCODE", StringComparison.OrdinalIgnoreCase));
+                    if (designs > inventoryEntries.Count)
+                        throw new InvalidDataException($"Unmapped RAI lines: {designs} designs, {inventoryEntries.Count} stock entries. Check inventory export.");
                     if (totalAmount == 0 && inventoryEntries.Count > 0)
                     {
                         totalAmount = inventoryEntries.Sum(i => i.Amount);
