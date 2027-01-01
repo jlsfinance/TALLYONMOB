@@ -9,6 +9,11 @@ const money = n => Number(n || 0).toLocaleString('en-IN',{minimumFractionDigits:
 const join = (...values) => values.filter(Boolean).join(', ');
 const date = d => formatShortDate(d).replace(/ (\w+) \d\d(\d\d)$/, '-$1-$2');
 
+export const isRaiGrid = items => items.length > 0 && items.every(({raw_data:m,quantity,amount})=>
+        m?.print_format==='rai-v1' && m.print_design && m.print_size_cm &&
+        /^\d+\.\d{2}$/.test(m.print_net_rate) && Number(quantity)>0 &&
+        Math.abs(Number(m.print_net_rate)*Number(quantity)-Number(amount))<0.0051);
+
 export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice",purchase=false}, c, hidden=[]) {
     const doc = createInvoicePdf('letter','pt');
     for(const [style,data] of Object.entries(fonts)) {
@@ -44,10 +49,7 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     }
     // The description absorbs optional columns. Use the same bounds for all totals.
     // Use only stock-row metadata validated against the Tally quantities and amounts.
-    const garment = items.length > 0 && items.every(({raw_data:m,quantity,amount})=>
-        m?.print_format==='rai-v1' && m.print_design && m.print_size_cm &&
-        /^\d+\.\d{2}$/.test(m.print_net_rate) && Number(quantity)>0 &&
-        Math.abs(Number(m.print_net_rate)*Number(quantity)-Number(amount))<0.0051);
+    const garment = isRaiGrid(items);
     const columns = (garment ? [
         ['hsn','HSN Code',49,r=>r.hsn_code],
         ['gst','GST',36,r=>(r.gst_rate||0)+' %'],

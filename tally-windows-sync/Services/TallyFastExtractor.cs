@@ -585,7 +585,7 @@ namespace TallySyncApp.Services
                         e.Name.LocalName.Equals("INVENTORYENTRIESIN.LIST", StringComparison.OrdinalIgnoreCase) ||
                         e.Name.LocalName.Equals("INVENTORYENTRIESOUT.LIST", StringComparison.OrdinalIgnoreCase));
 
-                    foreach (var iNode in invNodes)
+                    foreach (var iNode in VoucherInvoiceXml.StockNodes(vNode, invNodes))
                     {
                         var itemName = iNode.Element("STOCKITEMNAME")?.Value?.Trim() ?? string.Empty;
                         if (string.IsNullOrEmpty(itemName)) continue;
@@ -610,7 +610,7 @@ namespace TallySyncApp.Services
                         v.InventoryEntries.Add(item);
                     }
 
-                    VoucherInvoiceXml.CheckPrintCoverage(vNode, v.InventoryEntries);
+                    VoucherInvoiceXml.CompleteStock(vNode, v.InventoryEntries);
                     list.Add(v);
                 }
             }

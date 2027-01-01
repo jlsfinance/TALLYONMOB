@@ -1,4 +1,4 @@
-import {pendingInvoice} from './pendingInvoice.mjs';
+import {pendingInvoice,isRaiGrid} from './pendingInvoice.mjs';
 import {createInvoicePdf} from './invoicePdfDocument.mjs';
 import {renderPersonalInvoice} from './personalInvoice.mjs';
 import {renderAccountingVoucher} from './accountingVoucher.mjs';
@@ -39,7 +39,7 @@ function prismGrid(invoice,company,items,hidden,kind,statusLabel) {
         stock_item_name:item.stock_item_name || item.item_name || item.description,
         quantity:Number(item.quantity ?? item.qty ?? 0),
         amount:Number(item.taxable_value ?? item.taxable_amount ?? item.amount ?? 0),
-        gst_rate:Number(item.gst_rate || 0)}));
+        gst_rate:Number(item.gst_rate ?? item.tax_rate ?? 0)}));
     v.taxable_amount ??= rows.length ? rows.reduce((sum,row)=>sum+row.amount,0) : v.net_amount;
     const purchase=kind.isPurchase;
     let seller={...company,bank_account_no:company.bank_account_no || company.bank_account};
@@ -62,7 +62,7 @@ function prismGrid(invoice,company,items,hidden,kind,statusLabel) {
 export async function buildVoucherPdf({invoice, companyInfo, items, ledgerLineEntries, columnVisibility, hsnSummary, hidden,
     generateQrDataUrl, upiId, formatDate, activeTemplate, template, renderStyledInvoicePDF, statusLabel}) {
     const kind=classifyVoucherDocument(invoice,items);
-    if (template==='prism-grid' && !kind.isAccountingVoucher && !kind.isCreditNote && !kind.isDebitNote && !kind.isJournal && (items.length || kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))
+    if ((template==='prism-grid' || (isRaiGrid(items) && (kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))) && !kind.isAccountingVoucher && !kind.isCreditNote && !kind.isDebitNote && !kind.isJournal && (items.length || kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))
         return prismGrid(invoice,companyInfo,items,hidden || [],kind,statusLabel);
     const doc = createInvoicePdf();
     const options = {invoice,company:companyInfo,items,visibility:columnVisibility,hsnSummary,hidden,

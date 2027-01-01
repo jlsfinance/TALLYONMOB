@@ -1363,8 +1363,10 @@ namespace TallySyncApp.Services
                             int totalVouchersFound = 0;
 
                             UpdateStatus(SyncState.Syncing, "First Sync: reading voucher index...");
-                            // Windowed ALTERID index (bounded windows - no single heavy Tally request).
-                            var (alterIds, completeness) = await _tallyConnector!.GetVoucherAlterIdsWindowedAsync(company.Name);
+                            AddLog("Reading voucher IDs from Tally in one request (90s timeout)...");
+                            var alterIds = await _tallyConnector!.GetVoucherAlterIdsAsync(company.Name, runToken);
+                            AddLog($"Tally returned {alterIds.Count} voucher IDs.");
+                            UpdateStatus(SyncState.Syncing, "First Sync: checking company identity...");
 
                             if (!string.IsNullOrWhiteSpace(company.TallyGuid) && !string.IsNullOrWhiteSpace(company.DataPath))
                             {
@@ -1404,7 +1406,7 @@ namespace TallySyncApp.Services
 
                             for (int batchNo = 0; batchNo < totalBatches; batchNo++)
                             {
-                                var ids = alterIds.OrderBy(id => id).Skip(batchNo * TALLY_BATCH_SIZE).Take(TALLY_BATCH_SIZE).ToList();
+                                var ids = alterIds.Skip(batchNo * TALLY_BATCH_SIZE).Take(TALLY_BATCH_SIZE).ToList();
                                 string rangeDisplay = $"batch {batchNo + 1}/{totalBatches}";
 
                                 try 

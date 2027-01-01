@@ -87,7 +87,7 @@ namespace TallySyncApp.ViewModels
         public bool IsTallyDisconnected => !Status.IsTallyConnected;
 
         public string TallyClosedBannerText =>
-            $"Tally is not connected on {Settings.TallySettings.Host}:{Settings.TallySettings.Port}. Click Open Tally to launch it and resume automatic sync.";
+            $"Tally is not connected on {Settings.TallySettings.Host}:{Settings.TallySettings.Port}. If Tally is open, check the HTTP server and port, then click Check Again.";
 
         public string CompanyDisplayName => string.IsNullOrWhiteSpace(Status.CompanyName)
             ? "Company: Waiting for Tally…"

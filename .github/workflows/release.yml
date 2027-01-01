@@ -21,8 +21,9 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
-          if ($tag -notmatch '^v\d+(\.\d+){2,3}$') { throw 'Expected a Windows connector version tag' }
-          $version = $tag.Substring(1)
+          $stableTag = $tag -creplace '-pilot$', ''
+          if ($stableTag -notmatch '^v\d+(\.\d+){2,3}$') { throw 'Expected a Windows connector version tag' }
+          $version = $stableTag.Substring(1)
           [xml]$project = Get-Content tally-windows-sync/TallySyncApp.csproj
           if ($project.Project.PropertyGroup.Version -ne $version) { throw 'The tag and connector version differ' }
           $installerName = "SyncoraConnector-Setup-$version.exe"
@@ -31,7 +32,7 @@ jobs:
           $published = $false
           if ($LASTEXITCODE -eq 0) {
             $release = $manifest | ConvertFrom-Json
-            $published = !$release.isDraft -and !$release.isPrerelease -and
+            $published = !$release.isDraft -and ($release.isPrerelease -eq ($tag -cne $stableTag)) -and
               [bool]($release.assets | Where-Object { $_.name -eq $installerName -and $_.size -gt 0 })
           }
           "published=$($published.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
@@ -98,6 +99,10 @@ jobs:
           (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash | Set-Content -LiteralPath $checksum -Encoding ascii
           gh release upload $tag $installer $legacyInstaller $checksum --repo $env:GITHUB_REPOSITORY --clobber
           if ($LASTEXITCODE) { throw 'Could not upload the installers' }
-          gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          if ($tag.EndsWith('-pilot')) {
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --prerelease --latest=false
+          } else {
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          }
           if ($LASTEXITCODE) { throw 'Could not publish the release' }
 

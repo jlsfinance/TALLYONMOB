@@ -22,3 +22,15 @@ test('Normal and mismatched lines retain ordinary grid',async()=>{
         assert.match(t,/Test Shirt/);assert.doesNotMatch(t,/ABC123/);
     }
 });
+
+test('Validated RAI metadata also renders from the default sales and purchase paths',async()=>{
+    for(const voucher_type of ['Sales','Purchase']){
+        const doc=await buildVoucherPdf({invoice:{...sale,voucher_type},companyInfo:{name:'Test Seller'},
+            items:[{...row,gst_rate:undefined,tax_rate:5,raw_data:fields}],hidden:[],template:'classic'});
+        const pdf=await getDocument({data:new Uint8Array(doc.output('arraybuffer')),disableFontFace:true}).promise;
+        try {
+            const t=(await (await pdf.getPage(1)).getTextContent()).items.map(i=>i.str).join(' ');
+            for(const key of ['ABC123','16-22','87.00','174.00','5 %']) assert.ok(t.includes(key),key+' missing '+t);
+        } finally {await pdf.destroy();}
+    }
+});

@@ -1,3 +1,4 @@
+import {firstPageText} from './firstPageText.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -155,7 +156,7 @@ for (const voucher_type of ['Sales','Purchase']) {
             taxable_value:900,discount_percent:10,gst_rate:18}];
         const doc=await buildVoucherPdf({invoice,items,companyInfo:{name:'Local Firm',bank_account_no:'BANK-123'},
             hidden,template,ledgerLineEntries:[]});
-        const page=doc.internal.pages[1].join(' ');
+        const page=await firstPageText(doc);
         for (const value of ['DOC-55','Item A','Road','Discount','10%','900.00','1,062.00','Local Firm','Trade Partner'])
             assert.ok(page.includes(value),value);
         assert.doesNotMatch(page,/Pending queue|Awaiting Tally|undefined|HIDDEN-GST|NaN/);
