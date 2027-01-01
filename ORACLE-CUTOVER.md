@@ -21,3 +21,9 @@ Run `bash supabase/tests/oracle_cutover_rehearsal.sh SNAPSHOT_RUN_ID` on the sta
 3. Restore into the dedicated production stack. Check counts, key sets, invoice amounts, stock, ledger balances, pending transactions, subscriptions, serials, staff and RLS. Test auth and download links before admitting traffic.
 4. Switch routing with writes still paused. Verify web and connector reads. If any gate fails revert routing while source remains authoritative. Enable only one writer and one set of jobs after verification.
 5. After writes begin on Oracle, freeze both sides before any rollback, reconcile the Oracle delta and confirm pending jobs before returning traffic to Supabase. A DNS-only rollback risks lost or duplicate transactions.
+
+## Windows update route
+
+For an approved stable release run `node tally-web-dashboard/oracle-connector-location.mjs VERSION TRUSTED_SHA256` with the version without a v prefix and the independent final installer digest. The generator only prints the exact Nginx location. It rejects a private, missing, draft, mismatched or prerelease installer. Check the published checksum file separately and verify the approved Windows publisher before switching the route. Do not put the private pilot URL here.
+
+Install the reviewed fragment inside the production server only. Keep the previous fragment for rollback. Validate the Nginx configuration before reload and test GET /api/connector-download?format=json and the installer redirect. Regenerate this pinned fragment for each approved release. Publishing a public GitHub release can reach older clients through their GitHub fallback even before this endpoint changes. Coordinate publication with the write freeze and the new backend.
