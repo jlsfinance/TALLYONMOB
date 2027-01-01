@@ -34,3 +34,20 @@ test('Validated RAI metadata also renders from the default sales and purchase pa
         } finally {await pdf.destroy();}
     }
 });
+
+test('AR keeps the posted tax and prints repeated product designs on separate pages',async()=>{
+    const items=Array.from({length:27},(_,i)=>({...row,raw_data:{...fields,print_design:'STYLE-'+(i+1)}}));
+    const invoice={...sale,igst_amount:234.92,round_off:0.08,total_amount:4933,no_of_bales:'3 - CASE',irn:'PRIVATE-IRN'};
+    const doc=await buildVoucherPdf({invoice,items,companyInfo:{name:'Test Seller'},template:'ar',hidden:['irn']});
+    const pdf=await getDocument({data:new Uint8Array(doc.output('arraybuffer')),disableFontFace:true}).promise;
+    try {
+        assert.equal(pdf.numPages,2);
+        for(let page=1;page<=2;page++){
+            const t=(await (await pdf.getPage(page)).getTextContent()).items.map(i=>i.str).join(' ');
+            assert.ok(t.includes('3 - CASE'));
+            assert.ok(!t.includes('PRIVATE-IRN'));
+            if(page===1) assert.ok(t.includes('STYLE-26')&&!t.includes('STYLE-27'));
+            else for(const s of ['STYLE-27','234.92','4,933.00','54.00'])assert.ok(t.includes(s),s);
+        }
+    } finally {await pdf.destroy();}
+});

@@ -57,6 +57,11 @@ export const INVOICE_STYLES = [
         badgeText: 'Signature',
     },
     {
+        id: 'ar', name:'AR', appName:'AR', subtitle:'Garment invoice · Design & Size',
+        description:'Design, size, net rate and GST on verified garment lines. Standard grid for other items.',
+        color:'#172239', secondary:'#111827', tint:[246,246,246], badgeText:'New'
+    },
+    {
         id: 'prism-grid',
         name: 'Prism Grid',
         appName: 'Prism Grid',

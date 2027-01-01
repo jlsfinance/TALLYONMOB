@@ -1,3 +1,4 @@
+import {arInvoice} from './arInvoice.mjs';
 import {pendingInvoice,isRaiGrid} from './pendingInvoice.mjs';
 import {createInvoicePdf} from './invoicePdfDocument.mjs';
 import {renderPersonalInvoice} from './personalInvoice.mjs';
@@ -28,7 +29,7 @@ export function pdfColumns(items, invoice, companyInfo, hidden) {
 
 // Use the same grid for saved invoices and the queue. Tally line amounts
 // are net of discount. A purchase reverses seller and buyer roles.
-function prismGrid(invoice,company,items,hidden,kind,statusLabel) {
+function prismGrid(invoice,company,items,hidden,kind,statusLabel,useAr) {
     const details = invoice.tally_invoice_details || {};
     const v = {...details,...invoice,
         invoice_number:invoice.invoice_number || invoice.voucher_number,
@@ -55,6 +56,10 @@ function prismGrid(invoice,company,items,hidden,kind,statusLabel) {
         visibility=hidden.filter(key=>key!=='company').map(key=>keys[key]||key);
         if(hidden.includes('company')) v.party_mailing_name=v.party_ledger_name='';
     }
+    if(useAr && isRaiGrid(rows) && rows.every(r=>/^pcs?$/i.test(r.unit||''))){
+        const ar=arInvoice(v,seller,rows,visibility,statusLabel,purchase);
+        if(ar)return ar;
+    }
     return pendingInvoice({invoice:v,items:rows,statusLabel,purchase,
         heading:purchase?'Purchase Voucher':kind.heading==='RETAIL INVOICE'?'Retail Invoice':'Tax Invoice'},seller,visibility);
 }
@@ -62,14 +67,14 @@ function prismGrid(invoice,company,items,hidden,kind,statusLabel) {
 export async function buildVoucherPdf({invoice, companyInfo, items, ledgerLineEntries, columnVisibility, hsnSummary, hidden,
     generateQrDataUrl, upiId, formatDate, activeTemplate, template, renderStyledInvoicePDF, statusLabel}) {
     const kind=classifyVoucherDocument(invoice,items);
-    if ((template==='prism-grid' || (isRaiGrid(items) && (kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))) && !kind.isAccountingVoucher && !kind.isCreditNote && !kind.isDebitNote && !kind.isJournal && (items.length || kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))
-        return prismGrid(invoice,companyInfo,items,hidden || [],kind,statusLabel);
+    if ((template==='ar' || template==='prism-grid' || (template==='classic' && isRaiGrid(items) && (kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))) && !kind.isAccountingVoucher && !kind.isCreditNote && !kind.isDebitNote && !kind.isJournal && (items.length || kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))
+        return prismGrid(invoice,companyInfo,items,hidden || [],kind,statusLabel,template!=='prism-grid');
     const doc = createInvoicePdf();
     const options = {invoice,company:companyInfo,items,visibility:columnVisibility,hsnSummary,hidden,
         qr:generateQrDataUrl,upiId,formatDate,numberToWords,theme:activeTemplate,themeId:template};
     if (kind.isAccountingVoucher) {
         renderAccountingVoucher(doc,{...options,ledgerEntries:ledgerLineEntries});
-    } else if (template === 'classic' || template === 'prism-grid') {
+    } else if (template === 'classic' || template === 'ar' || template === 'prism-grid') {
         await renderPersonalInvoice(doc,options);
     } else {
         await renderStyledInvoicePDF(doc,{...options,ledgerEntries:ledgerLineEntries.filter(l => l.ledger_name && Math.abs(Number(l.amount)) > 0)});

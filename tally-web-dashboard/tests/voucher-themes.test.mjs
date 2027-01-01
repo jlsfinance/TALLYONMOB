@@ -11,15 +11,15 @@ import {
     buildThemeDocumentData,
 } from '../src/lib/invoiceThemes.mjs';
 
-test('INVOICE_STYLES exposes six original display names with stable preference IDs', () => {
+test('INVOICE_STYLES exposes AR and the six existing display names with stable preference IDs', () => {
     assert.deepEqual(
         INVOICE_STYLES.map((t) => t.id),
-        ['classic', 'mybillbook', 'vyapar', 'busy', 'marg', 'prism-grid']
+        ['classic', 'mybillbook', 'vyapar', 'busy', 'marg', 'ar', 'prism-grid']
     );
     assert.equal(INVOICE_STYLES[0].name, 'Ledger Classic');
     assert.deepEqual(
         INVOICE_STYLES.slice(1).map((t) => t.appName),
-        ['Indigo', 'Crimson', 'Steel', 'Emerald', 'Prism Grid']
+        ['Indigo', 'Crimson', 'Steel', 'Emerald', 'AR', 'Prism Grid']
     );
 });
 
