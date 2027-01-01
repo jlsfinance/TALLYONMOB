@@ -47,7 +47,7 @@ export default function TrustCenterPage() {
         <PublicPageLayout
             badge="Trust Center"
             title="All public disclosure and compliance pages in one place"
-            description="Find out what Syncora syncs, how to reach support and how to request a refund or delete an account."
+            description="Syncora Tech Solutions operates the Syncora app and its website, tallyonmob.com. Find out what we sync and how to request a refund or delete an account."
             canonicalPath={APP_INFO.trustCenterPath}
             icon={ShieldCheck}
             actions={

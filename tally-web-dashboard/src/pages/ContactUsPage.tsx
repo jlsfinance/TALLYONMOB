@@ -7,7 +7,7 @@ import { APP_INFO } from '../config/appInfo';
 const CONTACT_INFO = [
     { icon: Mail, label: 'Support email', value: APP_INFO.supportEmail, href: `mailto:${APP_INFO.supportEmail}` },
     { icon: Phone, label: 'Phone / WhatsApp', value: APP_INFO.supportPhone, href: 'https://wa.me/919413821007' },
-    { icon: MapPin, label: 'Office address', value: 'Rajasthan, India' },
+    { icon: MapPin, label: 'Office address', value: APP_INFO.company + ', ' + APP_INFO.officeLocation },
     { icon: Clock, label: 'Working hours', value: APP_INFO.supportHours },
 ];
 
@@ -43,7 +43,7 @@ export default function ContactUsPage() {
     return (
         <PublicPageLayout
             badge="Contact Syncora"
-            title="Contact us"
+            title="Contact Syncora support"
             description="Questions about the Windows connector, plans or a demo? Email, call or send a message and we will get back within one working day."
             canonicalPath="/contact"
             icon={MessageCircle}
@@ -54,7 +54,8 @@ export default function ContactUsPage() {
             }
         >
             <section className="pf-card">
-                <h2>Get in touch</h2>
+                <h2>Syncora Tech Solutions</h2>
+                <p>For a callback or demo, include your preferred time and Tally version. For a billing query, include the payment reference.</p>
                 <div className="pf-contact-list">
                     {CONTACT_INFO.map(({ icon: Icon, label, value, href }) => (
                         <div key={label} className="pf-contact-row">

@@ -1,12 +1,13 @@
-import { siteOrigin, supportEmail } from './searchPages.mjs';
+import { business, siteOrigin, supportEmail } from './searchPages.mjs';
 const siteUrl = (import.meta.env.VITE_APP_SITE_URL || siteOrigin).replace(/\/$/, '');
 
 export const APP_INFO = {
     name: 'Syncora',
     packageName: 'com.syncoraa.app',
-    company: 'Shaurya Ltd',
+    company: business.name,
     siteUrl,
     supportEmail,
+    officeLocation: [business.address.streetAddress, business.address.addressLocality, business.address.addressRegion + ' ' + business.address.postalCode, 'India'].join(', '),
     supportPhone: import.meta.env.VITE_SUPPORT_PHONE || '+91 9413821007',
     supportHours: 'Monday to Saturday, 10:00 AM to 7:00 PM IST',
     privacyPath: '/privacy',
