@@ -434,8 +434,8 @@ const guides: Record<string, GuideEntry> = {
     ]
   },
   '/guides/tally-mobile-hindi': {
-    title: "मोबाइल पर Tally कैसे चलाएँ?",
-    description: "Windows कंप्यूटर पर Tally में अपनी कंपनी खोलें। Syncora Connector में उसी कंपनी को सिंक करें। फोन पर उसी खाते से लॉगिन करके पार्टी का लेजर या स्टॉक देखें। हमारी सलाह है कि ग्राहक को बकाया बताने से पहले आखिरी रसीद और सिंक का समय ज़रूर जाँचें।",
+    title: "Tally को मोबाइल में कैसे चलाएँ?",
+    description: "फोन पर TallyPrime इंस्टॉल करने की ज़रूरत नहीं है। Windows कंप्यूटर पर Tally में अपनी कंपनी खोलें। Syncora Connector में उसी कंपनी को सिंक करें। फोन पर उसी खाते से लॉगिन करके पार्टी का लेजर या स्टॉक देखें। ग्राहक को बकाया बताने से पहले आखिरी रसीद और सिंक का समय ज़रूर जाँचें।",
     sections: [
       {
         title: "पहली बार कंपनी कैसे जोड़ें",
@@ -463,6 +463,7 @@ const guides: Record<string, GuideEntry> = {
       { to: '/hindi/sync-kaise-check-kare', label: "नया बिल मोबाइल पर नहीं दिख रहा?" },
       { to: '/hindi/bill-discount-gst', label: "बिल में छूट और GST मिलाएँ" },
       { to: '/hindi/pricing', label: "मोबाइल ऐप की कीमत देखें" },
+      { to: '/hindi', label: "सभी हिंदी गाइड देखें" },
       { to: '/guides/tally-ledger-on-mobile', label: "पार्टी का अंतिम बैलेंस जाँचें" },
       {
         to: "/#try",
