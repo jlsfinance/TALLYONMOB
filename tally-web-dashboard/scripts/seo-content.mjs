@@ -327,13 +327,13 @@ export function renderResourcePages(articles) {
     };
     const pages = articles.map(article => ({
         path: '/resources/' + article.slug,
-        title: article.slug === 'tally-memory-access-violation-fix' ? 'TallyPrime MAV Error (Memory Access Violation) | Safe Checks'
-            : article.slug === 'compare-tally-ledger-opening-closing-balance' ? 'Tally Ledger Opening & Closing Balance | Check Dr and Cr'
+        title: article.slug === 'tally-memory-access-violation-fix' ? 'MAV Error in TallyPrime: Memory Access Violation Checks'
+            : article.slug === 'compare-tally-ledger-opening-closing-balance' ? 'Tally Ledger Closing Balance: Formula and Dr/Cr Example'
             : article.title,
         description: article.slug === 'tally-memory-access-violation-fix'
-            ? 'Did TallyPrime crash while opening a company or importing a voucher? Check Day Book for duplicates, protect Edit Log history and decide when to seek support.'
+            ? 'A Memory Access Violation (MAV) in TallyPrime can occur when opening a company or importing a voucher. Back up first and check the cause before repair.'
             : article.slug === 'compare-tally-ledger-opening-closing-balance'
-            ? 'Match opening balances, total debits and credits in Tally. Use a free calculator to find the closing difference before sharing a party statement.'
+            ? 'Compare opening and closing balances in a Tally ledger. Use an invoice and receipt example, then check your Dr or Cr balance with a free calculator.'
             : article.description,
         isArticle: true,
         dateModified: article.dateModified,
@@ -341,7 +341,7 @@ export function renderResourcePages(articles) {
         body: '<article>' + (article.slug === 'tally-memory-access-violation-fix'
             ? '<section><h2>Does TallyPrime crash with sync paused?</h2><p>Stop automated imports and note the last successful voucher. If Tally opens, check Day Book for the voucher before retrying. If it already exists, do not submit it again. If only a particular import crashes, preserve the original XML privately and reproduce the issue in a disposable test company. If the company will not open, keep the original files intact and contact Tally support.</p><p><a href="https://help.tallysolutions.com/memory-access-violation-errors/">TallyHelp MAV instructions</a> · <a href="/guides/tally-sync-troubleshooting">Check Error 6000 and sync status</a></p></section>'
             : article.slug === 'compare-tally-ledger-opening-closing-balance'
-              ? '<p><a href="/tools/ledger-balance-check">Calculate the closing balance and find the debit or credit difference</a></p>' : '') + comparisonSummary(article.slug) + article.sections.map(section =>
+              ? '<h2>How does a receipt change the closing balance?</h2><p>A customer owes ₹5,000 at the start of April (Dr). A ₹2,000 credit sale adds a debit to their ledger. A ₹3,000 receipt adds a credit. The closing balance is ₹5,000 + ₹2,000 − ₹3,000 = ₹4,000 Dr. If your report shows ₹7,000 Dr, check whether the receipt falls within the selected dates.</p><p><a href="/tools/ledger-balance-check">Calculate the closing balance and find the debit or credit difference</a></p>' : '') + comparisonSummary(article.slug) + article.sections.map(section =>
             '<section><h2>' + escapeHtml(section.heading) + '</h2><p>' + escapeHtml(section.body) + '</p></section>').join('') +
             (article.slug === 'tally-memory-access-violation-fix'
                 ? '<p><a href="https://help.tallysolutions.com/repair-company-data-tally/">Official TallyPrime repair guide and Edit Log precautions</a></p>'

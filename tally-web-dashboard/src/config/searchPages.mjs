@@ -50,8 +50,8 @@ export const searchPages = {
     "Check Tally ledgers, outstanding balances and stock on Android or web. Send invoice PDFs on WhatsApp. Try the Syncora demo without signing in.",
   ],
   '/guides/tally-mobile-hindi': [
-    "मोबाइल पर Tally कैसे चलाएँ? सेटअप और पहला सिंक | Syncora",
-    "Windows PC पर TallyPrime की कंपनी को फोन से जोड़ें। हिंदी में सीखें कि पहला सिंक कैसे जाँचें, ग्राहक का बकाया कैसे मिलाएँ और बिल WhatsApp पर कैसे भेजें।",
+    "Tally को मोबाइल में कैसे चलाएँ? पहला सिंक | Syncora",
+    "TallyPrime आपके PC पर चलता है। जानें कि Windows Connector से कंपनी कैसे सिंक करें और Android फोन पर ग्राहक का बकाया और आखिरी रसीद कैसे जाँचें।",
   ],
   '/product-overview': [
     'Tally Mobile App Features for Android & Web | Syncora',
@@ -67,7 +67,7 @@ export const searchPages = {
   ],
   '/pricing': [
     "Tally Mobile App Price | ₹159/month · 90 Days Free | Syncora",
-    "Compare Tally on mobile plans per Syncora account. Pay ₹159/month, ₹599 for 6 months or ₹999/year plus 18% GST. See tax totals and try 90 days free.",
+    "Syncora costs ₹159 for 30 days (₹187.62 with GST) per account. Compare 180-day and annual plans, see GST totals and try it free for 90 days.",
   ],
   '/guides/tally-whatsapp-automation': [
     'Tally to WhatsApp Automation | Invoice PDFs | Syncora',
