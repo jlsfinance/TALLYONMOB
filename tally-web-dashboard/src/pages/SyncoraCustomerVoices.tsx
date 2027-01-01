@@ -38,6 +38,7 @@ export default function SyncoraCustomerVoices() {
             story ? 'Before: ' + value('before') : 'Rating: ' + value('rating') + '/5',
             (story ? 'How I used Syncora: ' : 'My review: ') + value('experience'),
             story ? 'What changed: ' + value('result') : '',
+            'Please verify my Syncora account using my sender email before publication.',
             allowed ? 'Approved public attribution: ' + (value('name') || 'Anonymous') : '',
             allowed ? 'I allow Syncora to publish this text with the attribution above.' : 'Private feedback only. Do not publish.',
         ].filter(Boolean).join('\n\n'));
@@ -53,6 +54,7 @@ export default function SyncoraCustomerVoices() {
             <div><small>Customer feedback</small><h2 id="reviews-title">How do you use Syncora?</h2></div>
             <button className="sc-feedback-btn" type="button" onClick={() => open('review')}><MessageCircle size={17}/> Write a review</button>
         </div>
+        {!publishedReviews.length && <p>We have no customer reviews approved for publication yet. We check submissions against a Syncora account and ask permission before publishing. Please leave customer and financial details out of your review.</p>}
         {publishedReviews.length > 0 && <div className="sc-voice-grid">{publishedReviews.map(review =>
             <figure key={review.id}>
                 <small>{review.rating} / 5</small>
@@ -90,7 +92,7 @@ export default function SyncoraCustomerVoices() {
                 <label>{story ? 'How did you use Syncora?' : 'What worked well or needs improvement?'}
                     <textarea name="experience" required maxLength={300} rows={3}/></label>
                 {story && <label>What changed for your business?<textarea name="result" required maxLength={140} rows={2}/></label>}
-                <label>Public name or business (optional)<input name="name" type="text" maxLength={64} placeholder="Anonymous"/></label>
+                <label>Public name and business (optional)<input name="name" type="text" maxLength={64} placeholder="Anonymous"/></label>
                 <label className="sc-voice-consent"><input type="checkbox" name="permission"/>Syncora may publish my words and the name above on its website.</label>
                 <p>Unchecked feedback stays private. You’ll review your email before sending.</p>
                 <button type="submit" className="sc-feedback-btn">Review my email <ArrowRight size={16}/></button>

@@ -370,3 +370,8 @@ body:has(.sc-voice-dialog[open]) {overflow:hidden}
 .landing summary:focus-visible{outline:3px solid var(--blue)}
 .landing .sc-voice-dialog .sc-feedback-btn{white-space:normal}
 @media(max-width:450px){.receipt-sheet,.receipt-bar,.receipt-phone,.receipt-phone div,.receipt-phone span:last-child{font-size:2.85cqw}.receipt-sheet>span{font-size:2.4cqw}.receipt-phone{width:35cqw;right:4cqw}}
+
+.trust-panel { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:clamp(24px,5vw,72px); border-top:1px solid #8597ab40 }
+.trust-panel p,.trust-panel address { margin:12px 0; line-height:1.65; font-style:normal }
+.trust-panel h3 { margin:18px 0 0; font-size:1.2rem; font-weight:700 }
+.trust-panel a { display:inline-block; margin:8px 18px 0 0; text-decoration:underline; text-underline-offset:4px; font-weight:600 }

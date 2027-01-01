@@ -94,6 +94,23 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
                 <a href="#try">Try a sample receipt</a>
                 <a href="/support">Support · {APP_INFO.supportPhone}</a>
             </div></div>
+            <section className="landing-container sc-section trust-panel" aria-labelledby="trust-heading">
+                <div>
+                    <small>Meet the founder</small>
+                    <h2 id="trust-heading">Lavneet Rathi</h2>
+                    <p>Founder of Syncora Tech Solutions. Our team in Bhinmal helps you connect Tally, check your first sync and resolve account questions.</p>
+                    <address>{APP_INFO.company}<br/>{APP_INFO.officeLocation}</address>
+                    <p>{APP_INFO.supportHours}</p>
+                    <a href="/about">About our team →</a> <a href={'tel:'+APP_INFO.supportPhone.replace(/\s/g,'')}>Call {APP_INFO.supportPhone}</a>
+                </div>
+                <div>
+                    <small>Before connecting your books</small>
+                    <h2>Who can see or change your data?</h2>
+                    <p>Choose which Tally company to sync through the Windows connector. Check the last sync time before collecting a payment.</p>
+                    <p>Review company access and roles before inviting staff. Reading a ledger leaves the original entries unchanged. Sending a voucher can change your books.</p>
+                    <a href="/security">Security</a><a href="/privacy">Privacy</a><a href="/account-deletion">Delete an account</a>
+                </div>
+            </section>
             <WhatsAppDemo/>
             <SyncoraWalkthrough/>
             <ScreenTour/>
@@ -112,6 +129,19 @@ export default function SyncoraLandingPage({ standalone = false } = {}) {
                 <div><small>Pricing per account</small><h2>90 days free.</h2><p>No card required. Prices shown exclude 18% GST.</p>
                 <Link to="/pricing">Compare plans →</Link></div>
                 <div>{[['Monthly','₹159'],['6 months','₹599'],['Yearly','₹999']].map(([term,price])=><div key={term}><span>{term}</span><strong>{price}</strong></div>)}</div>
+            </section>
+            <section className="landing-container sc-section trust-panel" aria-label="Compare annual plans">
+                <div><small>Annual price before GST</small><h2>₹999 per account</h2>
+                    <p>₹1,178.82 including 18% GST. Test Syncora for 90 days without a card.</p>
+                    <a href="/resources/livekeeping-vs-biz-analyst-vs-syncora">Compare all three apps →</a>
+                    <a href="/ca-partners">CA partnership enquiries →</a>
+                </div>
+                <div><small>Other annual plans · 1 Jan 2027</small>
+                    <h3>LiveKeeping</h3><p>₹2,400, ₹3,750 or ₹5,250 plus taxes. Check which plan includes the reports and GST documents you need.</p>
+                    <a href="/vs/livekeeping">Compare LiveKeeping →</a>
+                    <h3>Biz Analyst</h3><p>₹3,300 per device plus GST. Additional devices cost ₹3,000 each before tax. Check reminder charges separately.</p>
+                    <a href="/vs/bizanalyst">Compare Biz Analyst →</a>
+                </div>
             </section>
             <SyncoraCustomerVoices/>
             <section id="faq" className="landing-container sc-section sc-columns">

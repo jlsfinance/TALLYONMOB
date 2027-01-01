@@ -354,6 +354,19 @@ const guides: Record<string, GuideEntry> = {
       { to: '/guides/tally-ledger-on-mobile', label: 'Download party ledger PDFs' },
     ],
   },
+  '/ca-partners': {
+    title: 'CA partnership enquiries',
+    description: 'Explore Syncora with your accounting practice before recommending it to a client.',
+    sections: [
+      {title:'Start with a sample company', text:'Open the demo, review a party ledger and compare a Trial Balance. For a client pilot, obtain permission first and agree who can view reports or send entries to Tally.'},
+      {title:'Tell us about your practice', text:'Send your name, city, approximate number of clients and the workflows you want to test. Leave out client names, GST numbers and company backups.'},
+      {title:'Referral and commission terms', text:'This is an enquiry, not enrolment. No commission is promised. Ask for written eligibility, payout and cancellation terms before making a referral.'},
+    ],
+    extraLinks: [
+      {to:'/contact?topic=ca-partner',label:'Send a CA partnership enquiry'},
+      {to:'/for-accountants',label:'Review the accountant workflow'},
+    ],
+  },
   '/for-accountants': {
     title: 'Syncora for Chartered Accountants and Accounting Teams',
     description: 'Review client TallyPrime vouchers, Trial Balance, P&L, Balance Sheet, party balances, and multi-company exports on mobile and web.',
@@ -365,6 +378,7 @@ const guides: Record<string, GuideEntry> = {
     ],
     extraLinks: [
       { to: '/guides/tally-reports-on-mobile', label: 'How Trial Balance, P&L & Balance Sheet work' },
+      { to: '/ca-partners', label: 'CA partnership enquiries' },
       { to: '/pricing', label: 'See CA-friendly per-account pricing' },
     ],
   },
@@ -463,8 +477,13 @@ const guides: Record<string, GuideEntry> = {
         ],
         [
           "Billing",
-          "Per account, see plans below",
-          "Three plans. Check the reports included in each tier."
+          "₹999/year per account + 18% GST",
+          "₹2,400 / ₹3,750 / ₹5,250 per year, taxes extra"
+        ],
+        [
+          "GST documents",
+          "View synced IRNs and e-way bill details. Complete issuance on an authorised portal.",
+          "Check e-invoice and e-way bill eligibility by plan."
         ],
         [
           "Reports",
@@ -501,7 +520,7 @@ const guides: Record<string, GuideEntry> = {
       },
       {
         to: "https://www.livekeeping.com/",
-        label: "LiveKeeping features and plans · checked 15 Dec 2026"
+        label: "LiveKeeping features and plans · prices checked 1 Jan 2027"
       },
       {
         to: "/resources/livekeeping-vs-biz-analyst-vs-syncora",
@@ -527,18 +546,18 @@ const guides: Record<string, GuideEntry> = {
         ],
         [
           "Billing",
-          "Per account, see plans below",
-          "Business plan priced per device"
+          "₹999/year per account + 18% GST",
+          "₹3,300/year per device + 18% GST. Additional devices ₹3,000 each before tax."
         ],
         [
           "Sales visits",
-          "Review synced balances, stock and invoices from Android or web",
+          "Optional GPS check-in and check-out, draft orders and CSV reports in one browser tab. No central visit tracking or automatic order posting.",
           "Geo-tagged check-ins, sales orders and receipt entry"
         ],
         [
           "Customer follow-up",
           "Share an invoice or ledger PDF. Configure WhatsApp automation separately.",
-          "Automated invoice sharing and outstanding reminders"
+          "Check coin charges for automated WhatsApp and SMS reminders"
         ]
       ]
     },
@@ -565,7 +584,7 @@ const guides: Record<string, GuideEntry> = {
       },
       {
         to: "https://bizanalyst.in/",
-        label: "Biz Analyst features and plans · checked 15 Dec 2026"
+        label: "Biz Analyst features and plans · prices checked 1 Jan 2027"
       },
       {
         to: "/resources/livekeeping-vs-biz-analyst-vs-syncora",

@@ -30,38 +30,41 @@ interface EWayBill {
     irn?: string;
     irn_ack_no?: string;
     irn_ack_date?: string;
-    source?: 'tally' | 'local';
+
 }
 
 const TRANSPORT_MODES = ['Road', 'Rail', 'Air', 'Ship'];
 const GST_SUPPLY_TYPES = ['Outward - B2B', 'Outward - B2C', 'Inward'];
 
+function emptyDraft() {
+    return {
+        transportMode: 'Road', vehicleNumber: '', distanceKm: '', transporterName: '',
+        supplyType: '', fromPincode: '', toPincode: '',
+    };
+}
+
 export default function EWayBillPage() {
-    const { selectedCompany } = useAuth() as any;
+    const { selectedCompany, can } = useAuth() as any;
+    return selectedCompany?.id ? <CompanyBills key={selectedCompany.id} selectedCompany={selectedCompany} canExport={can('GST:Export')}/> : <p>Select a company first.</p>;
+}
+
+function CompanyBills({selectedCompany,canExport}: {selectedCompany:{id:string},canExport:boolean}) {
     const [invoices, setInvoices] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
-    const [activeTab, setActiveTab] = useState<'generate' | 'history'>('generate');
+    const [activeTab, setActiveTab] = useState<'prepare' | 'history'>('prepare');
     const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
     const [showForm, setShowForm] = useState(false);
-    const [generating, setGenerating] = useState(false);
-    const [generatedBills, setGeneratedBills] = useState<EWayBill[]>([]);
+    const [loadError, setLoadError] = useState(false);
+    const [syncedBills, setSyncedBills] = useState<EWayBill[]>([]);
 
     // E-Way Bill form state
-    const [formData, setFormData] = useState({
-        transportMode: 'Road',
-        vehicleNumber: '',
-        distanceKm: '',
-        transporterName: '',
-        transporterId: '',
-        supplyType: 'Outward - B2B',
-        subSupplyType: 'Supply',
-        docType: 'Invoice',
-        fromPincode: '',
-        toPincode: '',
-        fromState: '',
-        toState: '',
-    });
+    const [formData, setFormData] = useState(emptyDraft);
+    function prepare(invoice:any) {
+        setFormData(emptyDraft());
+        setSelectedInvoice(invoice);
+        setShowForm(true);
+    }
 
     useEffect(() => {
         if (selectedCompany?.id) loadInvoices();
@@ -69,9 +72,10 @@ export default function EWayBillPage() {
 
     const loadInvoices = async () => {
         setLoading(true);
+        setLoadError(false);
         try {
             const families = await loadFamilies(supabase, selectedCompany.id);
-            const { data } = await supabase
+            const { data, error } = await supabase
                 .from('vouchers')
                 .select('*')
                 .eq('company_id', selectedCompany.id)
@@ -80,6 +84,7 @@ export default function EWayBillPage() {
                 .order('voucher_date', { ascending: false })
                 .limit(200);
 
+            if(error) throw error;
             const allRows = data || [];
             const tallyBills: EWayBill[] = [];
             allRows.forEach((v: any) => {
@@ -103,23 +108,15 @@ export default function EWayBillPage() {
                         irn: ext.eInvoice.irn || '',
                         irn_ack_no: ext.eInvoice.ackNo || '',
                         irn_ack_date: ext.eInvoice.ackDate || '',
-                        source: 'tally',
+
                     });
                 }
             });
 
-            // Filter invoices above ₹50,000 without an existing Tally E-Way Bill
-            const eligible = allRows.filter((v: any) => {
-                const ext = extractVoucherExtendedDetails(v);
-                const total = Math.abs(Number(v.grand_total) || Number(v.total_amount) || 0);
-                return total >= 50000 && !ext.ewayBill.billNumber;
-            });
-            setInvoices(eligible);
-            setGeneratedBills((prev) => {
-                const localOnly = prev.filter((b) => b.source !== 'tally');
-                return [...localOnly, ...tallyBills];
-            });
+            setInvoices(allRows.filter(v => !extractVoucherExtendedDetails(v).ewayBill.billNumber));
+            setSyncedBills(tallyBills);
         } catch {
+            setLoadError(true);
             toast.error('Failed to load invoices');
         } finally {
             setLoading(false);
@@ -134,60 +131,20 @@ export default function EWayBillPage() {
         );
     }, [invoices, searchQuery]);
 
-    const generateEWayBill = async () => {
-        if (!selectedInvoice) return;
-        if (!formData.vehicleNumber && formData.transportMode === 'Road') {
-            toast.error('Vehicle number is required for road transport');
-            return;
-        }
-
-        setGenerating(true);
+    const copyDraft = async () => {
+        if (!selectedInvoice || !canExport) return;
+        const lines = [
+            'DRAFT ONLY — not filed with GST',
+            'Voucher ' + selectedInvoice.voucher_number + ' · ' + selectedInvoice.voucher_date,
+            selectedInvoice.party_name,
+            'Invoice amount INR ' + Math.abs(Number(selectedInvoice.grand_total) || Number(selectedInvoice.total_amount) || 0),
+            ...Object.entries(formData).filter(([,v])=>v.trim()).map(([k,v])=>k+' = '+v)
+        ];
         try {
-            // Generate a local E-Way Bill reference (in production, this would call GST API)
-            const ewbNumber = `EWB${Date.now().toString().slice(-10)}`;
-
-            const bill: EWayBill = {
-                id: Date.now().toString(),
-                voucher_id: selectedInvoice.id,
-                voucher_number: selectedInvoice.voucher_number,
-                party_name: selectedInvoice.party_name,
-                voucher_date: selectedInvoice.voucher_date,
-                grand_total: Math.abs(Number(selectedInvoice.grand_total) || Number(selectedInvoice.total_amount) || 0),
-                ewb_number: ewbNumber,
-                ewb_status: 'generated',
-                transport_mode: formData.transportMode,
-                vehicle_number: formData.vehicleNumber,
-                distance_km: Number(formData.distanceKm) || 0,
-            };
-
-            setGeneratedBills(prev => [bill, ...prev]);
-
-            // Try to save to Supabase
-            try {
-                await supabase.from('eway_bills').insert({
-                    company_id: selectedCompany.id,
-                    voucher_id: selectedInvoice.id,
-                    ewb_number: ewbNumber,
-                    party_name: selectedInvoice.party_name,
-                    amount: bill.grand_total,
-                    transport_mode: formData.transportMode,
-                    vehicle_number: formData.vehicleNumber,
-                    distance_km: Number(formData.distanceKm),
-                    status: 'generated',
-                    form_data: formData
-                });
-            } catch {
-                // Table may not exist - OK
-            }
-
-            toast.success(`E-Way Bill generated: ${ewbNumber}`);
-            setShowForm(false);
-            setSelectedInvoice(null);
-            setActiveTab('history');
+            await navigator.clipboard.writeText(lines.join('\n'));
+            toast.success('Draft copied. Complete filing on the official portal.');
         } catch {
-            toast.error('Failed to generate E-Way Bill');
-        } finally {
-            setGenerating(false);
+            toast.error('Clipboard unavailable. Enter the details directly on the portal.');
         }
     };
 
@@ -203,41 +160,46 @@ export default function EWayBillPage() {
                     E-Way Bill & E-Invoice
                 </h1>
                 <p className="text-sm text-[var(--text-muted)] mt-1">
-                    Generate E-Way Bills for invoices above ₹50,000
+                    Review the latest 200 synced vouchers. Drafts stay on this screen. Only the authorised portal issues numbers after filing.
                 </p>
             </div>
 
+            <div className="flex flex-wrap gap-4 mb-5 text-blue-500 underline">
+                <a href="https://ewaybillgst.gov.in/" target="_blank" rel="noopener noreferrer">Open e-way bill portal ↗</a>
+                <a href="https://einvoice.gst.gov.in/" target="_blank" rel="noopener noreferrer">Open e-invoice portal ↗</a>
+            </div>
+            {loadError && <button className="mb-4" onClick={loadInvoices}>Could not load Tally records. Retry</button>}
             {/* Stats */}
             <div className="grid grid-cols-3 gap-3 mb-6">
                 <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--border)]">
-                    <p className="text-xs text-[var(--text-muted)]">Eligible Invoices</p>
+                    <p className="text-xs text-[var(--text-muted)]">No EWB number</p>
                     <p className="text-xl font-bold text-blue-400">{invoices.length}</p>
                 </div>
                 <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--border)]">
                     <p className="text-xs text-[var(--text-muted)]">Bills & IRNs</p>
-                    <p className="text-xl font-bold text-green-400">{generatedBills.length}</p>
+                    <p className="text-xl font-bold text-green-400">{syncedBills.length}</p>
                 </div>
                 <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--border)]">
-                    <p className="text-xs text-[var(--text-muted)]">Pending</p>
-                    <p className="text-xl font-bold text-amber-400">{invoices.length}</p>
+                    <p className="text-xs text-[var(--text-muted)]">With IRN</p>
+                    <p className="text-xl font-bold text-amber-400">{syncedBills.filter(b=>b.irn).length}</p>
                 </div>
             </div>
 
             {/* Tabs */}
             <div className="flex gap-2 mb-4">
-                {(['generate', 'history'] as const).map(tab => (
-                    <button key={tab} onClick={() => setActiveTab(tab)}
+                {(['prepare', 'history'] as const).map(tab => (
+                    <button key={tab} onClick={() => {setActiveTab(tab); setShowForm(false)}}
                         className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${activeTab === tab
                                 ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
                                 : 'bg-[var(--surface)] text-[var(--text-muted)] border border-[var(--border)]'
                             }`}
                     >
-                        {tab === 'generate' ? 'Generate E-Way Bill' : 'Generated Bills'}
+                        {tab === 'prepare' ? 'Prepare details' : 'Synced documents'}
                     </button>
                 ))}
             </div>
 
-            {activeTab === 'generate' && !showForm && (
+            {activeTab === 'prepare' && !showForm && (
                 <>
                     <div className="relative mb-4"><PageSearch placeholder="Search invoices..." value={searchQuery} onValue={setSearchQuery} /></div>
 
@@ -246,8 +208,8 @@ export default function EWayBillPage() {
                     ) : filteredInvoices.length === 0 ? (
                         <div className="text-center py-20">
                             <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
-                            <h3 className="text-lg font-semibold text-[var(--on-surface)]">No Eligible Invoices</h3>
-                            <p className="text-sm text-[var(--text-muted)]">E-Way Bill required for invoices above ₹50,000</p>
+                            <h3 className="text-lg font-semibold text-[var(--on-surface)]">No matching vouchers</h3>
+                            <p className="text-sm text-[var(--text-muted)]">Check your filters and sync status.</p>
                         </div>
                     ) : (
                         <div className="space-y-2">
@@ -264,9 +226,9 @@ export default function EWayBillPage() {
                                         </div>
                                         <div className="text-right">
                                             <p className="font-bold text-[var(--on-surface)]">{formatCurrency(Number(inv.grand_total) || Number(inv.total_amount) || 0)}</p>
-                                            <button onClick={() => { setSelectedInvoice(inv); setShowForm(true); }}
+                                            <button onClick={() => prepare(inv)}
                                                 className="text-xs text-blue-400 mt-1 flex items-center gap-1 hover:text-blue-300">
-                                                <Plus className="w-3 h-3" /> Generate
+                                                <Plus className="w-3 h-3" /> Prepare
                                             </button>
                                         </div>
                                     </div>
@@ -318,6 +280,7 @@ export default function EWayBillPage() {
                                 <label className="text-xs text-[var(--text-muted)] mb-1 block">Supply Type</label>
                                 <select value={formData.supplyType} onChange={e => setFormData({ ...formData, supplyType: e.target.value })}
                                     className="w-full px-3 py-2.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-sm text-[var(--on-surface)]">
+                                    <option value="">Select supply type</option>
                                     {GST_SUPPLY_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
                                 </select>
                             </div>
@@ -345,24 +308,22 @@ export default function EWayBillPage() {
                                 className="w-full px-3 py-2.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-sm text-[var(--on-surface)]" />
                         </div>
 
-                        <button onClick={generateEWayBill} disabled={generating}
-                            className="w-full py-3 bg-blue-500 text-white rounded-xl font-semibold flex items-center justify-center gap-2 hover:bg-blue-600 disabled:opacity-50 transition-all mt-4">
-                            {generating ? <><Loader2 className="w-5 h-5 animate-spin" /> Generating...</> : <><Truck className="w-5 h-5" /> Generate E-Way Bill</>}
-                        </button>
+                        {canExport && <button type="button" onClick={copyDraft} className="w-full py-3 bg-blue-600 text-white rounded-xl">Copy draft details</button>}
+                        <p className="text-sm">Verify supply type and transport details before filing. Sync Tally after saving the issued number there.</p>
                     </div>
                 </div>
             )}
 
-            {/* Generated Bills History */}
+            {/* Synced documents */}
             {activeTab === 'history' && (
                 <div className="space-y-2">
-                    {generatedBills.length === 0 ? (
+                    {syncedBills.length === 0 ? (
                         <div className="text-center py-20">
                             <FileText className="w-16 h-16 text-[var(--text-muted)] mx-auto mb-4" />
-                            <h3 className="text-lg font-semibold text-[var(--on-surface)]">No E-Way Bills Yet</h3>
-                            <p className="text-sm text-[var(--text-muted)]">Generate your first E-Way Bill</p>
+                            <h3 className="text-lg font-semibold text-[var(--on-surface)]">No synced documents</h3>
+                            <p className="text-sm text-[var(--text-muted)]">Sync your company after filing.</p>
                         </div>
-                    ) : generatedBills.map(bill => (
+                    ) : syncedBills.map(bill => (
                         <div key={bill.id} className="bg-[var(--surface)] rounded-xl border border-[var(--border)] p-4 space-y-2">
                             <div className="flex items-center justify-between">
                                 <div>
@@ -372,7 +333,7 @@ export default function EWayBillPage() {
                                     </p>
                                 </div>
                                 <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${bill.ewb_status === 'cancelled' ? 'bg-rose-500/20 text-rose-400' : 'bg-green-500/20 text-green-400'}`}>
-                                    {bill.source === 'tally' ? (bill.ewb_status === 'cancelled' ? 'Cancelled in Tally' : 'Synced from Tally') : 'Generated'}
+                                    {bill.ewb_status === 'cancelled' ? 'IRN cancelled in Tally' : 'Synced from Tally'}
                                 </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--text-muted)]">

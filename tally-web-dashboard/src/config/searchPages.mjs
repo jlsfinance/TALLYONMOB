@@ -77,6 +77,10 @@ export const searchPages = {
     'Tally P&L, Balance Sheet & Trial Balance on Mobile',
     'Check period-accurate Profit & Loss, Balance Sheet, Trial Balance, full-range Day Book, party aging & GST summaries from TallyPrime on phone or web.',
   ],
+  '/ca-partners': [
+    'CA Partnership Enquiries | Syncora Tech Solutions',
+    'Explore Syncora for your accounting practice. Test a sample company, review client permissions and ask our team about referral terms.',
+  ],
   '/for-accountants': [
     'Syncora for CAs & Accountants | Tally on Mobile',
     'Review client TallyPrime vouchers, Trial Balance, P&L, Balance Sheet and party balances across companies from any phone or browser.',
@@ -247,7 +251,7 @@ export const pageFaqs = {
   '/vs/livekeeping': [
     {
       question: "How long can I try each app?",
-      answer: `Syncora offers 90 days to test the connector and mobile dashboard without a payment card. Check the current LiveKeeping trial terms directly before comparing. Use the same accounting period, a familiar party ledger and a recent receipt to evaluate each product.`,
+      answer: `Syncora offers 90 days to test the connector and mobile dashboard without a payment card. LiveKeeping advertises a 7-day trial. Confirm the included features before comparing. Use the same accounting period, a familiar party ledger and a recent receipt to evaluate each product.`,
     },
     {
       question: "How can I compare outstanding balances?",

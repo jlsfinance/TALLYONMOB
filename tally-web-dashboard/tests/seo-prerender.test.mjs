@@ -270,3 +270,13 @@ test('publisher identity, product facts and AI reference links agree', () => {
         assert.ok(about.includes('id="' + id + '"') && reference.includes(siteOrigin + '/about#' + id), id);
     }
 });
+
+test('trust section and CA enquiry use real pages with disclosed pricing units',()=>{
+    const page=path=>readFileSync(htmlPathFor(siteOrigin+path),'utf8');
+    for(const value of ['Lavneet Rathi','Holi Chawk','343029','/ca-partners','₹1,178.82','₹2,400','₹3,300','/account-deletion'])
+        assert.ok(page('/').includes(value),value);
+    assert.ok(page('/ca-partners').includes('/contact?topic=ca-partner'));
+    assert.ok(page('/ca-partners').includes('No commission is promised'));
+    assert.ok(page('/vs/bizanalyst').includes('₹3,300/year per device'));
+    assert.ok(page('/vs/livekeeping').includes('₹5,250'));
+});

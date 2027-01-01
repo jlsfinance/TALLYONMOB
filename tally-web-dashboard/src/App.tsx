@@ -130,6 +130,7 @@ const AIAssistantPage = lazyPage('AIAssistantPage', () => import('./pages/AIAssi
 const CreateVoucherPage = lazyPage('CreateVoucherPage', () => import('./pages/CreateVoucherPage'));
 const CreatePartyPage = lazyPage('CreatePartyPage', () => import('./pages/CreatePartyPage'));
 const CreateStockItemPage = lazyPage('CreateStockItemPage', () => import('./pages/CreateStockItemPage'));
+const FieldVisitsPage = lazyPage('FieldVisitsPage', () => import('./pages/FieldVisitsPage'));
 const EWayBillPage = lazyPage('EWayBillPage', () => import('./pages/EWayBillPage'));
 const SalesTeamPage = lazyPage('SalesTeamPage', () => import('./pages/SalesTeamPage'));
 const InvoiceTemplatePage = lazyPage('InvoiceTemplatePage', () => import('./pages/InvoiceTemplatePage'));
@@ -409,6 +410,7 @@ function AppContent() {
                 <Route path="/guides/tally-whatsapp-automation" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-reports-on-mobile" element={<SyncoraGuidePage />} />
                 <Route path="/guides/tally-erp-9-on-mobile" element={<SyncoraGuidePage />} />
+                <Route path="/ca-partners" element={<SyncoraGuidePage />} />
                 <Route path="/for-accountants" element={<SyncoraGuidePage />} />
                 <Route path="/vs/livekeeping" element={<SyncoraGuidePage />} />
                 <Route path="/vs/bizanalyst" element={<SyncoraGuidePage />} />
@@ -481,6 +483,7 @@ function AppContent() {
                                     <Route path="/create-voucher" element={<PermissionRoute permission="Vouchers:Create"><CreateVoucherPage /></PermissionRoute>} />
                                     <Route path="/create-party" element={<ProtectedRoute><CreatePartyPage /></ProtectedRoute>} />
                                     <Route path="/create-item" element={<ProtectedRoute><CreateStockItemPage /></ProtectedRoute>} />
+                                    <Route path="/field-visits" element={<FieldVisitsPage />} />
                                     <Route path="/eway-bill" element={<EWayBillPage />} />
                                     <Route path="/sales-team" element={<SalesTeamPage />} />
                                     <Route path="/invoice-templates" element={<InvoiceTemplatePage />} />
