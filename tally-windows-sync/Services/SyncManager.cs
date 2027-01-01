@@ -116,7 +116,11 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Save settings to appsettings.json
         /// </summary>
-        public void SaveSettings(AppSettings settings)
+        public void SaveSettings(AppSettings settings) => PersistSettings(settings, true);
+
+        // Discovery can run alongside license and history requests. Persisting the
+        // executable path or serial must not dispose their active HTTP client.
+        private void PersistSettings(AppSettings settings, bool rebuildClients)
         {
             try
             {
@@ -124,8 +128,7 @@ namespace TallySyncApp.Services
                 var json = JsonConvert.SerializeObject(settings, Formatting.Indented);
                 File.WriteAllText(path, json);
                 
-                // Reinitialize services with new settings
-                InitializeServices();
+                if (rebuildClients) InitializeServices();
             }
             catch (Exception ex)
             {
@@ -260,7 +263,7 @@ namespace TallySyncApp.Services
                         if (!string.IsNullOrWhiteSpace(detectedExe))
                         {
                             _settings.TallySettings.ExecutablePath = detectedExe;
-                            SaveSettings(_settings);
+                            PersistSettings(_settings, false);
                         }
                     }
                 }
@@ -347,7 +350,7 @@ namespace TallySyncApp.Services
         public void UpdateTallySerial(string newSerial)
         {
             _settings.TallySettings.SerialNumber = newSerial;
-            SaveSettings(_settings);
+            PersistSettings(_settings, false);
             SyncLogRequested?.Invoke(this, $"🔐 Tally License Serial updated to: {newSerial}");
         }
 
@@ -583,6 +586,30 @@ namespace TallySyncApp.Services
                     return;
                 }
 
+                (string Decision, string Suffix) verification = ("error", "");
+                try
+                {
+                    verification = await SerialDecision.VerifyRunAsync(
+                        () => App.AuthService?.CurrentSession?.UserId,
+                        () => _tallyConnector!.GetTallySerialNumberAsync(),
+                        serial => _apiClient!.TryClaimTallySerialAsync(serial,
+                            DeviceIdentityService.Current.MachineId, DeviceIdentityService.Current.MachineName));
+                }
+                catch (Exception ex) { SyncLogger.Log("Serial verification failed: " + ex.GetType().Name); }
+                if (verification.Decision != "owned")
+                {
+                    var reason = verification.Decision switch
+                    {
+                        "in_use" => "Tally serial is linked to a different account or licence. Ask the admin for a transfer.",
+                        "no_serial" => "Tally serial unavailable. Open the licensed Tally company and retry.",
+                        "no_session" => "Account changed or signed out. Sign in again before syncing.",
+                        _ => "Could not verify the Tally serial and subscription. Check the connection and retry."
+                    };
+                    AddLog("Sync blocked: " + reason);
+                    UpdateStatus(SyncState.Error, "Sync blocked", reason);
+                    return;
+                }
+                AddLog($"Tally serial ****{verification.Suffix} verified for this sync");
                 if (masterPilotOnly)
                 {
                     try
@@ -618,31 +645,6 @@ namespace TallySyncApp.Services
                 if (App.AuthService?.IsLoggedIn == true && !string.IsNullOrEmpty(App.AuthService.CurrentSession?.UserId))
                 {
                     await SyncPendingMappingsAsync(App.AuthService.CurrentSession.UserId);
-                }
-
-                // P2: license guard - this Tally serial must belong to the logged-in account.
-                // Another account already bound to it = shared license => block syncing.
-                try
-                {
-                    var tallySerial = await _tallyConnector!.GetTallySerialNumberAsync();
-                    if (!string.IsNullOrEmpty(tallySerial) && App.AuthService?.IsLoggedIn == true)
-                    {
-                        var (claim, boundUser) = await _apiClient!.TryClaimTallySerialAsync(
-                            tallySerial, DeviceIdentityService.Current.MachineId, DeviceIdentityService.Current.MachineName);
-                        if (claim == "in_use")
-                        {
-                            AddLog($"⛔ Tally license blocked (P2): serial {tallySerial} is already bound to another user. Sync stopped.");
-                            UpdateStatus(SyncState.Error, "Tally license in use",
-                                "This Tally serial is bound to a different account. Contact support to transfer it.");
-                            return;
-                        }
-                        SyncLogger.Log($"[P2] serial claim: {claim}");
-                    }
-                }
-                catch (Exception licEx)
-                {
-                    AddLog($"⚠️ License check skipped: {licEx.Message}");
-                    SyncLogger.Log($"⚠️ License check error: {licEx.Message}");
                 }
 
                 // 1. Get ALL Open Companies from Tally
@@ -1067,6 +1069,10 @@ namespace TallySyncApp.Services
                         // company.Id ko deterministic UUID me convert karta hai. Pehle karne se query
                         // purane (Tally wale) id pe chalti thi, 0 rows aati thi aur har sync
                         // "first sync" banke poora history dobara uthata tha.
+                        var createdAt = await _apiClient!.ReadCompanyCreatedAtAsync(company.Id);
+                        using var historyWindow = new TallyHistoryPeriod.CompanyWindow(createdAt, DateTime.Today);
+                        if (TallyHistoryPeriod.Minimum is DateTime floor)
+                            AddLog($"Voucher sync from {floor:dd-MMM-yyyy} (current FY + previous 2 FY).");
                         await _apiClient!.FailRunningSyncsAsync(company.Id);
 
                         long lastVoucherAlterId = _voucherJournal!.GetCheckpoint(VoucherOwnerId, company.Id)
@@ -2198,7 +2204,7 @@ namespace TallySyncApp.Services
             Status.Error = state == SyncState.Error ? entityName : null;
 
             StatusChanged?.Invoke(this, Status);
-            if (_isSyncing && CurrentCompany != null && state != SyncState.Error)
+            if (_isSyncing && CurrentCompany != null && state is not (SyncState.Error or SyncState.Completed or SyncState.Idle))
             {
                 var pct = Status.TotalRecords > 0 ? Math.Max(5, Status.ProgressPercentage) : 15;
                 NotifyCompanyProgress(CurrentCompany, true, pct, message);
@@ -2378,12 +2384,13 @@ namespace TallySyncApp.Services
             var dated = index.Where(e => e.Date.HasValue).ToList();
             string minDate = dated.Count > 0 ? dated.Min(e => e.Date)!.Value.ToString("yyyy-MM-dd") : "unknown";
             string maxDate = dated.Count > 0 ? dated.Max(e => e.Date)!.Value.ToString("yyyy-MM-dd") : "unknown";
-            bool ok = index.Count > 0
+            bool ok = (TallyHistoryPeriod.Minimum.HasValue && index.Count == 0 && cloudCount == 0)
+                || index.Count > 0
                 && (dated.Count == 0 || dated.Count >= index.Count * 9 / 10)
                 // Cloud rows include soft-deleted ones, and Tally deletions are legitimate;
                 // only a material shortfall (missing years) means coverage is unproven.
                 && (cloudCount < 0 || index.Count >= cloudCount - Math.Max(5, cloudCount / 10));
-            string line = $"[Completeness] {company.Name} ({company.Id}) requested=company-books-start..including-future " +
+            string line = $"[Completeness] {company.Name} ({company.Id}) requested={TallyHistoryPeriod.Minimum?.ToString("yyyy-MM-dd") ?? "company-books-start"}..including-future " +
                           $"index={index.Count} dates={minDate}..{maxDate} cloud={cloudCount} verified={ok}";
             SyncLogger.Log(line);
             AddLog(line);
@@ -2542,10 +2549,12 @@ namespace TallySyncApp.Services
             await _voucherJournal!.ReplayAsync(VoucherOwnerId, company.Id, async (json, token) =>
             {
                 var vouchers = VoucherBatchPayloadCodec.Deserialize(json);
+                if (vouchers.Count == 0) throw new InvalidDataException("Empty voucher journal payload.");
+                vouchers.RemoveAll(v => !TallyHistoryPeriod.Includes(v.VoucherDate));
                 batchVoucherCount = vouchers.Count;
                 batchSalesCount = 0;
                 batchPurchaseCount = 0;
-                if (vouchers.Count == 0) throw new InvalidDataException("Saved voucher batch is empty.");
+                if (vouchers.Count == 0) return; // Retry batch aged out at FY rollover.
                 token.ThrowIfCancellationRequested();
                 await UploadRequiredVoucherDataAsync("vouchers", vouchers);
                 await _apiClient!.SyncVoucherEntriesAsync(company.Id, vouchers, requireComplete: true,
@@ -2647,7 +2656,7 @@ namespace TallySyncApp.Services
         {
             ct.ThrowIfCancellationRequested();
             foreach (var voucher in vouchers) EffectiveStockGst.FillMissing(voucher, _invoiceStock);
-            var ordered = vouchers.Select(v => new { Voucher = v, Alter = long.TryParse(v.AlterId, out var id) ? id : 0 })
+            var ordered = vouchers.Where(v => TallyHistoryPeriod.Includes(v.VoucherDate)).Select(v => new { Voucher = v, Alter = long.TryParse(v.AlterId, out var id) ? id : 0 })
                 .OrderBy(v => v.Alter).ToList();
             if (ordered.Any(v => v.Alter <= 0)) throw new InvalidDataException("Cannot checkpoint vouchers without a valid ALTERID.");
             var batches = ordered.Chunk(TALLY_BATCH_SIZE).Select(batch => new VoucherBatchPayload(
@@ -2740,7 +2749,7 @@ namespace TallySyncApp.Services
                     if (pdfForEachVoucher)
                     {
                         var existingIds = await _apiClient!.GetExistingVoucherIdsAsync(company.Id, vouchers);
-                        newVouchers = vouchers.Where(v => !existingIds.Contains(v.Id)).ToList();
+                        newVouchers = vouchers.Where(v => TallyHistoryPeriod.Includes(v.VoucherDate) && !existingIds.Contains(v.Id)).ToList();
                     }
 
                     var saved = await PersistVoucherBatchesAsync(company, vouchers, highValueAlerts, ct);

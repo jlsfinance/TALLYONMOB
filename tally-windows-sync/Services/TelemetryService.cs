@@ -137,7 +137,7 @@ namespace TallySyncApp.Services
             }
             _offlineFilePath = Path.Combine(dir, "telemetry_offline.jsonl");
 
-            var handler = new HttpClientHandler { UseProxy = false };
+            var handler = new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false };
             _httpClient = new HttpClient(handler)
             {
                 Timeout = TimeSpan.FromSeconds(timeoutSeconds > 0 ? timeoutSeconds : 10)
@@ -563,7 +563,8 @@ namespace TallySyncApp.Services
                 if (!doc.RootElement.TryGetProperty("TelemetrySettings", out var s)) return null;
 
                 var url = ReadString(s, "SupabaseUrl");
-                var key = ReadString(s, "ApiKey");
+                if (url?.TrimEnd('/') != ConnectorSettings.Origin) return null;
+                var key = ConnectorSettings.ClientMarker;
                 if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(key)) return null;
 
                 var capacity = ReadInt(s, "Capacity", 1000);

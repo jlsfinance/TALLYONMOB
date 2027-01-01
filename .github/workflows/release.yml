@@ -57,18 +57,9 @@ jobs:
       - name: Build the bundled Windows installer
         if: steps.release.outputs.published != 'true'
         shell: pwsh
-        env:
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if (!$env:SUPABASE_ANON_KEY) { throw 'SUPABASE_ANON_KEY is required' }
-          $settings = Get-Content tally-windows-sync/appsettings.template.json -Raw | ConvertFrom-Json
-          $settings.SyncSettings.ApiKey = $env:SUPABASE_ANON_KEY
-          $settings.AuthSettings.SupabaseAnonKey = $env:SUPABASE_ANON_KEY
-          $settings.TelemetrySettings.ApiKey = $env:SUPABASE_ANON_KEY
-          $settings | ConvertTo-Json -Depth 20 | Set-Content tally-windows-sync/appsettings.json -Encoding utf8
-          npm ci --prefix tally-windows-sync/whatsapp-notifier --omit=dev --no-audit --no-fund
-          if ($LASTEXITCODE) { throw 'WhatsApp helper dependencies could not be installed' }
+          Copy-Item tally-windows-sync/appsettings.template.json tally-windows-sync/appsettings.json
           $innoCompiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
           if (!(Test-Path $innoCompiler)) {
             choco install innosetup --yes --no-progress

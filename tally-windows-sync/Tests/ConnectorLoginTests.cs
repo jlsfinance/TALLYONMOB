@@ -118,7 +118,9 @@ namespace TallySyncApp.Tests
                 File.WriteAllText(Path.Combine(dir.FullName,"connector.defaults.json"),"""{"AuthSettings":{"SupabaseUrl":"https://pfqmqpboomwtxgyfqnsn.supabase.co","SupabaseAnonKey":"new"}}""");
                 var result = ConnectorSettings.Load(dir.FullName);
                 Assert.Equal(9789,result.TallySettings.Port);
-                Assert.Equal("new",result.AuthSettings.SupabaseAnonKey);
+                Assert.Equal("https://tallyonmob.com", result.AuthSettings.SupabaseUrl);
+                Assert.Equal(ConnectorSettings.ClientMarker, result.AuthSettings.SupabaseAnonKey);
+                Assert.NotEqual("session.json", ConnectorSettings.SessionFile);
             }
             finally { dir.Delete(true); }
         }

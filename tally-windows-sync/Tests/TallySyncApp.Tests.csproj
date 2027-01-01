@@ -57,6 +57,8 @@
     <Compile Include="..\Services\MasterPushXmlBuilder.cs" />
     <Compile Include="..\Models\SyncModels.cs" />
     <Compile Include="..\Services\AuthService.cs" />
+    <Compile Include="..\Services\CompanyGstRegistration.cs" />
+    <Compile Include="..\Services\SerialDecision.cs" />
     <Compile Include="..\Services\ConnectorSettings.cs" />
     <Compile Include="..\Models\CompanyCardItem.cs" />
     <Compile Include="..\Services\OfflineQueueService.cs" />

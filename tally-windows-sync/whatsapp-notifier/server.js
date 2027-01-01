@@ -61,37 +61,10 @@ function writeLog(level, message) {
     } catch { }
 }
 
-function loadEnvFile(filePath) {
-    const vars = {};
-    if (!fs.existsSync(filePath)) return vars;
-    try {
-        const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
-        for (const raw of lines) {
-            const line = raw.trim();
-            if (!line || line.startsWith('#')) continue;
-            const idx = line.indexOf('=');
-            if (idx <= 0) continue;
-            const k = line.slice(0, idx).trim();
-            let v = line.slice(idx + 1).trim();
-            if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-                v = v.slice(1, -1);
-            }
-            if (k && !(k in vars)) vars[k] = v;
-        }
-    } catch {
-        // Ignore unreadable .env
-    }
-    return vars;
-}
-
-const localEnv = loadEnvFile(path.join(__dirname, '.env'));
-const backendEnv = loadEnvFile(path.resolve(__dirname, '../../tally-sync-backend/.env'));
-const SUPABASE_URL = (process.env.SUPABASE_URL || localEnv.SUPABASE_URL || backendEnv.SUPABASE_URL || '').replace(/\/+$/, '');
-const SUPABASE_SERVICE_ROLE_KEY =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    localEnv.SUPABASE_SERVICE_ROLE_KEY ||
-    backendEnv.SUPABASE_SERVICE_ROLE_KEY ||
-    '';
+// Desktop builds must never inherit server-side credentials or contact the old database.
+// QR pairing, PDF delivery and local sending remain independent of backend bot commands.
+const SUPABASE_URL = '';
+const SUPABASE_SERVICE_ROLE_KEY = '';
 const PORT = Number(process.env.WHATSAPP_NOTIFIER_PORT || 3001);
 
 // Store Baileys auth state in %LOCALAPPDATA%\Syncora\whatsapp-baileys-auth so app upgrades never wipe QR login.

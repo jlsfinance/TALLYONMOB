@@ -7,6 +7,16 @@ namespace TallySyncApp.Tests;
 public class FullTallyFieldExtractionTests
 {
     [Fact]
+    public void PartyNameSurvivesEmptyPartyLedger()
+    {
+        var v = XElement.Parse("<VOUCHER><PARTYLEDGERNAME> </PARTYLEDGERNAME><PARTYNAME>Party A</PARTYNAME></VOUCHER>");
+        Assert.Contains("PARTYNAME,", VoucherInvoiceXml.PartyFetch);
+        Assert.Equal("Party A", VoucherInvoiceXml.ReadPartyName(v));
+        v.SetElementValue("PARTYLEDGERNAME", "Party B");
+        Assert.Equal("Party B", VoucherInvoiceXml.ReadPartyName(v));
+    }
+
+    [Fact]
     public void ParseLedgerExtractsEmailPanAliasCreditAndBankDetails()
     {
         var xml = XElement.Parse("""

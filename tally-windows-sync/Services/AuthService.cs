@@ -26,7 +26,7 @@ namespace TallySyncApp.Services
         private readonly Func<HttpClient> _brokerFactory;
 
         public AuthService(string supabaseUrl, string supabaseAnonKey)
-            : this(supabaseUrl, supabaseAnonKey, new HttpClient(), OpenBrowser,
+            : this(supabaseUrl, supabaseAnonKey, new HttpClient(new CustomerGateway()), OpenBrowser,
                 () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })) { }
 
         internal AuthService(string supabaseUrl, string supabaseAnonKey, HttpClient client,
@@ -39,7 +39,7 @@ namespace TallySyncApp.Services
             _sessionFilePath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "TallySync",
-                "session.json"
+                ConnectorSettings.SessionFile
             );
             _sessionStore = sessionStore ?? new SessionStore(_sessionFilePath);
             

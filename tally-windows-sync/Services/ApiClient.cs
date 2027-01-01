@@ -38,14 +38,7 @@ namespace TallySyncApp.Services
                 ? "http://127.0.0.1:3001"
                 : whatsappHelperUrl.TrimEnd('/');
 
-            // FIX: Disable proxy to avoid intermittent DNS/connection issues (WSANO_DATA)
-            var handler = new HttpClientHandler
-            {
-                UseProxy = false,
-                AllowAutoRedirect = true
-            };
-
-            _httpClient = new HttpClient(handler)
+            _httpClient = new HttpClient(new CustomerGateway())
             {
                 Timeout = TimeSpan.FromSeconds(timeoutSeconds)
             };
@@ -263,6 +256,16 @@ namespace TallySyncApp.Services
                     : matching.Select(row => new ExistingCompanyIdentity(candidate.Id, row["tally_guid"]?.ToString()));
             }).ToList();
             return CompanyCloudIdentity.Resolve(company.Name, company.TallyGuid!, legacyId, mappedCandidates);
+        }
+
+        internal async Task<DateTimeOffset> ReadCompanyCreatedAtAsync(string companyId)
+        {
+            AddAuthHeader();
+            var rows = await ReadCompanyIdentityRowsAsync($"companies?id=eq.{Guid.Parse(companyId)}&select=created_at&limit=1");
+            var stamp = rows.Count == 1 ? rows[0]["created_at"] : null;
+            if (stamp == null || stamp.Type == Newtonsoft.Json.Linq.JTokenType.Null)
+                throw new InvalidOperationException("Company creation date unavailable. Retry before reading vouchers.");
+            return stamp.ToObject<DateTimeOffset>();
         }
 
         private async Task<List<Newtonsoft.Json.Linq.JObject>> ReadCompanyIdentityRowsAsync(string query)
@@ -959,6 +962,7 @@ namespace TallySyncApp.Services
                 for (int digits = 10; digits >= 1; digits--)
                 {
                     var url = $"{_supabaseUrl}/rest/v1/{tableName}?company_id=eq.{companyId}" +
+                              (tableName == "vouchers" ? TallyHistoryPeriod.CloudFilter : "") +
                               $"&alter_id=match.%5E%20%2A%5B0-9%5D%7B{digits}%7D%24&select=alter_id&order=alter_id.desc&limit=1";
                     var page = await _httpClient.GetStringAsync(url);
                     var found = JsonConvert.DeserializeObject<List<Dictionary<string, object>>>(page);
@@ -1564,7 +1568,7 @@ namespace TallySyncApp.Services
             {
                 AddAuthHeader();
                 using var request = new HttpRequestMessage(HttpMethod.Get,
-                    $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{companyId}&select=id&limit=1");
+                    $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{companyId}{TallyHistoryPeriod.CloudFilter}&select=id&limit=1");
                 request.Headers.Add("Prefer", "count=exact");
                 var response = await _httpClient.SendAsync(request);
                 if (!response.IsSuccessStatusCode)
@@ -1605,7 +1609,7 @@ namespace TallySyncApp.Services
                 for (int offset = 0; ; offset = rows.Count)
                 {
                     AddAuthHeader();
-                    var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{Uri.EscapeDataString(companyId)}&select=id,guid,alter_id,is_deleted,party_name,voucher_number,voucher_type&order=id.asc&limit={pageSize}&offset={offset}";
+                    var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{Uri.EscapeDataString(companyId)}{TallyHistoryPeriod.CloudFilter}&select=id,guid,alter_id,is_deleted,party_name,voucher_number,voucher_type&order=id.asc&limit={pageSize}&offset={offset}";
                     using var response = await _httpClient.GetAsync(url);
                     if (!response.IsSuccessStatusCode) { SyncLogger.Log($"[Reconcile] Identity page failed: HTTP {(int)response.StatusCode}"); return null; }
                     var text = await response.Content.ReadAsStringAsync();
@@ -1635,7 +1639,7 @@ namespace TallySyncApp.Services
                 for (var attempt = 0; attempt < 2; attempt++)
                 {
                     AddAuthHeader();
-                    var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{Uri.EscapeDataString(companyId)}&id=eq.{Uri.EscapeDataString(voucher.Id)}&guid=eq.{Uri.EscapeDataString(voucher.Guid)}&alter_id=eq.{Uri.EscapeDataString(voucher.AlterId)}&is_deleted=eq.false&select=id,is_deleted";
+                    var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{Uri.EscapeDataString(companyId)}{TallyHistoryPeriod.CloudFilter}&id=eq.{Uri.EscapeDataString(voucher.Id)}&guid=eq.{Uri.EscapeDataString(voucher.Guid)}&alter_id=eq.{Uri.EscapeDataString(voucher.AlterId)}&is_deleted=eq.false&select=id,is_deleted";
                     using var request = new HttpRequestMessage(HttpMethod.Patch, url);
                     request.Headers.Add("Prefer", "return=representation");
                     request.Content = new StringContent("{\"is_deleted\":true}", Encoding.UTF8, "application/json");
@@ -1673,7 +1677,7 @@ namespace TallySyncApp.Services
                     {
                         AddAuthHeader();
                         var idList = string.Join(",", chunk.Select(v => Uri.EscapeDataString(v.Id)));
-                        var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{Uri.EscapeDataString(companyId)}&id=in.({idList})&is_deleted=eq.true&select=id,is_deleted";
+                        var url = $"{_supabaseUrl}/rest/v1/vouchers?company_id=eq.{Uri.EscapeDataString(companyId)}{TallyHistoryPeriod.CloudFilter}&id=in.({idList})&is_deleted=eq.true&select=id,is_deleted";
                         using var request = new HttpRequestMessage(HttpMethod.Patch, url);
                         request.Headers.Add("Prefer", "return=representation");
                         request.Content = new StringContent("{\"is_deleted\":false}", Encoding.UTF8, "application/json");
@@ -1855,13 +1859,7 @@ namespace TallySyncApp.Services
                     return ("error", null);
                 }
 
-                var obj = JsonConvert.DeserializeObject<Dictionary<string, object>>(body);
-                if (obj != null && obj.TryGetValue("claim_result", out var r))
-                {
-                    obj.TryGetValue("bound_user", out var u);
-                    return (r?.ToString() ?? "error", u?.ToString());
-                }
-                return ("error", null);
+                return SerialDecision.Read(body, _ownerId);
             }
             catch (Exception ex)
             {

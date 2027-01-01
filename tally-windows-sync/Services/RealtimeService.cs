@@ -537,7 +537,7 @@ namespace TallySyncApp.Services
                 if (!doc.RootElement.TryGetProperty("RealtimeSettings", out var s)) return null;
 
                 var url = ReadString(s, "HubUrl");
-                if (string.IsNullOrWhiteSpace(url)) return null;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var hub) || hub.UserInfo.Length != 0 || hub.GetLeftPart(UriPartial.Authority) != ConnectorSettings.Origin) return null;
 
                 var hubName = ReadString(s, "HubName") ?? "tallylink";
                 var autoStart = ReadBool(s, "AutoStart", false);

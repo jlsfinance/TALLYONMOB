@@ -16,7 +16,8 @@ internal static class VoucherInventoryPayload
             catch (Newtonsoft.Json.JsonException) { return false; }
         }
         return Rows(data).OfType<JObject>().Any(item =>
-            bool.TryParse(item["mrp_modified"]?.ToString(), out var modified) && modified);
+            (bool.TryParse(item["mrp_modified"]?.ToString(), out var modified) && modified)
+            || (decimal.TryParse(item["mrp_rate"]?.ToString(), out var value) && value > 0));
     }
 
     private static JArray Rows(JObject data) =>

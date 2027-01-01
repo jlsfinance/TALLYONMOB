@@ -35,6 +35,7 @@ function Protect-ClientConfig($node) {
         elseif ($property.Name -match 'ServiceRole|Secret|Password|BotToken|AccessToken|RefreshToken') { $property.Value = '' }
         elseif ($property.Name -match 'ApiKey|AnonKey' -and $property.Value) {
             $key = [string]$property.Value
+            if ($key -ceq 'oracle-private-client') { continue }
             if ($key.StartsWith('sb_publishable_')) { continue }
             if ($key.StartsWith('sb_secret_') -or $key.Split('.').Count -ne 3) { throw "Unrecognized public key in $($property.Name)" }
             $payload = $key.Split('.')[1].Replace('-', '+').Replace('_', '/')
@@ -45,6 +46,12 @@ function Protect-ClientConfig($node) {
     }
 }
 Protect-ClientConfig $config
+foreach ($url in @($config.SyncSettings.ApiBaseUrl, $config.AuthSettings.SupabaseUrl, $config.TelemetrySettings.SupabaseUrl)) {
+    if ($url -cne 'https://tallyonmob.com') { throw 'Unexpected Oracle customer endpoint' }
+}
+foreach ($marker in @($config.SyncSettings.ApiKey, $config.AuthSettings.SupabaseAnonKey, $config.TelemetrySettings.ApiKey)) {
+    if ($marker -cne 'oracle-private-client') { throw 'Unexpected gateway marker' }
+}
 $config.SyncSettings.SyncOwnerId = ''
 $config.UpdateSettings.CurrentVersion = $version
 $config.SyncSettings.LicencePurchaseUrl = 'https://tallyonmob.com/subscription'

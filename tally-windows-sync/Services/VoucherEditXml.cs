@@ -353,6 +353,27 @@ internal static class VoucherEditXml
     private static decimal? Quantity(string raw) => decimal.TryParse(raw.Split(' ')[0], NumberStyles.Number,
         CultureInfo.InvariantCulture, out var quantity) ? quantity : null;
 
+    // Imported sales get a new local GUID. Never broaden an edit or delete to a remote match.
+    public static bool MatchesIdentity(XElement voucher, string guid, bool importedSale)
+    {
+        if (string.IsNullOrWhiteSpace(guid)) return false;
+        var local = voucher.Element("GUID")?.Value.Trim();
+        var remote = voucher.Attribute("REMOTEID")?.Value.Trim();
+        return string.Equals(local ?? remote, guid, StringComparison.OrdinalIgnoreCase)
+            || (importedSale && string.Equals(voucher.Element("REMOTEGUID")?.Value.Trim() ?? remote,
+                guid, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool IsConfirmedCreateOrDelete(XDocument response, bool delete)
+    {
+        var expected = delete ? "DELETED" : "CREATED";
+        var counts = response.Descendants(expected).ToArray();
+        return counts.Length == 1 && counts[0].Value.Trim() == "1"
+            && !response.Descendants("LINEERROR").Any(x => !string.IsNullOrWhiteSpace(x.Value))
+            && new[] { delete ? "CREATED" : "DELETED", "ALTERED", "ERRORS", "EXCEPTIONS", "IGNORED" }
+                .All(tag => response.Descendants(tag).All(x => x.Value.Trim() == "0"));
+    }
+
     public static bool IsConfirmedAlter(XDocument response) =>
         response.Descendants("ALTERED").FirstOrDefault()?.Value.Trim() == "1"
         && response.Descendants("CREATED").FirstOrDefault()?.Value.Trim() == "0"
