@@ -1870,7 +1870,7 @@ namespace TallySyncApp.Services
             {
                 try
                 {
-                    var hsnCode = StockHsn.Read(itemElement, DateTime.Today);
+                    var hsnCode = StockHsn.Read(itemElement, DateTime.Today, out var gstHsnFallback);
 
                     // GST rate: Tally Prime me GSTDETAILS.LIST > STATEWISEDETAILS.LIST > RATEDETAILS.LIST
                     // me per-head rate hota hai (CGST 9 + SGST 9 = 18%, ya IGST 18). Total nikaalna hai.
@@ -1993,6 +1993,7 @@ namespace TallySyncApp.Services
                             ? ParseDecimal(GetElementValue(itemElement, "CLOSINGRATE")) 
                             : ParseDecimal(GetElementValue(itemElement, "OPENINGRATE")),
                         HsnCode = hsnCode,
+                        GstHsnFallback = gstHsnFallback,
                         GstRate = gstRate,
                         GstApplicable = gstApplicable,
                         Taxability = stockTaxability,
@@ -2054,7 +2055,7 @@ namespace TallySyncApp.Services
                 {
                     Name = (GetAttribute(g, "NAME") ?? GetElementValue(g, "NAME") ?? "").Trim(),
                     Parent = GetElementValue(g, "PARENT")?.Trim(),
-                    HsnCode = StockHsn.Read(g, DateTime.Today),
+                    HsnCode = StockHsn.Read(g, DateTime.Today, out _),
                     GstHistory = ParseGstSlabs(g),
                 })
                 .Where(g => g.Name.Length > 0)

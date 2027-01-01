@@ -484,6 +484,10 @@ internal static class VoucherInvoiceXml
         item.HsnCode = IsHsn(hsn) ? hsn : null;
         item.Taxability = Value(node, "GSTOVRDNTAXABILITY", "TAXABILITY") ?? item.Taxability;
         item.InvoiceTaxRate = ReadGstRate(node, item.Taxability, item);
+        item.UsesMasterGst = string.Equals(Value(node, "GSTRATEINFERAPPLICABILITY"), "As per Masters/Company", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(item.Taxability, "Taxable", StringComparison.OrdinalIgnoreCase)
+            && !node.Descendants("GSTRATE").Any(e => !string.IsNullOrWhiteSpace(e.Value))
+            && !node.Descendants("RATEOFTAXCALCULATION").Any(e => !string.IsNullOrWhiteSpace(e.Value));
         if (string.Equals(Value(node, "ISGSTASSESSABLEVALUEOVERRIDDEN"), "Yes", StringComparison.OrdinalIgnoreCase)
             && Number(Value(node, "GSTOVRDNASSESSABLEVALUE")) is decimal taxable)
             item.InvoiceTaxableValue = Math.Abs(taxable);

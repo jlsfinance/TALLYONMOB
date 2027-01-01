@@ -1134,6 +1134,7 @@ namespace TallySyncApp.Services
                             UpdateStatus(SyncState.FetchingData, $"Caching Stock Items HSN...");
                             var stockItems = await _tallyConnector!.GetStockItemsAsync(company.Name);
                             _invoiceStock = stockItems.GroupBy(s => s.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+                                .Where(g => g.Count() == 1)
                                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
                             _hsnCache = stockItems
                                 .Where(s => !string.IsNullOrEmpty(s.HsnCode))
@@ -2645,6 +2646,7 @@ namespace TallySyncApp.Services
             Company company, List<Voucher> vouchers, List<string> highValueAlerts, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
+            foreach (var voucher in vouchers) EffectiveStockGst.FillMissing(voucher, _invoiceStock);
             var ordered = vouchers.Select(v => new { Voucher = v, Alter = long.TryParse(v.AlterId, out var id) ? id : 0 })
                 .OrderBy(v => v.Alter).ToList();
             if (ordered.Any(v => v.Alter <= 0)) throw new InvalidDataException("Cannot checkpoint vouchers without a valid ALTERID.");

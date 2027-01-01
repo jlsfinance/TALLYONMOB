@@ -13,9 +13,29 @@ internal static class StockHsn
 
     public static string? Read(XElement master, DateTime today)
     {
+        var original = Read(master, today, out var fallback);
+        return original ?? fallback;
+    }
+
+    // Retain the original result first. Resolve group inheritance before using the fallback.
+    internal static string? Read(XElement master, DateTime today, out string? fallback)
+    {
+        fallback = null;
+        var original = ReadCore(master, today, false);
+        if (original == null && master.Elements().Any(x =>
+            x.Name.LocalName.Equals("HSNDETAILS.LIST", StringComparison.OrdinalIgnoreCase)
+            && !x.HasElements && string.IsNullOrWhiteSpace(x.Value)))
+            fallback = ReadCore(master, today, true);
+        return original;
+    }
+
+    private static string? ReadCore(XElement master, DateTime today, bool skipEmpty)
+    {
         foreach (var tag in new[] { "HSNDETAILS.LIST", "GSTDETAILS.LIST" })
         {
             var rows = master.Elements().Where(x => x.Name.LocalName.Equals(tag,StringComparison.OrdinalIgnoreCase))
+                // An empty HSNDETAILS.LIST is a Tally placeholder, not an HSN override.
+                .Where(x => !skipEmpty || tag != "HSNDETAILS.LIST" || x.HasElements || !string.IsNullOrWhiteSpace(x.Value))
                 .Select(x => (Row:x, Date:x.Element("APPLICABLEFROM")?.Value.Trim()))
                 .Select(x => (x.Row, From:string.IsNullOrEmpty(x.Date) ? DateTime.MinValue :
                     DateTime.TryParseExact(x.Date,new[]{"yyyyMMdd","yyyy-MM-dd"},CultureInfo.InvariantCulture,
@@ -45,6 +65,7 @@ internal static class StockHsn
                 if (!string.IsNullOrEmpty(group.HsnCode)) { item.HsnCode = group.HsnCode; break; }
                 name = group.Parent?.Trim();
             }
+            if (string.IsNullOrEmpty(item.HsnCode)) item.HsnCode = item.GstHsnFallback;
         }
     }
 

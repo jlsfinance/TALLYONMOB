@@ -4,6 +4,18 @@ namespace TallySyncApp.Services;
 
 public static class EffectiveStockGst
 {
+    internal static void FillMissing(Voucher voucher, IReadOnlyDictionary<string, StockItem> masters)
+    {
+        foreach (var line in voucher.InventoryEntries)
+        {
+            if (!line.UsesMasterGst || line.InvoiceTaxRate.HasValue || line.TaxRate.HasValue ||
+                !masters.TryGetValue(line.StockItemName.Trim(), out var master)) continue;
+            var slab = master.GstHistory.Where(s => s.From != default && s.From.Date <= voucher.VoucherDate.Date)
+                .OrderByDescending(s => s.From).FirstOrDefault();
+            if (slab is { Inherits: false, Rate: > 0 }) line.InvoiceTaxRate = line.TaxRate = slab.Rate;
+        }
+    }
+
     public static List<GstRateSlab> Resolve(StockItem item, IEnumerable<StockGroup> groups)
     {
         var chain = new List<List<GstRateSlab>> { item.GstHistory };

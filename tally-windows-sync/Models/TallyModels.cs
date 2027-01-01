@@ -289,6 +289,8 @@ namespace TallySyncApp.Models
         [JsonIgnore]
         public decimal? InvoiceTaxRate { get; set; }
 
+        internal bool UsesMasterGst { get; set; }
+
         [JsonIgnore]
         public decimal? InvoiceTaxableValue { get; set; }
 
@@ -744,6 +746,7 @@ namespace TallySyncApp.Models
     /// </summary>
     public class StockItem
     {
+        internal string? GstHsnFallback { get; set; }
         [JsonProperty("id")]
         public string Id { get; set; } = string.Empty;
 
