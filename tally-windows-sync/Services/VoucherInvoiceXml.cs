@@ -529,15 +529,70 @@ internal static class VoucherInvoiceXml
 
     internal static string PrintFetch(string? companyName)
     {
-        // Never send unknown methods to ordinary companies. Only trusted literals enter TDL.
-        var selected = Environment.GetEnvironmentVariable("SYNCORA_RAI_COMPANY");
-        if (string.IsNullOrWhiteSpace(selected) ||
-            !string.Equals(companyName?.Trim(),selected.Trim(),StringComparison.OrdinalIgnoreCase))
-            return "";
+        if (string.IsNullOrWhiteSpace(companyName)) return "";
         return ", ALLINVENTORYENTRIES.RAI_HSNACS, ALLINVENTORYENTRIES.RAI_GSTRATE, " +
             "ALLINVENTORYENTRIES.RAI_DESIGNCODE, ALLINVENTORYENTRIES.RAI_SIZEINCM, " +
             "ALLINVENTORYENTRIES.RAI_QTYINPIECES, ALLINVENTORYENTRIES.RAI_RATE, " +
             "ALLINVENTORYENTRIES.RAI_DISCOUNT, ALLINVENTORYENTRIES.RAI_NETRATE, ALLINVENTORYENTRIES.RAI_TAXABLEVALUE";
+    }
+
+    // Shared by the short-lived fast extractors and the regular connector, for this process only.
+    private sealed class PrintSupport
+    {
+        internal readonly System.Threading.SemaphoreSlim Probe = new(1, 1);
+        internal volatile int Mode; // 0 unknown, 1 standard, 2 RAI
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string), PrintSupport>
+        PrintModes = new();
+
+    internal static async Task<XDocument?> ReadCollectionAsync(string request, string? companyName,
+        Func<string, Task<XDocument?>> send, string endpoint, System.Threading.CancellationToken ct = default)
+    {
+        var extra = PrintFetch(companyName);
+        if (extra.Length == 0 || !request.Contains(extra + "</FETCH>")) return await send(request);
+        var key = (endpoint.TrimEnd('/').ToUpperInvariant().Replace("LOCALHOST", "127.0.0.1"),
+                   companyName!.Trim().ToUpperInvariant());
+        var support = PrintModes.GetOrAdd(key, _ => new PrintSupport());
+        var ordinary = request.Replace(extra + "</FETCH>", "</FETCH>");
+        bool probing = support.Mode == 0;
+        if (probing) await support.Probe.WaitAsync(ct);
+        try
+        {
+            int mode = support.Mode;
+            var doc = await send(mode == 1 ? ordinary : request);
+            static bool Error(XDocument d) => d.Descendants().Any(e =>
+                (e.Name.LocalName is "LINEERROR" or "ERRORMSG") && !string.IsNullOrWhiteSpace(e.Value))
+                || d.Descendants("STATUS").Any(e => e.Parent?.Name.LocalName == "HEADER" && e.Value.Trim() == "0");
+            static bool HasStock(XDocument d) => d.Descendants().Any(e =>
+                e.Name.LocalName == "STOCKITEMNAME" && !string.IsNullOrWhiteSpace(e.Value)
+                && e.Ancestors().Any(a => a.Name.LocalName is "VOUCHER" or "DSPVCH"));
+            bool design = doc?.Descendants().Any(e => e.Name.LocalName == "RAI_DESIGNCODE"
+                && !string.IsNullOrWhiteSpace(e.Value)) == true;
+            if (doc != null && !Error(doc) && doc.Descendants().Any(e => e.Name.LocalName is "VOUCHER" or "DSPVCH"))
+            {
+                if (design) support.Mode = 2;
+                else if (mode == 0 && HasStock(doc)) support.Mode = 1;
+                return doc;
+            }
+            if (design || mode == 2)
+            {
+                if (doc != null && !Error(doc) && !design && doc.Descendants("COLLECTION").Any()) return doc;
+                throw new System.IO.InvalidDataException("RAI response lacks a usable voucher collection.");
+            }
+            if (mode == 1)
+            {
+                if (doc == null || Error(doc)) throw new System.IO.InvalidDataException("Tally collection unavailable.");
+                return doc;
+            }
+            // An unsupported FETCH may return an empty/error envelope. Retry the identical range.
+            var standard = await send(ordinary);
+            if (standard == null || Error(standard))
+                throw new System.IO.InvalidDataException("Tally voucher collection unavailable after standard retry.");
+            if (doc != null && HasStock(standard)) support.Mode = 1;
+            return standard;
+        }
+        finally { if (probing) support.Probe.Release(); }
     }
 
     internal static void ReadRaiDetails(XElement node, VoucherInventoryEntry item)
@@ -551,7 +606,9 @@ internal static class VoucherInvoiceXml
                 throw new System.IO.InvalidDataException("Incomplete or ambiguous RAI " + name);
             return values[0].Value.Trim();
         }
-        decimal Number(string name) => decimal.Parse(Field(name).TrimEnd('%').Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        decimal Number(string name) => decimal.TryParse(Field(name).TrimEnd('%').Trim(),
+            NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+            ? value : throw new System.IO.InvalidDataException("Invalid RAI " + name);
         var q=Number("QTYINPIECES");
         var rate=Number("RATE");
         var discount=Number("DISCOUNT");

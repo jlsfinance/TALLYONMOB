@@ -1023,7 +1023,8 @@ namespace TallySyncApp.Services
   </BODY>
 </ENVELOPE>";
 
-            var doc = await SendRequestAsync(request, companyName, 300); // 5 min timeout for large data
+            var doc = await VoucherInvoiceXml.ReadCollectionAsync(request, companyName,
+                xml => SendRequestAsync(xml, companyName, 300), _tallyUrl); // 5 min timeout for large data
             
             if (doc == null)
             {
@@ -1330,7 +1331,8 @@ namespace TallySyncApp.Services
 
             SyncLogger.Log($"Voucher batch ALTERID {fromAlterId}-{toAlterId}");
 
-            var doc = await SendRequestAsync(request, companyName, 120);
+            var doc = await VoucherInvoiceXml.ReadCollectionAsync(request, companyName,
+                xml => SendRequestAsync(xml, companyName, 120), _tallyUrl);
             if (doc == null) return new List<Voucher>();
 
             return ParseVouchersFromXml(doc, companyName, DateTime.Today, stockItemHsnCache);
@@ -1512,7 +1514,8 @@ namespace TallySyncApp.Services
 
             SyncLogger.Log($"Repair fetch [{vtSafe}]: {vns.Count} voucher numbers");
 
-            var doc = await SendRequestAsync(request, companyName, 60);
+            var doc = await VoucherInvoiceXml.ReadCollectionAsync(request, companyName,
+                xml => SendRequestAsync(xml, companyName, 60), _tallyUrl);
             if (doc == null) return new List<Voucher>();
 
             var vouchers = ParseVouchersFromXml(doc, companyName, DateTime.Today, stockItemHsnCache);
@@ -1733,6 +1736,7 @@ namespace TallySyncApp.Services
                     voucher.GenerateDeterministicId(companyId);
                     vouchers.Add(voucher);
                 }
+                catch (System.IO.InvalidDataException) { throw; }
                 catch (Exception ex)
                 {
                     SyncLogger.Log($"Error parsing voucher {vNum}: {ex.Message}");
