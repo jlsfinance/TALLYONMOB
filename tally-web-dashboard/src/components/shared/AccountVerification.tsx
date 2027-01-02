@@ -1,4 +1,4 @@
-import { verifiedEmail, whatsappAccount } from '../../../api/_lib/accountIdentity.js';
+import {signInState} from '../../lib/signInState.mjs';
 import {useEffect, useState} from 'react';
 import {useLocation, useNavigate} from 'react-router-dom';
 import {supabase} from '@/lib/insforge';
@@ -21,23 +21,20 @@ export default function AccountVerification({id}:{id:string}) {
         setState('checking');
         async function check() {
             const started = performance.now();
-            const [{data:{user},error}, link] = await Promise.all([
+            const [auth, link] = await Promise.all([
                 supabase.auth.getUser(),
                 supabase.rpc('my_whatsapp_link'),
             ]);
             if (import.meta.env.DEV) performance.measure('login-account', {start: started});
             if (!current) return;
-            if (error || user?.id !== id) throw new Error();
-            const whatsappOnly = whatsappAccount(user);
-            if (!whatsappOnly && !verifiedEmail(user)) {
-                setState('email');
-                return;
+            const result = signInState(id, auth, link);
+            if (result === 'missing') {
+                const user = auth.data.user;
+                setEmail(user?.email || '');
+                const number = user?.user_metadata?.contact_mobile;
+                setMobile(typeof number === 'string' ? number : '');
             }
-            if (!whatsappOnly) setEmail(user.email || '');
-            const number = user.user_metadata?.contact_mobile;
-            setMobile(typeof number === 'string' ? number : '');
-            if (link.error) throw link.error;
-            if (/^\d{4}$/.test(link.data)) {
+            if (result === 'ready') {
                 if (import.meta.env.VITE_INTERACTIVE_LOGIN === 'true' && (fromLogin || linkedNow)) {
                     setState('success');
                     // A background tab must not consume the success animation.
@@ -59,11 +56,16 @@ export default function AccountVerification({id}:{id:string}) {
                     if (!current) return;
                 }
                 await completeVerification(id);
-            } else setState(whatsappOnly ? 'error' : 'missing');
+            } else setState(result);
         }
         check().catch(()=>{if (current) setState('error');});
         return ()=>{current=false;cancelConfirmation?.();};
     },[id,attempt,fromLogin,linkedNow]);
+
+    if (state === 'checking') return <main role="status" aria-label="Opening Syncora"
+        className="min-h-screen grid place-items-center bg-[var(--background)]">
+        <span className="w-8 h-8 rounded-full border-2 border-[var(--border)] border-t-[var(--primary)] animate-spin" />
+    </main>;
 
     if (state === 'success') return <main className="il-verify il-success">
         <div role="status" aria-live="polite">
@@ -82,7 +84,6 @@ export default function AccountVerification({id}:{id:string}) {
         <section className="w-full max-w-md rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-7 shadow-sm">
             <p className="text-sm font-bold text-[var(--primary)]">Syncora</p>
             <h1 className="mt-2 text-2xl font-bold">Verify your account</h1>
-            {state === 'checking' && <p role="status">Checking your sign-in…</p>}
             {state === 'error' && <p role="alert">We couldn’t check your account. Please try again.</p>}
             {state === 'email' && <p>Confirm your email address, then sign in with that email.</p>}
             {(state === 'error' || state === 'email') && <button className="mt-4 font-semibold" onClick={()=>retry(n=>n+1)}>Check again</button>}
@@ -91,11 +92,11 @@ export default function AccountVerification({id}:{id:string}) {
                 <p className="mt-2 text-sm">Verify WhatsApp to finish setup. You can then sign in with either method.</p>
                 <LinkWhatsApp userId={id} initial={mobile} onLinked={()=>{setLinkedNow(true);retry(n=>n+1);}}/>
             </>}
-            {state !== 'checking' && <a className="mt-5 block text-sm underline" href="mailto:support@tallyonmob.com">Lost your number or linked the wrong account?</a>}
-            {state !== 'checking' && <button className="mt-5 text-sm underline" onClick={async()=>{
+            <a className="mt-5 block text-sm underline" href="mailto:support@tallyonmob.com">Lost your number or linked the wrong account?</a>
+            <button className="mt-5 text-sm underline" onClick={async()=>{
                 await signOut();
                 navigate('/login',{replace:true});
-            }}>Sign out</button>}
+            }}>Sign out</button>
         </section>
     </main>;
 }
