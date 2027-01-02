@@ -1,5 +1,4 @@
 import recovery from '../_lib/recovery-email.js';
-import whatsapp from '../_lib/whatsapp.js';
 const getUpstreamBaseUrl = () => {
     const rawBaseUrl = String(process.env.JLS_API_BASE_URL || process.env.VITE_JLS_API_BASE_URL || '').trim();
     return rawBaseUrl ? rawBaseUrl.replace(/\/$/, '') : '';
@@ -23,7 +22,7 @@ const readRequestBody = (req) => {
 
 export default async function handler(req, res) {
     if (req.query?.flow === 'recovery') return recovery(req, res);
-    if (req.query?.flow === 'whatsapp') return whatsapp(req, res);
+    if (req.query?.flow === 'whatsapp') return res.status(410).json({error:'Use WhatsApp OTP.'});
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method Not Allowed' });
     }

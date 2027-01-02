@@ -14,13 +14,6 @@ type Props = {
     pending: boolean;
     recovering?: boolean;
     form: ReactNode;
-    challenge: {url: string} | null;
-    wait: number;
-    check: () => void;
-    checking: boolean;
-    progress: string;
-    start: () => void;
-    cancel: () => void;
 };
 
 function LedgerArt() {
@@ -65,12 +58,12 @@ function LedgerArt() {
 
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export default function InteractiveLogin(props: Props) {
-    const {last,expanded,toggleEmail,loading,pending,challenge,wait,message,busy} = props;
+    const {last,expanded,toggleEmail,loading,pending,message,busy} = props;
     const [notice, setNotice] = useState('');
     const [waBusy, setWaBusy] = useState(false);
     const [slow, setSlow] = useState(false);
     const root = useRef<HTMLElement>(null);
-    const compact = expanded || pending || !!challenge;
+    const compact = expanded || pending;
 
     useLayoutEffect(() => {
         document.documentElement.classList.remove('il-boot');
@@ -108,7 +101,6 @@ export default function InteractiveLogin(props: Props) {
         setNotice(navigator.onLine ? '' : 'You are offline. Reconnect and try again.');
         return navigator.onLine;
     };
-    const start = () => { if (online()) props.start(); };
     const toggle = () => {
         setNotice('');
         toggleEmail();
@@ -124,20 +116,12 @@ export default function InteractiveLogin(props: Props) {
             </div>
             <div className="il-content">
                 <div className="il-heading">
-                    <h1>{props.recovering ? 'Reset password' : pending ? 'Enter your code' : challenge ? 'Verify on WhatsApp' : expanded ? 'Sign in with email' : 'Sign in to Syncora'}</h1>
+                    <h1>{props.recovering ? 'Reset password' : pending ? 'Enter your code' : expanded ? 'Sign in with email' : 'Sign in to Syncora'}</h1>
                     {!compact && <p>New accounts include a 90-day free trial.</p>}
                 </div>
                 <div className="il-methods">
-                    {!pending && !challenge && <>
+                    {!pending && <>
                         <div hidden={expanded}><WhatsAppLogin onBusy={setWaBusy}/></div>
-                        {/* Purana text wala WhatsApp login hide hai (hataya nahi):
-                            ab sirf OTP wala WhatsApp login dikhega. Wapas chahiye
-                            to false ko true kar dein. */}
-                        {false && <button type="button" className="il-hero" onClick={start} disabled={loading}>
-                            <img src={whatsapp} alt="" width="26" height="26"/>
-                            <span>{loading && busy==='whatsapp'?'Opening WhatsApp…':'Continue with WhatsApp'}</span>
-                            <ArrowRight size={19} aria-hidden/>
-                        </button>}
                         <button type="button" className="il-email il-switch" aria-expanded={expanded} aria-controls="il-fields"
                             onClick={toggle} disabled={loading || waBusy}>
                             {expanded ? <img src={whatsapp} width="18" height="18" alt=""/> : <Mail size={18} aria-hidden/>}
@@ -146,18 +130,6 @@ export default function InteractiveLogin(props: Props) {
                             <ChevronDown size={18} aria-hidden/>
                         </button>
                     </>}
-                    {challenge && <div className="il-wait">
-                        <p role="status">{wait>0?'Automatic verification':'This request expired. Please try again.'}</p>
-                        {wait>0 ? <>
-                            <strong>{Math.floor(wait/60)}:{String(wait%60).padStart(2,'0')}</strong>
-                            <p role="status">{props.progress}</p>
-                            <button className="il-email" disabled={loading || props.checking} onClick={props.check}>
-                                {loading || props.checking ? 'Checking…' : 'Check manually'}
-                            </button>
-                            {challenge.url && <a className="il-email" href={challenge.url} target="_blank" rel="noreferrer">Reopen WhatsApp</a>}
-                        </> : <button className="il-hero" disabled={loading} onClick={start}>Try again</button>}
-                        <button disabled={loading} onClick={()=>{props.cancel();setNotice('Sign-in cancelled. You can try again anytime.');}}>Go back</button>
-                    </div>}
                 </div>
                 <span className="il-sr" role="status">{expanded?'Email sign-in form opened.':''}</span>
                 <div id="il-fields" onSubmitCapture={e=>{if(!online()){e.preventDefault();e.stopPropagation();}}}
