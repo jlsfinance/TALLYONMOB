@@ -4,7 +4,28 @@ import {postedLedger,savedLedgers} from './additionalLedgers.mjs';
 import { invoiceAdjustments,extractVoucherAdjustments } from './invoiceAdjustments.mjs';
 import { resolveHsn } from './invoiceMasterFields.mjs';
 import { extractEditableExtendedFields } from './voucherExtendedFields.mjs';
-import { computeItemDiscount, roundMoney } from './voucherEditTotals.mjs';
+import { computeItemDiscount, roundMoney, salePrice } from './voucherEditTotals.mjs';
+
+// A Tally percentage can be rounded even when the original discount was in rupees.
+export function savedLineDiscount(item, qty, rate, amount, pct) {
+    const raw = item.raw_data || {};
+    const mrp = Number(raw.mrp_rate ?? item.mrp_rate);
+    const value = Number(raw.mrp_discount_value ?? item.mrp_discount_value);
+    const type = raw.mrp_discount_type ?? item.mrp_discount_type ?? 'PERCENTAGE';
+    const gross = roundMoney(qty * rate);
+    if (mrp > 0 && value > 0 && !pct && gross === amount) {
+        const price = salePrice({mrp_rate:mrp, rate:mrp, discount_value:value, discount_type:type});
+        if (!price.invalidMrpDiscount && price.rate === rate)
+            return {mrp_discount_value:value, mrp_discount_type:type, discount_type:'PERCENTAGE', discount_value:0};
+    }
+    if (gross > amount && amount >= 0 && pct >= 0 && pct <= 100) {
+        const fixed = roundMoney(gross - amount);
+        if ((raw.discount_type === 'AMOUNT' && Number(raw.discount_value) === fixed)
+            || computeItemDiscount(qty,rate,'PERCENTAGE',pct).taxable_amount !== amount)
+            return {discount_type:'AMOUNT', discount_value:fixed};
+    }
+    return {discount_type:'PERCENTAGE', discount_value:pct};
+}
 
 const STANDARD_GST_RATES = [0.25, 1, 1.5, 3, 5, 12, 18, 28];
 
@@ -265,8 +286,7 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
 
         return {
             ...lineMrp(item,stock),
-            ...(item.mrp_discount_value > 0 ? {mrp_discount_value:item.mrp_discount_value,
-            mrp_discount_type:item.mrp_discount_type} : {}),
+            ...savedLineDiscount(item, qty, rate, absAmt, discountPct),
             stock_item_name: item?.stock_item_name || item?.item_name || item?.name || '',
             hsn_code: item?.hsn_code || stock?.hsn_code || '',
             unit: item?.unit || stock?.unit || '',
@@ -274,8 +294,6 @@ export function hydrateSyncedVoucher(vData, ledgerEntries, stockEntries, masters
             actual_quantity: item?.actual_quantity != null && Number.isFinite(Number(item.actual_quantity)) ? Number(item.actual_quantity) : null,
             billed_quantity: item?.billed_quantity != null && Number.isFinite(Number(item.billed_quantity)) ? Number(item.billed_quantity) : null,
             rate,
-            discount_type: 'PERCENTAGE',
-            discount_value: discountPct,
             discount: discountPct,
             amount: absAmt,
             gst_rate: gstRate,

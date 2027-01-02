@@ -712,6 +712,15 @@ export default function EditVoucherPage() {
                 const auditedData = {
                     ...modificationData,
                     ...referenceChanges,
+                    // Supplemental fields can be omitted by Tally on a subsequent unrelated edit.
+                    syncora_display: {
+                        reference_date: reference.reference_date,
+                        buyers_order_number: extended.buyers_order_number,
+                        delivery_note_date: extended.delivery_note_date,
+                        lut_expiry_date: extended.lut_expiry_date,
+                        gst_nature_of_return: extended.gst_nature_of_return,
+                        terms_of_delivery: extended.terms_of_delivery,
+                    },
                     edit_audit: makeEditAudit(priorSnapshot, auditProposed, user?.email, previous?.voucher_data?.edit_audit)
                 };
                 if (!auditedData.edit_audit.changes.length) throw new Error('No changes to save.');

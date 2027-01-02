@@ -127,6 +127,26 @@ internal static class VoucherEditXml
                 new XElement("DATA", new XElement("TALLYMESSAGE", new XElement(voucher)))))).ToString();
     }
 
+    internal static bool BillReferencesMatch(JObject data, XElement saved)
+    {
+        if (data["bill_allocations"] is not JArray requested || requested.Count == 0) return true;
+        var bills = saved.Descendants("BILLALLOCATIONS.LIST").ToList();
+        foreach (var row in requested.OfType<JObject>())
+        {
+            var name = (row.Value<string>("bill_name") ?? row.Value<string>("name"))?.Trim();
+            if (string.IsNullOrEmpty(name) && row.Value<string>("bill_type") == "On Account") continue;
+            var party = row.Value<string>("ledger_name")?.Trim();
+            if (string.IsNullOrEmpty(party)) party = data.Value<string>("party_name")?.Trim();
+            var amount = Math.Abs(row.Value<decimal?>("amount") ?? 0);
+            var index = bills.FindIndex(b => string.Equals(Value(b, "NAME"), name, StringComparison.OrdinalIgnoreCase)
+                && (string.IsNullOrEmpty(party) || string.Equals(b.Parent?.Element("LEDGERNAME")?.Value.Trim(), party, StringComparison.OrdinalIgnoreCase))
+                && (amount == 0 || Math.Abs(Amount(b)) == amount));
+            if (index < 0) return false;
+            bills.RemoveAt(index);
+        }
+        return true;
+    }
+
     internal static void ValidateOriginal(XElement original, string? requestedType, string? originalAlterId, string currentAlterId)
     {
         if (string.IsNullOrWhiteSpace(requestedType) || !string.Equals(original.Element("VOUCHERTYPENAME")?.Value.Trim(),

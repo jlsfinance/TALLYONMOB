@@ -78,8 +78,7 @@ internal static class VoucherInvoiceXml
 
         var address = voucher.Elements("ADDRESS.LIST").Elements("ADDRESS")
             .Select(line => line.Value.Trim()).Where(line => line.Length > 0).ToList();
-        if (address.Count > 0 && pin != null && !address.Any(line => line.Contains(pin))) address.Add(pin);
-        if (address.Count > 0) details.PartyAddress = string.Join(", ", address);
+        if (address.Count > 0) details.PartyAddress = string.Join("\n", address);
 
         details.ReferenceNumber = Value(voucher, "REFERENCE");
         details.ReferenceDate = ParseTallyIsoDate(Value(voucher, "REFERENCEDATE"));
@@ -91,10 +90,7 @@ internal static class VoucherInvoiceXml
         details.ConsigneePincode = Value(voucher, "CONSIGNEEPINCODE");
         var consigneeLines = voucher.Elements("BASICBUYERADDRESS.LIST").Elements("BASICBUYERADDRESS")
             .Select(line => line.Value.Trim()).Where(line => line.Length > 0).ToList();
-        if (consigneeLines.Count > 0 && details.ConsigneePincode != null
-            && !consigneeLines.Any(l => l.Contains(details.ConsigneePincode)))
-            consigneeLines.Add(details.ConsigneePincode);
-        if (consigneeLines.Count > 0) details.ConsigneeAddress = string.Join(", ", consigneeLines);
+        if (consigneeLines.Count > 0) details.ConsigneeAddress = string.Join("\n", consigneeLines);
 
         var delNote = voucher.Elements("INVOICEDELNOTES.LIST").FirstOrDefault();
         details.DeliveryNote = (delNote != null ? Value(delNote, "BASICSHIPDELIVERYNOTE") : null)

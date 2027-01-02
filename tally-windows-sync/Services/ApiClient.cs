@@ -2075,7 +2075,7 @@ namespace TallySyncApp.Services
         /// <summary>
         /// Update pending transaction status after Tally sync attempt
         /// </summary>
-        public async Task<bool> UpdatePendingTransactionStatusAsync(string transactionId, string status, string? tallyVoucherNumber = null, string? errorMessage = null, int? retryCount = null)
+        public async Task<bool> UpdatePendingTransactionStatusAsync(string transactionId, string status, string? tallyVoucherNumber = null, string? errorMessage = null, int? retryCount = null, Newtonsoft.Json.Linq.JObject? verifiedEdit = null)
         {
             try
             {
@@ -2086,6 +2086,7 @@ namespace TallySyncApp.Services
                     { "status", status }
                 };
                 if (retryCount.HasValue) updates["retry_count"] = retryCount.Value;
+                if (verifiedEdit != null && status == "synced") updates["voucher_data"] = verifiedEdit;
                 
                 if (!string.IsNullOrEmpty(tallyVoucherNumber))
                 {

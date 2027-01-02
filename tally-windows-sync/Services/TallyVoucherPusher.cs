@@ -34,7 +34,7 @@ namespace TallySyncApp.Services
         private readonly Dictionary<string, CompanyContext> _companyCache = new(StringComparer.OrdinalIgnoreCase);
         private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(30);
 
-        private async Task<CompanyContext> GetContextAsync(string companyName, bool freshMrp = false)
+        private async Task<CompanyContext> GetContextAsync(string companyName, bool freshMrp = false, bool freshLedgers = false)
         {
             if (!_companyCache.TryGetValue(companyName, out var ctx))
             {
@@ -42,7 +42,7 @@ namespace TallySyncApp.Services
                 _companyCache[companyName] = ctx;
             }
 
-            if ((DateTime.UtcNow - ctx.LedgersAt) > CacheTtl)
+            if (freshLedgers || (DateTime.UtcNow - ctx.LedgersAt) > CacheTtl)
             {
                 try
                 {
@@ -206,9 +206,10 @@ namespace TallySyncApp.Services
                 SyncLogger.Log($"📦 Found {pendingTransactions.Count} pending transactions to push to Tally");
 
                 // Masters are fetched once per cycle; generators resolve real ledger/unit names from it.
+                var freshLedgers = pendingTransactions.Any(t => t.VoucherData is JObject obj && obj["bill_allocations"] is JArray { Count: > 0 });
                 var freshMrp = pendingTransactions.Any(t =>
                     VoucherInventoryPayload.RequiresFreshMrp((object?)t.VoucherData));
-                var context = await GetContextAsync(companyName, freshMrp);
+                var context = await GetContextAsync(companyName, freshMrp, freshLedgers);
 
                 foreach (var transaction in pendingTransactions.OrderBy(InvoiceMasters.Priority))
                 {
@@ -260,6 +261,22 @@ namespace TallySyncApp.Services
                             expectedEditMasterId = identity.MasterId;
                         }
                         var (tallyXml, generateError) = await GenerateTallyVoucherXmlAsync(transaction, companyName, context);
+                        if (parsedEditData?["bill_allocations"] is JArray requestedBills)
+                        {
+                            foreach (var bill in requestedBills.OfType<JObject>())
+                            {
+                                var name = bill.Value<string>("ledger_name")?.Trim();
+                                if (string.IsNullOrEmpty(name)) name = parsedEditData.Value<string>("party_name")?.Trim();
+                                var ledger = context.Ledgers?.FirstOrDefault(l => string.Equals(l.Name?.Trim(), name, StringComparison.OrdinalIgnoreCase));
+                                if (ledger?.PartyDetails?.TryGetValue("is_billwise_on", out var flag) == true &&
+                                    new[] { "No", "False", "0" }.Contains(flag?.ToString()?.Trim(), StringComparer.OrdinalIgnoreCase))
+                                {
+                                    tallyXml = "";
+                                    generateError = $"Enable bill-wise details for {name} in Tally before saving a bill reference.";
+                                    break;
+                                }
+                            }
+                        }
                         if (expectedEditGuid != null && !string.IsNullOrEmpty(tallyXml))
                             tallyXml = VoucherEditXml.Apply(tallyXml, expectedEditGuid, identity.MasterId, identity.AlterId,
                                 identity.VchKey, "Alter", identity.Date, identity.Voucher, parsedEditData);
@@ -294,7 +311,7 @@ namespace TallySyncApp.Services
                         }
                         if (success && expectedEditGuid != null)
                         {
-                            var afterEdit = await LookupVoucherIdentityAsync(companyName, DateTime.Today, expectedEditGuid);
+                            var afterEdit = await LookupVoucherIdentityAsync(companyName, DateTime.Today, expectedEditGuid, includeEditFields: true);
                             if (afterEdit.MasterId != expectedEditMasterId || afterEdit.AlterId == null || afterEdit.AlterId == identity.AlterId)
                             {
                                 success = false;
@@ -303,6 +320,14 @@ namespace TallySyncApp.Services
                             else
                             {
                                 voucherNumber = afterEdit.Voucher?.Element("VOUCHERNUMBER")?.Value.Trim() ?? voucherNumber;
+                                if (!VoucherEditXml.BillReferencesMatch(parsedEditData!, afterEdit.Voucher!))
+                                {
+                                    await _apiClient.UpdatePendingTransactionStatusAsync(transaction.Id, "failed", null,
+                                        "Tally saved the edit but did not retain bill references. Check bill-wise settings and refresh before editing again.");
+                                    failed++;
+                                    continue;
+                                }
+                                parsedEditData!["syncora_saved_alter_id"] = afterEdit.AlterId;
                             }
                         }
 
@@ -399,7 +424,7 @@ namespace TallySyncApp.Services
                             {
                                 if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(attempt));
                                 acknowledged = await _apiClient.UpdatePendingTransactionStatusAsync(
-                                    transaction.Id, "synced", voucherNumber);
+                                    transaction.Id, "synced", voucherNumber, verifiedEdit: parsedEditData);
                             }
                             if (!acknowledged)
                             {

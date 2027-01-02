@@ -170,7 +170,7 @@ namespace TallySyncApp.Services
             sb.Append($"<div class='party'>{Esc(v.PartyName ?? "-")}</div>");
             if (!string.IsNullOrWhiteSpace(d.PartyMailingName) && !string.Equals(d.PartyMailingName, v.PartyName, StringComparison.OrdinalIgnoreCase))
                 AppendDetail(sb, null, d.PartyMailingName);
-            AppendDetail(sb, null, d.PartyAddress);
+            AppendDetail(sb, null, PrintAddress(d.PartyAddress, d.PartyPincode));
             AppendDetail(sb, "GSTIN", v.PartyGstin ?? d.PartyGstin);
             AppendDetail(sb, "State", d.PartyState);
             AppendDetail(sb, "Place of Supply", d.PlaceOfSupply);
@@ -181,7 +181,7 @@ namespace TallySyncApp.Services
             {
                 sb.Append("<td style='width:34%;padding-left:8px'><div class='lbl'>Consignee (Ship To)</div>");
                 sb.Append($"<div class='party'>{Esc(d.ConsigneeName ?? v.PartyName ?? "-")}</div>");
-                AppendDetail(sb, null, d.ConsigneeAddress);
+                AppendDetail(sb, null, PrintAddress(d.ConsigneeAddress, d.ConsigneePincode));
                 AppendDetail(sb, "GSTIN", d.ConsigneeGstin);
                 AppendDetail(sb, "State", d.ConsigneeState);
                 sb.Append("</td>");
@@ -439,6 +439,12 @@ namespace TallySyncApp.Services
 
         private static string Display(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : Esc(value);
 
+        private static string? PrintAddress(string? address, string? pin)
+        {
+            if (string.IsNullOrWhiteSpace(address)) return pin;
+            return string.IsNullOrWhiteSpace(pin) || address.Contains(pin) ? address : $"{address}, {pin}";
+        }
+
         private static void AppendDetail(StringBuilder sb, string? label, string? value)
         {
             if (string.IsNullOrWhiteSpace(value)) return;
@@ -607,7 +613,7 @@ namespace TallySyncApp.Services
             sb.Append("<table class='meta'><tr>");
             sb.Append("<td style='width:62%'><div class='lbl'>Party</div>");
             sb.Append($"<div class='party'>{Esc(string.IsNullOrWhiteSpace(v.PartyName) ? "-" : v.PartyName)}</div>");
-            AppendDetail(sb, null, d.PartyAddress);
+            AppendDetail(sb, null, PrintAddress(d.PartyAddress, d.PartyPincode));
             AppendDetail(sb, "GSTIN", v.PartyGstin ?? d.PartyGstin);
             AppendDetail(sb, "State", d.PartyState);
             sb.Append("</td><td style='width:38%;text-align:right'>");

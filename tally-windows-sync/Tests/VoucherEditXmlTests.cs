@@ -6,6 +6,31 @@ namespace TallySyncApp.Tests;
 
 public class VoucherEditXmlTests
 {
+    [Fact]
+    public void VerifyBillOnCorrectPartyAndAmount()
+    {
+        var data = JObject.Parse("{party_name:'QA Buyer',bill_allocations:[{bill_name:'QA502',amount:502}]}");
+        var voucher = XElement.Parse("<VOUCHER><LEDGERENTRIES.LIST><LEDGERNAME>QA Buyer</LEDGERNAME><BILLALLOCATIONS.LIST><NAME>QA502</NAME><AMOUNT>-502.00</AMOUNT></BILLALLOCATIONS.LIST></LEDGERENTRIES.LIST></VOUCHER>");
+        Assert.True(VoucherEditXml.BillReferencesMatch(data, voucher));
+        data["party_name"] = "Other party";
+        Assert.False(VoucherEditXml.BillReferencesMatch(data, voucher));
+        data["party_name"] = "QA Buyer";
+        voucher.Descendants("AMOUNT").First().Value = "501";
+        Assert.False(VoucherEditXml.BillReferencesMatch(data, voucher));
+        Assert.False(VoucherEditXml.BillReferencesMatch(data, new XElement("VOUCHER")));
+    }
+
+    [Fact]
+    public void KeepVoucherAddressLinesAndSeparatePincode()
+    {
+        var v = XElement.Parse("<VOUCHER><PARTYPINCODE>302001</PARTYPINCODE><ADDRESS.LIST><ADDRESS>A, B</ADDRESS><ADDRESS>Floor 2</ADDRESS></ADDRESS.LIST><BASICBUYERADDRESS.LIST><BASICBUYERADDRESS>Ship</BASICBUYERADDRESS><BASICBUYERADDRESS>Road</BASICBUYERADDRESS></BASICBUYERADDRESS.LIST></VOUCHER>");
+        var details = new TallySyncApp.Models.VoucherInvoiceDetails();
+        VoucherInvoiceXml.ReadParty(v,details);
+        Assert.Equal("A, B\nFloor 2", details.PartyAddress);
+        Assert.Equal("302001", details.PartyPincode);
+        Assert.Equal("Ship\nRoad", details.ConsigneeAddress);
+    }
+
     private const string ExistingGuid = "1678a8ac-2a68-43e8-b044-54d95352050f-00000035";
 
     private static string CreateXml() => string.Join("\n",
