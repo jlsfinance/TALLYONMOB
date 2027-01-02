@@ -13,6 +13,7 @@ interface TransactionCardProps {
     onClick?: () => void;
     highlighted?: boolean;
     compact?: boolean;
+    showCompactNumber?: boolean;
     whatsappSent?: boolean;
 }
 
@@ -36,15 +37,15 @@ const formatCurrency = (val: any) => {
 };
 
 const TransactionCard: React.FC<TransactionCardProps> = ({
-    type, partyName, voucherNumber, date, amount, status, onClick, highlighted = false, compact = false, whatsappSent = false
+    type, partyName, voucherNumber, date, amount, status, onClick, highlighted = false, compact = false, showCompactNumber = false, whatsappSent = false
 }) => {
     const config = TYPE_CONFIG[type] || { icon: ArrowUpRight, color: 'text-gray-500', bg: 'bg-gray-500/10' };
     const Icon = config.icon;
     const isCredit = type === 'Sales' || type === 'Sales Invoice' || type === 'Receipt';
     const isSynced = status?.toLowerCase() === 'synced' || status === 'Sent to Tally';
 
-    // COMPACT MODE — 55px height, single row, high density
     if (compact) {
+        const number = showCompactNumber ? String(voucherNumber ?? '').trim().replace(/^#\s*/, '') : '';
         return (
             <motion.div
                 whileTap={{ scale: 0.98 }}
@@ -56,17 +57,24 @@ const TransactionCard: React.FC<TransactionCardProps> = ({
                     <Icon size={14} className={config.color} />
                 </div>
 
-                {/* Party + Type/Date */}
+                {/* Party + Type/Number/Date */}
                 <div className="flex-1 min-w-0">
                     <p className="text-[13px] font-semibold text-[var(--on-surface)] truncate leading-tight">
                         {partyName || 'CASH'}
                     </p>
-                    <div className="flex items-center gap-1.5 mt-0.5">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5">
                         <span className="text-[9px] font-bold uppercase tracking-wider text-[var(--primary)] opacity-80">
                             {type}
                         </span>
-                        <span className="w-0.5 h-0.5 rounded-full bg-[var(--text-muted)] opacity-40" />
-                        <span className="text-[9px] font-medium text-[var(--text-muted)]">
+                        {number && number.toUpperCase() !== 'PENDING' ? (
+                            <span className="max-w-full text-[11px] font-semibold leading-tight text-[var(--on-surface)] [overflow-wrap:anywhere]"
+                                aria-label={`Voucher number ${number}`}>
+                                #{number}
+                            </span>
+                        ) : (
+                            <span className="w-0.5 h-0.5 rounded-full bg-[var(--text-muted)] opacity-40" />
+                        )}
+                        <span className="whitespace-nowrap text-[9px] font-medium text-[var(--text-muted)]">
                             {format(new Date(date), 'dd MMM yy')}
                         </span>
                     </div>
