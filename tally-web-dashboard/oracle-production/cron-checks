@@ -1,0 +1,5 @@
+# Oracle production delivery probes. UTC. These refuse live delivery mode.
+SHELL=/bin/sh
+PATH=/usr/bin:/bin
+* * * * * root /usr/bin/flock -n /run/syncora-reminder-check.lock /usr/bin/python3 -I /usr/local/lib/syncora-reminder-probe.py reminder-delivery 2>&1 | /usr/bin/logger -t syncora-reminder-check
+30 4 * * * root /usr/bin/flock -n /run/syncora-sync-check.lock /usr/bin/python3 -I /usr/local/lib/syncora-reminder-probe.py sync-reminder 2>&1 | /usr/bin/logger -t syncora-sync-check

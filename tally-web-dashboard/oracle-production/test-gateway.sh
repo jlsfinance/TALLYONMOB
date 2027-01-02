@@ -26,7 +26,10 @@ done
 check 410 "$site" /functions/v1/rbac-send-invite
 check 404 "$site" /auth/v1/admin/users
 check 404 "$site" /api/unknown
-check 404 "$site" /api/connector-download
+check 503 "$site" /api/connector-download
+check 200 "$site" /api/connector-download?format=json
+check 405 "$site" /api/connector-download --post-data="{}"
+check 410 "$site" /api/whatsapp
 check 502 "$site" /rest/v1/
 cat > /tmp/fake.conf <<EOF
 pid /tmp/mock.pid;
