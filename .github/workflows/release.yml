@@ -68,6 +68,17 @@ jobs:
           $output = Join-Path $env:RUNNER_TEMP 'syncora-release'
           & ./tally-windows-sync/installer/build-release.ps1 -OutputDir $output -IsccPath $innoCompiler
 
+      - name: Require a trusted timestamped customer installer before release
+        if: steps.release.outputs.published != 'true'
+        shell: pwsh
+        env:
+          SYNCORA_PUBLISHER_SHA256: ${{ vars.SYNCORA_PUBLISHER_SHA256 }}
+          INSTALLER_NAME: ${{ steps.release.outputs.installer }}
+        run: |
+          $version = ($env:GITHUB_REF_NAME -creplace '-pilot$', '').Substring(1)
+          $setup = Join-Path $env:RUNNER_TEMP "syncora-release/$env:INSTALLER_NAME"
+          & ./tally-windows-sync/installer/verify-customer-signature.ps1 -Installer $setup -Version $version
+
       - name: Publish release after the installer is attached
         if: steps.release.outputs.published != 'true'
         shell: pwsh
