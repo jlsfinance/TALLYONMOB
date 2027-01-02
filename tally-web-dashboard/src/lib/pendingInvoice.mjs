@@ -115,48 +115,65 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
     const address = (a,pin)=>join(a,pin && !String(a||'').includes(String(pin)) ? pin : '');
     const {eInvoice:ei,ewayBill:ew,hasEwayBill}=extractVoucherExtendedDetails(v,v.party_ledger);
     const qrImage=show('irnQr') && ei.qrCode && eInvoiceQr;
-    const gstRefs=[];
-    const parts=(...values)=>values.filter(Boolean).join('    ');
-    if(show('irn') && ei.irn) gstRefs.push('IRN: '+ei.irn);
-    if(show('ack') && (ei.ackNo || ei.ackDate)) gstRefs.push(parts(
-        ei.ackNo && 'Ack No: '+ei.ackNo,ei.ackDate && 'Ack Date: '+formatShortDate(ei.ackDate)));
-    if(gstRefs.length || qrImage) gstRefs.unshift(ei.cancelled?'GST e-Invoice (Cancelled)':'GST e-Invoice');
-    if(show('eway') && hasEwayBill) {
-        gstRefs.push(parts(ew.billNumber?'E-Way Bill No: '+ew.billNumber:'E-Way Bill',
-            ew.billDate && 'Date: '+formatShortDate(ew.billDate),
-            ew.distanceKm && 'Distance: '+ew.distanceKm+' km',ew.transportMode && 'Mode: '+ew.transportMode));
-        const transport=parts(ew.vehicleNumber && 'Vehicle: '+ew.vehicleNumber,
-            ew.transporterName && 'Transporter: '+ew.transporterName,ew.transporterId && 'Transporter ID: '+ew.transporterId);
-        if(transport) gstRefs.push(transport);
+    const irn=field('irn',ei.irn);
+    const ack=field('ack',ei.ackNo);
+    const ackDate=field('ack',ei.ackDate);
+    const eway=field('eway',ew.billNumber);
+    const rows=[];
+    if(irn) {
+        rows.push(['IRN',irn.slice(0,44)]);
+        if(irn.length>44) rows.push(['',irn.slice(44)]);
     }
-    const gridStart=Math.max(285,244+Math.max(qrImage?72:0,gstRefs.length*11+6));
+    if(ack) rows.push(['Ack No.',ack]);
+    if(ackDate) rows.push(['Ack Date',date(ackDate)]);
+    const offset=qrImage?116:rows.length?rows.length*11+12:0;
+    const headerTop=29+offset;
+    const gridStart=285+offset;
+    const transport=[];
+    if(show('eway') && hasEwayBill) {
+        const details=[ew.billDate && 'E-Way Date: '+date(ew.billDate),
+            ew.distanceKm && 'Distance: '+ew.distanceKm+' km',ew.transportMode && 'Mode: '+ew.transportMode];
+        const carrier=[ew.transporterName && 'Transporter: '+ew.transporterName,
+            ew.transporterId && 'ID: '+ew.transporterId];
+        for(const parts of [details,carrier]) if(parts.some(Boolean)) transport.push(parts.filter(Boolean).join('   '));
+    }
     function header() {
         doc.setLineWidth(0.6).setDrawColor(0);
         cell(33,26,461,heading,true,'center',11);
-        doc.rect(33,29,461,end-29);
-        vertical(265,29,gstRefs.length?244:285);
+        if(offset) {
+            cell(381,26,113,ei.cancelled?'e-Invoice (Cancelled)':'e-Invoice',true,'center',9);
+            if(qrImage) doc.addImage(qrImage,'PNG',384,34,106,106);
+            rows.forEach(([name,value],i)=>{
+                const y=headerTop-15-(rows.length-1-i)*11;
+                cell(33,y,50,name,false,'left',8.5);
+                if(name) cell(83,y,7,':',true);
+                cell(90,y,285,value,true,'left',8.5);
+            });
+        }
+        doc.rect(33,headerTop,461,end-headerTop);
+        vertical(265,headerTop,gridStart);
         function block(y,values,highlight) {
             values.filter(Boolean).forEach(value=>{
                 cell(33,y,232,value,value===highlight);
                 y+=10.3;
             });
         }
-        block(40,[seller,field('address',c.address),label('gstin','GSTIN/UIN',c.gstin),
+        block(headerTop+11,[seller,field('address',c.address),label('gstin','GSTIN/UIN',c.gstin),
             state('state',c.state,field('gstin',c.gstin)),label('phone','Contact',c.phone||c.phone_number),
             label('email','E-Mail',c.email)],seller);
-        line(95,33,265);
+        line(headerTop+66,33,265);
         const contact=v.party_phone||v.party_mobile;
-        let buyerY=104;
+        let buyerY=headerTop+75;
         if (show('ship')) {
             const ship=v.consignee_name||buyer;
             const gst=v.consignee_gstin||(!v.consignee_name?v.party_gstin:'');
             const phone=v.consignee_phone||(!v.consignee_name?contact:'');
-            block(103,['Consignee (Ship to)',ship,
+            block(headerTop+74,['Consignee (Ship to)',ship,
                 field('partyAddress',address(v.consignee_address||(!v.consignee_name?v.party_address:''),v.consignee_pincode||(!v.consignee_name?v.party_pincode:''))),
                 gst && label('partyGstin','GSTIN/UIN',gst),
                 state('partyState',v.consignee_state||(!v.consignee_name?v.party_state:''),field('partyGstin',gst)),
                 phone && label('partyPhone','Contact',phone)],ship);
-            buyerY=gst && phone ? 166 : 156;
+            buyerY=offset+(gst && phone ? 166 : 156);
             line(buyerY-8,33,265);
         }
         block(buyerY,['Buyer (Bill to)',buyer,field('partyAddress',address(v.party_address,v.party_pincode)),
@@ -169,11 +186,23 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
             ["Buyer's Order No.",field('orders',v.buyers_order_number),'Dated',field('orders',date(v.buyers_order_date))],
             ['Dispatch Doc No.',v.dispatch_doc_no,'Delivery Note Date',date(v.delivery_note_date)],
             ['Dispatched through',v.dispatch_through,'Destination',v.destination],
-            ['Vessel/Flight No. / Vehicle No.',v.vessel_flight_no || v.vehicle_number || field('eway',v.eway_vehicle_number),'Place of receipt by shipper',v.place_of_receipt],
+            ['Vessel/Flight No. / Vehicle No.',v.vessel_flight_no || v.vehicle_number || field('eway',ew.vehicleNumber),'Place of receipt by shipper',v.place_of_receipt],
             ['City/Port of Loading',v.port_of_loading,'City/Port of Discharge',v.port_of_discharge]
         ];
         refs.forEach(([a,b,d,e],i)=>{
-            const y=29+i*23.25;
+            const y=headerTop+i*23.25;
+            if(i===0 && eway) {
+                cell(265,y+8,80,a,false,'left',8.5);
+                cell(265,y+20,80,b,true);
+                cell(345,y+8,78,'e-Way Bill No.',false,'left',8.5);
+                cell(345,y+20,78,eway,true);
+                cell(423,y+8,71,d,false,'left',8.5);
+                cell(423,y+20,71,e,true);
+                vertical(345,y,y+23.25);
+                vertical(423,y,y+23.25);
+                line(y+23.25,265);
+                return;
+            }
             cell(265,y+8,115,a,false,'left',8.5);
             cell(380,y+8,114,d,false,'left',8.5);
             if(i<4 || show('dispatch')) {
@@ -182,14 +211,10 @@ export function pendingInvoice({invoice:v,items,statusLabel,heading="Tax Invoice
             }
             line(y+23.25,265);
         });
-        vertical(380,29,215);
-        cell(265,223,229,'Terms of Delivery',false,'left',8.5);
-        cell(265,235,229,field('terms',v.terms_of_delivery));
-        if(gstRefs.length) {
-            line(244);
-            gstRefs.forEach((ref,i)=>cell(33,255+i*11,qrImage?386:461,ref,i===0,'left',8.5));
-            if(qrImage) doc.addImage(qrImage,'PNG',426,247,65,65);
-        }
+        vertical(380,headerTop+(eway?23.25:0),headerTop+186);
+        cell(265,headerTop+194,229,'Terms of Delivery',false,'left',8.5);
+        cell(265,headerTop+206,229,field('terms',v.terms_of_delivery));
+        transport.forEach((info,i)=>cell(265,headerTop+222+i*12,229,info,false,'left',8));
         line(gridStart);
         line(gridStart+21);
         for(const {x,w,key,title} of grid) {
