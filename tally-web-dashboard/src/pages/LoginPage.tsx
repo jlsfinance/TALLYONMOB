@@ -1,10 +1,9 @@
+import { siteOrigin } from '../config/searchPages.mjs';
 import type { RecoveryDelivery } from '../lib/recovery';
 import RecoveryForm from '../components/login/RecoveryForm';
-import { watchWhatsApp, progressText } from '../lib/watchWhatsApp';
 import InteractiveLogin from '../components/login/InteractiveLogin';
 import { Mail, MessageCircle } from 'lucide-react';
 import WhatsAppLogin from '../components/WhatsAppLogin';
-import { siteOrigin } from '../config/searchPages.mjs';
 
 import { useEffect, useRef, useState } from 'react';
 import { trackVerifiedSignup } from '../lib/signupAnalytics';
@@ -23,19 +22,6 @@ import { getPartyMobileNumbersDestination } from '@/lib/partyMobileNumbersNaviga
 const oracleTest = window.location.hostname === 'test.tallyonmob.com';
 const interactive = !oracleTest && import.meta.env.VITE_INTERACTIVE_LOGIN === 'true';
 
-// Keep only the short-lived reference. The HttpOnly cookie is still required.
-const pendingKey = 'syncora.pendingWhatsApp';
-type Challenge = {expires:number; url:string; handle:string};
-function restoreChallenge(): Challenge | null {
-    try {
-        const pending = JSON.parse(sessionStorage.getItem(pendingKey) || 'null');
-        if (/^[a-f0-9]{36}$/.test(pending?.handle) && Number.isFinite(pending.expires) &&
-            pending.expires > Date.now() && pending.expires <= Date.now()+600000)
-            return {handle:pending.handle, expires:pending.expires, url:''};
-    } catch {}
-    return null;
-}
-
 export default function LoginPage() {
     const [waBusy, setWaBusy] = useState(false);
     const [expanded, expand] = useState(false);
@@ -45,20 +31,6 @@ export default function LoginPage() {
     const [last] = useState(() => {
         try { return localStorage.getItem('syncora.lastMethod'); } catch { return null; }
     });
-    const checkWhatsApp = useRef<() => void>();
-    const [progress,setProgress] = useState<keyof typeof progressText>('waiting');
-    const [challenge, updateChallenge] = useState<Challenge | null>(restoreChallenge);
-    const [wait, setWait] = useState(() => challenge ? Math.ceil((challenge.expires-Date.now())/1000) : 0);
-    const cancelFallback = useRef<() => void>();
-    useEffect(() => () => cancelFallback.current?.(), []);
-    const setChallenge = (value:Challenge | null) => {
-        cancelFallback.current?.();
-        try {
-            if (value) sessionStorage.setItem(pendingKey, JSON.stringify({handle:value.handle,expires:value.expires}));
-            else sessionStorage.removeItem(pendingKey);
-        } catch {}
-        updateChallenge(value);
-    };
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
@@ -246,127 +218,6 @@ export default function LoginPage() {
         }
     };
 
-    // The broker binds the challenge to an HttpOnly cookie. Never accept a phone
-    // number, account ID or token supplied by a WhatsApp deep link as identity.
-    // The native app is served from https://localhost, so it must call the live broker.
-    const endpoint = (Capacitor.isNativePlatform() ? siteOrigin : '') + '/api/whatsapp';
-    async function broker(action: 'start' | 'status', signal?: AbortSignal, manual = false) {
-        const response = await fetch(endpoint, {
-            method: 'POST', cache: 'no-store', credentials: 'include', signal,
-            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({action, handle:challenge?.handle, manual})
-        });
-        const data = await response.json().catch(() => null);
-        if (!response.ok || !data) {
-            if (response.status === 409) throw new Error('This number is linked to another identity. Use your original sign-in method or contact support.');
-            if (response.status === 429) throw new Error('Too many attempts. Please wait before trying WhatsApp again.');
-            if (data?.setup) throw new Error('WhatsApp preview setup: ' + data.setup);
-            throw new Error('WhatsApp could not connect. Retry or use email.');
-        }
-        return data;
-    }
-
-    async function startWhatsApp() {
-        // Reserve a browsing context while the click still has user activation.
-        // Never pass a session to the external page or give it an opener.
-        let handoff: Window | null = null;
-        const mobile = Capacitor.isNativePlatform() || window.matchMedia('(pointer: coarse)').matches;
-        if (!mobile) {
-            try {
-                handoff = window.open('about:blank', '_blank');
-                if (handoff) {
-                    handoff.opener = null;
-                    handoff.document.title = 'Opening WhatsApp';
-                    handoff.document.body.textContent = 'Opening WhatsApp… Return to Syncora after sending the message.';
-                    handoff.document.body.style.cssText = 'background:#101e34;color:white;font:18px system-ui;padding:10vw';
-                }
-            } catch { handoff?.close(); handoff=null; }
-        }
-        setBusy('whatsapp');
-        setLoading(true);
-        report('');
-        setChallenge(null);
-        const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 20000);
-        try {
-            const {url, appUrl, expiresAt, handle} = await broker('start', controller.signal);
-            const expires = Date.parse(expiresAt);
-            if (!handle || new URL(url).origin !== 'https://wa.me' || !(expires > Date.now()))
-                throw new Error('Couldn’t start WhatsApp verification.');
-            setWait(Math.ceil((expires - Date.now()) / 1000));
-            setChallenge({url, expires, handle});
-            // Keep the polling tab alive even if the user leaves for WhatsApp.
-            const link = new URL(url);
-            const phone = link.pathname.slice(1);
-            const text = link.searchParams.get('text');
-            if (handoff && !handoff.closed) {
-                handoff.location.replace(url);
-                handoff = null;
-            } else if (mobile && /^\d+$/.test(phone) && text) {
-                // Native URI handlers can read form-encoded spaces as literal plus signs.
-                const native = typeof appUrl === 'string' && appUrl.startsWith('whatsapp://send?') &&
-                    !appUrl.includes('+') ? appUrl : 'whatsapp://send?phone=' + phone + '&text=' + encodeURIComponent(text);
-                // If the browser ignores the app URI, follow the verified HTTPS
-                // link once. Never redirect on return or after a cancellation.
-                if (!Capacitor.isNativePlatform() && !document.hidden) {
-                    const clear = () => {
-                        window.clearTimeout(fallback);
-                        cancelFallback.current = undefined;
-                        document.removeEventListener('visibilitychange', clear);
-                        window.removeEventListener('pagehide', clear);
-                    };
-                    const fallback = window.setTimeout(() => {
-                        clear();
-                        if (!document.hidden && document.hasFocus() && restoreChallenge()?.handle === handle)
-                            window.location.assign(url);
-                    }, 1800);
-                    cancelFallback.current = clear;
-                    document.addEventListener('visibilitychange',clear);
-                    window.addEventListener('pagehide',clear);
-                }
-                window.location.assign(native);
-            } else if (restoreChallenge()) {
-                // Popups blocked. Back returns to the same browser-bound verification.
-                window.location.assign(url);
-            }
-        } catch (error) {
-            handoff?.close();
-            if (controller.signal.aborted) report('WhatsApp took too long. Please try again.');
-            else fail(error);
-        } finally {
-            window.clearTimeout(timeout);
-            setLoading(false);
-        }
-    }
-
-    useEffect(() => {
-        if (!challenge) return;
-        let live = true;
-        const reject = (error:unknown) => {
-            if (!live) return;
-            setLoading(false);
-            fail(error);
-            setChallenge(null);
-        };
-        const watcher = watchWhatsApp(challenge.expires,(signal,manual)=>broker('status', signal, manual),setWait,
-            async result => {
-                cancelFallback.current?.();
-                try { sessionStorage.removeItem(pendingKey); } catch {}
-                if (result.status === 'expired') { setWait(0); return; }
-                if (result.status !== 'verified' || !result.tokenHash) {
-                    reject(new Error('Verification failed'));
-                    return;
-                }
-                setLoading(true);
-                try {
-                    const {data,error} = await supabase.auth.verifyOtp({token_hash:result.tokenHash,type:'magiclink'});
-                    if (error || !data.session) throw error || new Error('Verification failed');
-                    if (live) { setChallenge(null); finishLogin('whatsapp'); }
-                } catch (error) { reject(error); }
-            },reject,setProgress);
-        checkWhatsApp.current = watcher.check;
-        return () => { live=false; watcher.stop(); checkWhatsApp.current=undefined; };
-    }, [challenge]);
-
     const pending = !!reset || otpSent || twoFactorRequired;
     const emailForm = reset ? (
         <RecoveryForm initialEmail={reset.email} delivery={reset.delivery} onBack={address => {
@@ -375,7 +226,7 @@ export default function LoginPage() {
     ) : (
         <div className="access-expand" data-open={expanded}>
             <div><form onSubmit={e => handleSubmit(e)} style={{visibility:expanded?'visible':'hidden'}}>
-                <fieldset disabled={loading || !!challenge}>
+                <fieldset disabled={loading}>
                     {!pending ? <>
                         <label><input type="email" required autoComplete="email" placeholder=" " value={email}
                             onChange={e=>{setEmail(e.target.value);report('');}}/><span>Email</span></label>
@@ -403,15 +254,14 @@ export default function LoginPage() {
     if (interactive) return <>
         <SEO title="Sign in | Syncora" description="Access your Tally company on mobile and web." canonical={siteOrigin + '/login'} />
         <InteractiveLogin last={last} loading={loading} busy={busy} message={message}
-            expanded={expanded} pending={pending} recovering={!!reset} form={emailForm} challenge={challenge} wait={wait}
+            expanded={expanded} pending={pending} recovering={!!reset} form={emailForm}
             toggleEmail={()=>{ expand(!expanded); report(''); }}
-            progress={progressText[progress]} checking={progress==='checking'} check={()=>checkWhatsApp.current?.()}
-            start={startWhatsApp} cancel={()=>setChallenge(null)} />
+            />
     </>;
     function button(id: string, label: string, icon: React.ReactNode, click: () => void) {
         return <button type="button" className={'access-method ' + id} onClick={click}
             aria-expanded={id === 'email' ? expanded : undefined}
-            disabled={loading || !!challenge || waBusy}>
+            disabled={loading || waBusy}>
             {icon}<span>{label}</span>
             {loading && busy === id ? <i className="access-spin" aria-label="Loading"/> :
                 !expanded && last === id && <small>Last used</small>}
@@ -431,22 +281,10 @@ export default function LoginPage() {
                     <p style={{fontSize:14}}>Verify a new number to create an account. If you already use email, sign in with email first and link WhatsApp.</p>
                     <WhatsAppLogin onBusy={setWaBusy}/>
                     </div>
-                    {/* Purana text wala WhatsApp login hide hai (hataya nahi):
-                        ab sirf OTP wala WhatsApp login dikhega. */}
-                    {false && button('whatsapp','Continue with WhatsApp',
-                        <svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#25D366" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Z"/><path fill="white" d="M8 6.2c-.5 0-1.9 1.1-1.9 2.9 0 2.6 4.2 8.3 9.2 8.3 1.2 0 2.6-1 2.7-2.5 0-.4-2.9-1.8-3.1-1.7l-1.3 1.5c-1.7-.6-3.4-2-4.1-3.6l1-1.4c.2-.3-.9-3.3-1.2-3.4Z"/></svg>,
-                        startWhatsApp)}
-                    {busy === 'whatsapp' && <div className="access-error" role="alert">{message}</div>}
-                    {challenge && <div className="access-wait" role="group" aria-label="WhatsApp verification">
-                        {wait > 0 ? <><p>Send the message in WhatsApp, then return here. Waiting · {Math.floor(wait / 60)}:{String(wait % 60).padStart(2, '0')}</p>
-                        {challenge.url && <a href={challenge.url} target="_blank" rel="noreferrer">Open WhatsApp</a>}</> :
-                        <button disabled={loading} onClick={startWhatsApp}>Resend verification</button>}
-                        <button disabled={loading} onClick={() => setChallenge(null)}>Cancel</button>
-                    </div>}
                     {button('email', expanded ? 'Use WhatsApp instead' : 'Continue with email', expanded ? <MessageCircle/> : <Mail/>,() => {expand(!expanded); report('');})}
                 </>}
                 {(expanded || pending) && emailForm}
-                {busy !== 'whatsapp' && <div className="access-error" role="alert">{message}</div>}
+                <div className="access-error" role="alert">{message}</div>
                 <footer>
                     {!oracleTest && !last && <p>90-day free trial · No card needed</p>}
                     <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a>

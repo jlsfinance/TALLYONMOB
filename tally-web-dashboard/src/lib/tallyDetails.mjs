@@ -147,7 +147,7 @@ export function extractVoucherExtendedDetails(voucher, partyLedger = null) {
 
     const ewayBill = {
         billNumber: firstNonEmpty(v.eway_bill_number, d.eway_bill_number),
-        billDate: firstNonEmpty(d.eway_bill_date),
+        billDate: firstNonEmpty(v.eway_bill_date, d.eway_bill_date),
         docType: firstNonEmpty(d.eway_doc_type),
         subType: firstNonEmpty(d.eway_sub_type),
         distanceKm: firstNonEmpty(d.eway_distance_km),
@@ -156,7 +156,7 @@ export function extractVoucherExtendedDetails(voucher, partyLedger = null) {
         transporterId: firstNonEmpty(v.transporter_gstin, d.eway_transporter_id),
         docDate: firstNonEmpty(d.eway_doc_date, v.eway_doc_date),
         docNo: firstNonEmpty(d.eway_doc_no, v.lr_number),
-        vehicleNumber: firstNonEmpty(d.eway_vehicle_number, v.vehicle_number),
+        vehicleNumber: firstNonEmpty(d.eway_vehicle_number, v.eway_vehicle_number, v.vehicle_number),
         vehicleType: firstNonEmpty(d.eway_vehicle_type),
         consignorPlace: firstNonEmpty(d.eway_consignor_place),
         consignorPincode: firstNonEmpty(d.eway_consignor_pincode),

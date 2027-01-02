@@ -5,8 +5,14 @@ import { MessageCircle, ArrowRight } from 'lucide-react';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import supabase from '../lib/supabase';
 
-async function requestCode(data: { action: 'send' | 'verify'; phone: string; otp?: string }) {
-    const headers = { 'Content-Type': 'application/json' };
+async function requestCode(data: { action: 'send' | 'verify'; phone: string; otp?: string }, linkUserId?: string) {
+    const headers: Record<string,string> = { 'Content-Type': 'application/json' };
+    if (linkUserId !== undefined) {
+        const {data:{session}} = await supabase.auth.getSession();
+        if (!linkUserId || session?.user.id !== linkUserId || !session.access_token)
+            throw new Error('Sign in again to link WhatsApp.');
+        headers.Authorization = 'Bearer ' + session.access_token;
+    }
     if (Capacitor.isNativePlatform()) {
         const result = await CapacitorHttp.post({
             url: 'https://tallyonmob.com/api/whatsapp-otp', headers, data,
@@ -34,8 +40,11 @@ async function timedLogin<T>(step: string, request: Promise<T>): Promise<T> {
     }
 }
 
-export default function WhatsAppLogin({ onBusy, onVerified }: { onVerified?: () => Promise<void>; onBusy?: (busy: boolean) => void }) {
-    const [phone, setPhone] = useState('');
+export default function WhatsAppLogin({ onBusy, onVerified, linkUserId, initialPhone }: {
+    onVerified?: () => Promise<void>; onBusy?: (busy: boolean) => void;
+    linkUserId?: string; initialPhone?: string;
+}) {
+    const [phone, setPhone] = useState(initialPhone || '');
     const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
     const [delivery, setDelivery] = useState<'phone' | 'sending' | 'sent' | 'failed'>('phone');
     const otpSent = delivery !== 'phone';
@@ -86,7 +95,7 @@ export default function WhatsAppLogin({ onBusy, onVerified }: { onVerified?: () 
         setAnim('idle');
         setDelivery('sending');
         try {
-            const r = await timedLogin('send', requestCode({ action: 'send', phone: ten }));
+            const r = await timedLogin('send', requestCode({ action: 'send', phone: ten }, linkUserId));
             const j = r.body;
             if (!r.ok || !j.ok) throw new Error(j.error || 'We could not send the code. Please try again.');
             setDelivery('sent');
@@ -115,9 +124,16 @@ export default function WhatsAppLogin({ onBusy, onVerified }: { onVerified?: () 
         autoAttempt.current = otp;
         setLoading(true);
         try {
-            const r = await timedLogin('verify', requestCode({ action: 'verify', phone: ten, otp }));
+            const r = await timedLogin('verify', requestCode({ action: 'verify', phone: ten, otp }, linkUserId));
             const j = r.body;
             if (!r.ok || !j.ok) throw new Error(j.error || 'Incorrect code. Please try again.');
+            if (linkUserId !== undefined) {
+                if (j.linked !== true) throw new Error('Could not confirm your WhatsApp link.');
+                await onVerified?.();
+                toast.success('WhatsApp linked.');
+                return;
+            }
+            if (!j.token_hash) throw new Error('Could not start your session. Request a new code.');
             const { error: authError } = await timedLogin('session', supabase.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' }));
             if (authError) throw authError;
             setAnim('success');
@@ -126,7 +142,9 @@ export default function WhatsAppLogin({ onBusy, onVerified }: { onVerified?: () 
             else navigate('/dashboard', { replace: true });
         } catch (e: any) {
             setAnim('wrong');
-            setError(e.message || 'We could not sign you in. Please try again.');
+            setError(/unexpected token|<html|not valid json/i.test(e?.message || '')
+                ? 'The sign-in service did not respond correctly. Please request a new code.'
+                : e.message || 'We could not sign you in. Please try again.');
             setTimeout(() => setAnim('idle'), 700);
         } finally {
             inFlight.current = false;
@@ -364,7 +382,7 @@ export default function WhatsAppLogin({ onBusy, onVerified }: { onVerified?: () 
                     </div>
                     {error && <p className="wa-error" role="alert" aria-live="polite">{error}</p>}
                     <button type="button" className="wa-submit" disabled={sending || loading || anim === 'success'} onClick={delivery === 'failed' ? sendOtp : verify}>
-                        {sending ? 'Sending code�' : delivery === 'failed' ? 'Retry sending' : anim === 'success' ? 'Verified' : loading ? 'Verifying…' : 'Verify and sign in'}
+                        {sending ? 'Sending code...' : delivery === 'failed' ? 'Retry sending' : anim === 'success' ? 'Verified' : loading ? 'Verifying…' : linkUserId ? 'Verify and link' : 'Verify and sign in'}
                         {!loading && anim !== 'success' && <ArrowRight size={17} aria-hidden />}
                     </button>
                     <div className="wa-options">

@@ -1,3 +1,4 @@
+import {extractVoucherExtendedDetails} from './tallyDetails.mjs';
 import {arInvoice} from './arInvoice.mjs';
 import {pendingInvoice,isRaiGrid} from './pendingInvoice.mjs';
 import {createInvoicePdf} from './invoicePdfDocument.mjs';
@@ -29,7 +30,7 @@ export function pdfColumns(items, invoice, companyInfo, hidden) {
 
 // Use the same grid for saved invoices and the queue. Tally line amounts
 // are net of discount. A purchase reverses seller and buyer roles.
-function prismGrid(invoice,company,items,hidden,kind,statusLabel,useAr) {
+async function prismGrid(invoice,company,items,hidden,kind,statusLabel,useAr,qr) {
     const details = invoice.tally_invoice_details || {};
     const v = {...details,...invoice,
         invoice_number:invoice.invoice_number || invoice.voucher_number,
@@ -60,7 +61,10 @@ function prismGrid(invoice,company,items,hidden,kind,statusLabel,useAr) {
         const ar=arInvoice(v,seller,rows,visibility,statusLabel,purchase);
         if(ar)return ar;
     }
-    return pendingInvoice({invoice:v,items:rows,statusLabel,purchase,
+    const {eInvoice}=extractVoucherExtendedDetails(v,v.party_ledger);
+    const eInvoiceQr=qr && !visibility.includes('irnQr') && eInvoice.qrCode
+        ? await qr(eInvoice.qrCode,200) : '';
+    return pendingInvoice({invoice:v,items:rows,statusLabel,purchase,eInvoiceQr,
         heading:purchase?'Purchase Voucher':kind.heading==='RETAIL INVOICE'?'Retail Invoice':'Tax Invoice'},seller,visibility);
 }
 
@@ -68,7 +72,7 @@ export async function buildVoucherPdf({invoice, companyInfo, items, ledgerLineEn
     generateQrDataUrl, upiId, formatDate, activeTemplate, template, renderStyledInvoicePDF, statusLabel}) {
     const kind=classifyVoucherDocument(invoice,items);
     if ((template==='ar' || template==='prism-grid' || (template==='classic' && isRaiGrid(items) && (kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))) && !kind.isAccountingVoucher && !kind.isCreditNote && !kind.isDebitNote && !kind.isJournal && (items.length || kind.isPurchase || /sale|invoice/i.test(invoice.voucher_type)))
-        return prismGrid(invoice,companyInfo,items,hidden || [],kind,statusLabel,template!=='prism-grid');
+        return prismGrid(invoice,companyInfo,items,hidden || [],kind,statusLabel,template!=='prism-grid',generateQrDataUrl);
     const doc = createInvoicePdf();
     const options = {invoice,company:companyInfo,items,visibility:columnVisibility,hsnSummary,hidden,
         qr:generateQrDataUrl,upiId,formatDate,numberToWords,theme:activeTemplate,themeId:template};
