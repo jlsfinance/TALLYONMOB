@@ -653,6 +653,7 @@ export default function VouchersPage() {
                                     <div key={v.id || index} className="voucher-page-row">
                                         <TransactionCard
                                             compact
+                                            showCompactNumber
                                             type={v.voucher_type}
                                             partyName={v.party_name || v.voucher_type}
                                             voucherNumber={v.voucher_number}
