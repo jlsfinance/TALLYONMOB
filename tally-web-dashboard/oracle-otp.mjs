@@ -1,4 +1,4 @@
-import {oracleSite} from './api/_lib/oracleSite.js';
+import {validOracleBackend,oracleSite} from './api/_lib/oracleSite.js';
 const origin=oracleSite();
 import {sendWithPool} from './api/_lib/oracleSender.js';
 import {roleAction} from './api/_lib/roleAction.js';
@@ -49,7 +49,7 @@ export function otpServer(handle = handleWhatsAppOtp) {
 
 if (process.argv[1] && import.meta.url === (await import('node:url')).pathToFileURL(process.argv[1]).href) {
   const {SUPABASE_URL, WHATSAPP_OTP_API_URL, WHATSAPP_OTP_API_KEY, SUPABASE_SERVICE_ROLE_KEY} = process.env;
-  if (!/^http:\/\/(kong|supabase-kong):8000$/.test(SUPABASE_URL) ||
+  if (!validOracleBackend(SUPABASE_URL) ||
       !WHATSAPP_OTP_API_KEY || !SUPABASE_SERVICE_ROLE_KEY ||
       new URL(WHATSAPP_OTP_API_URL).protocol !== 'https:') throw Error('Oracle OTP configuration incomplete');
   otpServer().listen(8787, '0.0.0.0');

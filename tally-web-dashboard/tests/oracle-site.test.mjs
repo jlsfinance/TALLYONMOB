@@ -31,3 +31,11 @@ for(const stage of ['test','production']) test('OTP only accepts '+stage+' web o
   assert.equal(r.status,origin===site||!origin?200:403);
  }
 });
+
+import {validOracleBackend} from '../api/_lib/oracleSite.js';
+test('production and test cannot use each other’s database gateway',()=>{
+ for(const url of ['http://kong:8000','http://supabase-kong:8000','http://prod-kong:8000','https://test.tallyonmob.com',undefined]){
+   assert.equal(validOracleBackend(url,{}),['http://kong:8000','http://supabase-kong:8000'].includes(url));
+   assert.equal(validOracleBackend(url,{SYNCORA_ORACLE_STAGE:'production'}),url==='http://prod-kong:8000');
+ }
+});

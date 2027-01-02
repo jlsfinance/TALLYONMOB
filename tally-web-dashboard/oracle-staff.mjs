@@ -1,10 +1,10 @@
 import {createServer} from 'node:http';
 const env=process.env;
-import {oracleSite,allowStaffPhone} from './api/_lib/oracleSite.js';
+import {validOracleBackend,oracleSite,allowStaffPhone} from './api/_lib/oracleSite.js';
 const origin=oracleSite();
 const test=origin==='https://test.tallyonmob.com';
 const api=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
-if(!/^http:\/\/(supabase-)?kong:8000$/.test(api)||!key||(test&&!env.STAFF_TEST_PHONE)||!env.WHATSAPP_OTP_API_KEY||new URL(env.WHATSAPP_OTP_API_URL).protocol!=='https:')throw Error('Oracle staff configuration required');
+if(!validOracleBackend(api)||!key||(test&&!env.STAFF_TEST_PHONE)||!env.WHATSAPP_OTP_API_KEY||new URL(env.WHATSAPP_OTP_API_URL).protocol!=='https:')throw Error('Oracle staff configuration required');
 async function rpc(args){
  const r=await fetch(api+'/rest/v1/rpc/oracle_staff',{method:'POST',headers:{apikey:key,authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(5000)});
  if(!r.ok)throw Error('rpc');

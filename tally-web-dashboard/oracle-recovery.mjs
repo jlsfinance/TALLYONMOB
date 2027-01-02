@@ -1,8 +1,8 @@
-import {oracleSite} from './api/_lib/oracleSite.js';
+import {validOracleBackend,oracleSite} from './api/_lib/oracleSite.js';
 const origin=oracleSite();
 import {createServer} from 'node:http';
 import {recoveryHandler} from './api/_lib/recovery-email.js';
-if(process.env.ORACLE_RECOVERY!=='1'||!/^http:\/\/(supabase-)?kong:8000$/.test(process.env.SUPABASE_URL)||!process.env.MAIL_USER||!process.env.MAIL_PASS||!process.env.SUPABASE_SERVICE_ROLE_KEY) throw Error('Recovery configuration incomplete');
+if(process.env.ORACLE_RECOVERY!=='1'||!validOracleBackend(process.env.SUPABASE_URL)||!process.env.MAIL_USER||!process.env.MAIL_PASS||!process.env.SUPABASE_SERVICE_ROLE_KEY) throw Error('Recovery configuration incomplete');
 const recover=recoveryHandler({defer:p=>void p.catch(()=>console.error('Recovery delivery failed'))});
 createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');

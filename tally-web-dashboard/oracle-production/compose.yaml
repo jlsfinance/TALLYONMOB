@@ -1,0 +1,63 @@
+name: syncora-production
+x-api: &api
+  image: node:22-alpine
+  pull_policy: never
+  working_dir: /app
+  user: node
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes:
+    - type: bind
+      source: ./runtime
+      target: /app
+      read_only: true
+      bind: {create_host_path: false}
+  environment: &production
+    SYNCORA_ORACLE_STAGE: production
+    SUPABASE_URL: http://prod-kong:8000
+  networks: [private, backend]
+services:
+  prod-otp:
+    <<: *api
+    env_file: [/etc/syncora-production/otp.env]
+    command: ["node","oracle-otp.mjs"]
+  prod-staff:
+    <<: *api
+    env_file: [/etc/syncora-production/staff.env]
+    environment:
+      <<: *production
+      SYNCORA_STAFF_DELIVERY: disabled
+    command: ["node","oracle-staff.mjs"]
+  prod-recovery:
+    <<: *api
+    env_file: [/etc/syncora-production/recovery.env]
+    environment:
+      <<: *production
+      ORACLE_RECOVERY: "1"
+    command: ["node","oracle-recovery.mjs"]
+  web:
+    image: nginx:stable-alpine
+    pull_policy: never
+    restart: unless-stopped
+    ports: ["127.0.0.1:18974:8080"]
+    depends_on: [prod-otp, prod-staff, prod-recovery]
+    networks: [private, backend]
+    volumes:
+      - type: bind
+        source: ./production.nginx.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./web
+        target: /web
+        read_only: true
+        bind: {create_host_path: false}
+networks:
+  private:
+    internal: true
+  backend:
+    external: true
+    name: syncora-production-api

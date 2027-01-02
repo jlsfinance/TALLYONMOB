@@ -11,3 +11,8 @@ export function allowStaffPhone(phone, env = process.env) {
   if (oracleSite(env) === 'https://test.tallyonmob.com') return phone === env.STAFF_TEST_PHONE;
   return env.SYNCORA_STAFF_DELIVERY === 'enabled';
 }
+
+export function validOracleBackend(url, env = process.env) {
+  if (oracleSite(env) === 'https://tallyonmob.com') return url === 'http://prod-kong:8000';
+  return url === 'http://kong:8000' || url === 'http://supabase-kong:8000';
+}
