@@ -207,3 +207,31 @@ test('handler: status requires login and reports both links', async () => {
     assert.equal(ok.body.whatsapp_linked, true);
     assert.equal(ok.body.whatsapp_phone, '919876543210');
 });
+
+test('Oracle HTTP adapter keeps authenticated linking separate from sign-in', async t => {
+    const {otpServer} = await import('../oracle-otp.mjs');
+    const admin = fakeAdmin({
+        users:[emailUser, {id:'guest', token:'guest', is_anonymous:true}],
+        identities:[{phone:'919876543210',user_id:'u-email'}],
+    });
+    const server=otpServer((req,res)=>handleWhatsAppOtp(req,res,{admin}));
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    t.after(()=>server.close());
+    const call=(action,authorization)=>fetch('http://127.0.0.1:'+server.address().port+'/api/whatsapp-otp',{
+        method:'POST',headers:{'content-type':'application/json',...(authorization?{authorization}:{})},
+        body:JSON.stringify({action,phone:'9876543210'})
+    });
+    const result=await call('status','Bearer tok-email');
+    assert.equal(result.status,200);
+    assert.equal((await result.json()).whatsapp_linked,true);
+    for(const action of ['status','link-email-send','link-email-verify']){
+        assert.equal((await call(action)).status,401);
+    }
+    for(const auth of ['Basic abc','Bearer guest','Bearer stale','Bearer a, Bearer b']){
+        assert.equal((await call('verify',auth)).status,401);
+    }
+    const taken=await call('send','Bearer tok-email');
+    assert.equal(taken.status,400);
+    assert.match((await taken.json()).error,/already linked/);
+    assert.equal(admin.state.created,0);
+});

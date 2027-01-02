@@ -34,7 +34,14 @@ export function otpServer(handle = handleWhatsAppOtp) {
       }
       req.body = JSON.parse(Buffer.concat(chunks).toString());
       if (req.body?.action === 'platform-role') return await roleAction(req,res);
-      if (!['send','verify'].includes(req.body?.action) || req.headers.authorization) return fail(400);
+      const action = req.body?.action;
+      const linking = ['status','link-email-send','link-email-verify'].includes(action);
+      if (!linking && !['send','verify'].includes(action)) return fail(400);
+      // A malformed or expired session must never become an anonymous sign-in.
+      const auth = req.headersDistinct.authorization ?? [];
+      if (linking || auth.length) {
+        if (auth.length !== 1 || !/^Bearer [^,\s]+$/.test(auth[0])) return fail(401);
+      }
       await handle(req,res,{fetchImpl:sendWithPool});
     } catch { if (!res.headersSent) fail(400); }
   });

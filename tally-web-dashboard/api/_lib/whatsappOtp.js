@@ -355,7 +355,7 @@ export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null,
     let sessionUser = null;
     if (auth.startsWith('Bearer ')) {
       const { data, error } = await admin.auth.getUser(auth.slice(7));
-      if (error || !data?.user?.id) {
+      if (error || !data?.user?.id || data.user.is_anonymous) {
         return res.status(401).json({ ok: false, error: 'Your session expired. Sign in again to link your account.' });
       }
       sessionUser = data.user;
@@ -391,6 +391,8 @@ export async function handleWhatsAppOtp(req, res, { admin: injectedAdmin = null,
     if (action === 'verify') {
       const v = await verifyOtp(req.body?.phone, req.body?.otp, { admin });
       if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
+      if (sessionUser && v.owner && v.owner !== sessionUser.id)
+        return res.status(409).json({ ok:false, error:'This number is linked to another account.' });
       const account = v.owner && !sessionUser ? {userId:v.owner, isNew:false} : await resolveAccount(v.phone, { admin, linkUserId: sessionUser?.id || null });
       if (account.linked) return res.json({ ok: true, linked: true });
       const [tokenHash, trial] = await Promise.all([
